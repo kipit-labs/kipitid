@@ -1,0 +1,287 @@
+# kipitid design
+
+One account for every kipit-labs app deployed together: a "world". kipitid signs people in (it is an OpenID Connect
+provider) and holds the little data every app shares: who people are and who their friends are. Each app keeps its own
+data (hikes, workouts) and a local copy of what it needs from kipitid. Built on the kipitiny pattern: one Go binary,
+SQLite, the React app embedded.
+
+| Topic | Decision |
+|---|---|
+| Backend | kipitiny pattern: Go, SQLite, bun, goose |
+| OIDC provider | `github.com/zitadel/oidc/v3/pkg/op`, never hand-rolled |
+| Owns | accounts, passkeys, TOTP, invites, bans, admin groups, profile, friendships |
+| Does not own | anything one app alone needs: hikes, workouts, comments, kudos, visibility rules |
+| Sign-in methods | password, passkey, + external OIDC providers (Google, Authentik, Pocket ID…) |
+| Sync to apps | event log; kipitid pokes, the app pulls changes since its cursor |
+| Transport | HTTP + JSON; request and response types live in the `client` module, which kipitid's server imports too. No NATS or gRPC: the SQLite event log is already durable and replayable, and both would add a service or a toolchain for a handful of calls |
+| Clients (apps) | static, from config; kipitiny's template generates their secrets |
+| Apps without kipitid | unchanged: own accounts and friends, or any external OIDC for sign-in only |
+| UI | `@kipit-labs/kipitidy`, English + French |
+| Colour | rose `#ff4fa3`, slot 0 (top of the K's spine) |
+| Clients for now | kipitrek and kipitfit only. kipitiny is not one: it deploys the world and keeps its own operator accounts (its SSO can add kipitid as a provider by config, no code). Later apps (kipitsplit…) connect the same way |
+
+## Three ways to run an app
+
+| Setup | Sign-in | Shared friends and profile |
+|---|---|---|
+| App alone | its own passwords, as today | no |
+| App + external OIDC (Authentik…) | that provider | no |
+| App + kipitid | kipitid (which may itself use external providers) | yes |
+
+The app knows which by its OIDC issuer's discovery document: kipitid adds `kipitid_changes_endpoint` to it. An app
+pointed at any other issuer only uses it for sign-in.
+
+```
+Google / Authentik / Pocket ID …        sign-in methods (optional)
+              │ OIDC (kipitid is the client)
+           kipitid                       accounts · profile · friends · event log
+              │ OIDC (kipitid is the provider) + changes API
+   kipitrek · kipitfit · kipitsplit …    own data + local copy of people and friends
+```
+
+## What kipitid owns
+
+- **Accounts**: email, verified email, password hash, passkeys, TOTP, sessions, invites, bans. The first account is the
+  admin (setup token, as kipitfit).
+- **Groups**: `admin` (admin everywhere) and `<client>:admin` (admin of one app). Sent in the `groups` claim.
+- **Profile**: name, avatar, language (`en`/`fr`), unit (`kg`/`lb`), visibility default. Claims `name`, `picture`,
+  `locale`, plus `kipitid_unit`.
+- **Friendships**: one row per pair, requested by one side, accepted or pending; blocks later.
+- **External identities**: (issuer, subject) linked to an account, as kipitiny's `sso_identities`.
+
+Rule for anything new: it goes in kipitid only if it is about a person or between people, and two apps need it.
+
+## Signing in through external providers
+
+Ported from kipitiny's `internal/usecase/identity/sso*.go`. The admin adds a provider; each has a policy for an unknown
+person:
+
+- **link only** (default): they need an account or an invite; signed-in users link the provider from their account page.
+- **create**: a first sign-in creates the account, optionally only for listed email domains (your own Authentik).
+
+Identities are matched by (issuer, subject). An email is trusted only when the provider says `email_verified`.
+
+## Apps as clients
+
+Each app is a confidential OIDC client: `client_id`, `client_secret`, redirect URI, changes-poke URL. Clients come from
+kipitid's config (env `KIPITID_CLIENTS`, JSON), not from a UI: the world template writes them.
+
+```json
+[{"id": "kipitrek", "secret": "…", "redirect": "https://trek.example.com/api/auth/oidc/callback",
+  "poke": "http://trek:8080/api/kipitid/poke"}]
+```
+
+On the app, three settings: `<APP>_OIDC_ISSUER`, `<APP>_OIDC_CLIENT_ID`, `<APP>_OIDC_CLIENT_SECRET`, plus
+`<APP>_LOCAL_LOGIN=false` to hide the password form.
+
+- First sign-in creates the local user, keyed by a new `users.subject` column (unique). Local primary keys stay as they
+  are (UUID in kipitrek, ULID in kipitfit).
+- `groups` sets `is_admin` on every sign-in.
+- An existing local user is linked automatically when kipitid says the email is verified and it matches; otherwise the
+  person signs in with their old password once to link.
+
+## Sync: event log, poke, pull
+
+kipitid appends every change to an `events` table with an increasing `seq`:
+`user.upserted`, `user.deleted`, `user.banned`, `user.sessions_revoked`, `friendship.upserted`, `friendship.deleted`.
+
+- `GET /api/v1/changes?after=<seq>` (client credentials): the events after the cursor, as full current rows, paged.
+- After writing an event kipitid POSTs an empty poke to each client's poke URL. The poke carries nothing, so it needs no
+  signature: the app reacts by pulling.
+- The app also pulls every 5 minutes and on startup, so a lost poke only delays.
+- Events are kept 30 days. A cursor older than that gets `410`, and the app pulls `GET /api/v1/snapshot` (all users and
+  friendships) and starts again from its `seq`.
+
+On the app:
+
+- `user.upserted` makes or updates a local user row for every person of the world, signed in yet or not, so friendships
+  have someone to point to. Rows with no sign-in yet show as "not on kipitrek yet".
+- `user.deleted` deletes the user and their data, as the app's own account deletion does.
+- `user.banned` and `user.sessions_revoked` delete their app sessions.
+- Friendships land in the app's existing table, so feeds and visibility stay plain SQL joins.
+
+## Writes go to kipitid
+
+The app's friend buttons and profile settings call its own server, which calls kipitid's API with its client credentials
+and the acting user's subject:
+
+- `POST /api/v1/friendships` `{from, to}`, `POST /api/v1/friendships/accept`, `DELETE /api/v1/friendships`
+- `PATCH /api/v1/users/{subject}` `{name, language, unit, visibility}`; avatar upload goes to kipitid's own page.
+
+The app then applies the change from the event, like any other, so there is one path for data.
+
+> **Trust:** a client asserts which user acts. Any app's secret can act as any user on friends and profile, nothing
+> else. Fine for first-party apps in one world; upgrade to the user's own access token (stored refresh tokens) before
+> third-party apps become clients.
+
+## Shared Go modules
+
+The friend rules already exist twice: kipitfit's `usecase/social` and `domain/social.go` are a copy of kipitrek's, one
+on `uuid.UUID`, the other on `string`. kipitid would be a third copy. They move into the kipitid repo as two nested
+modules, each with its own `go.mod`, so an app importing them does not pull in zitadel or kipitid's server.
+
+### `github.com/kipit-labs/kipitid/social`: the rules, standard library only
+
+- `Visibility`, `Relation`, `Friendship` (IDs as `string`; kipitrek's adapter does `uuid.String()`), `RelationFor`,
+  `CanView(visibility, relation)`.
+- `Repo`, the storage interface: `Get`, `Create`, `Accept`, `Delete`, `ListConnections`, returning `social.ErrNotFound`
+  / `social.ErrConflict` (adapters wrap their own).
+- `Service`: `AddFriend` (request, or accept the one already received, with the concurrent-request retry), `RemoveFriend`,
+  `Relation`, `CanView`. Errors carry the codes the apps already translate (`self_friend`).
+- `EffectiveVisibility(item, owner)`: an item's own visibility, or its owner's when it has none.
+- Interactions on an app's items (a hike, a workout): `Interactions` with `ToggleKudos`, `Comment`, `DeleteComment`
+  (by its author or the item's owner), all gated by `CanView`; over an `InteractionRepo` the app implements on its own
+  `kudos` and `comments` tables. The rules are shared, the data stays in the app.
+- `socialtest.Run(t, newRepo)` and `socialtest.RunInteractions(t, newRepo)`: test suites every adapter runs
+  (kipitrek's Postgres, kipitfit's SQLite, kipitid's), so storage cannot drift either. The services' current unit
+  tests move here.
+- `socialtest.VisibilityCases`: the table of (owner visibility, item visibility, relation → visible). Feeds filter
+  visibility in SQL, which `CanView` cannot do; each app's feed integration test runs every case against its own
+  query, so the SQL and the Go rule cannot disagree.
+
+All social rules come from this module: friends, visibility, kudos, comments. Stays in each app: SQL and migrations,
+the feed query itself, the HTTP handlers for its items, mapping errors to its own types, and what a profile shows.
+
+Who runs the rules:
+
+| Setup | Writes | Reads |
+|---|---|---|
+| App alone | `social.Service` over the app's repo | same |
+| App + kipitid | `client.Friends`: forwards to kipitid, which runs `social.Service` over its repo | `social.Service` over the app's copy |
+
+`client.Friends` embeds `social.Service` and only replaces `AddFriend` and `RemoveFriend`, so the app's handlers take one
+interface and `main` picks the implementation from the config. Connected, the app's `Repo` writes are called only by
+the sync.
+
+### `github.com/kipit-labs/kipitid/client`: connecting to kipitid
+
+- OIDC login: `/api/auth/oidc/start`, `/api/auth/oidc/callback` handlers (go-oidc, as kipitiny), PKCE + state + nonce.
+- The puller: poke handler, 5-minute loop, cursor stored by the app.
+- An interface the app implements: `UpsertUser`, `DeleteUser`, `RevokeSessions`, `Cursor`/`SetCursor`; friendships go
+  through the app's `social.Repo`.
+- `Friends` (above) and the profile write call.
+
+Both are tagged on their own (`social/v0.1.0`, `client/v0.1.0`); the apps bump them like any dependency.
+
+### `social/socialhttp`: the same routes everywhere
+
+`socialhttp.Mount(mux, svc, opts)` serves `/api/social/*` (people search, profile, connections, add, remove,
+visibility) with the JSON types of `social`. `opts` brings the app's `CurrentUser(r)` and `WriteError(w, err)`, so
+sessions and the error shape (`{code, message, params}`) stay the app's. kipitid mounts it too for its own pages. Its
+HTTP contract tests live in the module; each app still lists the routes in its `routeAccess` test.
+
+## Shared social UI
+
+kipitrek (`features/social`, `UserAvatar` with blobatar) and kipitfit (`features/friends`, no blobatar yet) each have
+their own friends pages, on the same stack: React 19, TanStack Query, i18next, react-router, kipitidy. Two places,
+split by kipitidy's rule (kit-level only: no API, routes or wording):
+
+| Where | What |
+|---|---|
+| kipitidy | `PersonAvatar`: image when there is one, else a blobatar seeded by the person's id (kipitrek's `UserAvatar` moves here, with the blobatar dependency); `PersonRow`: avatar, name, a meta line and an action slot |
+| `@kipit-labs/social`, `web/social/` in the kipitid repo | the friends feature: `FriendButton`, `PeopleSearch`, `ConnectionsList`, `ProfileHeader`, `VisibilityPicker`, their TanStack Query hooks on `/api/social/*`, and an `en`/`fr` catalog in its own `social` i18next namespace |
+
+- The app wraps its tree in `<SocialProvider apiBase="/api/social" appName="kipitrek" />` and adds the `social` bundle
+  to its i18next; the package brings no router, links go through an `href(person)` prop.
+- TypeScript types are generated from the Go `social` structs (tygo); CI fails when they are stale, so Go and TS cannot
+  drift.
+- Error codes of `social` are translated in the package's catalog, not the apps'.
+- kipitid's own account pages use the same package.
+- `KudosButton` and `CommentsPanel` (kipitrek's `features/interactions`) move in too, taking the item's API path.
+- Stays in each app: its pages around these pieces (the feed, a hike's or a workout's page), its routes.
+
+## Standards
+
+kipitid follows the kipitfit/kipitrek `CLAUDE.md` rules from the first commit, copied from kipitfit and adapted:
+
+- Clean architecture, dependencies inward, enforced by depguard: `internal/domain` (standard library only) ←
+  `internal/usecase/<area>` ← `internal/infrastructure` / `internal/delivery`. zitadel's `op` is only imported in
+  `internal/delivery/oidc`. Never `//nolint`.
+- Files under 500 lines (revive, oxlint). Coded errors with a translation in both catalogs, tests enforce it.
+- The five test layers, each required: unit (fakes in `fakes_test.go`), SQLite adapter integration, HTTP and OIDC
+  contract (`routeAccess`), API journeys over the real `wire()`, Playwright end to end by role and label. Test first;
+  `COVERAGE_FLOOR` only goes up.
+- OIDC conformance: the OpenID Foundation's suite (basic + config profiles) runs against a test instance before 1.0.
+- The `social` and `client` modules: standard library (plus go-oidc for `client`), each with its own lint and coverage
+  floor; `socialtest` is the contract every `Repo` passes.
+- Releases tagged and changelogged as the other repos; a renamed or removed exported type, route or JSON field is
+  `feat!:`/`fix!:`, and the PR says what each app must change.
+
+## Migrating existing friends
+
+On its first sync, an app pushes its accepted and pending friendships between linked users once:
+`POST /api/v1/import/friendships`. kipitid merges: accepted wins over pending; a pair pending both ways becomes accepted.
+Friendships with people not linked yet wait in the app and are pushed when they link.
+
+## Deploying a world with kipitiny
+
+A `kipit-world` template: one compose with kipitid, kipitrek (+ PostGIS), kipitfit (+ Garage), on `id.`, `trek.`,
+`fit.` of one domain. Its inputs generate each client secret; it writes `KIPITID_CLIENTS` for kipitid and the three
+OIDC settings for each app. Pokes go over the project network. No kipitiny code change.
+
+Later, in kipitiny: a "Connect to kipitid" option when deploying one app next to an existing kipitid, which registers
+the client (needs a kipitid admin API) and sets the env.
+
+## Phases
+
+0. **Shared social, before kipitid.** The `social` module with `socialtest` and `socialhttp`; `PersonAvatar` and
+   `PersonRow` in kipitidy; `@kipit-labs/social`. kipitrek and kipitfit switch to them with their end-to-end tests
+   unchanged (the proof nothing broke). Useful on its own: it ends the copy before kipitid exists.
+1. **kipitid core.** Repo from kipitfit's skeleton. Accounts, setup token, invites, sessions, admin panel (from
+   kipitfit/kipitrek auth); passkeys + TOTP (from kipitiny); OIDC provider with static clients; profile. Site: slot 0.
+2. **kipitfit signs in with kipitid.** The client package (login half), `users.subject`, groups → admin,
+   `LOCAL_LOGIN`. kipitfit first: still a skeleton, fewest users.
+3. **kipitrek signs in with kipitid**, with linking of existing accounts.
+4. **Shared friends and profile.** Event log, changes + snapshot API, pokes, the puller, write calls, friendship import.
+   Both apps' friend features switch to kipitid when connected.
+5. **External providers in kipitid** (port of kipitiny's SSO, with the link/create policy).
+6. **`kipit-world` template** in kipitiny.
+7. Later: a world feed (apps push activity), notifications in one place, "Connect to kipitid" in kipitiny.
+
+## Risks to settle before building
+
+Spike first:
+
+- **Sign-in from an installed PWA on iOS.** Redirecting to `id.` leaves the app's scope; iOS may open it in an overlay
+  whose cookies are not the PWA's, so the session lands in the wrong place. Test on a real iPhone in phase 2, before
+  anything depends on it.
+- **A restored kipitid.** Restoring an older backup moves `seq` back, and apps holding a newer cursor would miss
+  everything until it catches up. Every changes response carries kipitid's `epoch` (new on each restore, setup or event
+  log reset); a changed epoch makes the app take a snapshot.
+- **Snapshots delete too.** Applying a snapshot removes the users and friendships it does not contain, or deleted
+  people linger as ghosts.
+
+Decided (the avatar, language and registration points stay open):
+
+- **Leaving an app vs deleting the account.** Connected, an app's "delete account" only deletes that app's data
+  ("leave kipitrek"); deleting the account is on kipitid and reaches every app.
+- **Disconnecting an app.** Its users have no password: disconnecting turns them into pending invites, with password
+  links the admin hands out, as kipitrek's invites.
+- **Who administers people.** Connected, the app's admin panel shows users, invites and bans read-only, with a link to
+  kipitid; `REGISTRATION_ENABLED` is ignored. Is there a ban from one app only?
+- **Who emails and notifies.** Social events (friend request, accepted) are notified by kipitid only, or each app
+  would send the same one.
+- **What apps learn of people.** Apps get id, name, avatar and default visibility of everyone in the world, never an
+  email except the signed-in user's own, from the ID token.
+- **Signing out is everywhere.** An app's sign-out ends its session and sends the browser to kipitid's
+  `end_session_endpoint`; kipitid ends its session and writes `user.sessions_revoked` for that session's sign-ins, so
+  every app drops them on the next pull or poke.
+- **Avatar storage:** kipitid's SQLite (small, resized) or S3 like kipitfit's pictures.
+- **Language and visibility:** a default on kipitid with a per-app override, or kipitid only.
+- **Registration:** may a world be open, or is it always invite-only?
+- **Blocks:** before a world has strangers in it (open registration), `social` needs blocking, hidden in every app.
+
+Plan for:
+
+- **Signing keys.** kipitid's token signing keys are encrypted at rest (age, as kipitiny's secrets), rotated with the
+  old key kept in the JWKS until its tokens expire, and in the backup.
+- **Client secret rotation.** A client accepts two secrets during a rotation.
+- **Version skew.** `/api/v1` stays compatible; apps ignore event types they do not know; kipitid supports apps one
+  minor version behind.
+- **Testing connected mode.** `client/clienttest` ships a fake kipitid (OIDC + changes API) so apps' journeys test
+  connected mode without running kipitid; one end-to-end suite in the kipitid repo runs the real binaries together.
+- **An IdP is a target.** Rate limits and lockout on every sign-in path, an audit log, MFA for admins.
+- **Phase 0 renames routes.** Moving friends to `/api/social/*` changes kipitrek's and kipitfit's API, so their route
+  and end-to-end tests change with it; or `socialhttp` takes each app's current paths.
+- **kipitfit's friendships table** stores pairs (`user_a < user_b`), kipitrek's requester/addressee: `socialtest`
+  shows in phase 0 whether one `Repo` interface fits both.
