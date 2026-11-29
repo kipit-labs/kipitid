@@ -1,0 +1,222 @@
+// Package oidc serves kipitid as an OpenID Connect provider, with zitadel's op doing the protocol: the authorization
+// code flow with PKCE for the configured apps, discovery, keys, userinfo and sign-out. The only package importing op.
+package oidc
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+
+	zoidc "github.com/zitadel/oidc/v3/pkg/oidc"
+	"github.com/zitadel/oidc/v3/pkg/op"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
+	"github.com/kipit-labs/kipitid/internal/usecase/auth"
+	"github.com/kipit-labs/kipitid/internal/usecase/provider"
+)
+
+const (
+	authorizePath  = "/oidc/authorize"
+	loginPath      = "/oidc/login"
+	tokenPath      = "/oidc/token"
+	userinfoPath   = "/oidc/userinfo"
+	endSessionPath = "/oidc/end_session"
+	keysPath       = "/oidc/keys"
+	// signInPath is the web app's sign-in, which comes back to loginPath once signed in.
+	signInPath = "/?authRequest="
+)
+
+// Options are what the provider needs from the rest of kipitid.
+type Options struct {
+	// Issuer is kipitid's public URL (KIPITID_APP_URL).
+	Issuer string
+	// SessionToken reads the browser's kipitid session cookie.
+	SessionToken func(*http.Request) string
+	Log          *slog.Logger
+}
+
+type handler struct {
+	op      *op.Provider
+	storage *storage
+	opts    Options
+	mux     *http.ServeMux
+}
+
+// New serves discovery at /.well-known/openid-configuration and the protocol under /oidc/.
+func New(svc *provider.Service, authSvc *auth.Service, opts Options) (http.Handler, error) {
+	opts.Issuer = strings.TrimRight(opts.Issuer, "/")
+	st := &storage{svc: svc, auth: authSvc}
+	var key [32]byte
+	_, _ = rand.Read(key[:]) // encrypts the codes, which live a minute: a restart may forget it
+	config := &op.Config{CryptoKey: key, DefaultLogoutRedirectURI: opts.Issuer + "/", CodeMethodS256: true,
+		AuthMethodPost: true, SupportedScopes: []string{zoidc.ScopeOpenID, zoidc.ScopeProfile, zoidc.ScopeEmail},
+		SupportedClaims: []string{"sub", "aud", "exp", "iat", "iss", "auth_time", "nonce", "amr", "azp", "at_hash", "c_hash",
+			"name", "locale", "email", "email_verified", "groups", "kipitid_unit"}}
+	options := []op.Option{
+		op.WithCustomEndpoints(op.NewEndpoint(authorizePath), op.NewEndpoint(tokenPath), op.NewEndpoint(userinfoPath),
+			op.NewEndpoint("/oidc/revoke"), op.NewEndpoint(endSessionPath), op.NewEndpoint(keysPath)),
+		op.WithIDTokenHintKeySet(&op.OpenIDKeySet{Storage: hintKeys{st}}),
+		op.WithCORSOptions(nil), // apps call from their servers; no browser script needs these routes
+	}
+	if strings.HasPrefix(opts.Issuer, "http://") {
+		options = append(options, op.WithAllowInsecure())
+	}
+	p, err := op.NewProvider(config, st, op.StaticIssuer(opts.Issuer), options...)
+	if err != nil {
+		return nil, err
+	}
+	h := &handler{op: p, storage: st, opts: opts, mux: http.NewServeMux()}
+	h.mux.HandleFunc("GET /.well-known/openid-configuration", h.discovery)
+	h.mux.Handle(authorizePath, withIss(p, opts.Issuer))
+	h.mux.Handle("GET "+loginPath, withIss(http.HandlerFunc(h.login), opts.Issuer))
+	h.mux.HandleFunc("POST "+tokenPath, h.token)
+	h.mux.Handle(userinfoPath, p)
+	h.mux.HandleFunc(endSessionPath, h.endSession)
+	h.mux.Handle("GET "+keysPath, p)
+	return h, nil
+}
+
+// ServeHTTP records the client on the request, as the API does, and keeps every answer out of caches.
+func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		ip = r.RemoteAddr
+	}
+	h.mux.ServeHTTP(w, r.WithContext(domain.WithClient(r.Context(), domain.Client{UserAgent: r.UserAgent(), IP: ip})))
+}
+
+// discovery is op's, saying what kipitid does and no more: the code flow, PKCE S256, the issuer in the
+// authorization response (RFC 9207).
+func (h *handler) discovery(w http.ResponseWriter, r *http.Request) {
+	c := op.CreateDiscoveryConfig(op.ContextWithIssuer(r.Context(), h.opts.Issuer), h.op, h.storage)
+	c.ResponseTypesSupported = []string{string(zoidc.ResponseTypeCode)}
+	c.ResponseModesSupported = []string{string(zoidc.ResponseModeQuery)}
+	c.GrantTypesSupported = []zoidc.GrantType{zoidc.GrantTypeCode}
+	c.CodeChallengeMethodsSupported = []zoidc.CodeChallengeMethod{zoidc.CodeChallengeMethodS256}
+	c.IntrospectionEndpoint, c.RevocationEndpoint, c.DeviceAuthorizationEndpoint, c.CheckSessionIframe = "", "", "", ""
+	c.IntrospectionEndpointAuthMethodsSupported, c.RevocationEndpointAuthMethodsSupported = nil, nil
+	raw, _ := json.Marshal(c)
+	var doc map[string]any
+	_ = json.Unmarshal(raw, &doc)
+	doc["authorization_response_iss_parameter_supported"] = true
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(doc)
+}
+
+// login is where op sends the browser for request id: signed in, the request completes and the browser goes back
+// to the app with its code, in this same response, so only the browser that signed in ever holds the code.
+// Signed out, it goes to the web app's sign-in, which comes back here.
+func (h *handler) login(w http.ResponseWriter, r *http.Request) {
+	ctx, id := r.Context(), r.URL.Query().Get("id")
+	if _, err := h.storage.svc.AuthRequest(ctx, id); err != nil {
+		h.fail(w, err)
+		return
+	}
+	u, sess, err := h.storage.auth.Authenticate(ctx, h.opts.SessionToken(r))
+	if errors.Is(err, auth.ErrSignedOut) {
+		http.Redirect(w, r, signInPath+url.QueryEscape(id), http.StatusFound)
+		return
+	}
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	req, err := h.storage.svc.Complete(ctx, id, u, sess)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	op.AuthResponse(authRequest{req}, h.op, w, r.WithContext(op.ContextWithIssuer(ctx, h.opts.Issuer)))
+}
+
+func (h *handler) fail(w http.ResponseWriter, err error) {
+	if errors.Is(err, provider.ErrRequestGone) {
+		http.Error(w, "This sign-in request is unknown, used or expired: go back to the app and sign in again.", http.StatusBadRequest)
+		return
+	}
+	h.opts.Log.Error("oidc sign-in", "err", err)
+	http.Error(w, "internal error", http.StatusInternalServerError)
+}
+
+// token is op's token endpoint, with every refusal in the audit log: a wrong secret, code or verifier is either a
+// broken app or someone trying.
+func (h *handler) token(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm() // op reads the same form
+	rec := &recorder{ResponseWriter: w}
+	h.op.ServeHTTP(rec, r)
+	if rec.status < 400 {
+		return
+	}
+	var e struct{ Error string }
+	_ = json.Unmarshal(rec.body.Bytes(), &e)
+	id, _, ok := r.BasicAuth()
+	if ok {
+		id, _ = url.QueryUnescape(id) // RFC 6749 form-encodes the basic credentials
+	} else {
+		id = r.PostForm.Get("client_id")
+	}
+	h.storage.svc.TokenRefused(r.Context(), id, e.Error)
+}
+
+type sessionKey struct{}
+
+// endSession is op's end_session endpoint, with the browser's session token at hand for the storage.
+func (h *handler) endSession(w http.ResponseWriter, r *http.Request) {
+	h.op.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), sessionKey{}, h.opts.SessionToken(r))))
+}
+
+// recorder keeps the status and the start of an error body.
+type recorder struct {
+	http.ResponseWriter
+	status int
+	body   bytes.Buffer
+}
+
+func (r *recorder) WriteHeader(code int) {
+	r.status = code
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func (r *recorder) Write(b []byte) (int, error) {
+	if r.status == 0 {
+		r.status = http.StatusOK
+	}
+	if r.status >= 400 && r.body.Len() < 1024 {
+		r.body.Write(b)
+	}
+	return r.ResponseWriter.Write(b)
+}
+
+// withIss adds the issuer to every authorization response, success or error (RFC 9207), so an app talking to
+// several providers can't be sent another's code.
+func withIss(next http.Handler, issuer string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(&issWriter{ResponseWriter: w, issuer: issuer}, r)
+	})
+}
+
+type issWriter struct {
+	http.ResponseWriter
+	issuer string
+}
+
+func (w *issWriter) WriteHeader(code int) {
+	if code == http.StatusFound || code == http.StatusSeeOther {
+		if loc, err := url.Parse(w.Header().Get("Location")); err == nil {
+			if q := loc.Query(); q.Has("code") || q.Has("error") {
+				q.Set("iss", w.issuer)
+				loc.RawQuery = q.Encode()
+				w.Header().Set("Location", loc.String())
+			}
+		}
+	}
+	w.ResponseWriter.WriteHeader(code)
+}

@@ -14,7 +14,8 @@ const (
 	admin
 )
 
-// routeAccess is every API route and who may call it.
+// routeAccess is every API and OpenID Connect route and who may call it. The OpenID Connect ones are public to
+// the session check: an app's secret, a bearer token or the sign-in itself is their credential.
 var routeAccess = map[string]access{
 	"GET /api/health":                             public,
 	"GET /api/auth/state":                         public,
@@ -42,6 +43,16 @@ var routeAccess = map[string]access{
 	"POST /api/admin/invites":                     admin,
 	"DELETE /api/admin/invites/{id}":              admin,
 	"GET /api/admin/audit":                        admin,
+	"GET /.well-known/openid-configuration":       public,
+	"GET /oidc/authorize":                         public,
+	"POST /oidc/authorize":                        public,
+	"GET /oidc/login":                             public,
+	"POST /oidc/token":                            public,
+	"GET /oidc/userinfo":                          public,
+	"POST /oidc/userinfo":                         public,
+	"GET /oidc/end_session":                       public,
+	"POST /oidc/end_session":                      public,
+	"GET /oidc/keys":                              public,
 }
 
 func path(pattern string) string {
@@ -50,7 +61,7 @@ func path(pattern string) string {
 
 // Signed out, only public routes answer; members are refused admin routes.
 func TestRoutesRefuseWhoMayNotCallThem(t *testing.T) {
-	app := newTestApp(t, nil)
+	app := newTestApp(t, withClients)
 	adm := app.setUp(t)
 	mem := app.join(t, adm, "member@kipitid.test", "Member")
 	anon := app.client(t)
@@ -79,9 +90,11 @@ func TestRoutesRefuseWhoMayNotCallThem(t *testing.T) {
 
 // The API has no route routeAccess misses: an unknown one answers not_found, never a handler.
 func TestRouteAccessIsComplete(t *testing.T) {
-	app := newTestApp(t, nil)
+	app := newTestApp(t, withClients)
 	adm := app.setUp(t)
-	for _, route := range []string{"GET /api/admin/users/{id}", "POST /api/me", "GET /api/auth/password/reset"} {
+	for _, route := range []string{"GET /api/admin/users/{id}", "POST /api/me", "GET /api/auth/password/reset",
+		// op serves these too; kipitid doesn't route them.
+		"GET /oidc/authorize/callback", "POST /oidc/revoke", "POST /oidc/introspect", "POST /oidc/login", "GET /oidc/token"} {
 		method, pattern, _ := strings.Cut(route, " ")
 		if _, listed := routeAccess[route]; listed {
 			t.Fatalf("%s is listed", route)

@@ -5,22 +5,27 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/kipit-labs/kipitid/internal/config"
 	httpdelivery "github.com/kipit-labs/kipitid/internal/delivery/http"
+	oidcdelivery "github.com/kipit-labs/kipitid/internal/delivery/oidc"
 	"github.com/kipit-labs/kipitid/internal/domain"
+	"github.com/kipit-labs/kipitid/internal/infrastructure/age"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/security"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/smtp"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/sqlite"
 	"github.com/kipit-labs/kipitid/internal/usecase/auth"
+	"github.com/kipit-labs/kipitid/internal/usecase/provider"
 	"github.com/kipit-labs/kipitid/web/app"
 )
 
@@ -28,10 +33,55 @@ import (
 var version = "dev"
 
 func main() {
-	if err := serve(); err != nil {
+	if err := run(os.Args[1:]); err != nil {
 		slog.Error("fatal", "err", err)
 		os.Exit(1)
 	}
+}
+
+// run serves kipitid, or runs one of its commands.
+func run(args []string) error {
+	switch strings.Join(args, " ") {
+	case "":
+		return serve()
+	case "secret-key":
+		fmt.Println(age.NewIdentity())
+		return nil
+	case "keys rotate":
+		cfg, err := config.Load()
+		if err != nil {
+			return err
+		}
+		return rotateKey(context.Background(), cfg, os.Stdout)
+	}
+	return errors.New("usage: kipitid [secret-key | keys rotate]")
+}
+
+// rotateKey adds a token signing key, which the running server signs with from its next token.
+func rotateKey(ctx context.Context, cfg config.Config, out io.Writer) error {
+	st, err := sqlite.Open(ctx, cfg.DBPath())
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	svc, err := newProvider(cfg, st, slog.Default())
+	if err != nil {
+		return err
+	}
+	id, err := svc.RotateKey(ctx)
+	if err == nil {
+		_, err = fmt.Fprintf(out, "new signing key %s signs from now on; the old one stays published for %s\n", id, provider.KeyGrace)
+	}
+	return err
+}
+
+// newProvider is the OpenID Connect provider's rules, with its signing keys sealed by KIPITID_SECRET_KEY.
+func newProvider(cfg config.Config, st *sqlite.Store, log *slog.Logger) (*provider.Service, error) {
+	crypt, err := age.New(cfg.SecretKey)
+	if err != nil {
+		return nil, err
+	}
+	return provider.NewService(st, crypt, cfg.Clients, log), nil
 }
 
 // openMailer connects to the mail server, or returns nil when none is set.
@@ -142,8 +192,27 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 	if err := authSvc.InitAuth(ctx); err != nil {
 		return nil, nil, err
 	}
+	api := httpdelivery.New(authSvc, cfg, log)
 	mux := http.NewServeMux()
-	mux.Handle("/api/", httpdelivery.New(authSvc, cfg, log))
+	mux.Handle("/api/", api)
 	mux.Handle("/", app.Handler())
+	if len(cfg.Clients) == 0 {
+		log.Info("OpenID Connect off: no KIPITID_CLIENTS")
+	} else {
+		svc, err := newProvider(cfg, st, log)
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := svc.EnsureKey(ctx); err != nil {
+			return nil, nil, err
+		}
+		h, err := oidcdelivery.New(svc, authSvc, oidcdelivery.Options{Issuer: cfg.AppURL, SessionToken: api.SessionToken, Log: log})
+		if err != nil {
+			return nil, nil, err
+		}
+		mux.Handle("/oidc/", h)
+		mux.Handle("GET /.well-known/openid-configuration", h)
+		log.Info("OpenID Connect on", "issuer", cfg.AppURL, "clients", len(cfg.Clients))
+	}
 	return httpdelivery.RealIP(cfg.RealIPHeader, cfg.TrustedProxies, log)(httpdelivery.SecureHeaders(mux, cfg.CookieSecure)), authSvc, nil
 }
