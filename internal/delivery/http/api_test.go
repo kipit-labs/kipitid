@@ -57,6 +57,8 @@ func newAPI(t *testing.T, cfg config.Config, m *mails) *API {
 type req struct {
 	method, path, body, cookie string
 	header                     map[string]string
+	// remote is the client's address, httptest's 192.0.2.1:1234 when empty.
+	remote string
 }
 
 // do sends a request as from http://example.com (httptest's host), JSON when it has a body.
@@ -67,6 +69,9 @@ func do(a *API, r req) *httptest.ResponseRecorder {
 	}
 	for k, v := range r.header {
 		hr.Header.Set(k, v)
+	}
+	if r.remote != "" {
+		hr.RemoteAddr = r.remote
 	}
 	if r.cookie != "" {
 		hr.AddCookie(&http.Cookie{Name: sessionCookie, Value: r.cookie})
@@ -225,6 +230,40 @@ func TestLoginLimiter(t *testing.T) {
 		w = do(a, req{method: "POST", path: "/api/auth/login", body: fmt.Sprintf(`{"email":"a%d@b.c","password":"wrong password"}`, i)})
 	}
 	want(t, "11th failed sign-in", w, http.StatusTooManyRequests, "too_many_attempts")
+}
+
+// A success leaves the IP's failures counted: an attacker with an account of their own would otherwise reset the
+// limiter at will and guess forever.
+func TestLoginLimiterSurvivesSuccess(t *testing.T) {
+	a := newAPI(t, config.Config{}, nil)
+	setUp(t, a)
+	fail := func(i int) *httptest.ResponseRecorder {
+		return do(a, req{method: "POST", path: "/api/auth/login", body: fmt.Sprintf(`{"email":"a%d@b.c","password":"wrong password"}`, i)})
+	}
+	for i := range 9 {
+		want(t, fmt.Sprint("failure ", i), fail(i), http.StatusUnauthorized, "invalid_credentials")
+	}
+	ok := `{"email":"admin@b.c","password":"` + pw + `"}`
+	if w := do(a, req{method: "POST", path: "/api/auth/login", body: ok}); w.Code != http.StatusOK {
+		t.Fatalf("own account: %d %s", w.Code, w.Body)
+	}
+	want(t, "10th failure", fail(9), http.StatusUnauthorized, "invalid_credentials")
+	want(t, "after 10 failures, even the right password", do(a, req{method: "POST", path: "/api/auth/login", body: ok}),
+		http.StatusTooManyRequests, "too_many_attempts")
+}
+
+// An IPv6 subscriber holds a whole /64: its addresses share one count.
+func TestLoginLimiterIPv6Network(t *testing.T) {
+	a := newAPI(t, config.Config{}, nil)
+	for i := range 10 {
+		w := do(a, req{method: "POST", path: "/api/auth/login", remote: fmt.Sprintf("[2001:db8:1:2::%x]:1234", i+1),
+			body: fmt.Sprintf(`{"email":"a%d@b.c","password":"wrong password"}`, i)})
+		want(t, fmt.Sprint("failure ", i), w, http.StatusUnauthorized, "invalid_credentials")
+	}
+	want(t, "same /64", do(a, req{method: "POST", path: "/api/auth/login", remote: "[2001:db8:1:2:ffff::1]:1234",
+		body: `{"email":"z@b.c","password":"wrong password"}`}), http.StatusTooManyRequests, "too_many_attempts")
+	want(t, "another /64", do(a, req{method: "POST", path: "/api/auth/login", remote: "[2001:db8:1:3::1]:1234",
+		body: `{"email":"z@b.c","password":"wrong password"}`}), http.StatusUnauthorized, "invalid_credentials")
 }
 
 // Asking for reset emails is limited per IP whether or not the email has an account.

@@ -66,7 +66,7 @@ func (a *API) logout(w http.ResponseWriter, r *http.Request) {
 
 // forgotPassword emails a reset link. Every request counts against the IP, found or not: each may send an email.
 func (a *API) forgotPassword(w http.ResponseWriter, r *http.Request) {
-	ip := clientIP(r)
+	ip := clientNet(r)
 	if !a.resets.allow(r.Context(), ip) {
 		tooMany(w)
 		return

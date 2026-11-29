@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"net/netip"
 	"time"
 )
 
@@ -47,6 +48,20 @@ type AuditRepository interface {
 	ListAudit(ctx context.Context, before string, limit int) ([]AuditEvent, error)
 	// FailedSignIns counts the failed sign-ins on email since since, back to its last sign-in or password reset.
 	FailedSignIns(ctx context.Context, email string, since time.Time) (int, error)
+}
+
+// NetOf is the network failures from ip count against: an IPv4 address itself, or an IPv6 address's /64, which one
+// subscriber usually holds whole and can pick any address in.
+func NetOf(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	if a = a.Unmap(); a.Is4() {
+		return a.String()
+	}
+	p, _ := a.Prefix(64)
+	return p.String()
 }
 
 // Client is who makes a request, recorded on the sessions it starts and the events it causes.
