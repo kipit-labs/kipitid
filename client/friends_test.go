@@ -295,3 +295,32 @@ func TestImportRetriedKeepsUnfriending(t *testing.T) {
 		t.Errorf("unfriending undone: kipitid %q, the app %q", e.kipitid(), e.friendshipOf("app-ana", "app-bo"))
 	}
 }
+
+// An app that lost its cursor (its database restored from an old backup) syncs from nothing again, its old copy
+// importing nothing: a friendship removed since stays removed. A user linked after that still brings theirs.
+func TestImportAfterLostCursor(t *testing.T) {
+	e := newFriendsEnv(t, "ana", "bo")
+	ctx := context.Background()
+	e.linked("ana", "bo")
+	e.befriend(t, "app-ana", "app-bo", true)
+	if err := e.p.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.friends.RemoveFriend(ctx, "app-ana", "app-bo"); err != nil {
+		t.Fatal(err)
+	}
+	e.befriend(t, "app-ana", "app-bo", true) // the backup's copy
+	e.app.cursor = client.Cursor{}
+	if err := e.p.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if e.kipitid() != "" || e.friendshipOf("app-ana", "app-bo") != "" {
+		t.Errorf("brought back: kipitid %q, the app %q", e.kipitid(), e.friendshipOf("app-ana", "app-bo"))
+	}
+	// The resync took everyone of the copy as imported; Bo then links his old account, which asked Ana: Linked
+	// still carries it over.
+	e.befriend(t, "app-bo", "app-ana", false)
+	if n, err := e.p.Linked(ctx, "app-bo"); n != 1 || err != nil || e.kipitid() != "bo>ana" {
+		t.Errorf("Linked = %d, %v; kipitid %q", n, err, e.kipitid())
+	}
+}
