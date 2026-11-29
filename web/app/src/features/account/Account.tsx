@@ -1,0 +1,103 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { LogOut } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { VisibilityPicker } from "@kipit-labs/social";
+import { Button } from "@kipit-labs/kipitidy/button";
+import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
+import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
+import { Section } from "@kipit-labs/kipitidy/section";
+import { Segmented, SegmentedItem } from "@kipit-labs/kipitidy/segmented";
+
+import { currentLanguage, isLanguage, setLanguage } from "@/i18n";
+import { api, type User } from "@/lib/api";
+import { useMe, useSetMe } from "@/lib/auth";
+
+import { PageTitle } from "@/features/layout/Layout";
+import { DeleteAccount } from "./DeleteAccount";
+import { PasswordCard } from "./PasswordCard";
+import { Sessions } from "./Sessions";
+
+/** The signed-in person's own account: profile, password, sessions, sign out, deletion. */
+export function Account() {
+  const { t } = useTranslation();
+  const me = useMe();
+  const qc = useQueryClient();
+  const logout = useMutation({ mutationFn: api.logout, onSuccess: () => qc.resetQueries() });
+  return (
+    <>
+      <PageTitle>{t("account.title")}</PageTitle>
+      <div className="space-y-4">
+        <Profile me={me} />
+        <PasswordCard />
+        <Sessions />
+        <Button variant="outline" className="w-full" loading={logout.isPending} onClick={() => logout.mutate()}>
+          <LogOut data-icon="inline-start" />
+          {t("account.signOut")}
+        </Button>
+        <DeleteAccount />
+      </div>
+    </>
+  );
+}
+
+function Profile({ me }: { me: User }) {
+  const { t } = useTranslation();
+  const setMe = useSetMe();
+  const [name, setName] = useState(me.name);
+  const update = useMutation({
+    meta: { error: t("account.saveFailed") },
+    mutationFn: api.updateMe,
+    onSuccess: (user) => {
+      setMe(user);
+      if (isLanguage(user.language)) setLanguage(user.language);
+    },
+  });
+  const saveName = () => name.trim() !== me.name && update.mutate({ name });
+  return (
+    <Section
+      title={
+        <span className="flex items-center gap-3">
+          <PersonAvatar person={me} className="size-10" />
+          {t("account.profile")}
+        </span>
+      }
+      description={me.email}
+    >
+      <FloatingInput
+        label={t("auth.name")}
+        autoComplete="name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={saveName}
+        onKeyDown={(e) => e.key === "Enter" && saveName()}
+      />
+      <Setting label={t("account.language")}>
+        <Segmented value={me.language || currentLanguage()} onValueChange={(v) => v && update.mutate({ language: v as User["language"] })}>
+          <SegmentedItem value="en">English</SegmentedItem>
+          <SegmentedItem value="fr">Français</SegmentedItem>
+        </Segmented>
+      </Setting>
+      <Setting label={t("account.unit")} hint={t("account.unitHint")}>
+        <Segmented value={me.unit} onValueChange={(v) => v && update.mutate({ unit: v as User["unit"] })}>
+          <SegmentedItem value="kg">kg</SegmentedItem>
+          <SegmentedItem value="lb">lb</SegmentedItem>
+        </Segmented>
+      </Setting>
+      <VisibilityPicker legend={t("account.visibility")} of="profile" value={me.visibility} onChange={(visibility) => update.mutate({ visibility })} />
+    </Section>
+  );
+}
+
+/** A labelled control on one line. */
+function Setting({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={label} className="flex items-center justify-between gap-4">
+      <div>
+        <p className="text-sm font-medium">{label}</p>
+        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      </div>
+      {children}
+    </div>
+  );
+}
