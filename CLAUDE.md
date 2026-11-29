@@ -6,6 +6,9 @@ The repo will hold the kipitid server (one Go binary, SQLite, the React app embe
 the apps import, each with its own `go.mod` so an app pulls in nothing else:
 - `social/`: the friend, visibility, kudos and comment rules (`social`), the contract every storage adapter passes and
   an in-memory store (`socialtest`), the shared `/api/social/*` routes (`socialhttp`).
+- `web/social/`: `@kipit-labs/social`, the React UI on those routes; its JSON types are generated from `social` (tygo),
+  so a changed JSON field means `pnpm types` there. Done when its `typecheck`, `lint`, `test`, `build` and
+  `types:check` scripts pass.
 - `client/`: connecting an app to kipitid (later).
 
 ## Rules
