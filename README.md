@@ -21,6 +21,35 @@ friendships and profiles the apps share, with an event log they sync from; the a
 come after. See
 [docs/design.md](docs/design.md).
 
+## Screenshots
+
+<table>
+  <tr>
+    <td width="25%"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/signin-dark.png">
+  <img alt="The sign-in page: email and password, a passkey button, and buttons to continue with Authentik or Google" src="docs/screenshots/signin-light.png">
+</picture></td>
+    <td width="25%"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/security-dark.png">
+  <img alt="The account page: a passkey, the authenticator app turned on with 10 recovery codes left, and the devices signed in, each with a sign-out button" src="docs/screenshots/security-light.png">
+</picture></td>
+    <td width="25%"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/users-dark.png">
+  <img alt="The admin's people: each account with its email, the admin and 2FA badges, and one banned with its reason" src="docs/screenshots/users-light.png">
+</picture></td>
+    <td width="25%"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/audit-dark.png">
+  <img alt="The audit log: sign-ins with how they passed, failed sign-ins, a ban, an invite and providers added, each with its time, IP address and device" src="docs/screenshots/audit-light.png">
+</picture></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Password, passkey or a provider</sub></td>
+    <td align="center"><sub>Passkeys, authenticator app, sessions</sub></td>
+    <td align="center"><sub>People, with their second factor and bans</sub></td>
+    <td align="center"><sub>Every security event, audited</sub></td>
+  </tr>
+</table>
+
 ## The server
 
 One Go binary with the React app embedded, on SQLite. Clean architecture: `internal/domain` (entities, ports, errors),
