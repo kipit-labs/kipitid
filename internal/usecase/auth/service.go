@@ -42,6 +42,8 @@ type Options struct {
 	Passkeys domain.WebAuthn
 	// Now is the clock, time.Now when nil.
 	Now func() time.Time
+	// Secrets seals the TOTP secrets as stored (KIPITID_SECRET_KEY); nil turns authenticator apps off.
+	Secrets domain.Encryption
 }
 
 // Service signs people up and in: the first admin, invites, sessions, passwords, and each user's own settings.

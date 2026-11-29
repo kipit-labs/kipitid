@@ -292,6 +292,7 @@
     "not_found": "Introuvable.",
     "conflict": "Ça existe déjà.",
     "invalid": "Saisie invalide.",
-    "internal": "Une erreur est survenue sur le serveur."
+    "internal": "Une erreur est survenue sur le serveur.",
+    "totp_needs_key": "Les applications d'authentification sont désactivées sur ce serveur : son admin doit définir KIPITID_SECRET_KEY."
   }
 }

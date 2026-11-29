@@ -36,7 +36,8 @@ type Config struct {
 	SMTP *SMTP
 	// Clients are the apps signing in through kipitid (KIPITID_CLIENTS); none turns OpenID Connect off.
 	Clients []domain.OIDCClient
-	// SecretKey is the age identity sealing the token signing keys, required with Clients.
+	// SecretKey is the age identity sealing the token signing keys and the authenticator apps' secrets, required with
+	// Clients; without it, authenticator apps are off.
 	SecretKey string
 
 	// Version is the running build (set by main, not the environment).

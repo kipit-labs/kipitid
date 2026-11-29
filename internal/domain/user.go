@@ -36,7 +36,7 @@ type User struct {
 	BannedAt  *time.Time `json:"bannedAt,omitempty"`
 	BanReason string     `json:"banReason,omitempty"`
 	CreatedAt time.Time  `json:"createdAt"`
-	// TOTPSecret is the authenticator app's key (base32), "" while TOTP is off.
+	// TOTPSecret is the authenticator app's key, sealed (Encryption, base64), "" while TOTP is off.
 	TOTPSecret string `json:"-"`
 	// MFA is whether the account has a second factor: TOTP or a passkey. Read only, from TOTPSecret and the passkeys.
 	MFA bool `json:"mfa"`

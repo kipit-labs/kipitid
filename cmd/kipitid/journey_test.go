@@ -98,7 +98,7 @@ func (a *testApp) lastLink(t *testing.T, to string) string {
 func newTestApp(t *testing.T, set func(*config.Config)) *testApp {
 	t.Helper()
 	ctx := context.Background()
-	cfg := config.Config{SetupToken: setupToken, AppURL: "http://kipitid.test", DataDir: t.TempDir()}
+	cfg := config.Config{SetupToken: setupToken, AppURL: "http://kipitid.test", DataDir: t.TempDir(), SecretKey: secretKey}
 	st, err := sqlite.Open(ctx, cfg.DBPath())
 	if err != nil {
 		t.Fatal(err)
