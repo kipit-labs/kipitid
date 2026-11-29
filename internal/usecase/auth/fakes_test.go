@@ -220,6 +220,10 @@ func (f *fakeRepos) DeleteSession(_ context.Context, tokenHash string) error {
 	return nil
 }
 
+func (f *fakeRepos) ExpireSession(ctx context.Context, tokenHash string) error {
+	return f.DeleteSession(ctx, tokenHash)
+}
+
 func (f *fakeRepos) DeleteSessionByID(_ context.Context, userID, id string) error {
 	for h, s := range f.sessions {
 		if s.UserID == userID && s.ID == id {
