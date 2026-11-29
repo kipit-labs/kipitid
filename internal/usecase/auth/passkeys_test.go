@@ -79,7 +79,8 @@ func TestPasskeys(t *testing.T) {
 	if err := e.svc.DeletePasskey(ctx, ana, sess, p.ID, pw); err != nil {
 		t.Fatal(err)
 	}
-	if !hasKind(e.repos.audit, domain.AuditPasskeyAdded, "Phone") || !hasKind(e.repos.audit, domain.AuditPasskeyRemoved, "Pixel") {
+	if !hasKind(e.repos.audit, domain.AuditPasskeyAdded, "Phone") || !hasKind(e.repos.audit, domain.AuditPasskeyRemoved, "Pixel") ||
+		!hasKind(e.repos.audit, domain.AuditPasskeyRenamed, "Pixel") {
 		t.Errorf("audit = %+v", e.repos.audit)
 	}
 }

@@ -105,8 +105,8 @@ about at start.
   factor, in an HttpOnly `kipitid_mfa` cookie (so it is bound to that browser), one per account at a time. Wrong codes count like wrong passwords: 5 in 15 minutes from one network lock the second step of
   that account there, and 20 in an hour from anywhere lock it for every browser but the account's known devices
   (`mfa_locked`), so whoever has the password can't lock the owner out; a new password (changed or reset) doesn't
-  clear them. Every enrolment, removal, use of a recovery code, failure and step-up is
-  audited.
+  clear them. Every enrolment, rename, removal, use of a recovery code, failure, step-up, right password waiting for
+  its second factor (`sign_in_pending`) and copied passkey refused (`passkey_cloned`) is audited.
 - **Sessions remember how they signed in** (RFC 8176 `amr`): `pwd`, then `otp` (app or recovery code) or `hwk` / `swk`
   (a passkey kept on one device / synced), and `mfa` once a second factor passed, with the time it last did.
 - **Admins:** the `/api/admin/*` routes answer `403 mfa_setup_required` to an admin without a second factor, and

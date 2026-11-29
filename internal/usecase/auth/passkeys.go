@@ -107,7 +107,11 @@ func (s *Service) RenamePasskey(ctx context.Context, me domain.User, sess domain
 	if err := s.changeFactors(ctx, me, sess, nil); err != nil {
 		return err
 	}
-	return s.repos.RenamePasskey(ctx, me.ID, id, name)
+	if err := s.repos.RenamePasskey(ctx, me.ID, id, name); err != nil {
+		return err
+	}
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditPasskeyRenamed, Email: me.Email, Detail: name})
+	return nil
 }
 
 // DeletePasskey removes one of the user's passkeys, once they give their password in a session that passed a second

@@ -97,6 +97,9 @@ func TestTOTPEnrollAndSignIn(t *testing.T) {
 	is(t, "twice", err, ErrTOTPOn)
 
 	step := e.secondStep(t, "ana@b.c")
+	if !hasKind(e.repos.audit, domain.AuditSignInPending, "") {
+		t.Errorf("a right password waiting for the second factor isn't logged: %v", e.repos.kinds())
+	}
 	if !slices.Equal(step.Methods, []string{"totp", "recovery"}) {
 		t.Errorf("methods = %v", step.Methods)
 	}
