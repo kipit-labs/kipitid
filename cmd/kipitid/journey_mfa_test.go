@@ -47,11 +47,11 @@ func TestJourneyTOTP(t *testing.T) {
 	}
 	want(t, "sign out", ana.do("POST", "/api/auth/logout", nil, nil), http.StatusNoContent)
 
-	wantSecondStep(t, login(ana, "ana@kipitid.test"), "totp")
+	wantSecondStep(t, login(ana, "ana@kipitid.test"), "totp", "recovery")
 	want(t, "no session yet", ana.do("GET", "/api/me", nil, nil), http.StatusUnauthorized, "signed_out")
 	var state struct{ MFA []string }
 	ana.do("GET", "/api/auth/state", nil, &state)
-	if !slices.Equal(state.MFA, []string{"totp"}) {
+	if !slices.Equal(state.MFA, []string{"totp", "recovery"}) {
 		t.Errorf("state = %+v", state)
 	}
 	want(t, "the code that turned it on", ana.do("POST", "/api/auth/mfa", map[string]string{"code": ana.used}, nil), http.StatusBadRequest, "code_used")
@@ -64,10 +64,10 @@ func TestJourneyTOTP(t *testing.T) {
 	}
 
 	phone := app.client(t)
-	wantSecondStep(t, login(phone, "ana@kipitid.test"), "totp")
+	wantSecondStep(t, login(phone, "ana@kipitid.test"), "totp", "recovery")
 	want(t, "recovery code", phone.do("POST", "/api/auth/mfa", map[string]string{"code": strings.ToUpper(codes[0])}, nil), http.StatusOK)
 	laptop := app.client(t)
-	wantSecondStep(t, login(laptop, "ana@kipitid.test"), "totp")
+	wantSecondStep(t, login(laptop, "ana@kipitid.test"), "totp", "recovery")
 	want(t, "the same recovery code", laptop.do("POST", "/api/auth/mfa", map[string]string{"code": codes[0]}, nil), http.StatusBadRequest, "wrong_code")
 	ana.do("GET", "/api/me/mfa", nil, &st)
 	if st.RecoveryCodes != 9 {
@@ -92,7 +92,7 @@ func TestJourneySecondStepLockout(t *testing.T) {
 	app := newTestApp(t, nil)
 	admin := app.setUp(t)
 	thief := app.client(t)
-	wantSecondStep(t, login(thief, "admin@kipitid.test"), "totp")
+	wantSecondStep(t, login(thief, "admin@kipitid.test"), "totp", "recovery")
 	for range 5 {
 		want(t, "guess", thief.do("POST", "/api/auth/mfa", map[string]string{"code": "123456"}, nil), http.StatusBadRequest, "wrong_code")
 	}
@@ -122,7 +122,7 @@ func TestJourneyStepUp(t *testing.T) {
 	// A new sign-in with the second factor counts the same.
 	app.clock.advance(15 * time.Minute)
 	other := app.client(t)
-	wantSecondStep(t, login(other, "admin@kipitid.test"), "totp")
+	wantSecondStep(t, login(other, "admin@kipitid.test"), "totp", "recovery")
 	want(t, "code", other.do("POST", "/api/auth/mfa", map[string]string{"code": app.code(admin)}, nil), http.StatusOK)
 	want(t, "signed in with it", other.do("GET", "/api/admin/audit", nil, nil), http.StatusOK)
 }
@@ -192,7 +192,7 @@ func TestJourneySignOutAtSecondStep(t *testing.T) {
 	app := newTestApp(t, nil)
 	admin := app.setUp(t)
 	b := app.client(t)
-	wantSecondStep(t, login(b, "admin@kipitid.test"), "totp")
+	wantSecondStep(t, login(b, "admin@kipitid.test"), "totp", "recovery")
 	u, _ := url.Parse(app.url)
 	kept := b.http.Jar.Cookies(u)
 	want(t, "sign out", b.do("POST", "/api/auth/logout", nil, nil), http.StatusNoContent)

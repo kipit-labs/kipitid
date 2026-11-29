@@ -99,9 +99,10 @@ about at start.
   once the account has one, a second factor passed within the last 15 minutes too (`step_up_required`, then
   `POST /api/me/mfa`), so a stolen session and password can't swap one in. The first factor added signs out the other
   sessions, as a new password does; it counts as passed in this session.
-- **Second step:** a right password on an account with a second factor answers `202 {mfa: ["totp"|"passkey"]}` and
-  no session; the sign-in waits 5 minutes for the second factor, in an HttpOnly `kipitid_mfa` cookie (so it is bound
-  to that browser). Wrong codes count like wrong passwords: 5 in 15 minutes from one network lock the second step of
+- **Second step:** a right password on an account with a second factor answers `202 {mfa: [...]}` and no session:
+  what can finish it, `totp` (when the server can check the app's codes), `recovery` (while recovery codes are left)
+  and `passkey` (when passkeys are on); with none, `403 mfa_unavailable`. The sign-in waits 5 minutes for the second
+  factor, in an HttpOnly `kipitid_mfa` cookie (so it is bound to that browser), one per account at a time. Wrong codes count like wrong passwords: 5 in 15 minutes from one network lock the second step of
   that account there, and 20 in an hour from anywhere lock it for every browser but the account's known devices
   (`mfa_locked`), so whoever has the password can't lock the owner out; a new password (changed or reset) doesn't
   clear them. Every enrolment, removal, use of a recovery code, failure and step-up is

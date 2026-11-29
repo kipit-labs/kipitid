@@ -48,13 +48,13 @@ func TestSecondStep(t *testing.T) {
 	login := `{"email":"admin@b.c","password":"` + pw + `"}`
 	w := do(a, req{method: "POST", path: "/api/auth/login", body: login})
 	pending := cookieOf(w, mfaCookie)
-	if w.Code != http.StatusAccepted || w.Body.String() != `{"mfa":["totp"]}`+"\n" || cookieOf(w, sessionCookie) != nil || cookieOf(w, deviceCookie) != nil ||
+	if w.Code != http.StatusAccepted || w.Body.String() != `{"mfa":["totp","recovery"]}`+"\n" || cookieOf(w, sessionCookie) != nil || cookieOf(w, deviceCookie) != nil ||
 		pending == nil || !pending.HttpOnly || pending.MaxAge != int(auth.SecondStepTTL.Seconds()) {
 		t.Fatalf("login: %d %s %v", w.Code, w.Body, w.Result().Cookies())
 	}
 	withPending := map[string]string{"Cookie": pending.Name + "=" + pending.Value}
 	w = do(a, req{method: "GET", path: "/api/auth/state", header: withPending})
-	if !strings.Contains(w.Body.String(), `"mfa":["totp"]`) || !strings.Contains(w.Body.String(), `"passkeys":true`) {
+	if !strings.Contains(w.Body.String(), `"mfa":["totp","recovery"]`) || !strings.Contains(w.Body.String(), `"passkeys":true`) {
 		t.Errorf("state: %s", w.Body)
 	}
 	want(t, "another browser", do(a, req{method: "POST", path: "/api/auth/mfa", body: `{"code":"123456"}`}), http.StatusUnauthorized, "sign_in_expired")
@@ -87,7 +87,7 @@ func TestStateWhileSignedInAgain(t *testing.T) {
 	enroll(t, a, session)
 	pending := cookieOf(do(a, req{method: "POST", path: "/api/auth/login", body: `{"email":"admin@b.c","password":"` + pw + `"}`, cookie: session}), mfaCookie)
 	w := do(a, req{method: "GET", path: "/api/auth/state", cookie: session, header: map[string]string{"Cookie": pending.Name + "=" + pending.Value}})
-	if !strings.Contains(w.Body.String(), `"mfa":["totp"]`) || !strings.Contains(w.Body.String(), `"user":`) {
+	if !strings.Contains(w.Body.String(), `"mfa":["totp","recovery"]`) || !strings.Contains(w.Body.String(), `"user":`) {
 		t.Errorf("state: %s", w.Body)
 	}
 }
