@@ -245,9 +245,33 @@ func (e *friendsEnv) friendshipOf(a, b string) string {
 	return s
 }
 
+// An accepted friendship keeps who asked: the import lists each linked user's connections, and the pair comes first
+// from whichever of the two the app lists first (copyApp sorts them), the addressee here.
+func TestImportKeepsRequester(t *testing.T) {
+	e := newFriendsEnv(t, "ana", "cy", "dee")
+	ctx := context.Background()
+	e.linked("ana", "cy")
+	e.befriend(t, "app-cy", "app-ana", true)
+	if err := e.p.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.kipitid(); got != "cy>ana+" {
+		t.Errorf("kipitid after the first sync: %q", got)
+	}
+	e.app.users["dee"] = user("dee", "Dee")
+	e.repo.AddPersonWithID("app-dee", "dee", social.VisibilityFriends)
+	e.befriend(t, "app-cy", "app-dee", true)
+	if _, err := e.p.Linked(ctx, "app-dee"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.kipitid(); got != "cy>ana+ cy>dee+" {
+		t.Errorf("after Linked: %q", got)
+	}
+}
+
 // The import stops with the app's storage failing, and the first sync tries again.
 func TestImportFriendshipsFailures(t *testing.T) {
-	for _, method := range []string{"Subjects", "UserID", "Subject", "Subject app-bo", "ListConnections"} {
+	for _, method := range []string{"Subjects", "UserID", "Subject", "Subject app-bo", "ListConnections", "GetFriendship"} {
 		t.Run(method, func(t *testing.T) {
 			e := newFriendsEnv(t, "ana", "bo")
 			e.linked("ana", "bo")

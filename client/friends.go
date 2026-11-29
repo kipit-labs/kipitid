@@ -139,7 +139,15 @@ func (p *Puller) importFriendships(ctx context.Context, ids []string, linked boo
 			}
 			seen[pairKey(me, other)] = true
 			f := Friendship{Requester: me, Addressee: other, Accepted: c.Relation == social.RelationFriends}
-			if c.Relation == social.RelationIncoming {
+			asked := c.Relation != social.RelationIncoming
+			if f.Accepted { // a connection doesn't say who asked once accepted
+				have, err := p.repo.GetFriendship(ctx, id, c.Person.ID)
+				if err != nil {
+					return 0, err
+				}
+				asked = have.RequesterID == id
+			}
+			if !asked {
 				f.Requester, f.Addressee = other, me
 			}
 			fs = append(fs, f)
