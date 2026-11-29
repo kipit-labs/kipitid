@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -180,7 +181,7 @@ func TestItems(t *testing.T) {
 // apps that register each route behind their own middleware.
 func TestRoutes(t *testing.T) {
 	w := newWorld(t)
-	routes := append(socialhttp.Routes, socialhttp.ItemRoutes("/api/hikes/{id}")...)
+	routes := slices.Concat(socialhttp.Routes, socialhttp.ItemRoutes("/api/hikes/{id}"))
 	if len(routes) != 9 {
 		t.Fatalf("%d routes: %v", len(routes), routes)
 	}
