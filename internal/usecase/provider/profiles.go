@@ -1,0 +1,61 @@
+package provider
+
+import (
+	"slices"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
+)
+
+// Profile is what a kind of app may do. The set is closed, in code: a client picks one by name ("profile"), and the
+// rest of kipitid asks the client's profile, never its id.
+type Profile struct {
+	// Scopes are the scopes the app may get.
+	Scopes []string
+	// API is /api/v1: the app reads the world and acts as the user it names, with its secret.
+	API bool
+	// Poke is a poke URL: kipitid makes requests the app chose.
+	Poke bool
+}
+
+// Profiles are the profiles, by the name a client gives.
+var Profiles = map[string]Profile{
+	// Any OpenID Connect app: sign-in only.
+	"oidc": {Scopes: []string{"openid", "profile", "email", ScopeGroups}},
+	// A first-party kipit app: the kipit scope, the sync and the writes.
+	"kipit": {Scopes: []string{"openid", "profile", "email", ScopeGroups, ScopeKipit}, API: true, Poke: true},
+}
+
+// ProfileOf is client c's profile. A client without one is kipit, as every client was before profiles (until 1.0,
+// when it is refused at start); a name kipitid doesn't know gets nothing.
+func ProfileOf(c domain.OIDCClient) Profile {
+	if c.Profile == "" {
+		return Profiles["kipit"]
+	}
+	return Profiles[c.Profile]
+}
+
+// Allows reports whether the profile may get scope.
+func (p Profile) Allows(scope string) bool { return slices.Contains(p.Scopes, scope) }
+
+// CheckApp accepts the secret of a client that may call /api/v1 (CheckSecret); another client's right secret is
+// domain.ErrFirstPartyOnly, checked after the secret so that only the app itself learns it.
+func (s *Service) CheckApp(id, secret string) error {
+	if err := s.CheckSecret(id, secret); err != nil {
+		return err
+	}
+	if !ProfileOf(s.clients[id]).API {
+		return domain.ErrFirstPartyOnly
+	}
+	return nil
+}
+
+// World reports whether a kipit app is among the clients: the kipit parts (/api/v1, the changes endpoint, the kipit
+// scope) are on only then.
+func (s *Service) World() bool {
+	for _, c := range s.clients {
+		if ProfileOf(c).API {
+			return true
+		}
+	}
+	return false
+}

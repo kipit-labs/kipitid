@@ -306,6 +306,7 @@
     "user_banned": "This user is banned.",
     "import_too_large": "An import takes 5000 friendships at most: send them in parts.",
     "invalid_client": "This app's credentials are refused.",
+    "first_party_only": "Only kipit apps may call this API: this app signs people in, nothing more.",
     "generic": "Something went wrong",
     "network": "Can't reach the server. Check your connection.",
     "signed_out": "Sign in first.",
