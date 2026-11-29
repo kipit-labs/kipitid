@@ -1,0 +1,70 @@
+package http
+
+import (
+	"net/http"
+)
+
+func (a *API) users(w http.ResponseWriter, r *http.Request) {
+	us, err := a.auth.Users(r.Context(), user(r))
+	reply(a, w, http.StatusOK, us, err)
+}
+
+// passwordLink hands an admin a link where the user chooses a new password, emailed too when send is set.
+func (a *API) passwordLink(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Send bool `json:"send"`
+	}
+	if !decode(w, r, &b) {
+		return
+	}
+	link, sent, err := a.auth.PasswordLink(r.Context(), user(r), r.PathValue("id"), b.Send)
+	reply(a, w, http.StatusOK, map[string]any{"link": link, "emailSent": sent}, err)
+}
+
+func (a *API) ban(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Reason string `json:"reason"`
+	}
+	if decode(w, r, &b) {
+		noContent(a, w, a.auth.Ban(r.Context(), user(r), r.PathValue("id"), b.Reason))
+	}
+}
+
+func (a *API) unban(w http.ResponseWriter, r *http.Request) {
+	noContent(a, w, a.auth.Unban(r.Context(), user(r), r.PathValue("id")))
+}
+
+func (a *API) addToGroup(w http.ResponseWriter, r *http.Request) {
+	noContent(a, w, a.auth.SetGroup(r.Context(), user(r), r.PathValue("id"), r.PathValue("group"), true))
+}
+
+func (a *API) removeFromGroup(w http.ResponseWriter, r *http.Request) {
+	noContent(a, w, a.auth.SetGroup(r.Context(), user(r), r.PathValue("id"), r.PathValue("group"), false))
+}
+
+func (a *API) listInvites(w http.ResponseWriter, r *http.Request) {
+	list, err := a.auth.ListInvites(r.Context(), user(r))
+	reply(a, w, http.StatusOK, list, err)
+}
+
+func (a *API) createInvite(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Email string `json:"email"`
+		Send  bool   `json:"send"`
+	}
+	if !decode(w, r, &b) {
+		return
+	}
+	i, err := a.auth.CreateInvite(r.Context(), user(r), b.Email, b.Send)
+	reply(a, w, http.StatusCreated, i, err)
+}
+
+func (a *API) deleteInvite(w http.ResponseWriter, r *http.Request) {
+	noContent(a, w, a.auth.DeleteInvite(r.Context(), user(r), r.PathValue("id")))
+}
+
+// audit is a page of the security events, newest first; ?before= an event ID continues it.
+func (a *API) audit(w http.ResponseWriter, r *http.Request) {
+	evs, err := a.auth.Audit(r.Context(), user(r), r.URL.Query().Get("before"))
+	reply(a, w, http.StatusOK, evs, err)
+}

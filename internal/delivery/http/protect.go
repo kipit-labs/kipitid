@@ -1,0 +1,164 @@
+package http
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"net/url"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
+	"github.com/kipit-labs/kipitid/internal/usecase/auth"
+)
+
+const sessionCookie = "kipitid_session"
+
+// publicRoutes are reachable without a session.
+var publicRoutes = map[string]bool{
+	"GET /api/health":                true,
+	"GET /api/auth/state":            true,
+	"POST /api/auth/setup":           true,
+	"POST /api/auth/login":           true,
+	"POST /api/auth/register":        true,
+	"POST /api/auth/logout":          true,
+	"POST /api/auth/password/forgot": true,
+	"POST /api/auth/password/reset":  true, // the reset token is the credential
+	"POST /api/invites/accept":       true, // the invite token is the credential
+}
+
+type signedInKey struct{}
+
+// signedIn is who protect found on the request, and the session they came with.
+type signedIn struct {
+	user    domain.User
+	session domain.Session
+}
+
+func current(r *http.Request) signedIn {
+	s, _ := r.Context().Value(signedInKey{}).(signedIn)
+	return s
+}
+
+// user is the signed-in user protect put on the request.
+func user(r *http.Request) domain.User { return current(r).user }
+
+// protect refuses cross-origin mutations, records the client on the request, and requires a session on every
+// route but publicRoutes. Nothing under /api is cached: it is all someone's account.
+func (a *API) protect(mux *http.ServeMux) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if !sameOrigin(r) {
+			writeError(w, http.StatusForbidden, "cross_origin", "cross-origin request refused", nil)
+			return
+		}
+		r = r.WithContext(domain.WithClient(r.Context(), domain.Client{UserAgent: r.UserAgent(), IP: clientIP(r)}))
+		_, pattern := mux.Handler(r)
+		if publicRoutes[pattern] {
+			mux.ServeHTTP(w, r)
+			return
+		}
+		u, sess, err := a.auth.Authenticate(r.Context(), sessionToken(r))
+		if err != nil {
+			a.fail(w, err)
+			return
+		}
+		mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), signedInKey{}, signedIn{u, sess})))
+	})
+}
+
+// sameOrigin rejects state-changing requests from another origin. SameSite=Lax keeps the cookie off cross-site
+// posts, but a sibling app (trek.example.com next to id.example.com) is same-site: the Origin must be this host
+// exactly, and browsers that say where a request comes from (Sec-Fetch-Site) must say same-origin.
+func sameOrigin(r *http.Request) bool {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return true
+	}
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+		return false
+	}
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true // non-browser client
+	}
+	u, err := url.Parse(origin)
+	return err == nil && u.Host == r.Host
+}
+
+func sessionToken(r *http.Request) string {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+
+// setSessionCookie is HttpOnly (scripts never see it), Secure behind HTTPS, and SameSite=Lax: sent when an app
+// sends the browser here, never on another site's requests.
+func (a *API) setSessionCookie(w http.ResponseWriter, token string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookie,
+		Value:    token,
+		Path:     "/",
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   a.cfg.CookieSecure,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// limited runs a credential check under the per-IP failure limiter: check returns the session token to set, and
+// its failures count against the IP.
+func (a *API) limited(w http.ResponseWriter, r *http.Request, body any, check func() (any, string, error), status int) {
+	ip := clientIP(r)
+	if !a.limiter.allow(r.Context(), ip) {
+		tooMany(w)
+		return
+	}
+	if !decode(w, r, body) {
+		return
+	}
+	v, token, err := check()
+	if err != nil {
+		a.limiter.fail(r.Context(), ip)
+		a.fail(w, err)
+		return
+	}
+	a.limiter.reset(ip)
+	a.setSessionCookie(w, token, int(auth.SessionTTL.Seconds()))
+	writeJSON(w, status, v)
+}
+
+// checked runs check, which needs the user's password, under the per-IP failure limiter: a wrong password counts.
+func (a *API) checked(w http.ResponseWriter, r *http.Request, body any, check func() error) bool {
+	ip := clientIP(r)
+	if !a.limiter.allow(r.Context(), ip) {
+		tooMany(w)
+		return false
+	}
+	if !decode(w, r, body) {
+		return false
+	}
+	if err := check(); err != nil {
+		if errors.Is(err, auth.ErrWrongPassword) {
+			a.limiter.fail(r.Context(), ip)
+		}
+		a.fail(w, err)
+		return false
+	}
+	return true
+}
+
+func tooMany(w http.ResponseWriter) {
+	writeError(w, http.StatusTooManyRequests, "too_many_attempts", "too many attempts, try again later", nil)
+}
+
+// clientIP is the address failures count against; RealIP already replaced RemoteAddr with the client's when a
+// trusted proxy sent the request.
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
