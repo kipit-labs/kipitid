@@ -56,3 +56,23 @@ test("an app asking for a fresh sign-in gets kipitid's sign-in, signed in or not
   await signIn(page, account.email, PASSWORD);
   await expect(page.getByText(`Signed in as ${account.name} (${account.email})`)).toBeVisible();
 });
+
+test("a name changed on kipitid reaches the app, which kipitid pokes to pull it", async ({ page, account }) => {
+  await page.goto(RP);
+  await page.getByRole("link", { name: "Sign in with kipitid" }).click();
+  await expect(page.getByText(`Signed in as ${account.name} (${account.email})`)).toBeVisible();
+
+  await page.goto("/");
+  const name = page.getByRole("textbox", { name: "Name" });
+  const saved = page.waitForResponse((r) => r.url().endsWith("/api/me") && r.request().method() === "PATCH" && r.ok());
+  await name.fill(`${account.name} R`);
+  await name.press("Enter");
+  await saved;
+  account.name = `${account.name} R`;
+
+  // The app takes the poke and pulls in the background: reload until it shows.
+  await expect(async () => {
+    await page.goto(RP);
+    await expect(page.getByText(`Signed in as ${account.name} (${account.email})`)).toBeVisible({ timeout: 1000 });
+  }).toPass();
+});
