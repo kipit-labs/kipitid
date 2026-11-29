@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
@@ -70,4 +71,73 @@ func TestUnlinkSignsOutOthers(t *testing.T) {
 		t.Error("the provider's session is still signed in")
 	}
 	e.session(t, e.anaToken)
+}
+
+// What the store failing does to the flows: a failure that loses nothing (listing the buttons, noting an identity
+// used) only logs; one that would is the error.
+func TestExternalStorageFails(t *testing.T) {
+	ana := domain.ExternalClaims{Subject: "ana-sub"}
+	for _, tc := range []struct {
+		name string
+		run  func(t *testing.T, e *extEnv) error
+	}{
+		{"CreateSession", func(t *testing.T, e *extEnv) error {
+			e.fed.claims = ana
+			_, err := e.finish(t, e.start(t, e.link.ID, "/"))
+			return err
+		}},
+		{"GetSession", func(t *testing.T, e *extEnv) error {
+			_, sess := e.session(t, e.anaToken)
+			st, err := e.svc.StartLink(ctx, e.ana, sess, e.make.ID, pw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.repos.fail["GetSession"] = true
+			_, err = e.finish(t, st)
+			return err
+		}},
+		{"SetSessionConfirmed", func(t *testing.T, e *extEnv) error {
+			zoe, sess, _ := e.zoe(t)
+			e.repos.fail["SetSessionConfirmed"] = true
+			return e.confirm(t, zoe, sess, e.make, "zoe-sub")
+		}},
+		{"DeleteUserSessions", func(t *testing.T, e *extEnv) error {
+			_, sess := e.session(t, e.anaToken)
+			ids, _ := e.svc.Identities(ctx, e.ana)
+			e.repos.fail["DeleteUserSessions"] = true
+			return e.svc.Unlink(ctx, e.ana, sess, ids.Identities[0].ID, pw)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newExtEnv(t)
+			if tc.name != "GetSession" {
+				e.repos.fail[tc.name] = true
+			}
+			is(t, tc.name, tc.run(t, e), errStorage)
+		})
+	}
+
+	e := newExtEnv(t)
+	e.repos.fail["ListProviders"] = true
+	e.repos.fail["IdentityUsed"] = true
+	if st, err := e.svc.AuthState(ctx, ""); err != nil || len(st.Providers) != 0 {
+		t.Errorf("state %+v, %v", st, err)
+	}
+	if ids, err := e.svc.Identities(ctx, e.ana); err != nil || ids.Identities[0].Provider != idp {
+		t.Errorf("identities %+v, %v", ids, err)
+	}
+	e.fed.claims = ana
+	done, err := e.finish(t, e.start(t, e.link.ID, "/"))
+	e.signedIn(t, done, err)
+}
+
+// A provider's name longer than kipitid takes is cut, not refused.
+func TestExternalLongName(t *testing.T) {
+	e := newExtEnv(t)
+	e.fed.claims = domain.ExternalClaims{Subject: "long", Email: "long@home.test", EmailVerified: true, Name: strings.Repeat("é", maxNameLength+5)}
+	done, err := e.finish(t, e.start(t, e.make.ID, "/"))
+	e.signedIn(t, done, err)
+	if n := []rune(done.User.Name); len(n) != maxNameLength {
+		t.Errorf("name of %d", len(n))
+	}
 }
