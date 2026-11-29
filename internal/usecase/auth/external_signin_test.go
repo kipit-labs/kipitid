@@ -1,0 +1,299 @@
+package auth
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
+)
+
+func (e *env) start(t *testing.T, providerID, page string, fresh bool) ExternalStart {
+	t.Helper()
+	st, err := e.svc.StartExternal(ctx, providerID, page, fresh)
+	if err != nil || st.URL == "" || st.State == "" {
+		t.Fatalf("start: %+v, %v", st, err)
+	}
+	return st
+}
+
+// finish comes back from the provider to the browser that started st.
+func (e *env) finish(t *testing.T, st ExternalStart) (ExternalDone, error) {
+	t.Helper()
+	return e.svc.FinishExternal(ctx, st.State, url.Values{"state": {st.State}, "code": {"code"}})
+}
+
+// signedIn checks done signed someone in, and returns the session it made.
+func (e *env) signedIn(t *testing.T, done ExternalDone, err error) domain.Session {
+	t.Helper()
+	if err != nil || done.Session == "" {
+		t.Fatalf("not signed in: %+v, %v", done, err)
+	}
+	_, sess, err := e.svc.Authenticate(ctx, done.Session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sess
+}
+
+// lastEvent is the last audit event recorded.
+func (e *env) lastEvent() domain.AuditEvent { return e.repos.audit[len(e.repos.audit)-1] }
+
+type extEnv struct {
+	*env
+	admin      domain.User
+	link, make domain.ExternalProvider
+	ana        domain.User
+	anaToken   string
+}
+
+// newExtEnv has two providers: a link-only one Ana has linked, and one that creates accounts at home.test.
+func newExtEnv(t *testing.T) *extEnv {
+	t.Helper()
+	e := &extEnv{env: newEnv(t, false, Options{})}
+	e.admin = e.env.admin(t)
+	e.ana, e.anaToken = e.member(t, e.admin, "ana@b.c", "Ana")
+	e.link = e.provider(t, e.admin, ProviderInput{Name: "Google", Issuer: idp, ClientID: "kipitid", ClientSecret: "s3cret"})
+	e.make = e.provider(t, e.admin, ProviderInput{Name: "Home", Issuer: "https://auth.home.test", ClientID: "kipitid", ClientSecret: "s",
+		Policy: domain.ExternalCreate, Domains: []string{"home.test"}})
+	if _, err := e.repos.LinkIdentity(ctx, domain.ExternalIdentity{UserID: e.ana.ID, Issuer: idp, Subject: "ana-sub"}); err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+func TestExternalSignIn(t *testing.T) {
+	e := newExtEnv(t)
+	signedInThere := e.clock.now().Add(-2 * time.Hour)
+	e.fed.claims = domain.ExternalClaims{Subject: "ana-sub", Email: "ana@gmail.test", AuthTime: signedInThere}
+	st := e.start(t, e.link.ID, "/", false)
+	if fl := e.fed.flows[0]; fl.State != st.State || fl.Nonce == "" || len(fl.Verifier) < 43 || fl.Fresh ||
+		fl.RedirectURL != "https://id.example"+ExternalCallbackPath {
+		t.Fatalf("flow %+v", fl)
+	}
+	done, err := e.finish(t, st)
+	sess := e.signedIn(t, done, err)
+	if done.User.ID != e.ana.ID || done.Next != "/" || e.fed.secret != "s3cret" {
+		t.Fatalf("done %+v, secret %q", done, e.fed.secret)
+	}
+	// A provider's sign-in is not kipitid's second factor; the session dates from it.
+	if !slices.Equal(sess.AMR, []string{"ext"}) || sess.MFAAt != nil || !sess.CreatedAt.Equal(signedInThere) {
+		t.Fatalf("session %+v", sess)
+	}
+	if ev := e.lastEvent(); ev.Kind != domain.AuditSignIn || ev.Email != "ana@b.c" || ev.Detail != "ext Google" {
+		t.Errorf("audit %+v", ev)
+	}
+	if ids, _ := e.repos.ListIdentities(ctx, e.ana.ID); ids[0].Email != "ana@gmail.test" || ids[0].LastUsedAt == nil {
+		t.Errorf("identity %+v", ids[0])
+	}
+
+	// Each state works once, from the browser that started it, for 10 minutes.
+	_, err = e.finish(t, st)
+	is(t, "used twice", err, ErrExternalExpired)
+	st = e.start(t, e.link.ID, "/", false)
+	_, err = e.svc.FinishExternal(ctx, "another browser's", url.Values{"state": {st.State}})
+	is(t, "another browser", err, ErrExternalExpired)
+	_, err = e.finish(t, st)
+	is(t, "tried in another browser first", err, ErrExternalExpired)
+	st = e.start(t, e.link.ID, "/", false)
+	e.clock.advance(externalFlowTTL)
+	_, err = e.finish(t, st)
+	is(t, "too late", err, ErrExternalExpired)
+	if ev := e.lastEvent(); ev.Kind != domain.AuditExternalRefused || ev.Detail != "external_expired" {
+		t.Errorf("audit %+v", ev)
+	}
+}
+
+// When the provider doesn't say when, or says a time to come, the session starts now.
+func TestExternalAuthTime(t *testing.T) {
+	e := newExtEnv(t)
+	for _, at := range []time.Time{{}, e.clock.now().Add(time.Hour)} {
+		e.fed.claims = domain.ExternalClaims{Subject: "ana-sub", AuthTime: at}
+		done, err := e.finish(t, e.start(t, e.link.ID, "/", false))
+		if sess := e.signedIn(t, done, err); !sess.CreatedAt.Equal(e.clock.now()) {
+			t.Errorf("auth time %v: session from %v", at, sess.CreatedAt)
+		}
+	}
+}
+
+// Someone no account is linked to: refused by a link-only provider; a creating one makes them an account from a
+// verified email of its domains, never by linking an existing one.
+func TestExternalUnknown(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		claims domain.ExternalClaims
+		link   bool
+		want   *domain.Error
+	}{
+		{"link only", domain.ExternalClaims{Subject: "new", Email: "zoe@home.test", EmailVerified: true}, true, ErrExternalNotLinked},
+		{"unverified", domain.ExternalClaims{Subject: "new", Email: "zoe@home.test"}, false, ErrExternalUnverified},
+		{"no email", domain.ExternalClaims{Subject: "new", EmailVerified: true}, false, ErrExternalUnverified},
+		{"not an email", domain.ExternalClaims{Subject: "new", Email: "zoe", EmailVerified: true}, false, ErrExternalUnverified},
+		{"another domain", domain.ExternalClaims{Subject: "new", Email: "zoe@gmail.test", EmailVerified: true}, false, ErrExternalDomain},
+		{"a subdomain", domain.ExternalClaims{Subject: "new", Email: "zoe@evil.home.test", EmailVerified: true}, false, ErrExternalDomain},
+		{"an account's email at another domain", domain.ExternalClaims{Subject: "new", Email: "Ana@b.c", EmailVerified: true}, false, ErrExternalDomain},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newExtEnv(t)
+			e.fed.claims = tc.claims
+			p := e.make
+			if tc.link {
+				p = e.link
+			}
+			_, err := e.finish(t, e.start(t, p.ID, "/", false))
+			is(t, tc.name, err, tc.want)
+			if ev := e.lastEvent(); ev.Kind != domain.AuditExternalRefused || ev.Detail != p.Name+": "+tc.want.Code {
+				t.Errorf("audit %+v", ev)
+			}
+		})
+	}
+}
+
+func TestExternalCreate(t *testing.T) {
+	e := newExtEnv(t)
+	e.fed.claims = domain.ExternalClaims{Subject: "zoe-sub", Email: "Zoe@Home.test", EmailVerified: true, Name: "Zoé"}
+	done, err := e.finish(t, e.start(t, e.make.ID, "/", false))
+	e.signedIn(t, done, err)
+	u, _ := e.repos.GetUserByEmail(ctx, "zoe@home.test")
+	if done.User.ID != u.ID || u.Name != "Zoé" || u.PasswordHash != "" || u.IsAdmin() {
+		t.Fatalf("created %+v", u)
+	}
+	if ev := e.repos.audit[len(e.repos.audit)-2]; ev.Kind != domain.AuditRegistered || ev.Detail != "Home" {
+		t.Errorf("audit %+v", ev)
+	}
+	// Signing in again finds the account.
+	done, err = e.finish(t, e.start(t, e.make.ID, "/", false))
+	if e.signedIn(t, done, err); done.User.ID != u.ID {
+		t.Fatalf("again %+v", done)
+	}
+	// The email belongs to an account: its owner links the provider from it.
+	e.fed.claims = domain.ExternalClaims{Subject: "other", Email: "zoe@home.test", EmailVerified: true}
+	_, err = e.finish(t, e.start(t, e.make.ID, "/", false))
+	is(t, "email taken", err, ErrExternalEmailTaken)
+
+	// Any domain when none is listed.
+	open := e.provider(t, e.admin, ProviderInput{Name: "Open", Issuer: "https://open.test", ClientID: "c", ClientSecret: "s", Policy: domain.ExternalCreate})
+	e.fed.claims = domain.ExternalClaims{Subject: "x", Email: "x@anywhere.test", EmailVerified: true}
+	done, err = e.finish(t, e.start(t, open.ID, "/", false))
+	e.signedIn(t, done, err)
+
+	e.repos.fail["CreateUser"] = true
+	e.fed.claims = domain.ExternalClaims{Subject: "y", Email: "y@anywhere.test", EmailVerified: true}
+	_, err = e.finish(t, e.start(t, open.ID, "/", false))
+	is(t, "storage", err, errStorage)
+}
+
+// An account with a second factor passes it after the provider, as after a password: only then is it admin.
+func TestExternalSecondStep(t *testing.T) {
+	e := newExtEnv(t)
+	secret, _, _ := e.enroll(t, e.anaToken)
+	e.clock.advance(30 * time.Second)
+	e.fed.claims = domain.ExternalClaims{Subject: "ana-sub"}
+	_, err := e.finish(t, e.start(t, e.link.ID, "/", false))
+	var step *SecondStep
+	if !errors.As(err, &step) || !slices.Contains(step.Methods, "totp") {
+		t.Fatalf("err = %v", err)
+	}
+	if ev := e.lastEvent(); ev.Kind != domain.AuditSignInPending || ev.Detail != "ext" {
+		t.Errorf("audit %+v", ev)
+	}
+	_, token, err := e.svc.FinishSignIn(ctx, step.Token, Proof{Code: TOTPCode(secret, e.clock.now())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, sess, _ := e.svc.Authenticate(ctx, token); !slices.Equal(sess.AMR, []string{"ext", "otp", "mfa"}) || sess.MFAAt == nil {
+		t.Fatalf("session %+v", sess)
+	}
+}
+
+// An app asking for a fresh sign-in (prompt=login, max_age) makes kipitid ask the provider for the credentials again,
+// and refuse a sign-in older than the request.
+func TestExternalFresh(t *testing.T) {
+	e := newExtEnv(t)
+	e.fed.claims = domain.ExternalClaims{Subject: "ana-sub", AuthTime: e.clock.now().Add(-2 * time.Minute)}
+	st := e.start(t, e.link.ID, "/?authRequest=req1&login=1", true)
+	if !e.fed.flows[0].Fresh {
+		t.Fatal("not asked fresh")
+	}
+	done, err := e.finish(t, st)
+	is(t, "stale", err, ErrExternalNotFresh)
+	if done.Page != "/?authRequest=req1&login=1" {
+		t.Errorf("page %q", done.Page)
+	}
+	e.fed.claims.AuthTime = time.Time{}
+	_, err = e.finish(t, e.start(t, e.link.ID, "/", true))
+	is(t, "not said", err, ErrExternalNotFresh)
+	e.fed.claims.AuthTime = e.clock.now().Add(-30 * time.Second) // clock skew
+	done, err = e.finish(t, e.start(t, e.link.ID, "/?authRequest=req1&login=1", true))
+	// Signed in again for this request: the session starts now, not at the provider's skewed time before the request.
+	if sess := e.signedIn(t, done, err); !sess.CreatedAt.Equal(e.clock.now()) {
+		t.Errorf("fresh session from %v", sess.CreatedAt)
+	}
+	// Signed in, the browser resumes the app's request.
+	if done.Next != "/oidc/login?id=req1" {
+		t.Errorf("next %q", done.Next)
+	}
+}
+
+// The page to come back to is a path on kipitid: a sign-in can't be made to land elsewhere.
+func TestExternalPage(t *testing.T) {
+	e := newExtEnv(t)
+	e.fed.claims = domain.ExternalClaims{Subject: "ana-sub"}
+	for page, want := range map[string]string{"/": "/", "/?authRequest=a%20b": "/oidc/login?id=a+b", "": "/", "//evil.test": "/",
+		"https://evil.test": "/", "/\\evil.test": "/", "/\t/evil.test": "/", "/\x00": "/", "/admin": "/admin"} {
+		done, err := e.finish(t, e.start(t, e.link.ID, page, false))
+		if err != nil || done.Next != want {
+			t.Errorf("%q: next %q, %v", page, done.Next, err)
+		}
+	}
+}
+
+func TestExternalFailures(t *testing.T) {
+	e := newExtEnv(t)
+	_, err := e.svc.StartExternal(ctx, "nope", "/", false)
+	is(t, "unknown provider", err, domain.ErrNotFound)
+	e.fed.down = true
+	_, err = e.svc.StartExternal(ctx, e.link.ID, "/", false)
+	is(t, "down", err, ErrProviderUnavailable)
+	e.fed.down = false
+
+	e.fed.err = fmt.Errorf("%w: access_denied", domain.ErrProviderRefused)
+	_, err = e.finish(t, e.start(t, e.link.ID, "/", false))
+	is(t, "refused", err, ErrProviderRefused)
+	if ev := e.lastEvent(); ev.Kind != domain.AuditExternalRefused || ev.Detail != "Google: provider_refused" {
+		t.Errorf("audit %+v", ev)
+	}
+	e.fed.err = fmt.Errorf("%w: timeout", domain.ErrProviderDown)
+	_, err = e.finish(t, e.start(t, e.link.ID, "/", false))
+	is(t, "down at the end", err, ErrProviderUnavailable)
+	e.fed.err = nil
+
+	// The provider was removed while the browser was there.
+	st := e.start(t, e.make.ID, "/", false)
+	if err := e.svc.RemoveProvider(ctx, e.admin, e.make.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.finish(t, st)
+	is(t, "removed", err, ErrExternalExpired)
+
+	// A secret the key doesn't open (KIPITID_SECRET_KEY changed).
+	e.svc.opts.Secrets = otherKey{}
+	_, err = e.finish(t, e.start(t, e.link.ID, "/", false))
+	is(t, "other key", err, ErrProviderUnavailable)
+	e.svc.opts.Secrets = fakeSecrets{}
+
+	// Banned: told only once the provider said who it is.
+	if err := e.svc.Ban(ctx, e.admin, e.ana.ID, "spam"); err != nil {
+		t.Fatal(err)
+	}
+	e.fed.claims = domain.ExternalClaims{Subject: "ana-sub"}
+	_, err = e.finish(t, e.start(t, e.link.ID, "/", false))
+	is(t, "banned", err, ErrBanned)
+
+	e.repos.fail["GetIdentity"] = true
+	_, err = e.finish(t, e.start(t, e.link.ID, "/", false))
+	is(t, "storage", err, errStorage)
+}

@@ -51,6 +51,13 @@ const (
 	// AuditSignInPending is a right password (or reset link, detail "reset") waiting for its second factor.
 	AuditSignInPending  AuditKind = "sign_in_pending"
 	AuditPasskeyRenamed AuditKind = "passkey_renamed" // detail: the new name
+	// External providers: added or removed by an admin (detail: its name); an identity at one linked to an account
+	// or unlinked (detail: the provider); a sign-in through one refused (detail: "<provider>: <code>").
+	AuditProviderAdded    AuditKind = "provider_added"
+	AuditProviderRemoved  AuditKind = "provider_removed"
+	AuditExternalLinked   AuditKind = "external_linked"
+	AuditExternalUnlinked AuditKind = "external_unlinked"
+	AuditExternalRefused  AuditKind = "external_refused"
 )
 
 // AuditKinds is every kind, for the test that each has a label.
@@ -59,7 +66,8 @@ var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPa
 	AuditPasswordCheckFailed, AuditRegistered, AuditInviteCreated, AuditInviteDeleted, AuditInviteAccepted,
 	AuditSessionRevoked, AuditOtherSessionsRevoked, AuditTokenRefused, AuditAppSignedOut, AuditKeyRotated,
 	AuditTOTPEnabled, AuditTOTPDisabled, AuditRecoveryCodeUsed, AuditPasskeyAdded, AuditPasskeyRemoved, AuditMFAFailed,
-	AuditStepUp, AuditPasskeyCloned, AuditSignInPending, AuditPasskeyRenamed}
+	AuditStepUp, AuditPasskeyCloned, AuditSignInPending, AuditPasskeyRenamed, AuditProviderAdded, AuditProviderRemoved,
+	AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused}
 
 // AuditEvent is one security event. Emails are copied in, so the log outlives the accounts.
 type AuditEvent struct {
@@ -73,7 +81,7 @@ type AuditEvent struct {
 	// Net is NetOf(IP), what the sign-in lock counts by.
 	Net       string `json:"-"`
 	UserAgent string `json:"userAgent"`
-	// Detail is the ban reason, the group, a passkey's name, or how a sign-in went (its amr values).
+	// Detail is the ban reason, the group, a passkey's name, or how a sign-in went (its amr values, and the provider).
 	Detail string `json:"detail,omitempty"`
 }
 

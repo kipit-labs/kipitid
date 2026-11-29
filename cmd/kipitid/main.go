@@ -21,6 +21,7 @@ import (
 	oidcdelivery "github.com/kipit-labs/kipitid/internal/delivery/oidc"
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/age"
+	"github.com/kipit-labs/kipitid/internal/infrastructure/federation"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/poke"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/security"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/smtp"
@@ -212,7 +213,8 @@ func deviceKey(path string) ([]byte, error) {
 // the clock.
 func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domain.Mailer, deviceKey []byte, now func() time.Time,
 	log *slog.Logger) (http.Handler, *auth.Service, error) {
-	opts := auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled, DeviceKey: deviceKey, Now: now}
+	opts := auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled, DeviceKey: deviceKey, Now: now,
+		Federation: federation.New(nil)}
 	if cfg.SecretKey == "" {
 		log.Info("authenticator apps off: no KIPITID_SECRET_KEY to seal their secrets")
 	} else {

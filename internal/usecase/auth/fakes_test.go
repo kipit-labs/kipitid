@@ -22,6 +22,7 @@ type fakeRepos struct {
 	resets   map[string]domain.PasswordReset
 	audit    []domain.AuditEvent
 	mfa      fakeMFA
+	ext      fakeExternal
 	n        int
 	// fail makes the named method fail, to test storage errors.
 	fail map[string]bool
@@ -32,7 +33,8 @@ var errStorage = errors.New("storage down")
 func newFakeRepos(now func() time.Time) *fakeRepos {
 	return &fakeRepos{now: now, users: map[string]domain.User{}, sessions: map[string]domain.Session{},
 		invites: map[string]domain.Invite{}, resets: map[string]domain.PasswordReset{}, fail: map[string]bool{},
-		mfa: fakeMFA{passkeys: map[string]domain.Passkey{}, steps: map[string]int64{}, recovery: map[string]map[string]bool{}}}
+		mfa: fakeMFA{passkeys: map[string]domain.Passkey{}, steps: map[string]int64{}, recovery: map[string]map[string]bool{}},
+		ext: fakeExternal{providers: map[string]domain.ExternalProvider{}, identities: map[string]domain.ExternalIdentity{}}}
 }
 
 func (f *fakeRepos) id() string {
@@ -269,14 +271,23 @@ func (f *fakeRepos) ListInvites(context.Context) ([]domain.Invite, error) {
 	return out, nil
 }
 
-func (f *fakeRepos) AcceptInvite(ctx context.Context, tokenHash string, u domain.User) (domain.User, error) {
+func (f *fakeRepos) AcceptInvite(ctx context.Context, tokenHash string, u domain.User, ext *domain.ExternalIdentity) (domain.User, error) {
 	for id, i := range f.invites {
 		if maker := f.users[i.CreatedBy]; i.TokenHash != tokenHash || i.UsedAt != nil || !i.ExpiresAt.After(f.now()) ||
 			!maker.IsAdmin() || maker.BannedAt != nil {
 			continue
 		}
 		u.Email, u.Groups = i.Email, nil
+		if ext != nil {
+			if _, err := f.GetIdentity(ctx, ext.Issuer, ext.Subject); err == nil {
+				return domain.User{}, domain.ErrConflict
+			}
+		}
 		created, err := f.CreateUser(ctx, u)
+		if err == nil && ext != nil {
+			ext.UserID = created.ID
+			_, err = f.LinkIdentity(ctx, *ext)
+		}
 		if err != nil {
 			return domain.User{}, err
 		}

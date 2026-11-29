@@ -137,7 +137,7 @@ func (s *Service) ResetPassword(ctx context.Context, token, password string) (do
 		return domain.User{}, "", err
 	}
 	if u.MFA {
-		return domain.User{}, "", s.secondStep(ctx, u, hash)
+		return domain.User{}, "", s.secondStep(ctx, u, amrPassword, hash)
 	}
 	if err := s.resetTo(ctx, u, hash); err != nil {
 		return domain.User{}, "", err

@@ -130,8 +130,9 @@ type InviteRepository interface {
 	// ListInvites returns the unused, unexpired invites, newest first.
 	ListInvites(ctx context.Context) ([]Invite, error)
 	// AcceptInvite marks the invite used and creates u with its email, in one
-	// transaction; ErrNotFound for unknown, used or expired invites.
-	AcceptInvite(ctx context.Context, tokenHash string, u User) (User, error)
+	// transaction, linking ext to it when set; ErrNotFound for unknown, used or expired invites, ErrConflict when the
+	// email has an account or ext is linked.
+	AcceptInvite(ctx context.Context, tokenHash string, u User, ext *ExternalIdentity) (User, error)
 	// DeleteInvite deletes the invite and returns it.
 	DeleteInvite(ctx context.Context, id string) (Invite, error)
 }

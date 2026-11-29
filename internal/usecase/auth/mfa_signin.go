@@ -33,19 +33,22 @@ type pendingSignIn struct {
 	resetHash string
 }
 
-// secondStep starts the second step of u's sign-in, the password passed (or a reset link to resetHash, else ""). It
-// replaces any other waiting for u, so a password can't fill the memory with them.
-func (s *Service) secondStep(ctx context.Context, u domain.User, resetHash string) error {
+// secondStep starts the second step of u's sign-in, its first factor (amr) passed: the password, a reset link to
+// resetHash (else ""), or an external provider. It replaces any other waiting for u, so a password can't fill the
+// memory with them.
+func (s *Service) secondStep(ctx context.Context, u domain.User, first, resetHash string) error {
 	s.dropPending(u.ID)
 	methods := s.methods(ctx, u)
 	if len(methods) == 0 {
 		return ErrNoSecondFactor
 	}
 	token := randomToken(32)
-	s.pending.put(hashToken(token), pendingSignIn{userID: u.ID, amr: []string{amrPassword}, resetHash: resetHash}, s.now().Add(SecondStepTTL))
+	s.pending.put(hashToken(token), pendingSignIn{userID: u.ID, amr: []string{first}, resetHash: resetHash}, s.now().Add(SecondStepTTL))
 	detail := ""
 	if resetHash != "" {
 		detail = "reset"
+	} else if first == amrExternal {
+		detail = amrExternal
 	}
 	s.record(ctx, domain.AuditEvent{Kind: domain.AuditSignInPending, Email: u.Email, Detail: detail})
 	return &SecondStep{Token: token, Methods: methods}

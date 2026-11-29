@@ -28,7 +28,8 @@ func (s *Store) ListInvites(ctx context.Context) ([]domain.Invite, error) {
 	return out, mapErr(err)
 }
 
-func (s *Store) AcceptInvite(ctx context.Context, tokenHash string, u domain.User) (domain.User, error) {
+// AcceptInvite links ext to the new account too, when set.
+func (s *Store) AcceptInvite(ctx context.Context, tokenHash string, u domain.User, ext *domain.ExternalIdentity) (domain.User, error) {
 	var created domain.User
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		var i inviteRow
@@ -41,8 +42,10 @@ func (s *Store) AcceptInvite(ctx context.Context, tokenHash string, u domain.Use
 			return err
 		}
 		u.Email, u.Groups = i.Email, nil
-		created, err = createUser(ctx, tx, u)
-		return err
+		if created, err = createUser(ctx, tx, u); err != nil || ext == nil {
+			return err
+		}
+		return linkIdentity(ctx, tx, created.ID, *ext)
 	})
 	return created, err
 }

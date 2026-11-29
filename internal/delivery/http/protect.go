@@ -35,6 +35,10 @@ var publicRoutes = map[string]bool{
 	"POST /api/auth/mfa/options":     true,
 	"POST /api/auth/passkey":         true, // the passkey is the credential
 	"POST /api/auth/passkey/options": true,
+	// The provider's sign-in is the credential, the invite token for an invite.
+	"POST /api/auth/external/{id}/start":  true,
+	"POST /api/auth/external/{id}/invite": true,
+	"GET " + auth.ExternalCallbackPath:    true, // the flow's cookie and the provider's code
 }
 
 type signedInKey struct{}

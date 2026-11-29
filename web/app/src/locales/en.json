@@ -243,7 +243,12 @@
       "step_up": "Confirmed it's them",
       "passkey_cloned": "Passkey refused: it may be copied",
       "sign_in_pending": "Right password, waiting for the second factor",
-      "passkey_renamed": "Passkey renamed"
+      "passkey_renamed": "Passkey renamed",
+      "provider_added": "Sign-in provider added",
+      "provider_removed": "Sign-in provider removed",
+      "external_linked": "Provider linked",
+      "external_unlinked": "Provider unlinked",
+      "external_refused": "Provider sign-in refused"
     }
   },
   "errors": {
@@ -304,6 +309,24 @@
     "conflict": "That already exists.",
     "invalid": "Invalid input.",
     "internal": "Something went wrong on the server.",
-    "totp_needs_key": "Authenticator apps are off on this server: its admin must set KIPITID_SECRET_KEY."
+    "totp_needs_key": "Authenticator apps are off on this server: its admin must set KIPITID_SECRET_KEY.",
+    "provider_name": "Name the provider, in at most {{max}} characters.",
+    "provider_issuer": "The issuer is the provider's HTTPS address.",
+    "provider_client": "Enter the client ID and secret the provider gave you.",
+    "provider_policy": "Pick link only or create accounts.",
+    "provider_domains": "List at most {{max}} email domains, like example.com.",
+    "provider_taken": "A provider with this issuer is already set up.",
+    "provider_in_use": "Some accounts sign in only with this provider: they need another way in first.",
+    "providers_need_key": "Providers need KIPITID_SECRET_KEY to seal their secrets: ask your admin.",
+    "provider_unavailable": "The provider can't be reached or isn't set up right: try again later.",
+    "external_expired": "The sign-in expired or was started elsewhere: start again.",
+    "provider_refused": "The provider didn't sign you in.",
+    "external_not_linked": "No account uses this sign-in: sign in another way and link it from your account page, or ask for an invite.",
+    "external_unverified": "The provider didn't confirm your email address.",
+    "external_domain": "This provider makes accounts for some email domains only.",
+    "external_email_taken": "An account already uses this email: sign in to it and link the provider from your account page.",
+    "external_linked_elsewhere": "This sign-in is already linked to another account.",
+    "external_not_fresh": "The provider didn't ask for your credentials again: sign in there again.",
+    "last_sign_in": "It's your last way to sign in: add a password, a passkey or another provider first."
   }
 }
