@@ -1,0 +1,103 @@
+// Package config reads kipitid's settings from KIPITID_* environment variables.
+package config
+
+import (
+	"errors"
+	"net"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+type Config struct {
+	// Addr is the HTTP listen address for the app and API.
+	Addr string
+	// DataDir holds the SQLite database. Must be on a local disk (never NFS/SMB).
+	DataDir string
+	// LogLevel is one of debug, info, warn, error.
+	LogLevel string
+	// SetupToken, if set, replaces the random token printed on first start that is required to create the admin.
+	SetupToken string
+	// RegistrationEnabled lets anyone create an account once the admin exists. Off, only invites let people in.
+	RegistrationEnabled bool
+	// AppURL is the public URL, used in the links kipitid hands out.
+	AppURL string
+	// CookieSecure marks the session cookie Secure and turns on HSTS: set it behind HTTPS.
+	CookieSecure bool
+	// RealIPHeader is the header a reverse proxy puts the client IP in, e.g. CF-Connecting-IP; read only on
+	// requests from TrustedProxies.
+	RealIPHeader   string
+	TrustedProxies []netip.Prefix
+	// SMTP is nil without a mail server: admins then copy password and invite links by hand.
+	SMTP *SMTP
+
+	// Version is the running build (set by main, not the environment).
+	Version string
+}
+
+type SMTP struct {
+	Host     string
+	Port     int
+	Username string
+	Password string
+	// From is the sender, optionally with a display name: "kipitid <id@example.com>".
+	From string
+}
+
+func Load() (Config, error) {
+	addr := env("KIPITID_ADDR", ":8080")
+	_, port, _ := net.SplitHostPort(addr)
+	c := Config{
+		Addr:                addr,
+		DataDir:             env("KIPITID_DATA_DIR", "/data"),
+		LogLevel:            env("KIPITID_LOG_LEVEL", "info"),
+		SetupToken:          env("KIPITID_SETUP_TOKEN", ""),
+		RegistrationEnabled: env("KIPITID_REGISTRATION_ENABLED", "false") == "true",
+		AppURL:              strings.TrimRight(env("KIPITID_APP_URL", "http://localhost:"+port), "/"),
+		CookieSecure:        env("KIPITID_COOKIE_SECURE", "false") == "true",
+		RealIPHeader:        strings.TrimSpace(env("KIPITID_REAL_IP_HEADER", "")),
+		TrustedProxies:      prefixes(env("KIPITID_TRUSTED_PROXIES", "")),
+	}
+	if c.RealIPHeader != "" && len(c.TrustedProxies) == 0 {
+		return c, errors.New("KIPITID_REAL_IP_HEADER needs KIPITID_TRUSTED_PROXIES: the proxies allowed to set it")
+	}
+	if host := env("KIPITID_SMTP_HOST", ""); host != "" {
+		port, err := strconv.Atoi(env("KIPITID_SMTP_PORT", "587"))
+		if err != nil || port < 1 || port > 65535 {
+			return c, errors.New("KIPITID_SMTP_PORT must be a port number")
+		}
+		c.SMTP = &SMTP{Host: host, Port: port, Username: env("KIPITID_SMTP_USERNAME", ""),
+			Password: env("KIPITID_SMTP_PASSWORD", ""), From: env("KIPITID_SMTP_FROM", "")}
+		if c.SMTP.From == "" {
+			return c, errors.New("KIPITID_SMTP_FROM is required with KIPITID_SMTP_HOST")
+		}
+	}
+	return c, nil
+}
+
+func (c Config) DBPath() string {
+	return filepath.Join(c.DataDir, "kipitid.db")
+}
+
+// prefixes parses a comma-separated list of CIDRs or addresses, skipping invalid entries.
+func prefixes(list string) []netip.Prefix {
+	var out []netip.Prefix
+	for _, f := range strings.Split(list, ",") {
+		f = strings.TrimSpace(f)
+		if p, err := netip.ParsePrefix(f); err == nil {
+			out = append(out, p.Masked())
+		} else if a, err := netip.ParseAddr(f); err == nil {
+			out = append(out, netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen()))
+		}
+	}
+	return out
+}
+
+func env(key, fallback string) string {
+	if v, ok := os.LookupEnv(key); ok && v != "" {
+		return v
+	}
+	return fallback
+}

@@ -1,0 +1,144 @@
+package http
+
+import (
+	"net/http"
+
+	"github.com/kipit-labs/kipitid/internal/usecase/auth"
+)
+
+type credentials struct {
+	Email    string `json:"email"`
+	Name     string `json:"name"`
+	Password string `json:"password"`
+}
+
+func (a *API) authState(w http.ResponseWriter, r *http.Request) {
+	st, err := a.auth.AuthState(r.Context(), sessionToken(r))
+	reply(a, w, http.StatusOK, st, err)
+}
+
+func (a *API) setup(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		credentials
+		SetupToken string `json:"setupToken"`
+	}
+	a.limited(w, r, &b, func() (any, string, error) {
+		return a.auth.Setup(r.Context(), b.SetupToken, b.Email, b.Name, b.Password)
+	}, http.StatusCreated)
+}
+
+func (a *API) login(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+	a.limited(w, r, &b, func() (any, string, error) {
+		return a.auth.Login(r.Context(), b.Email, b.Password)
+	}, http.StatusOK)
+}
+
+func (a *API) register(w http.ResponseWriter, r *http.Request) {
+	var b credentials
+	a.limited(w, r, &b, func() (any, string, error) {
+		return a.auth.Register(r.Context(), b.Email, b.Name, b.Password)
+	}, http.StatusCreated)
+}
+
+func (a *API) acceptInvite(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Token    string `json:"token"`
+		Name     string `json:"name"`
+		Password string `json:"password"`
+	}
+	a.limited(w, r, &b, func() (any, string, error) {
+		return a.auth.AcceptInvite(r.Context(), b.Token, b.Name, b.Password)
+	}, http.StatusCreated)
+}
+
+func (a *API) logout(w http.ResponseWriter, r *http.Request) {
+	if err := a.auth.Logout(r.Context(), sessionToken(r)); err != nil {
+		a.fail(w, err)
+		return
+	}
+	a.setSessionCookie(w, "", -1)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// forgotPassword emails a reset link. Every request counts against the IP, found or not: each may send an email.
+func (a *API) forgotPassword(w http.ResponseWriter, r *http.Request) {
+	ip := clientIP(r)
+	if !a.resets.allow(r.Context(), ip) {
+		tooMany(w)
+		return
+	}
+	a.resets.fail(r.Context(), ip)
+	var b struct {
+		Email string `json:"email"`
+	}
+	if decode(w, r, &b) {
+		noContent(a, w, a.auth.RequestPasswordReset(r.Context(), b.Email))
+	}
+}
+
+func (a *API) resetPassword(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Token    string `json:"token"`
+		Password string `json:"password"`
+	}
+	a.limited(w, r, &b, func() (any, string, error) {
+		return a.auth.ResetPassword(r.Context(), b.Token, b.Password)
+	}, http.StatusOK)
+}
+
+func (a *API) me(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, user(r))
+}
+
+func (a *API) updateMe(w http.ResponseWriter, r *http.Request) {
+	var p auth.Profile
+	if !decode(w, r, &p) {
+		return
+	}
+	u, err := a.auth.UpdateMe(r.Context(), user(r), p)
+	reply(a, w, http.StatusOK, u, err)
+}
+
+// deleteMe deletes the account; wrong passwords count against the IP like failed sign-ins.
+func (a *API) deleteMe(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Password string `json:"password"`
+	}
+	if a.checked(w, r, &b, func() error { return a.auth.DeleteMe(r.Context(), user(r), b.Password) }) {
+		a.setSessionCookie(w, "", -1)
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (a *API) changePassword(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		CurrentPassword string `json:"currentPassword"`
+		Password        string `json:"password"`
+	}
+	c := current(r)
+	if a.checked(w, r, &b, func() error {
+		return a.auth.ChangePassword(r.Context(), c.user, c.session, b.CurrentPassword, b.Password)
+	}) {
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (a *API) sessions(w http.ResponseWriter, r *http.Request) {
+	c := current(r)
+	list, err := a.auth.Sessions(r.Context(), c.user, c.session)
+	reply(a, w, http.StatusOK, list, err)
+}
+
+func (a *API) revokeSession(w http.ResponseWriter, r *http.Request) {
+	c := current(r)
+	noContent(a, w, a.auth.RevokeSession(r.Context(), c.user, c.session, r.PathValue("id")))
+}
+
+func (a *API) revokeOtherSessions(w http.ResponseWriter, r *http.Request) {
+	c := current(r)
+	noContent(a, w, a.auth.RevokeOtherSessions(r.Context(), c.user, c.session))
+}
