@@ -1,5 +1,5 @@
 BIN := bin/kipitid
-VERSION ?= dev
+VERSION ?= $(shell cat VERSION)
 # Only goes up: raise it when coverage does. COVERAGE_FLOOR is the server's, SOCIAL_COVERAGE_FLOOR the social
 # module's, CLIENT_COVERAGE_FLOOR the client module's.
 COVERAGE_FLOOR := 95.0
