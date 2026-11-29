@@ -352,3 +352,15 @@ func TestSignInPromptLogin(t *testing.T) {
 		t.Errorf("prompt=login: auth time %v", got)
 	}
 }
+
+// The fake answers with the user as they are now: a test changes them at the provider after SignIn.
+func TestSignInSeesUserChanges(t *testing.T) {
+	e := newEnv(t)
+	u := clienttest.User{Subject: "s", Email: "s@example.com"}
+	e.idp.SignIn(&u)
+	u.Groups = []string{"fit:admin"}
+	get(t, browser(t, false), e.appURL+client.StartPath)
+	if len(e.app.signedIn) != 1 || !e.app.signedIn[0].Admin || !u.AuthTime.IsZero() {
+		t.Errorf("signed in %+v, user %+v", e.app.signedIn, u)
+	}
+}
