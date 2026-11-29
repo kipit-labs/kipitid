@@ -137,20 +137,24 @@ func (s *Service) DeleteAuthRequest(ctx context.Context, id string) error {
 	return s.repos.DeleteAuthRequest(ctx, id)
 }
 
-// NewAccessToken names an access token of clientID for scopes and says when it ends. Access tokens are JWTs signed
-// here, so their id carries the app and the scopes, and the userinfo endpoint reads them back (AccessTokenGrant)
-// without a table.
-func (s *Service) NewAccessToken(clientID string, scopes []string) (id string, expires time.Time) {
-	return strings.Join(append([]string{ids.New(), clientID}, scopes...), " "), s.now().Add(TokenTTL)
+// NewAccessToken names an access token of clientID for scopes, from a sign-in by amr, and says when it ends. Access
+// tokens are JWTs signed here, so their id carries the app, the amr and the scopes, and the userinfo endpoint reads
+// them back (AccessTokenGrant) without a table.
+func (s *Service) NewAccessToken(clientID string, scopes, amr []string) (id string, expires time.Time) {
+	return strings.Join(append([]string{ids.New(), clientID, cmp.Or(strings.Join(amr, ","), "-")}, scopes...), " "),
+		s.now().Add(TokenTTL)
 }
 
-// AccessTokenGrant reads the app and the scopes out of an access token's id (NewAccessToken).
-func AccessTokenGrant(id string) (clientID string, scopes []string) {
+// AccessTokenGrant reads the app, the amr and the scopes out of an access token's id (NewAccessToken).
+func AccessTokenGrant(id string) (clientID string, amr, scopes []string) {
 	f := strings.Fields(id)
-	if len(f) < 2 {
-		return "", nil
+	if len(f) < 3 {
+		return "", nil, nil
 	}
-	return f[1], f[2:]
+	if f[2] != "-" {
+		amr = strings.Split(f[2], ",")
+	}
+	return f[1], amr, f[3:]
 }
 
 // The scopes beyond OpenID Connect's: groups, and what only kipit apps use. Any OIDC app can sign in with the
@@ -170,14 +174,16 @@ type Claims struct {
 	EmailVerified bool
 	// Name and Locale ("" until picked) come with the profile scope.
 	Name, Locale string
-	// Groups come with the groups scope: "admin" and the app's own ("<client>:admin"), never another app's.
+	// Groups come with the groups scope: "admin" and the app's own ("<client>:admin"), never another app's. Admin
+	// groups need a sign-in that passed a second factor: without one, an admin is a member in the apps.
 	Groups []string
 	// Unit (kipitid_unit) comes with the kipit scope.
 	Unit string
 }
 
-// Claims are the claims of user id for app clientID's scopes; refused once the user is banned or deleted.
-func (s *Service) Claims(ctx context.Context, clientID, id string, scopes []string) (Claims, error) {
+// Claims are the claims of user id for app clientID's scopes, from a sign-in by amr; refused once the user is banned
+// or deleted.
+func (s *Service) Claims(ctx context.Context, clientID, id string, scopes, amr []string) (Claims, error) {
 	u, err := s.user(ctx, id)
 	if err != nil {
 		return Claims{}, err
@@ -190,8 +196,10 @@ func (s *Service) Claims(ctx context.Context, clientID, id string, scopes []stri
 		c.Name, c.Locale = u.Name, u.Language
 	}
 	if slices.Contains(scopes, ScopeGroups) {
+		mfa := slices.Contains(amr, "mfa")
 		c.Groups = slices.DeleteFunc(slices.Clone(u.Groups), func(g string) bool {
-			return g != domain.GroupAdmin && !strings.HasPrefix(g, clientID+":")
+			own := g == domain.GroupAdmin || strings.HasPrefix(g, clientID+":")
+			return !own || !mfa && (g == domain.GroupAdmin || g == clientID+":admin")
 		})
 	}
 	if slices.Contains(scopes, ScopeKipit) {

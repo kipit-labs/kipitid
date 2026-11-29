@@ -94,21 +94,25 @@ func (s *storage) DeleteAuthRequest(ctx context.Context, id string) error {
 }
 
 func (s *storage) CreateAccessToken(_ context.Context, r op.TokenRequest) (string, time.Time, error) {
-	id, exp := s.svc.NewAccessToken(r.GetAudience()[0], r.GetScopes()) // the code's request: its audience is the app
+	var amr []string
+	if a, ok := r.(interface{ GetAMR() []string }); ok {
+		amr = a.GetAMR()
+	}
+	id, exp := s.svc.NewAccessToken(r.GetAudience()[0], r.GetScopes(), amr) // the code's request: its audience is the app
 	return id, exp, nil
 }
 
 func (s *storage) SetUserinfoFromRequest(ctx context.Context, info *zoidc.UserInfo, r op.IDTokenRequest, scopes []string) error {
-	return s.userinfo(ctx, info, r.GetClientID(), r.GetSubject(), scopes)
+	return s.userinfo(ctx, info, r.GetClientID(), r.GetSubject(), scopes, r.GetAMR())
 }
 
 func (s *storage) SetUserinfoFromToken(ctx context.Context, info *zoidc.UserInfo, tokenID, subject, _ string) error {
-	clientID, scopes := provider.AccessTokenGrant(tokenID)
-	return s.userinfo(ctx, info, clientID, subject, scopes)
+	clientID, amr, scopes := provider.AccessTokenGrant(tokenID)
+	return s.userinfo(ctx, info, clientID, subject, scopes, amr)
 }
 
-func (s *storage) userinfo(ctx context.Context, info *zoidc.UserInfo, clientID, subject string, scopes []string) error {
-	c, err := s.svc.Claims(ctx, clientID, subject, scopes)
+func (s *storage) userinfo(ctx context.Context, info *zoidc.UserInfo, clientID, subject string, scopes, amr []string) error {
+	c, err := s.svc.Claims(ctx, clientID, subject, scopes, amr)
 	if err != nil {
 		return err
 	}
