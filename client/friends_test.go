@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -249,5 +250,28 @@ func TestImportFriendshipsFailures(t *testing.T) {
 				t.Errorf("again: %v, kipitid %q", err, e.kipitid())
 			}
 		})
+	}
+}
+
+// An app with more friendships than kipitid takes in one import (5000) sends them in parts, and its first sync goes
+// on to the snapshot, bans and sign-outs with it.
+func TestImportFriendshipsInParts(t *testing.T) {
+	var subjects []string
+	for i := range 101 { // 5050 pairs
+		subjects = append(subjects, "p"+strconv.Itoa(i))
+	}
+	e := newFriendsEnv(t, subjects...)
+	e.linked(subjects...)
+	for i, a := range subjects {
+		for _, b := range subjects[i+1:] {
+			e.befriend(t, "app-"+a, "app-"+b, true)
+		}
+	}
+	e.k.SignOutEverywhere("p0")
+	if err := e.p.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(e.k.Friendships()); n != 5050 || len(e.app.revoked) != 1 {
+		t.Errorf("kipitid holds %d friendships; the app signed out %v", n, e.app.revoked)
 	}
 }

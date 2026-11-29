@@ -6,6 +6,10 @@ import (
 	"github.com/kipit-labs/kipitid/social"
 )
 
+// maxImport is how many friendships kipitid takes in one import: more go in parts. Each part merges on its own, and
+// merging again changes nothing, so a retry after a failed part is safe.
+const maxImport = 5000
+
 // Friends is the app's social.Service once connected to kipitid: the reads stay on the app's copy, while AddFriend
 // and RemoveFriend go to kipitid as the users' subjects. It serves socialhttp.Mount as social.Service does, so the
 // app's main picks one or the other and its handlers don't know which.
@@ -136,9 +140,14 @@ func (p *Puller) importFriendships(ctx context.Context, ids []string) (int, erro
 			fs = append(fs, f)
 		}
 	}
-	if len(fs) == 0 {
-		return 0, nil
+	merged := 0
+	for len(fs) > 0 {
+		part := fs[:min(maxImport, len(fs))]
+		fs = fs[len(part):]
+		n, err := p.c.ImportFriendships(ctx, part)
+		if merged += n; err != nil {
+			return merged, err
+		}
 	}
-	// shortcut: one request, so 5000 friendships at most (kipitid's import_too_large); batch them if an app has more.
-	return p.c.ImportFriendships(ctx, fs)
+	return merged, nil
 }
