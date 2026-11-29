@@ -120,7 +120,7 @@ func TestRemoveProviderInUse(t *testing.T) {
 	admin := e.admin(t)
 	p := e.provider(t, admin, ProviderInput{Name: "Home", Issuer: idp, ClientID: "id", ClientSecret: "s", Policy: domain.ExternalCreate})
 	e.fed.claims = domain.ExternalClaims{Subject: "z", Email: "zoe@b.c", EmailVerified: true}
-	if _, err := e.finish(t, e.start(t, p.ID, "/", false)); err != nil {
+	if _, err := e.finish(t, e.start(t, p.ID, "/")); err != nil {
 		t.Fatal(err)
 	}
 	is(t, "in use", e.svc.RemoveProvider(ctx, admin, p.ID), ErrProviderInUse)
@@ -129,12 +129,12 @@ func TestRemoveProviderInUse(t *testing.T) {
 // Providers added, then the key gone: no buttons, and a sign-in (started before, or now) is unavailable, not a crash.
 func TestProvidersWithoutKey(t *testing.T) {
 	e := newExtEnv(t)
-	st := e.start(t, e.link.ID, "/", false)
+	st := e.start(t, e.link.ID, "/")
 	e.svc.opts.Secrets = nil
 	if state, err := e.svc.AuthState(ctx, ""); err != nil || len(state.Providers) != 0 {
 		t.Fatalf("state %+v, %v", state, err)
 	}
-	_, err := e.svc.StartExternal(ctx, e.link.ID, "/", false)
+	_, err := e.svc.StartExternal(ctx, e.link.ID, "/", "")
 	is(t, "start", err, ErrProviderUnavailable)
 	e.fed.claims = domain.ExternalClaims{Subject: "ana-sub"}
 	_, err = e.finish(t, st)

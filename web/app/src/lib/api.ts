@@ -182,7 +182,7 @@ export const api = {
   register: (b: { email: string; name: string; password: string }) => send<User>("POST", "/auth/register", b),
   logout: () => send<void>("POST", "/auth/logout"),
   acceptInvite: (b: { token: string; name: string; password: string }) => send<User>("POST", "/invites/accept", b),
-  startExternal: (id: string, b: { page: string; fresh: boolean }) => send<ExternalStart>("POST", `/auth/external/${encodeURIComponent(id)}/start`, b),
+  startExternal: (id: string, b: { page: string }) => send<ExternalStart>("POST", `/auth/external/${encodeURIComponent(id)}/start`, b),
   startExternalInvite: (id: string, b: { token: string; name: string }) =>
     send<ExternalStart>("POST", `/auth/external/${encodeURIComponent(id)}/invite`, b),
   forgotPassword: (email: string) => send<void>("POST", "/auth/password/forgot", { email }),

@@ -72,8 +72,9 @@ it with go-oidc and `golang.org/x/oauth2`, the rules are in `usecase/auth/extern
   works once, in the browser that started it.
 - "The last way to sign in" (password, passkey, identity at an existing provider) is a condition of the `DELETE`
   itself, for unlinking and for removing a provider.
-- An app's `prompt=login` / `max_age` asks the provider for a fresh sign-in and checks its `auth_time`; the session
-  then starts at kipitid's now, otherwise at the provider's `auth_time`.
+- An app's `prompt=login` / `max_age` asks the provider for a fresh sign-in and checks its `auth_time`; kipitid
+  decides it from the app's request and the browser's session, never from the browser. The session then starts at
+  kipitid's now, otherwise at the provider's `auth_time` (unknown: 30 days ago).
 
 ## Apps as clients
 

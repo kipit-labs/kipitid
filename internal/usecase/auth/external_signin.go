@@ -75,11 +75,41 @@ type ExternalDone struct {
 	Session    string
 }
 
-// StartExternal starts signing in through a provider from page; fresh asks it for the credentials again (an app
-// wants a recent sign-in), and the sign-in is refused unless it did.
-func (s *Service) StartExternal(ctx context.Context, providerID, page string, fresh bool) (ExternalStart, error) {
-	return s.startExternal(ctx, externalFlow{purpose: extSignIn, providerID: providerID, page: localPath(page),
+// StartExternal starts signing in through a provider from page, in the browser of sessionToken ("" for none). When
+// page resumes an app's request wanting a more recent sign-in than the browser's session, the provider is asked for
+// the credentials again, and the sign-in refused unless it did.
+func (s *Service) StartExternal(ctx context.Context, providerID, page, sessionToken string) (ExternalStart, error) {
+	page = localPath(page)
+	fresh, err := s.needsFresh(ctx, page, sessionToken)
+	if err != nil {
+		return ExternalStart{}, err
+	}
+	return s.startExternal(ctx, externalFlow{purpose: extSignIn, providerID: providerID, page: page,
 		flow: domain.ExternalFlow{Fresh: fresh}})
+}
+
+// needsFresh is whether the app request page resumes (?authRequest=) wants a sign-in more recent than the session of
+// sessionToken: prompt=login or max_age. The browser has no say.
+func (s *Service) needsFresh(ctx context.Context, page, sessionToken string) (bool, error) {
+	u, err := url.Parse(page)
+	id := ""
+	if err == nil {
+		id = u.Query().Get("authRequest")
+	}
+	if id == "" {
+		return false, nil
+	}
+	r, err := s.repos.GetAuthRequest(ctx, id)
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil // nothing to resume: the sign-in lands on kipitid
+	}
+	if err != nil || r.MaxAge == nil {
+		return false, err
+	}
+	if _, sess, err := s.Authenticate(ctx, sessionToken); err == nil {
+		return !r.SignedInRecently(sess.CreatedAt, s.now()), nil
+	}
+	return true, nil // no session: whoever signs in now must be fresh
 }
 
 // StartExternalInvite starts accepting an invite with a provider instead of a password.
@@ -274,7 +304,12 @@ func (s *Service) externalSession(ctx context.Context, u domain.User, p domain.E
 		return domain.User{}, "", s.secondStep(ctx, u, amrExternal, "")
 	}
 	at := s.now()
-	if !authTime.IsZero() && authTime.Before(at) {
+	switch {
+	case authTime.IsZero():
+		// It didn't say when the person gave their credentials: as long ago as a session lasts, so no app's max_age
+		// takes this sign-in for a recent one.
+		at = at.Add(-SessionTTL)
+	case authTime.Before(at):
 		at = authTime
 	}
 	_ = s.repos.DeleteExpiredSessions(ctx)

@@ -27,6 +27,8 @@ type Repos interface {
 	domain.AuditRepository
 	domain.MFARepository
 	domain.ExternalRepository
+	// GetAuthRequest reads an app's sign-in request, for how recent a sign-in it wants (provider owns the rest).
+	GetAuthRequest(ctx context.Context, id string) (domain.AuthRequest, error)
 }
 
 // Options are the hoster's settings.

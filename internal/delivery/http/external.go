@@ -17,11 +17,10 @@ const externalTTL = 10 * 60
 
 func (a *API) startExternal(w http.ResponseWriter, r *http.Request) {
 	var b struct {
-		Page  string `json:"page"`
-		Fresh bool   `json:"fresh"`
+		Page string `json:"page"`
 	}
 	a.external(w, r, &b, func() (auth.ExternalStart, error) {
-		return a.auth.StartExternal(r.Context(), r.PathValue("id"), b.Page, b.Fresh)
+		return a.auth.StartExternal(r.Context(), r.PathValue("id"), b.Page, a.sessionToken(r))
 	})
 }
 

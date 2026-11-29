@@ -47,6 +47,12 @@ type AuthRequest struct {
 }
 
 // AuthRequestRepository keeps the sign-in requests of apps.
+// SignedInRecently reports whether a sign-in at signedIn is recent enough for r: made for this very request, or
+// within its max_age.
+func (r AuthRequest) SignedInRecently(signedIn, now time.Time) bool {
+	return r.MaxAge == nil || !signedIn.Before(r.CreatedAt) || now.Sub(signedIn) <= *r.MaxAge
+}
+
 type AuthRequestRepository interface {
 	CreateAuthRequest(ctx context.Context, r AuthRequest) error
 	GetAuthRequest(ctx context.Context, id string) (AuthRequest, error)

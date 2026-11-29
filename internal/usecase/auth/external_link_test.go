@@ -46,7 +46,7 @@ func TestLink(t *testing.T) {
 	if err != nil || !got.Password || len(got.Identities) != 1 || got.Identities[0].Provider != "Google" || got.Identities[0].Email != "bo@gmail.test" {
 		t.Fatalf("identities %+v, %v", got, err)
 	}
-	done, err = e.finish(t, e.start(t, e.link.ID, "/", false))
+	done, err = e.finish(t, e.start(t, e.link.ID, "/"))
 	if e.signedIn(t, done, err); done.User.ID != bo.ID {
 		t.Fatalf("signed in as %+v", done.User)
 	}
@@ -90,7 +90,7 @@ func TestLinkStepUp(t *testing.T) {
 func TestPasswordlessIdentities(t *testing.T) {
 	e := newExtEnv(t)
 	e.fed.claims = domain.ExternalClaims{Subject: "zoe-sub", Email: "zoe@home.test", EmailVerified: true}
-	done, err := e.finish(t, e.start(t, e.make.ID, "/", false))
+	done, err := e.finish(t, e.start(t, e.make.ID, "/"))
 	sess := e.signedIn(t, done, err)
 	zoe := done.User
 
@@ -223,9 +223,9 @@ func TestExternalStorage(t *testing.T) {
 				inv, _ := e.svc.CreateInvite(ctx, e.admin, "bo@b.c", false)
 				st, err = e.svc.StartExternalInvite(ctx, e.link.ID, tokenOf(t, inv.Link), "Bo")
 			case "create":
-				st, err = e.svc.StartExternal(ctx, e.make.ID, "/", false)
+				st, err = e.svc.StartExternal(ctx, e.make.ID, "/", "")
 			default:
-				st, err = e.svc.StartExternal(ctx, e.link.ID, "/", false)
+				st, err = e.svc.StartExternal(ctx, e.link.ID, "/", "")
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -253,7 +253,7 @@ func TestProviderRemovedMeanwhile(t *testing.T) {
 			switch purpose {
 			case "create":
 				p = e.make
-				st = e.start(t, p.ID, "/", false)
+				st = e.start(t, p.ID, "/")
 			case "link":
 				_, sess := e.session(t, e.anaToken)
 				st, _ = e.svc.StartLink(ctx, e.ana, sess, p.ID, pw)

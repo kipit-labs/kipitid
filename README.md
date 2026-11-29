@@ -147,9 +147,11 @@ How it holds:
 - **A provider's sign-in is not kipitid's second factor:** the session's `amr` is `["ext"]`. An account with a second
   factor (every admin has one) still passes it after the provider (`["ext","otp","mfa"]`), so an admin's rights never
   come from a provider alone.
-- An app's `prompt=login` or `max_age` sends the browser to the provider with `prompt=login` and `max_age=0`, and the
-  provider's `auth_time` must be no older than the start of the flow (a minute of clock skew): `external_not_fresh`
-  otherwise. Without them, the session counts from the provider's `auth_time`.
+- An app's `prompt=login` or `max_age` that the browser's session doesn't meet sends it to the provider with
+  `prompt=login` and `max_age=0` (kipitid decides, from the app's request, never the browser), and the provider's
+  `auth_time` must be no older than the start of the flow (a minute of clock skew): `external_not_fresh` otherwise.
+  Without them, the session counts from the provider's `auth_time`; a provider that doesn't send one counts as
+  signed in 30 days ago, so no app's `max_age` takes it for recent.
 - Starting a sign-in counts against the network like a passkey ceremony; every provider added or removed, identity
   linked or unlinked, sign-in through a provider (`sign_in`, detail `ext <provider>`) and refusal
   (`external_refused`, detail `<provider>: <code>`) is audited.
@@ -178,7 +180,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/auth/password/forgot` | anyone, when email is on | `{email}` → 204, the same whether the account exists or not |
 | `POST /api/auth/password/reset` | anyone with a link | `{token, password}` → the user, signed in, every other session signed out; with a second factor `202 {mfa}`, and the new password is set (and the sessions signed out) once it passes |
 | `POST /api/invites/accept` | anyone with a link | `{token, name, password}` → the user, signed in |
-| `POST /api/auth/external/{id}/start` | anyone | `{page, fresh}` → `{url}`: the provider's page to send the browser to; back on `page` (a path, `/` by default) once done, `fresh` when an app asked for a new sign-in |
+| `POST /api/auth/external/{id}/start` | anyone | `{page}` → `{url}`: the provider's page to send the browser to; back on `page` (a path, `/` by default) once done. When `page` resumes an app's request (`?authRequest=`) wanting a more recent sign-in than the browser's session, the provider is asked again |
 | `POST /api/auth/external/{id}/invite` | anyone with a link | `{token, name}` → `{url}`: accepts the invite with the provider instead of a password |
 | `GET /api/auth/external/callback` | the browser back from the provider | 303: signed in, to `page` (or on to the app's request); to `page` with the cookie of the [second step](#second-factors) when the account has a second factor; to `page?external_error=<code>` when refused |
 | `GET` / `PATCH /api/me` | signed in | the user; `{name?, language?, unit?, visibility?}` |

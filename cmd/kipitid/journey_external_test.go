@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/zitadel/oidc/v3/pkg/client/rp"
 
@@ -75,7 +76,7 @@ func TestJourneyExternalProvider(t *testing.T) {
 	if page.Query().Get("login") != "1" {
 		t.Fatalf("prompt=login: sent to %s", page)
 	}
-	if _, e = exchange(t, party, code(t, zoe.viaProvider(start, map[string]any{"page": page.RequestURI(), "fresh": true}), f), f); e != "" {
+	if _, e = exchange(t, party, code(t, zoe.viaProvider(start, map[string]string{"page": page.RequestURI()}), f), f); e != "" {
 		t.Fatal(e)
 	}
 
@@ -162,5 +163,44 @@ func TestJourneyExternalProvider(t *testing.T) {
 	idp.SignIn(&clienttest.User{Subject: "ana-sub"})
 	if at := app.browser(t).viaProvider(start, map[string]string{"page": "/"}); at.Query().Get("external_error") != "external_unverified" {
 		t.Errorf("after unlinking: sent to %s", at)
+	}
+}
+
+// Whether a provider must ask again is kipitid's to say, from the app's request: a browser claiming otherwise, or a
+// provider that doesn't say when it asked, doesn't get an app a sign-in older than it wants.
+func TestJourneyExternalFreshness(t *testing.T) {
+	app := newTestApp(t, withClients)
+	admin := app.setUp(t)
+	party := app.app(t, appSecret)
+	idp := clienttest.New(t, "kipitid", idpSecret)
+	start := "/api/auth/external/" + addProvider(t, admin, idp, "Home", "create") + "/start"
+	idp.SignIn(&clienttest.User{Subject: "zoe-sub", Email: "zoe@home.test", EmailVerified: true, Name: "Zoé",
+		AuthTime: time.Now().Add(-time.Hour)})
+	// The provider says nothing of when its user gave their credentials.
+	idp.Tamper(func(claims map[string]any) { delete(claims, "auth_time") })
+
+	// Signed in to kipitid from its own page, then to an app wanting a sign-in of the last minute.
+	zoe := app.browser(t)
+	if at := zoe.viaProvider(start, map[string]string{"page": "/"}); at.Path != "/" || at.Query().Get("external_error") != "" {
+		t.Fatalf("signed in to %s", at)
+	}
+	f := newFlow("recent")
+	page := authorize(t, zoe, party, f, rp.AuthURLOpt(rp.WithURLParam("max_age", "60")))
+	if page.Host != "kipitid.test" || page.Query().Get("login") != "1" {
+		t.Fatalf("a sign-in of unknown age passed max_age: sent to %s", page)
+	}
+
+	// The browser has no say in it; kipitid asks the provider again, which can't prove it did.
+	want(t, "the browser saying no", zoe.do("POST", start, map[string]any{"page": page.RequestURI(), "fresh": false}, nil),
+		http.StatusBadRequest, "invalid_body")
+	if at := zoe.viaProvider(start, map[string]string{"page": page.RequestURI()}); at.Path == "/callback" ||
+		at.Query().Get("external_error") != "external_not_fresh" {
+		t.Fatalf("sent to %s", at)
+	}
+
+	// A provider saying it asked just now passes.
+	idp.Tamper(nil)
+	if _, e := exchange(t, party, code(t, zoe.viaProvider(start, map[string]any{"page": page.RequestURI()}), f), f); e != "" {
+		t.Fatal(e)
 	}
 }
