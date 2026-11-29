@@ -80,9 +80,19 @@ func (a *API) link(w http.ResponseWriter, r *http.Request) {
 // signed in or linked, back to the page the flow started from with ?external_error=<code> when it failed, or to
 // the second step.
 func (a *API) externalCallback(w http.ResponseWriter, r *http.Request) {
+	ip := clientNet(r)
+	if !a.limiter.allow(r.Context(), ip) {
+		http.Redirect(w, r, withError("/", "too_many_attempts"), http.StatusSeeOther)
+		return
+	}
 	state := a.cookie(r, externalCookie)
 	a.setCookie(w, externalCookie, "", -1) // a flow is used once
 	done, err := a.auth.FinishExternal(r.Context(), state, r.URL.Query())
+	if errors.Is(err, auth.ErrExternalExpired) { // a state that isn't this browser's flow
+		a.limiter.fail(r.Context(), ip)
+	} else {
+		a.limiter.pass(r.Context(), ip)
+	}
 	var step *auth.SecondStep
 	switch {
 	case errors.As(err, &step):

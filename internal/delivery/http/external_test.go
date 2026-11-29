@@ -174,3 +174,15 @@ func TestExternalStartsLimited(t *testing.T) {
 	want(t, "31st", w, http.StatusTooManyRequests, "too_many_attempts")
 	want(t, "invites too", do(a, req{method: "POST", path: "/api/auth/external/" + p.ID + "/invite", body: `{}`}), http.StatusTooManyRequests, "too_many_attempts")
 }
+
+// The callback takes anyone's state: made-up ones count as failures against the network, as wrong passwords do.
+func TestExternalCallbackLimited(t *testing.T) {
+	a := newAPI(t, config.Config{}, nil)
+	var w *httptest.ResponseRecorder
+	for range 11 {
+		w = do(a, req{method: "GET", path: "/api/auth/external/callback?state=made-up&code=x"})
+	}
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/?external_error=too_many_attempts" {
+		t.Fatalf("11th: %d %v", w.Code, w.Header())
+	}
+}
