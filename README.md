@@ -254,7 +254,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `PUT` / `DELETE /api/admin/users/{id}/groups/{group}` | admin | 204: adds to or removes from `admin` |
 | `GET` / `POST /api/admin/invites` | admin | pending invites / `{email, send}` → the invite with `{link, emailSent}`, valid 7 days |
 | `DELETE /api/admin/invites/{id}` | admin | 204 |
-| `GET /api/admin/audit?before={id}` | admin | 100 security events, newest first |
+| `GET /api/admin/audit?kind=&email=&actor=&ip=&from=&to=&q=&before=` | admin | 100 security events, newest first, that match every filter given: `kind` a comma-separated list of kinds; `email`, `actor` whatever their case; `ip` its source, an IPv6 address's whole /64; `from`, `to` RFC 3339 times, both included; `q` text (100 characters at most) in the email, actor, detail, IP or user agent. `before` an event ID gives the page after it. A filter that can't be used is `400 invalid_filter` |
 | `GET` / `POST /api/admin/providers` | admin | `[{id, name, issuer, clientId, policy, domains, signInOff, createdAt}]` / `{name, issuer, clientId, clientSecret, policy, domains}` → 201, the provider (the issuer's discovery must answer) |
 | `DELETE /api/admin/providers/{id}` | admin | 204 |
 | `PUT` / `DELETE /api/admin/providers/{id}/sign-in-off` | admin | 204: sign-in through the provider turned off / back on |

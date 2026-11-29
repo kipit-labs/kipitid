@@ -381,6 +381,7 @@
     "last_sign_in": "C'est votre dernier moyen de connexion : ajoutez d'abord un mot de passe, une clé d'accès ou un autre fournisseur.",
     "confirm_required": "Confirmez d'abord que c'est vous : reconnectez-vous chez l'un de vos fournisseurs.",
     "external_not_yours": "Ce compte chez le fournisseur n'est pas celui lié au vôtre.",
-    "provider_sign_in_off": "La connexion via ce fournisseur est coupée."
+    "provider_sign_in_off": "La connexion via ce fournisseur est coupée.",
+    "invalid_filter": "Un de ces filtres est inutilisable : vérifiez ce que vous avez saisi."
   }
 }

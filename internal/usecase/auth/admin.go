@@ -13,8 +13,6 @@ import (
 
 const (
 	maxBanReason = 500
-	// AuditPage is how many events a page of the audit log holds.
-	AuditPage = 100
 )
 
 var (
@@ -105,14 +103,6 @@ func (s *Service) SetGroup(ctx context.Context, me domain.User, id, group string
 	}
 	s.record(ctx, domain.AuditEvent{Kind: kind, Email: u.Email, Actor: me.Email, Detail: group})
 	return nil
-}
-
-// Audit is a page of the security events, newest first, older than before (an event ID, "" for the newest).
-func (s *Service) Audit(ctx context.Context, me domain.User, before string) ([]domain.AuditEvent, error) {
-	if !me.IsAdmin() {
-		return nil, ErrNotAdmin
-	}
-	return s.repos.ListAudit(ctx, before, AuditPage)
 }
 
 // other loads user id for an admin action on someone else.
