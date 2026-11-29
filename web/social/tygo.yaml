@@ -1,12 +1,9 @@
-# Run from social/ (pnpm types): TypeScript for the JSON of the social module.
-# Only the JSON types are re-exported (src/index.ts); the others come along as tygo emits a whole package.
+# Run from social/ (pnpm types): TypeScript for the JSON of the social routes, which wire.go holds alone.
 packages:
   - path: github.com/kipit-labs/kipitid/social
     output_path: ../web/social/src/types.gen.ts
+    include_files: [wire.go]
     enum_style: union
     preserve_comments: types
     type_mappings:
       time.Time: string
-    # social.Error's Kind is a Go error, which tygo leaves as is.
-    frontmatter: |
-      type error = unknown;
