@@ -1,0 +1,41 @@
+# Merging a change of VERSION releases the server (release.yml), and one of web/social/package.json's version releases
+# @kipit-labs/social (release-social-ui.yml), so only a release PR may change either: titled `chore(release): X.Y.Z`
+# for the server, `chore(release): social-ui X.Y.Z` for the package. Runs on every PR, without a path filter, so it can
+# be a required check; and on title edits. A base without VERSION, or without the package's version, has nothing to
+# compare: the package's first version was published by hand (npm trusted publishing needs the package to exist).
+name: release-pr
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: git fetch -q --depth=1 origin "$BASE"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+      - name: A VERSION change is a release PR
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          new=$(cat VERSION)
+          old=$(git show FETCH_HEAD:VERSION 2>/dev/null || echo "$new")
+          if [ "$new" != "$old" ] && [ "$TITLE" != "chore(release): $new" ]; then
+            echo "::error::VERSION changes $old -> $new, so merging releases $new: title the PR \"chore(release): $new\", or revert VERSION."
+            exit 1
+          fi
+      - name: A social UI version change is a release PR
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          old=$(git show FETCH_HEAD:web/social/package.json 2>/dev/null | jq -r .version) new=$(jq -r .version web/social/package.json)
+          if [ -n "$old" ] && [ "$new" != "$old" ] && [ "$TITLE" != "chore(release): social-ui $new" ]; then
+            echo "::error::version changes $old -> $new, so merging releases $new: title the PR \"chore(release): social-ui $new\", or revert the version."
+            exit 1
+          fi

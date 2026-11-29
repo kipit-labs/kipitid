@@ -72,6 +72,6 @@ jobs:
           VERSION: ${{ steps.tag.outputs.version }}
         run: |
           gh release view "$TAG" >/dev/null 2>&1 && exit 0
-          # Notes since the previous social-ui tag, not the Go module's.
-          gh release create "$TAG" --title "@kipit-labs/social $VERSION" --generate-notes --verify-tag \
+          # Notes since the previous social-ui tag, not the Go module's; the repo's latest release is the server's.
+          gh release create "$TAG" --title "@kipit-labs/social $VERSION" --generate-notes --verify-tag --latest=false \
             ${LAST:+--notes-start-tag "$LAST"}

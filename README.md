@@ -701,6 +701,16 @@ for the app), `make e2e` (Playwright in Docker), each for the server and the `so
 image. `make e2e` serves kipitid on port 8093 and its test app on 8094; `E2E_PORT=8193 make e2e` moves both (8193,
 8194), for runs side by side.
 
+### Releases
+
+The server's version is in `VERSION`. A release is a PR titled `chore(release): X.Y.Z` that changes only that file;
+merging it tags the commit `X.Y.Z`, publishes `ghcr.io/kipit-labs/kipitid:X.Y.Z` and `:latest` for amd64 and arm64,
+and creates the GitHub release (`.github/workflows/release.yml`). The version must be above the last plain `X.Y.Z`
+tag; the modules' `social/vX.Y.Z` and `client/vX.Y.Z` tags and the package's `social-ui/vX.Y.Z` don't count. The
+binary logs its version at start (`kipitid listening ... version=X.Y.Z`); a local `make build` or `make docker` takes
+it from `VERSION`. The required `version` check (`.github/workflows/release-pr.yml`) fails a PR that changes `VERSION`,
+or `web/social/package.json`'s version, without the release title.
+
 ## License
 
 [MIT](LICENSE)
