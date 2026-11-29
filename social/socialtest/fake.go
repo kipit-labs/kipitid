@@ -45,8 +45,23 @@ func (f *Fake) id() string {
 // AddPerson adds an account and returns its id.
 func (f *Fake) AddPerson(name string, v social.Visibility) string {
 	id := f.id()
-	f.people[id] = fakePerson{social.Person{ID: id, Name: name}, v}
+	f.AddPersonWithID(id, name, v)
 	return id
+}
+
+// AddPersonWithID adds an account under an id the app chose, such as one its
+// sessions carry. The fake's own ids are small numbers: don't reuse those.
+func (f *Fake) AddPersonWithID(id, name string, v social.Visibility) {
+	f.people[id] = fakePerson{social.Person{ID: id, Name: name}, v}
+}
+
+// SetVisibility changes who sees an account's items; an unknown id is left
+// unknown.
+func (f *Fake) SetVisibility(id string, v social.Visibility) {
+	if p, ok := f.people[id]; ok {
+		p.visibility = v
+		f.people[id] = p
+	}
 }
 
 // AddItem returns a new item id; the fake keeps no items, only their kudos
