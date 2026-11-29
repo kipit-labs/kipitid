@@ -52,9 +52,9 @@ func createUser(ctx context.Context, tx bun.Tx, u domain.User) (domain.User, err
 
 // users selects into model with the groups of each user.
 func (s *Store) users(model any) *bun.SelectQuery {
-	return s.db.NewSelect().Model(model).Relation("Groups", func(q *bun.SelectQuery) *bun.SelectQuery {
-		return q.Order("g.name")
-	})
+	return s.db.NewSelect().Model(model).ColumnExpr("?TableColumns").
+		ColumnExpr("(u.totp_secret != '' OR EXISTS (SELECT 1 FROM passkeys WHERE user_id = u.id)) AS mfa").
+		Relation("Groups", func(q *bun.SelectQuery) *bun.SelectQuery { return q.Order("g.name") })
 }
 
 func (s *Store) GetUser(ctx context.Context, id string) (domain.User, error) {

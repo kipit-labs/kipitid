@@ -31,6 +31,7 @@ var (
 	_ domain.InviteRepository  = (*Store)(nil)
 	_ domain.ResetRepository   = (*Store)(nil)
 	_ domain.AuditRepository   = (*Store)(nil)
+	_ domain.MFARepository     = (*Store)(nil)
 )
 
 // Open opens (or creates) the database at path and applies pending migrations.
@@ -52,6 +53,15 @@ func now() time.Time { return ts(time.Now()) }
 
 // ts is t as stored: UTC, to the microsecond, so stored times compare as text.
 func ts(t time.Time) time.Time { return t.UTC().Truncate(time.Microsecond) }
+
+// tsp is ts for a time that may be unset.
+func tsp(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	v := ts(*t)
+	return &v
+}
 
 // affected turns an update or delete that matched no row into ErrNotFound.
 func affected(res sql.Result, err error) error {

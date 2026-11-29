@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
@@ -9,7 +10,8 @@ import (
 
 func (s *Store) CreateSession(ctx context.Context, sess domain.Session) error {
 	row := sessionRow{ID: sess.ID, TokenHash: sess.TokenHash, UserID: sess.UserID, UserAgent: sess.UserAgent, IP: sess.IP,
-		CreatedAt: ts(sess.CreatedAt), LastUsedAt: ts(sess.LastUsedAt), ExpiresAt: ts(sess.ExpiresAt)}
+		CreatedAt: ts(sess.CreatedAt), LastUsedAt: ts(sess.LastUsedAt), ExpiresAt: ts(sess.ExpiresAt),
+		AMR: strings.Join(sess.AMR, " "), MFAAt: tsp(sess.MFAAt)}
 	_, err := s.db.NewInsert().Model(&row).Exec(ctx)
 	return mapErr(err)
 }
@@ -53,4 +55,9 @@ func (s *Store) DeleteUserSessions(ctx context.Context, userID, keepTokenHash st
 func (s *Store) DeleteExpiredSessions(ctx context.Context) error {
 	_, err := s.db.NewDelete().Model((*sessionRow)(nil)).Where("expires_at <= ?", now()).Exec(ctx)
 	return mapErr(err)
+}
+
+func (s *Store) SetSessionMFA(ctx context.Context, tokenHash string, amr []string, at time.Time) error {
+	return affected(s.db.NewUpdate().Model((*sessionRow)(nil)).Set("amr = ?, mfa_at = ?", strings.Join(amr, " "), ts(at)).
+		Where("token_hash = ?", tokenHash).Exec(ctx))
 }
