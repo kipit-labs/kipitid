@@ -78,10 +78,12 @@ func (l *failLimiter) evict() {
 	}
 }
 
-func (l *failLimiter) reset(ip string) {
+// pass records ctx's attempt as passed: it stops counting as running, and the failures before it still count, so
+// succeeding with an account of one's own doesn't buy more guesses on others.
+func (l *failLimiter) pass(ctx context.Context, ip string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	delete(l.fails, ip)
+	l.done(ctx, ip)
 }
 
 // recent drops expired entries; callers hold mu.

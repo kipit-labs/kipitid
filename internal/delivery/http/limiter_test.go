@@ -25,9 +25,9 @@ func TestFailLimiter(t *testing.T) {
 	if l.allow(ctx, "a") {
 		t.Error("allowed with a failure and an attempt running")
 	}
-	l.reset("a")
+	l.pass(second, "a") // the running one passed: the failure still counts
 	if !l.allow(ctx, "a") {
-		t.Error("refused after a reset")
+		t.Error("refused with one failure and nothing running")
 	}
 	l = newFailLimiter(2, time.Minute)
 	l.fail(context.Background(), "b")
@@ -35,9 +35,9 @@ func TestFailLimiter(t *testing.T) {
 	if l.allow(context.Background(), "b") {
 		t.Error("allowed after two failures")
 	}
-	l.reset("b")
-	if !l.allow(context.Background(), "b") {
-		t.Error("refused after a reset")
+	l.pass(context.Background(), "b")
+	if l.allow(context.Background(), "b") {
+		t.Error("a success forgave the failures")
 	}
 	l.fails["old"] = []time.Time{time.Now().Add(-2 * time.Minute)}
 	if !l.allow(context.Background(), "old") || l.fails["old"] != nil {

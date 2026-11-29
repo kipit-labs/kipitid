@@ -110,7 +110,7 @@ func (a *API) setSessionCookie(w http.ResponseWriter, token string, maxAge int) 
 // limited runs a credential check under the per-IP failure limiter: check returns the session token to set, and
 // its failures count against the IP.
 func (a *API) limited(w http.ResponseWriter, r *http.Request, body any, check func() (any, string, error), status int) {
-	ip := clientIP(r)
+	ip := clientNet(r)
 	if !a.limiter.allow(r.Context(), ip) {
 		tooMany(w)
 		return
@@ -124,14 +124,14 @@ func (a *API) limited(w http.ResponseWriter, r *http.Request, body any, check fu
 		a.fail(w, err)
 		return
 	}
-	a.limiter.reset(ip)
+	a.limiter.pass(r.Context(), ip)
 	a.setSessionCookie(w, token, int(auth.SessionTTL.Seconds()))
 	writeJSON(w, status, v)
 }
 
 // checked runs check, which needs the user's password, under the per-IP failure limiter: a wrong password counts.
 func (a *API) checked(w http.ResponseWriter, r *http.Request, body any, check func() error) bool {
-	ip := clientIP(r)
+	ip := clientNet(r)
 	if !a.limiter.allow(r.Context(), ip) {
 		tooMany(w)
 		return false
@@ -146,6 +146,7 @@ func (a *API) checked(w http.ResponseWriter, r *http.Request, body any, check fu
 		a.fail(w, err)
 		return false
 	}
+	a.limiter.pass(r.Context(), ip)
 	return true
 }
 
@@ -153,7 +154,10 @@ func tooMany(w http.ResponseWriter) {
 	writeError(w, http.StatusTooManyRequests, "too_many_attempts", "too many attempts, try again later", nil)
 }
 
-// clientIP is the address failures count against; RealIP already replaced RemoteAddr with the client's when a
+// clientNet is the network the client's failures count against (domain.NetOf).
+func clientNet(r *http.Request) string { return domain.NetOf(clientIP(r)) }
+
+// clientIP is the client's address; RealIP already replaced RemoteAddr with the client's when a
 // trusted proxy sent the request.
 func clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
