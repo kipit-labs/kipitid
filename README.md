@@ -386,8 +386,9 @@ go puller.Run(ctx, func(err error) { log.Warn("kipitid sync", "err", err) })
 ```
 
 - **The app implements `client.People`:** `UpsertUser` (a row for every person of the world, signed in there yet or
-  not, by `User.Subject`), `DeleteUser` (the user and their data, as the app's own account deletion), `RevokeSessions`
-  (on `user.banned` and `user.sessions_revoked`), `UserID` (the app's id of a subject, which its `social.Repo` takes;
+  not, by `User.Subject`), `DeleteUser` (the user and their data, as the app's own account deletion), `RevokeSessions(ctx,
+  subject, before)` (ends the sessions made before `before`: on `user.banned` and `user.sessions_revoked`, at the
+  event's time, and in a snapshot for a banned user or one with `sessionsRevokedAt`), `UserID` (the app's id of a subject, which its `social.Repo` takes;
   `social.ErrNotFound` for none), `Subjects` (every subject it has, so a snapshot deletes the ones kipitid no longer
   has), `Cursor` / `SetCursor` (kept in the app's storage). Friendships are written through the app's `social.Repo`,
   so its feeds stay plain SQL joins; connected, the sync is the only writer of that table.

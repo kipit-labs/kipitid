@@ -61,7 +61,7 @@ func newFakeKipitid(t *testing.T) *fakeKipitid {
 
 func (k *fakeKipitid) event(kind, subject, other string) {
 	k.seq++
-	k.events = append(k.events, client.Event{Seq: k.seq, Kind: kind, Subject: subject, Other: other})
+	k.events = append(k.events, client.Event{Seq: k.seq, At: t0.Add(time.Duration(k.seq) * time.Minute), Kind: kind, Subject: subject, Other: other})
 }
 
 func (k *fakeKipitid) setUser(u client.User) {
@@ -290,11 +290,12 @@ func (a *copyApp) DeleteUser(ctx context.Context, subject string) error {
 	return nil
 }
 
-func (a *copyApp) RevokeSessions(_ context.Context, subject string) error {
+// RevokeSessions keeps subject@before, before as 15:04.
+func (a *copyApp) RevokeSessions(_ context.Context, subject string, before time.Time) error {
 	if err := a.fails("RevokeSessions"); err != nil {
 		return err
 	}
-	a.revoked = append(a.revoked, subject)
+	a.revoked = append(a.revoked, subject+"@"+before.Format("15:04"))
 	return nil
 }
 

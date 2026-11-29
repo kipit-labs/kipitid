@@ -18,6 +18,9 @@ func (p *Puller) snapshot(ctx context.Context) (Cursor, error) {
 		if err := p.people.UpsertUser(ctx, u); err != nil {
 			return Cursor{}, err
 		}
+		if err := p.revoke(ctx, u); err != nil {
+			return Cursor{}, err
+		}
 		keep[u.Subject] = true
 	}
 	held, err := p.people.Subjects(ctx)
@@ -43,6 +46,18 @@ func (p *Puller) snapshot(ctx context.Context) (Cursor, error) {
 	}
 	cur := Cursor{Epoch: snap.Epoch, Seq: snap.Cursor}
 	return cur, p.people.SetCursor(ctx, cur)
+}
+
+// revoke signs u out as the events the snapshot stands for would have: all of a banned user's sessions, and those
+// made before the user's last sign-out everywhere.
+func (p *Puller) revoke(ctx context.Context, u User) error {
+	switch {
+	case u.Banned:
+		return p.people.RevokeSessions(ctx, u.Subject, p.c.now())
+	case u.SessionsRevokedAt != nil:
+		return p.people.RevokeSessions(ctx, u.Subject, *u.SessionsRevokedAt)
+	}
+	return nil
 }
 
 // dropFriendships deletes the app's friendships between users that aren't in want.

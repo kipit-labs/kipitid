@@ -27,7 +27,9 @@ type fitPeople struct {
 	repo    *socialtest.Fake
 	users   map[string]kipitid.User
 	revoked []string
-	cursor  kipitid.Cursor
+	// before is the time of the last revocation, by subject.
+	before map[string]time.Time
+	cursor kipitid.Cursor
 	synced  chan struct{}
 }
 
@@ -42,8 +44,9 @@ func (p *fitPeople) DeleteUser(_ context.Context, subject string) error {
 	return nil
 }
 
-func (p *fitPeople) RevokeSessions(_ context.Context, subject string) error {
+func (p *fitPeople) RevokeSessions(_ context.Context, subject string, before time.Time) error {
 	p.revoked = append(p.revoked, subject)
+	p.before[subject] = before
 	return nil
 }
 
@@ -107,8 +110,8 @@ func (l locked) DeleteUser(ctx context.Context, s string) error {
 	return l.wrap(func() error { return l.fitPeople.DeleteUser(ctx, s) })
 }
 
-func (l locked) RevokeSessions(ctx context.Context, s string) error {
-	return l.wrap(func() error { return l.fitPeople.RevokeSessions(ctx, s) })
+func (l locked) RevokeSessions(ctx context.Context, s string, before time.Time) error {
+	return l.wrap(func() error { return l.fitPeople.RevokeSessions(ctx, s, before) })
 }
 
 // lockedRepo is the app's social.Repo, under the copy's lock too.
@@ -135,8 +138,13 @@ func (r lockedRepo) DeleteFriendship(ctx context.Context, a, b string) error {
 	return r.Fake.DeleteFriendship(ctx, a, b)
 }
 
+func newFitPeople() *fitPeople {
+	return &fitPeople{repo: socialtest.NewFake(), users: map[string]kipitid.User{}, before: map[string]time.Time{},
+		synced: make(chan struct{}, 1000)}
+}
+
 func TestJourneyClientSync(t *testing.T) {
-	people := &fitPeople{repo: socialtest.NewFake(), users: map[string]kipitid.User{}, synced: make(chan struct{}, 1000)}
+	people := newFitPeople()
 	var puller *kipitid.Puller
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+kipitid.PokePath, func(w http.ResponseWriter, r *http.Request) { puller.Poke(w, r) })
@@ -193,8 +201,17 @@ func TestJourneyClientSync(t *testing.T) {
 	}
 
 	// Signing out of kipitid ends Ana's sessions in the app; unfriending and the import come back as changes.
+	signedOut := time.Now()
 	want(t, "sign out", ana.do("POST", "/api/auth/logout", nil, nil), http.StatusNoContent)
 	people.await(t, "signed out", func() bool { return slices.Contains(people.revoked, anaID) })
+	// An app that missed the event, taking its first snapshot, signs her out too.
+	late := newFitPeople()
+	if err := c.Puller(late, late.repo).Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if at := late.before[anaID]; at.Before(signedOut.Add(-time.Second)) || at.After(time.Now()) {
+		t.Errorf("a snapshot revokes before %v (signed out at %v)", at, signedOut)
+	}
 	if err := c.RemoveFriend(ctx, boID, anaID); err != nil {
 		t.Fatal(err)
 	}
