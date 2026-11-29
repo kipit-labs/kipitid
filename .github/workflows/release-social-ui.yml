@@ -1,0 +1,73 @@
+# Merging a change of web/social/package.json's version (a release PR) into main tags that commit social-ui/v1.2.3,
+# publishes @kipit-labs/social@1.2.3 to npm and creates the GitHub release. npm trusted publishing (OIDC): no token,
+# provenance included. The tag reads like the Go module's (social/v1.2.3); Go ignores it, no module lives there.
+name: release-social-ui
+
+on:
+  push:
+    branches: [main]
+    paths: [web/social/package.json]
+
+permissions:
+  contents: write
+  id-token: write # npm trusted publishing
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web/social
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the tags, to check the new version against
+      - name: Tag
+        id: tag
+        run: |
+          v=$(jq -r .version package.json)
+          tag="social-ui/v$v"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          last=$(git tag -l 'social-ui/v*' | sort -V | tail -1)
+          echo "last=$last" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            # A re-run finds its own tag; a tag elsewhere means package.json changed but not its version.
+            if [ "$(git rev-list -n1 "$tag")" = "$GITHUB_SHA" ]; then exit 0; fi
+            echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::version $v is not X.Y.Z"; exit 1; }
+          test -z "$last" || test "$(printf '%s\n%s\n' "$last" "$tag" | sort -V | tail -1)" = "$tag" || { echo "::error::$tag is not above $last"; exit 1; }
+          git tag "$tag" && git push origin "$tag"
+      - uses: pnpm/action-setup@v4
+        if: steps.tag.outputs.skip != 'true'
+        with:
+          package_json_file: web/social/package.json
+      - uses: actions/setup-node@v5
+        if: steps.tag.outputs.skip != 'true'
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/social/pnpm-lock.yaml
+          registry-url: https://registry.npmjs.org
+      - name: Publish
+        if: steps.tag.outputs.skip != 'true'
+        run: |
+          pnpm install --frozen-lockfile
+          v=${{ steps.tag.outputs.version }}
+          # A re-run after a published version (or the first one, published by hand) goes straight to the release.
+          if npm view "@kipit-labs/social@$v" version >/dev/null 2>&1; then exit 0; fi
+          npm install -g npm@latest # trusted publishing needs npm >= 11.5.1
+          npm publish --access public # prepack builds dist/
+      - name: GitHub release
+        if: steps.tag.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          LAST: ${{ steps.tag.outputs.last }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 && exit 0
+          # Notes since the previous social-ui tag, not the Go module's.
+          gh release create "$TAG" --title "@kipit-labs/social $VERSION" --generate-notes --verify-tag \
+            ${LAST:+--notes-start-tag "$LAST"}
