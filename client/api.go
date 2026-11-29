@@ -101,8 +101,12 @@ type ImportReply struct {
 	Merged int `json:"merged"`
 }
 
-// APIError is kipitid's error body; Code is stable, social's codes (self_friend) among them.
+// APIError is kipitid refusing a call: its status, and its error body. Code is stable; the writes return social's
+// errors instead where social has the kind (ErrSelfFriend, ErrNotFound, ErrConflict).
 type APIError struct {
-	Error string `json:"error"`
-	Code  string `json:"code"`
+	Status  int    `json:"-"`
+	Message string `json:"error"`
+	Code    string `json:"code"`
 }
+
+func (e *APIError) Error() string { return "kipitid: " + e.Message }
