@@ -81,7 +81,7 @@ lint-client:
 
 # UI tests in real browsers (WebKit at phone size, Chromium desktop), in Playwright's image: no browser to install.
 e2e: build
-	docker run --rm --network host --ipc host -u $$(id -u):$$(id -g) -e HOME=/tmp -e CI \
+	docker run --rm --network host --ipc host -u $$(id -u):$$(id -g) -e HOME=/tmp -e CI -e E2E_PORT \
 		-v $(CURDIR):$(CURDIR) -w $(CURDIR)/web/app mcr.microsoft.com/playwright:v$(PLAYWRIGHT_VERSION)-noble \
 		node_modules/.bin/playwright test $(ARGS)
 
