@@ -352,14 +352,36 @@ func TestExpiring(t *testing.T) {
 	if _, ok := m.peek("a"); ok {
 		t.Error("expired entry peeked")
 	}
+	// Full, the oldest go first.
 	for i := range maxExpiring + 5 {
-		m.put(strings.Repeat("k", i+1), i, c.now().Add(time.Minute))
+		m.put(fmt.Sprint(i), i, c.now().Add(time.Minute+time.Duration(i)*time.Millisecond))
 	}
 	if len(m.m) > maxExpiring {
 		t.Errorf("%d entries", len(m.m))
 	}
-	if _, _, ok := m.take(strings.Repeat("k", maxExpiring+5)); !ok {
-		t.Error("the newest entry was evicted")
+	for key, want := range map[string]bool{"0": false, "4": false, "5": true, fmt.Sprint(maxExpiring + 4): true} {
+		if _, ok := m.peek(key); ok != want {
+			t.Errorf("%s kept: %v", key, ok)
+		}
+	}
+	m.drop(func(v int) bool { return v == 7 })
+	if _, ok := m.peek("7"); ok {
+		t.Error("dropped entry kept")
+	}
+}
+
+// One sign-in waits for its second factor per account: a new one replaces it, so passwords can't fill the memory.
+func TestOnePendingSignIn(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	admin := e.admin(t)
+	_, token := e.member(t, admin, "ana@b.c", "Ana")
+	secret, _, _ := e.enroll(t, token)
+	e.clock.advance(30 * time.Second)
+	first, second := e.secondStep(t, "ana@b.c"), e.secondStep(t, "ana@b.c")
+	_, _, err := e.svc.FinishSignIn(ctx, first.Token, Proof{Code: TOTPCode(secret, e.clock.now())})
+	is(t, "replaced", err, ErrSignInExpired)
+	if _, _, err := e.svc.FinishSignIn(ctx, second.Token, Proof{Code: TOTPCode(secret, e.clock.now())}); err != nil {
+		t.Error(err)
 	}
 }
 

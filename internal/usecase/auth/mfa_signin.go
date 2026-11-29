@@ -29,11 +29,18 @@ type pendingSignIn struct {
 	resetHash string
 }
 
-// secondStep starts the second step of u's sign-in, the password passed (or a reset link to resetHash, else "").
+// secondStep starts the second step of u's sign-in, the password passed (or a reset link to resetHash, else ""). It
+// replaces any other waiting for u, so a password can't fill the memory with them.
 func (s *Service) secondStep(ctx context.Context, u domain.User, resetHash string) error {
+	s.dropPending(u.ID)
 	token := randomToken(32)
 	s.pending.put(hashToken(token), pendingSignIn{userID: u.ID, amr: []string{amrPassword}, resetHash: resetHash}, s.now().Add(SecondStepTTL))
 	return &SecondStep{Token: token, Methods: s.methods(ctx, u)}
+}
+
+// dropPending forgets the sign-ins of userID waiting for their second factor.
+func (s *Service) dropPending(userID string) {
+	s.pending.drop(func(p pendingSignIn) bool { return p.userID == userID })
 }
 
 // methods are the second factors u can pass.
