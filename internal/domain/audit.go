@@ -31,13 +31,19 @@ const (
 	AuditInviteAccepted       AuditKind = "invite_accepted"
 	AuditSessionRevoked       AuditKind = "session_revoked"
 	AuditOtherSessionsRevoked AuditKind = "other_sessions_revoked"
+	// AuditTokenRefused is an app's token request refused (wrong secret, code or verifier); Detail "<client>: <error>".
+	AuditTokenRefused AuditKind = "token_refused"
+	// AuditAppSignedOut is a sign-out from an app, which ends the kipitid session; Detail is the client.
+	AuditAppSignedOut AuditKind = "app_signed_out"
+	// AuditKeyRotated is a new token signing key; Detail is its id.
+	AuditKeyRotated AuditKind = "key_rotated"
 )
 
 // AuditKinds is every kind, for the test that each has a label.
 var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPasswordChanged, AuditPasswordReset,
 	AuditPasswordLink, AuditBanned, AuditUnbanned, AuditGroupAdded, AuditGroupRemoved, AuditAccountDeleted, AuditLocked,
 	AuditPasswordCheckFailed, AuditRegistered, AuditInviteCreated, AuditInviteDeleted, AuditInviteAccepted,
-	AuditSessionRevoked, AuditOtherSessionsRevoked}
+	AuditSessionRevoked, AuditOtherSessionsRevoked, AuditTokenRefused, AuditAppSignedOut, AuditKeyRotated}
 
 // AuditEvent is one security event. Emails are copied in, so the log outlives the accounts.
 type AuditEvent struct {

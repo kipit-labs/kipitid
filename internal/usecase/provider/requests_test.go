@@ -1,0 +1,227 @@
+package provider
+
+import (
+	"context"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
+)
+
+var ctx = context.Background()
+
+func newRequest(t *testing.T, s *Service) domain.AuthRequest {
+	t.Helper()
+	r, err := s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "trek", RedirectURI: trek.RedirectURIs[0],
+		Scopes: []string{"openid", "email", "profile"}, CodeChallenge: "challenge", Nonce: "n", State: "s"}, "S256")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func TestCheckSecret(t *testing.T) {
+	s, _, _ := newService(t)
+	for _, sec := range trek.Secrets { // both, during a rotation
+		if err := s.CheckSecret("trek", sec); err != nil {
+			t.Errorf("secret %q: %v", sec, err)
+		}
+	}
+	for name, c := range map[string]struct {
+		id, secret string
+		want       error
+	}{
+		"a wrong secret":   {"trek", secret[:31] + "X", ErrWrongSecret},
+		"a prefix":         {"trek", secret[:16], ErrWrongSecret},
+		"no secret":        {"trek", "", ErrWrongSecret},
+		"another's client": {"fit", secret, ErrUnknownClient},
+		"secrets glued":    {"trek", trek.Secrets[0] + trek.Secrets[1], ErrWrongSecret},
+	} {
+		isErr(t, name, s.CheckSecret(c.id, c.secret), c.want)
+	}
+}
+
+func TestNewAuthRequest(t *testing.T) {
+	s, repos, c := newService(t)
+	r := newRequest(t, s)
+	if r.ID == "" || !r.CreatedAt.Equal(c.t) || repos.requests[r.ID].ClientID != "trek" {
+		t.Fatalf("request = %+v", r)
+	}
+	for name, m := range map[string]struct{ challenge, method string }{
+		"no PKCE":          {"", ""},
+		"plain PKCE":       {"challenge", "plain"},
+		"a missing method": {"challenge", ""},
+		"no challenge":     {"", "S256"},
+	} {
+		_, err := s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "trek", CodeChallenge: m.challenge}, m.method)
+		isErr(t, name, err, ErrPKCERequired)
+	}
+	_, err := s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "fit", CodeChallenge: "c"}, "S256")
+	isErr(t, "unknown client", err, ErrUnknownClient)
+
+	// Abandoned requests go as new ones come.
+	c.t = c.t.Add(AuthRequestTTL + time.Second)
+	newRequest(t, s)
+	if _, ok := repos.requests[r.ID]; ok || len(repos.requests) != 1 {
+		t.Errorf("abandoned request kept: %v", repos.requests)
+	}
+	for _, method := range []string{"DeleteAuthRequestsBefore", "CreateAuthRequest"} {
+		repos.fail[method] = true
+		_, err = s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "trek", CodeChallenge: "c"}, "S256")
+		isErr(t, method+" failing", err, errStorage)
+		repos.fail[method] = false
+	}
+}
+
+// Signed in, a request gets one code; the code works once, within CodeTTL, while the user may still sign in.
+func TestCodeFlow(t *testing.T) {
+	s, repos, c := newService(t)
+	r := newRequest(t, s)
+	sess := domain.Session{ID: "s1", CreatedAt: c.t.Add(-time.Hour)}
+	isErr(t, "code before sign-in", s.SaveCode(ctx, r.ID, "code"), ErrRequestGone)
+
+	done, err := s.Complete(ctx, r.ID, repos.users["u1"], sess)
+	if err != nil || done.UserID != "u1" || !done.AuthTime.Equal(sess.CreatedAt) || !slices.Equal(done.AMR, []string{"pwd"}) {
+		t.Fatalf("completed = %+v, %v", done, err)
+	}
+	_, err = s.Complete(ctx, r.ID, repos.users["u1"], sess)
+	isErr(t, "complete twice", err, ErrRequestGone)
+	if err := s.SaveCode(ctx, r.ID, "code"); err != nil {
+		t.Fatal(err)
+	}
+	isErr(t, "second code", s.SaveCode(ctx, r.ID, "code2"), ErrRequestGone)
+	if repos.requests[r.ID].CodeHash == "code" {
+		t.Error("the code is stored as is")
+	}
+
+	got, err := s.ExchangeCode(ctx, "code")
+	if err != nil || got.ID != r.ID || got.UserID != "u1" || got.Nonce != "n" {
+		t.Fatalf("exchanged = %+v, %v", got, err)
+	}
+	_, err = s.ExchangeCode(ctx, "code")
+	isErr(t, "replayed code", err, ErrCodeInvalid)
+	_, err = s.ExchangeCode(ctx, "guess")
+	isErr(t, "unknown code", err, ErrCodeInvalid)
+}
+
+func TestExchangeCodeRefused(t *testing.T) {
+	banned := time.Now()
+	for name, c := range map[string]struct {
+		change func(*fakeRepos, *clock)
+		want   error
+	}{
+		"a late exchange":       {func(_ *fakeRepos, c *clock) { c.t = c.t.Add(CodeTTL) }, ErrCodeInvalid},
+		"banned since sign-in":  {func(f *fakeRepos, _ *clock) { u := f.users["u1"]; u.BannedAt = &banned; f.users["u1"] = u }, ErrUserGone},
+		"deleted since sign-in": {func(f *fakeRepos, _ *clock) { delete(f.users, "u1") }, ErrUserGone},
+		"storage failing":       {func(f *fakeRepos, _ *clock) { f.fail["ConsumeAuthCode"] = true }, errStorage},
+		"users failing":         {func(f *fakeRepos, _ *clock) { f.fail["GetUser"] = true }, errStorage},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, repos, clk := newService(t)
+			r := newRequest(t, s)
+			if _, err := s.Complete(ctx, r.ID, repos.users["u1"], domain.Session{CreatedAt: clk.t}); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.SaveCode(ctx, r.ID, "code"); err != nil {
+				t.Fatal(err)
+			}
+			c.change(repos, clk)
+			_, err := s.ExchangeCode(ctx, "code")
+			isErr(t, name, err, c.want)
+		})
+	}
+}
+
+func TestCompleteRefused(t *testing.T) {
+	s, repos, c := newService(t)
+	r := newRequest(t, s)
+	banned := c.t
+	u := repos.users["u1"]
+	u.BannedAt = &banned
+	_, err := s.Complete(ctx, r.ID, u, domain.Session{})
+	isErr(t, "banned", err, ErrUserGone)
+	_, err = s.Complete(ctx, "nope", repos.users["u1"], domain.Session{})
+	isErr(t, "unknown request", err, ErrRequestGone)
+
+	c.t = c.t.Add(AuthRequestTTL)
+	_, err = s.Complete(ctx, r.ID, repos.users["u1"], domain.Session{})
+	isErr(t, "expired request", err, ErrRequestGone)
+	_, err = s.AuthRequest(ctx, r.ID)
+	isErr(t, "expired request", err, ErrRequestGone)
+
+	repos.fail["GetAuthRequest"] = true
+	_, err = s.Complete(ctx, r.ID, repos.users["u1"], domain.Session{})
+	isErr(t, "storage failing", err, errStorage)
+	repos.fail["GetAuthRequest"] = false
+	repos.fail["SaveAuthCode"] = true
+	isErr(t, "storage failing", s.SaveCode(ctx, r.ID, "c"), errStorage)
+	if err := s.DeleteAuthRequest(ctx, r.ID); err != nil || len(repos.requests) != 0 {
+		t.Errorf("delete: %v, %v", err, repos.requests)
+	}
+}
+
+// What an app learns follows the scopes; groups always come, and a banned or deleted user gives nothing.
+func TestClaims(t *testing.T) {
+	s, repos, _ := newService(t)
+	for name, c := range map[string]struct {
+		scopes []string
+		want   Claims
+	}{
+		"openid": {[]string{"openid"}, Claims{Subject: "u1", Groups: []string{"admin", "trek:admin"}}},
+		"email":  {[]string{"openid", "email"}, Claims{Subject: "u1", Email: "ana@b.c", Groups: []string{"admin", "trek:admin"}}},
+		"profile": {[]string{"openid", "profile"}, Claims{Subject: "u1", Name: "Ana", Locale: "fr", Unit: "lb",
+			Groups: []string{"admin", "trek:admin"}}},
+	} {
+		got, err := s.Claims(ctx, "u1", c.scopes)
+		if err != nil || got.Subject != c.want.Subject || got.Email != c.want.Email || got.EmailVerified || got.Name != c.want.Name ||
+			got.Locale != c.want.Locale || got.Unit != c.want.Unit || !slices.Equal(got.Groups, c.want.Groups) {
+			t.Errorf("%s: claims = %+v, %v", name, got, err)
+		}
+	}
+	_, err := s.Claims(ctx, "nobody", []string{"openid"})
+	isErr(t, "deleted", err, ErrUserGone)
+	banned := time.Now()
+	u := repos.users["u1"]
+	u.BannedAt = &banned
+	repos.users["u1"] = u
+	_, err = s.Claims(ctx, "u1", []string{"openid"})
+	isErr(t, "banned", err, ErrUserGone)
+}
+
+func TestAccessTokenScopes(t *testing.T) {
+	s, _, c := newService(t)
+	id, exp := s.NewAccessToken([]string{"openid", "email"})
+	if got := AccessTokenScopes(id); !slices.Equal(got, []string{"openid", "email"}) || !exp.Equal(c.t.Add(TokenTTL)) {
+		t.Errorf("scopes = %v, expires %v", got, exp)
+	}
+	if got := AccessTokenScopes("bare-id"); len(got) != 0 {
+		t.Errorf("scopes of a bare id = %v", got)
+	}
+}
+
+func TestAuditEvents(t *testing.T) {
+	s, repos, _ := newService(t)
+	c := context.Background()
+	c = domain.WithClient(c, domain.Client{IP: "192.0.2.1", UserAgent: "Go-http-client"})
+	s.TokenRefused(c, "trek", "invalid_grant")
+	s.SignedOut(c, repos.users["u1"], "trek")
+	long := make([]byte, 2*maxDetail)
+	for i := range long {
+		long[i] = 'x'
+	}
+	s.TokenRefused(c, string(long), "invalid_client")
+	repos.fail["Record"] = true
+	s.TokenRefused(c, "trek", "lost") // only logged
+	if len(repos.audit) != 3 {
+		t.Fatalf("audit = %+v", repos.audit)
+	}
+	a, b := repos.audit[0], repos.audit[1]
+	if a.Kind != domain.AuditTokenRefused || a.Detail != "trek: invalid_grant" || a.IP != "192.0.2.1" || a.Net != "192.0.2.1" ||
+		b.Kind != domain.AuditAppSignedOut || b.Email != "ana@b.c" || b.Detail != "trek" || len(repos.audit[2].Detail) != maxDetail {
+		t.Errorf("audit = %+v", repos.audit)
+	}
+	if truncate("héllo", 2) != "h" {
+		t.Error("truncate cut a rune")
+	}
+}

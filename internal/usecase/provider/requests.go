@@ -1,0 +1,142 @@
+package provider
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
+	"github.com/kipit-labs/kipitid/internal/ids"
+)
+
+// NewAuthRequest stores an app's request to sign someone in. The protocol library checked the client, the exact
+// redirect URI and the response type; the rules here are kipitid's own: PKCE S256 always.
+func (s *Service) NewAuthRequest(ctx context.Context, r domain.AuthRequest, challengeMethod string) (domain.AuthRequest, error) {
+	if r.CodeChallenge == "" || challengeMethod != "S256" {
+		return domain.AuthRequest{}, ErrPKCERequired
+	}
+	if _, err := s.Client(r.ClientID); err != nil {
+		return domain.AuthRequest{}, err
+	}
+	now := s.now()
+	// Abandoned requests go as new ones come: nothing else needs them gone sooner.
+	if err := s.repos.DeleteAuthRequestsBefore(ctx, now.Add(-AuthRequestTTL)); err != nil {
+		return domain.AuthRequest{}, err
+	}
+	r.ID, r.CreatedAt, r.UserID, r.CodeHash = ids.New(), now, "", ""
+	return r, s.repos.CreateAuthRequest(ctx, r)
+}
+
+// AuthRequest returns a request still waiting for its sign-in or its code.
+func (s *Service) AuthRequest(ctx context.Context, id string) (domain.AuthRequest, error) {
+	r, err := s.repos.GetAuthRequest(ctx, id)
+	if errors.Is(err, domain.ErrNotFound) || err == nil && s.now().Sub(r.CreatedAt) >= AuthRequestTTL {
+		return domain.AuthRequest{}, ErrRequestGone
+	}
+	return r, err
+}
+
+// Complete signs u in to the app of request id with their session sess: once per request. The session was
+// authenticated by auth.Authenticate, which turns banned users and ended sessions away.
+func (s *Service) Complete(ctx context.Context, id string, u domain.User, sess domain.Session) (domain.AuthRequest, error) {
+	r, err := s.AuthRequest(ctx, id)
+	if err != nil {
+		return domain.AuthRequest{}, err
+	}
+	if u.BannedAt != nil {
+		return domain.AuthRequest{}, ErrUserGone
+	}
+	amr := Methods(sess)
+	err = s.repos.CompleteAuthRequest(ctx, id, u.ID, sess.CreatedAt, amr)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.AuthRequest{}, ErrRequestGone
+	}
+	r.UserID, r.AuthTime, r.AMR = u.ID, sess.CreatedAt, amr
+	return r, err
+}
+
+// Methods is how the session's user signed in, as RFC 8176 values for the amr claim.
+// The hook for MFA: once sessions record their methods (passkey, TOTP), return them here.
+func Methods(domain.Session) []string { return []string{"pwd"} }
+
+// SaveCode keeps a hash of the code handed to the app for a completed request; one code per request.
+func (s *Service) SaveCode(ctx context.Context, id, code string) error {
+	err := s.repos.SaveAuthCode(ctx, id, hashCode(code), s.now())
+	if errors.Is(err, domain.ErrNotFound) {
+		return ErrRequestGone
+	}
+	return err
+}
+
+// ExchangeCode returns the request of a code and forgets it, so the code works once, right or wrong: within
+// CodeTTL, and only while the user may still sign in.
+func (s *Service) ExchangeCode(ctx context.Context, code string) (domain.AuthRequest, error) {
+	r, err := s.repos.ConsumeAuthCode(ctx, hashCode(code))
+	if errors.Is(err, domain.ErrNotFound) || err == nil && s.now().Sub(r.CodeAt) >= CodeTTL {
+		return domain.AuthRequest{}, ErrCodeInvalid
+	}
+	if err != nil {
+		return domain.AuthRequest{}, err
+	}
+	if _, err := s.user(ctx, r.UserID); err != nil {
+		return domain.AuthRequest{}, err
+	}
+	return r, nil
+}
+
+func (s *Service) DeleteAuthRequest(ctx context.Context, id string) error {
+	return s.repos.DeleteAuthRequest(ctx, id)
+}
+
+// NewAccessToken names an access token for scopes and says when it ends. Access tokens are JWTs signed here, so
+// their id carries their scopes, and the userinfo endpoint reads them back (AccessTokenScopes) without a table.
+func (s *Service) NewAccessToken(scopes []string) (id string, expires time.Time) {
+	return ids.New() + " " + strings.Join(scopes, " "), s.now().Add(TokenTTL)
+}
+
+// AccessTokenScopes reads the scopes out of an access token's id (NewAccessToken).
+func AccessTokenScopes(id string) []string {
+	_, scopes, _ := strings.Cut(id, " ")
+	return strings.Fields(scopes)
+}
+
+// Claims is what an app learns of a person.
+type Claims struct {
+	// Subject is the user id: stable, never reused.
+	Subject string
+	// Email and EmailVerified come with the email scope. kipitid doesn't verify emails yet: apps must not link
+	// accounts by an unverified email.
+	Email         string
+	EmailVerified bool
+	// Name, Locale ("" until picked) and Unit come with the profile scope.
+	Name, Locale, Unit string
+	// Groups always come: "admin", "<client>:admin".
+	Groups []string
+}
+
+// Claims are the claims of user id for scopes; refused once the user is banned or deleted.
+func (s *Service) Claims(ctx context.Context, id string, scopes []string) (Claims, error) {
+	u, err := s.user(ctx, id)
+	if err != nil {
+		return Claims{}, err
+	}
+	c := Claims{Subject: u.ID, Groups: u.Groups}
+	if slices.Contains(scopes, "email") {
+		c.Email = u.Email
+	}
+	if slices.Contains(scopes, "profile") {
+		c.Name, c.Locale, c.Unit = u.Name, u.Language, string(u.Unit)
+	}
+	return c, nil
+}
+
+// user returns the account of id while it may sign in.
+func (s *Service) user(ctx context.Context, id string) (domain.User, error) {
+	u, err := s.repos.GetUser(ctx, id)
+	if errors.Is(err, domain.ErrNotFound) || err == nil && u.BannedAt != nil {
+		return domain.User{}, ErrUserGone
+	}
+	return u, err
+}

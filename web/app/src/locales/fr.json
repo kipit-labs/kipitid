@@ -158,7 +158,10 @@
       "invite_deleted": "Invitation révoquée",
       "invite_accepted": "Inscription par invitation",
       "session_revoked": "Appareil déconnecté",
-      "other_sessions_revoked": "Autres appareils déconnectés"
+      "other_sessions_revoked": "Autres appareils déconnectés",
+      "token_refused": "Jeton d'app refusé",
+      "app_signed_out": "Déconnexion depuis une app",
+      "key_rotated": "Clé de signature renouvelée"
     }
   },
   "errors": {
