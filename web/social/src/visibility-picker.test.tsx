@@ -26,4 +26,13 @@ describe("VisibilityPicker", () => {
     expect(screen.getByRole("group", { name: "Who sees this hike" })).toBeInTheDocument();
     expect(screen.getByText("Vous seul voyez ceci.")).toBeInTheDocument();
   });
+
+  it("describes every option when asked, each with its own description", () => {
+    renderSocial(<VisibilityPicker value="friends" onChange={() => {}} of="profile" describe="all" />);
+    expect(screen.getByRole("radio", { name: "Only me" })).toHaveAccessibleDescription("Nobody else sees your posts.");
+    expect(screen.getByRole("radio", { name: "Friends" })).toHaveAccessibleDescription("Your friends see your posts.");
+    expect(screen.getByRole("radio", { name: "Everyone" })).toHaveAccessibleDescription(
+      "Anyone with a link to your profile or a post sees it.",
+    );
+  });
 });
