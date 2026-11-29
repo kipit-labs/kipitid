@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { adminAPI, expect, heading, navLink, PASSWORD, signIn, test } from "./fixtures";
+import { adminAPI, auditEntries, expect, heading, navLink, PASSWORD, signIn, test } from "./fixtures";
 import { totp } from "./totp";
 
 /** Turns the authenticator app on from the account page, with a code computed from the key shown; returns the key
@@ -58,7 +58,7 @@ test("turns on an authenticator app, then signs in with a code and with a recove
   await expect(page.getByRole("button", { name: "Turn on" })).toBeVisible();
 });
 
-test("an admin without a second factor adds one before the admin pages open", async ({ member, baseURL }) => {
+test("an admin without a second factor adds one before the admin pages open", async ({ member, baseURL, isMobile }) => {
   const { page, account } = member;
   const me = await (await page.request.get("/api/auth/state")).json();
   const api = await adminAPI(baseURL);
@@ -71,7 +71,7 @@ test("an admin without a second factor adds one before the admin pages open", as
   await enrollApp(page);
   await expect(page.getByRole("list", { name: "People" })).toContainText(account.email);
   await navLink(page, "Audit log").click();
-  await expect(page.getByRole("list", { name: "Audit log" })).toContainText(`Authenticator app added ${account.email}`);
+  await expect(auditEntries(page, isMobile).filter({ hasText: account.email }).filter({ hasText: "Authenticator app added" })).toBeVisible();
 });
 
 // Chromium only: the virtual authenticator is a Chrome DevTools Protocol feature, which WebKit lacks.

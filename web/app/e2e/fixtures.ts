@@ -170,3 +170,9 @@ export const heading = (page: Page, name: string) => page.getByRole("heading", {
 
 /** A link of the header's or the admin's navigation. */
 export const navLink = (page: Page, name: string) => page.getByRole("navigation").getByRole("link", { name, exact: true });
+
+/** The audit log's entries: the rows of its table on a desktop, the items of its day lists on a phone. */
+export const auditEntries = (page: Page, isMobile: boolean) =>
+  isMobile
+    ? page.getByRole("region", { name: "Audit log" }).getByRole("listitem")
+    : page.getByRole("table", { name: "Audit log" }).getByRole("row").filter({ has: page.getByRole("cell") });

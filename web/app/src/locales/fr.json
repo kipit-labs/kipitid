@@ -10,7 +10,9 @@
     "admin": "Admin"
   },
   "time": {
-    "justNow": "à l'instant"
+    "justNow": "à l'instant",
+    "today": "Aujourd'hui",
+    "yesterday": "Hier"
   },
   "auth": {
     "name": "Nom",
@@ -180,7 +182,7 @@
     "usersDescription": "Tous ceux qui ont un compte.",
     "invites": "Invitations",
     "audit": "Journal d'audit",
-    "auditDescription": "Connexions, échecs, mots de passe changés, bannissements et admins, du plus récent au plus ancien.",
+    "auditDescription": "Chaque événement de sécurité, du plus récent au plus ancien : connexions et échecs, seconds facteurs, mots de passe changés, bannissements, actions d'admin, invitations, fournisseurs et applis, chacun avec son heure, son adresse IP et son appareil.",
     "you": "Vous",
     "admin": "Admin",
     "banned": "Banni",
@@ -299,6 +301,67 @@
       "external_refused": "Connexion par fournisseur refusée",
       "provider_sign_in_off": "Connexion via un fournisseur coupée",
       "provider_sign_in_on": "Connexion via un fournisseur rétablie"
+    },
+    "methods": {
+      "pwd": "mot de passe",
+      "otp": "code d'authentification",
+      "hwk": "clé d'accès sur un appareil",
+      "swk": "clé d'accès synchronisée",
+      "ext": "fournisseur",
+      "reset": "lien de réinitialisation",
+      "passkey": "clé d'accès",
+      "with": "avec {{name}}"
+    },
+    "filters": "Filtres",
+    "filtersCount_one": "Filtres · {{count}}",
+    "filtersCount_many": "Filtres · {{count}}",
+    "filtersCount_other": "Filtres · {{count}}",
+    "filtersDescription": "Seuls les événements qui correspondent à tous les filtres s'affichent.",
+    "activeFilters": "Filtres actifs",
+    "removeFilter": "Retirer le filtre {{filter}}",
+    "search": "Rechercher",
+    "searchPlaceholder": "E-mails, IP, appareils, détails",
+    "events": "Tous les événements",
+    "eventsCount_one": "{{count}} type d'événement",
+    "eventsCount_many": "{{count}} types d'événement",
+    "eventsCount_other": "{{count}} types d'événement",
+    "findEvent": "Chercher un événement",
+    "noEvent": "Aucun événement de ce nom.",
+    "alarmingOnly": "Alertes seulement",
+    "account": "Compte",
+    "anyAccount": "Tous les comptes",
+    "findAccount": "Nom ou e-mail",
+    "noAccount": "Aucun compte de ce nom.",
+    "useEmail": "Utiliser « {{email}} »",
+    "ip": "Adresse IP",
+    "from": "Du",
+    "to": "Au",
+    "clear": "Effacer les filtres",
+    "done": "OK",
+    "byActor": "par {{actor}}",
+    "byPrefix": "par",
+    "filterOn": "Afficher seulement {{value}}",
+    "nothingMatches": "Rien ne correspond à ces filtres",
+    "nothingMatchesHint": "Essayez moins de filtres, ou d'autres dates.",
+    "nothingYet": "Rien n'est encore journalisé.",
+    "columns": {
+      "time": "Heure",
+      "event": "Événement",
+      "account": "Compte",
+      "by": "Par",
+      "ip": "Adresse IP",
+      "device": "Appareil",
+      "detail": "Détail"
+    },
+    "categories": {
+      "signIn": "Connexions",
+      "failure": "Échecs",
+      "secondFactor": "Second facteur",
+      "account": "Changements de compte",
+      "admin": "Actions d'admin",
+      "invite": "Invitations",
+      "provider": "Fournisseurs",
+      "app": "Applis"
     }
   },
   "errors": {

@@ -1,4 +1,4 @@
-import { expect, heading, inviteLink, navLink, test } from "./fixtures";
+import { auditEntries, expect, heading, inviteLink, navLink, test } from "./fixtures";
 import { addProvider } from "./idp";
 
 // Every page opens, with data in it: a component that throws while rendering blanks its page, and fails only a test
@@ -16,7 +16,7 @@ test("opens every signed-out page", async ({ guest }) => {
   }
 });
 
-test("opens every admin page", async ({ admin, baseURL }) => {
+test("opens every admin page", async ({ admin, baseURL, isMobile }) => {
   const email = `e2e-${crypto.randomUUID()}@e2e.test`;
   await inviteLink(baseURL, email);
   await admin.goto("/admin");
@@ -32,7 +32,7 @@ test("opens every admin page", async ({ admin, baseURL }) => {
   await expect(admin.getByRole("list", { name: "Sign-in providers" })).toContainText(idp.name);
   await idp.remove();
   await navLink(admin, "Audit log").click();
-  await expect(admin.getByRole("list", { name: "Audit log" })).toContainText(`Invite revoked ${email}`);
+  await expect(auditEntries(admin, isMobile).filter({ hasText: email }).filter({ hasText: "Invite revoked" })).toBeVisible();
 });
 
 test("a member is sent away from the admin pages", async ({ page, account }) => {

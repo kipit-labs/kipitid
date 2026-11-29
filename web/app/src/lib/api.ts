@@ -138,40 +138,20 @@ export type Invite = { id: string; email: string; createdBy: string; createdAt: 
 /** A link to hand to someone, or none when it went to them by email (emailSent). */
 export type Link = { link?: string; emailSent: boolean };
 
-export type AuditKind =
-  | "setup"
-  | "sign_in"
-  | "sign_in_failed"
-  | "password_changed"
-  | "password_reset"
-  | "password_link"
-  | "banned"
-  | "unbanned"
-  | "group_added"
-  | "group_removed"
-  | "account_deleted"
-  | "locked"
-  | "password_check_failed"
-  | "registered"
-  | "invite_created"
-  | "invite_deleted"
-  | "invite_accepted"
-  | "session_revoked"
-  | "other_sessions_revoked"
-  | "totp_enabled"
-  | "totp_disabled"
-  | "recovery_code_used"
-  | "passkey_added"
-  | "passkey_removed"
-  | "mfa_failed"
-  | "step_up"
-  | "provider_added"
-  | "provider_removed"
-  | "provider_sign_in_off"
-  | "provider_sign_in_on"
-  | "external_linked"
-  | "external_unlinked"
-  | "external_refused";
+/** Every kind of security event, by what it is about; domain.AuditKinds on the server. */
+export const auditCategories = {
+  signIn: ["sign_in", "sign_in_pending", "step_up", "session_revoked", "other_sessions_revoked"],
+  failure: ["sign_in_failed", "password_check_failed", "locked", "mfa_failed", "passkey_cloned", "external_refused", "token_refused"],
+  secondFactor: ["totp_enabled", "totp_disabled", "recovery_code_used", "passkey_added", "passkey_renamed", "passkey_removed"],
+  account: ["registered", "password_changed", "password_reset", "external_linked", "external_unlinked", "account_deleted"],
+  admin: ["setup", "banned", "unbanned", "group_added", "group_removed", "password_link"],
+  invite: ["invite_created", "invite_deleted", "invite_accepted"],
+  provider: ["provider_added", "provider_removed", "provider_sign_in_off", "provider_sign_in_on"],
+  app: ["app_signed_out", "key_rotated"],
+} as const;
+
+export type AuditCategory = keyof typeof auditCategories;
+export type AuditKind = (typeof auditCategories)[AuditCategory][number];
 
 export type AuditEvent = {
   id: string;
@@ -236,5 +216,6 @@ export const api = {
   setProviderSignIn: (id: string, on: boolean) =>
     send<void>(on ? "DELETE" : "PUT", `/admin/providers/${encodeURIComponent(id)}/sign-in-off`),
   removeProvider: (id: string) => send<void>("DELETE", `/admin/providers/${encodeURIComponent(id)}`),
-  audit: (before = "") => request<AuditEvent[]>(`/admin/audit${before ? `?before=${encodeURIComponent(before)}` : ""}`),
+  /** A page of the audit log; query holds the filters (kind, email, actor, ip, from, to, q) and before. */
+  audit: (query: URLSearchParams) => request<AuditEvent[]>(`/admin/audit?${query}`),
 };
