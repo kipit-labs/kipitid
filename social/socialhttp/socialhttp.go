@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/kipit-labs/kipitid/social"
 )
@@ -39,6 +40,12 @@ func ItemRoutes(pattern string) []string {
 		"POST " + pattern + "/comments",
 		"DELETE " + pattern + "/comments/{commentId}",
 	}
+}
+
+// Public reports whether a route of Routes or ItemRoutes answers signed
+// out (a profile, an item's comments); the others need a session.
+func Public(route string) bool {
+	return route == "GET /api/social/people/{id}" || strings.HasPrefix(route, "GET ") && strings.HasSuffix(route, "/comments")
 }
 
 // Mount serves Routes. Signed out, only a public profile answers.
