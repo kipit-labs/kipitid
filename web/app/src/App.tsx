@@ -45,7 +45,8 @@ export function App() {
     if (pathname === "/reset-password") return <ResetPassword />;
     return <Login />;
   }
-  if (signInAgain(search)) return <Login />;
+  // An app asks for a new sign-in: the password, then the second step if the account has one.
+  if (signInAgain(search)) return mfa?.length ? <SecondStep methods={mfa} /> : <Login />;
   if (signedOutPaths.includes(pathname)) return <Navigate to="/" replace />;
   if (pathname === "/sign-out") return <SignOut />;
   return <Layout />;

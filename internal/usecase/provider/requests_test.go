@@ -320,3 +320,21 @@ func TestAuditEvents(t *testing.T) {
 		t.Error("truncate cut a rune")
 	}
 }
+
+// The amr claim is how the session signed in; acr says whether a second factor was part of it.
+func TestMethodsAndACR(t *testing.T) {
+	for _, c := range []struct {
+		amr, want []string
+		acr       string
+	}{
+		{nil, []string{"pwd"}, ACRPassword},
+		{[]string{"pwd"}, []string{"pwd"}, ACRPassword},
+		{[]string{"pwd", "otp", "mfa"}, []string{"pwd", "otp", "mfa"}, ACRMFA},
+		{[]string{"swk", "mfa"}, []string{"swk", "mfa"}, ACRMFA},
+	} {
+		got := Methods(domain.Session{AMR: c.amr})
+		if !slices.Equal(got, c.want) || ACR(got) != c.acr {
+			t.Errorf("%v: amr %v, acr %s", c.amr, got, ACR(got))
+		}
+	}
+}
