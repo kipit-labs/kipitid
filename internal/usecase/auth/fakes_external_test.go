@@ -18,6 +18,19 @@ type fakeExternal struct {
 	identities map[string]domain.ExternalIdentity
 	// racing runs as an identity is about to be linked: what happens meanwhile.
 	racing func()
+	// requests are the apps' sign-in requests, by ID.
+	requests map[string]domain.AuthRequest
+}
+
+func (f *fakeRepos) GetAuthRequest(_ context.Context, id string) (domain.AuthRequest, error) {
+	if err := f.err("GetAuthRequest"); err != nil {
+		return domain.AuthRequest{}, err
+	}
+	r, ok := f.ext.requests[id]
+	if !ok {
+		return domain.AuthRequest{}, domain.ErrNotFound
+	}
+	return r, nil
 }
 
 func (f *fakeRepos) CreateProvider(_ context.Context, p domain.ExternalProvider) (domain.ExternalProvider, error) {

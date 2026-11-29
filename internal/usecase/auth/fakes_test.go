@@ -34,7 +34,8 @@ func newFakeRepos(now func() time.Time) *fakeRepos {
 	return &fakeRepos{now: now, users: map[string]domain.User{}, sessions: map[string]domain.Session{},
 		invites: map[string]domain.Invite{}, resets: map[string]domain.PasswordReset{}, fail: map[string]bool{},
 		mfa: fakeMFA{passkeys: map[string]domain.Passkey{}, steps: map[string]int64{}, recovery: map[string]map[string]bool{}},
-		ext: fakeExternal{providers: map[string]domain.ExternalProvider{}, identities: map[string]domain.ExternalIdentity{}}}
+		ext: fakeExternal{providers: map[string]domain.ExternalProvider{}, identities: map[string]domain.ExternalIdentity{},
+			requests: map[string]domain.AuthRequest{}}}
 }
 
 func (f *fakeRepos) id() string {

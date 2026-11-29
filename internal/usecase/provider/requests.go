@@ -81,7 +81,7 @@ func (s *Service) Complete(ctx context.Context, id, browser string, u domain.Use
 
 // Fresh reports whether sess signed in recently enough for r: for this very request, or within its max_age.
 func (s *Service) Fresh(r domain.AuthRequest, sess domain.Session) bool {
-	return r.MaxAge == nil || !sess.CreatedAt.Before(r.CreatedAt) || s.now().Sub(sess.CreatedAt) <= *r.MaxAge
+	return r.SignedInRecently(sess.CreatedAt, s.now())
 }
 
 // Methods is how the session's user signed in, as RFC 8176 values for the amr claim: pwd, then otp (authenticator
