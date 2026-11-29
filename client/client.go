@@ -26,6 +26,9 @@ const (
 // timeout bounds a request to the provider (discovery, keys, code exchange).
 const timeout = 15 * time.Second
 
+// discoveryRetry is how long a failed discovery is given again before the provider is asked again.
+const discoveryRetry = 5 * time.Second
+
 // scopes are what an app asks for; a provider other than kipitid ignores groups or sends its own.
 var scopes = []string{oidc.ScopeOpenID, "profile", "email", "groups"}
 
@@ -94,8 +97,13 @@ type Client struct {
 	app  App
 	http *http.Client
 
+	now func() time.Time
+
 	mu sync.Mutex
 	p  *provider
+	// failed is the last discovery's error, given again until retryAt instead of asking the provider.
+	failed  error
+	retryAt time.Time
 }
 
 // provider is the discovery document, as far as the app needs it.
@@ -113,7 +121,7 @@ func New(cfg Config, app App) *Client {
 	if hc == nil {
 		hc = &http.Client{Timeout: timeout}
 	}
-	return &Client{cfg: cfg, app: app, http: hc}
+	return &Client{cfg: cfg, app: app, http: hc, now: time.Now}
 }
 
 // ctx makes go-oidc and oauth2 use the client's HTTP client.
@@ -121,13 +129,38 @@ func (c *Client) ctx(ctx context.Context) context.Context {
 	return oidc.ClientContext(ctx, c.http)
 }
 
-// provider discovers the provider once it is reachable, and keeps it (go-oidc refetches rotated keys itself).
+// provider discovers the provider once it is reachable, and keeps it (go-oidc refetches rotated keys itself). The lock
+// isn't held while asking: a provider that is down or slow doesn't make every request wait in line. A failure is
+// given again for discoveryRetry instead of asking again.
 func (c *Client) provider(ctx context.Context) (*provider, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.p != nil {
-		return c.p, nil
+	p, failed := c.p, c.failed
+	if failed != nil && !c.now().Before(c.retryAt) {
+		failed = nil
 	}
+	c.mu.Unlock()
+	if p != nil {
+		return p, nil
+	}
+	if failed != nil {
+		return nil, failed
+	}
+	p, err := c.discover(ctx)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err != nil {
+		if ctx.Err() == nil { // the request gave up, not the provider
+			c.failed, c.retryAt = err, c.now().Add(discoveryRetry)
+		}
+		return nil, err
+	}
+	if c.p == nil {
+		c.p = p
+	}
+	return c.p, nil
+}
+
+func (c *Client) discover(ctx context.Context) (*provider, error) {
 	op, err := oidc.NewProvider(c.ctx(ctx), c.cfg.Issuer)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
@@ -139,8 +172,7 @@ func (c *Client) provider(ctx context.Context) (*provider, error) {
 	if err := op.Claims(&meta); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
-	c.p = &provider{oidc: op, endSession: meta.EndSession, issParam: meta.IssParam}
-	return c.p, nil
+	return &provider{oidc: op, endSession: meta.EndSession, issParam: meta.IssParam}, nil
 }
 
 func (c *Client) oauth(p *provider) *oauth2.Config {
