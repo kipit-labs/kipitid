@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -358,4 +359,45 @@ func TestExpiring(t *testing.T) {
 	if _, _, ok := m.take(strings.Repeat("k", maxExpiring+5)); !ok {
 		t.Error("the newest entry was evicted")
 	}
+}
+
+// blockingSecrets holds the first Open until release, once it said so on entered: a check of a code under way.
+type blockingSecrets struct {
+	fakeSecrets
+	held             atomic.Bool
+	entered, release chan struct{}
+}
+
+func (b *blockingSecrets) Open(sealed []byte) ([]byte, error) {
+	if b.held.CompareAndSwap(false, true) {
+		b.entered <- struct{}{}
+		<-b.release
+	}
+	return b.fakeSecrets.Open(sealed)
+}
+
+// Concurrent codes can't all pass the lock before any is counted: a check under way counts as a failure until it ends.
+func TestConcurrentCodes(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	admin := e.admin(t)
+	_, token := e.member(t, admin, "ana@b.c", "Ana")
+	secret, _, _ := e.enroll(t, token)
+	e.clock.advance(30 * time.Second)
+	held := &blockingSecrets{entered: make(chan struct{}), release: make(chan struct{})}
+	e.svc.opts.Secrets = held
+	step := e.secondStep(t, "ana@b.c")
+	first := make(chan error)
+	go func() {
+		_, _, err := e.svc.FinishSignIn(ctx, step.Token, Proof{Code: "000000"})
+		first <- err
+	}()
+	<-held.entered
+	for range maxFailures - 1 {
+		_, _, err := e.svc.FinishSignIn(ctx, step.Token, Proof{Code: "000000"})
+		is(t, "wrong", err, ErrWrongCode)
+	}
+	_, _, err := e.svc.FinishSignIn(ctx, step.Token, Proof{Code: TOTPCode(secret, e.clock.now())})
+	is(t, "one more while the first runs", err, ErrMFALocked)
+	close(held.release)
+	is(t, "the first", <-first, ErrWrongCode)
 }

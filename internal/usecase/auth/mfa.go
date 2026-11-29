@@ -142,9 +142,12 @@ func addAMR(amr []string, methods ...string) []string {
 }
 
 // verify checks a second factor of u and returns the amr value it adds. Wrong ones are logged and counted on the
-// account: maxFailures within lockWindow lock its second factor, as wrong passwords lock the first.
+// account: maxFailures within lockWindow lock its second factor, as wrong passwords lock the first. Checks under way
+// count as failures until they end, so concurrent guesses can't all pass the lock before any is recorded.
 func (s *Service) verify(ctx context.Context, u domain.User, p Proof) (string, error) {
-	if err := s.lock(ctx, domain.AuditMFAFailed, u.Email, "", maxFailures, lockWindow); errors.Is(err, ErrLocked) {
+	busy := s.startVerify(u.ID)
+	defer s.endVerify(u.ID)
+	if err := s.lock(ctx, domain.AuditMFAFailed, u.Email, "", maxFailures-busy, lockWindow); errors.Is(err, ErrLocked) {
 		return "", ErrMFALocked
 	} else if err != nil {
 		return "", err
@@ -216,6 +219,22 @@ func newRecoveryCodes() (codes, hashes []string) {
 
 func normalizeRecoveryCode(code string) string {
 	return strings.ToLower(strings.NewReplacer("-", "", " ", "").Replace(strings.TrimSpace(code)))
+}
+
+// startVerify counts a check of userID's second factor, and returns how many others were under way.
+func (s *Service) startVerify(userID string) int {
+	s.verifyMu.Lock()
+	defer s.verifyMu.Unlock()
+	s.verifying[userID]++
+	return s.verifying[userID] - 1
+}
+
+func (s *Service) endVerify(userID string) {
+	s.verifyMu.Lock()
+	defer s.verifyMu.Unlock()
+	if s.verifying[userID]--; s.verifying[userID] == 0 {
+		delete(s.verifying, userID)
+	}
 }
 
 // MFAState is the signed-in user's second factors.
