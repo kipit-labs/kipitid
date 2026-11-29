@@ -53,7 +53,12 @@ type Service struct {
 
 	setupMu    sync.Mutex
 	setupToken string
+	// bg runs what a request starts but doesn't wait for: emails.
+	bg sync.WaitGroup
 }
+
+// Wait returns once the work started in the background is done, for a clean shutdown.
+func (s *Service) Wait() { s.bg.Wait() }
 
 // NewService builds the service; mailer is nil when no mail server is set.
 func NewService(repos Repos, hasher domain.PasswordHasher, mailer domain.Mailer, opts Options, log *slog.Logger) *Service {

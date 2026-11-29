@@ -38,12 +38,18 @@ func TestRequestPasswordReset(t *testing.T) {
 
 	e := newEnv(t, true, Options{})
 	admin := e.admin(t)
+	// request asks, then waits for the email sent in the background.
+	request := func(email string) error {
+		err := e.svc.RequestPasswordReset(ctx, email)
+		e.svc.Wait()
+		return err
+	}
 	is(t, "bad email", e.svc.RequestPasswordReset(ctx, "nope"), ErrInvalidEmail)
-	if err := e.svc.RequestPasswordReset(ctx, "nobody@example.com"); err != nil || len(e.mailer.sent) != 0 {
+	if err := request("nobody@example.com"); err != nil || len(e.mailer.sent) != 0 {
 		t.Fatalf("unknown email: %v, sent %v", err, e.mailer.sent)
 	}
 	_, other, _ := e.svc.Login(ctx, "admin@example.com", pw, "")
-	if err := e.svc.RequestPasswordReset(ctx, "Admin@example.com"); err != nil || len(e.mailer.sent) != 1 {
+	if err := request("Admin@example.com"); err != nil || len(e.mailer.sent) != 1 {
 		t.Fatalf("reset: %v, sent %v", err, e.mailer.sent)
 	}
 	m := e.mailer.sent[0]
@@ -53,7 +59,7 @@ func TestRequestPasswordReset(t *testing.T) {
 	link := linkIn(m.body)
 	// Asked again within the cooldown: nothing more is sent, the first link still works.
 	_ = e.svc.RequestPasswordReset(ctx, "admin@example.com")
-	if len(e.mailer.sent) != 1 {
+	if e.svc.Wait(); len(e.mailer.sent) != 1 {
 		t.Errorf("sent again within the cooldown")
 	}
 	_, _, err := e.svc.ResetPassword(ctx, tokenOf(t, link), "short")
@@ -69,7 +75,7 @@ func TestRequestPasswordReset(t *testing.T) {
 
 	e.clock.advance(resetCooldown)
 	_ = e.svc.RequestPasswordReset(ctx, "admin@example.com")
-	if len(e.mailer.sent) != 2 {
+	if e.svc.Wait(); len(e.mailer.sent) != 2 {
 		t.Fatal("no email after the cooldown")
 	}
 	link = linkIn(e.mailer.sent[1].body)
@@ -77,14 +83,31 @@ func TestRequestPasswordReset(t *testing.T) {
 	_, _, err = e.svc.ResetPassword(ctx, tokenOf(t, link), "another password")
 	is(t, "expired", err, ErrInvalidReset)
 
-	// An undelivered email doesn't hold the cooldown.
+	// An undelivered email answers the same, and doesn't hold the cooldown.
 	e.mailer.failing = true
-	if err := e.svc.RequestPasswordReset(ctx, "admin@example.com"); err == nil {
-		t.Error("failed send succeeded")
+	if err := e.svc.RequestPasswordReset(ctx, "admin@example.com"); err != nil {
+		t.Errorf("a failed send tells: %v", err)
 	}
+	e.svc.Wait()
 	e.mailer.failing = false
-	if err := e.svc.RequestPasswordReset(ctx, "admin@example.com"); err != nil || len(e.mailer.sent) != 3 {
+	if err := request("admin@example.com"); err != nil || len(e.mailer.sent) != 3 {
 		t.Errorf("retry after a failed send: %v, %d sent", err, len(e.mailer.sent))
+	}
+}
+
+// The form answers before anything is looked up or sent: how long it takes, or whether the mail server is up, tells
+// nothing of who has an account.
+func TestResetEmailInBackground(t *testing.T) {
+	e := newEnv(t, true, Options{})
+	e.admin(t)
+	e.mailer.block = make(chan struct{})
+	if err := e.svc.RequestPasswordReset(ctx, "admin@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	close(e.mailer.block) // returned while the mail server hung
+	e.svc.Wait()
+	if len(e.mailer.sent) != 1 {
+		t.Errorf("sent %v", e.mailer.sent)
 	}
 }
 
