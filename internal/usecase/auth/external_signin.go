@@ -164,6 +164,9 @@ func (s *Service) FinishExternal(ctx context.Context, cookieState string, respon
 	default:
 		done.User, done.Session, err = s.externalSignIn(ctx, p, c)
 	}
+	if errors.Is(err, domain.ErrProviderGone) { // removed since GetProvider: nothing was written
+		err = ErrExternalExpired
+	}
 	return done, s.refused(ctx, p.Name, c.Email, err)
 }
 

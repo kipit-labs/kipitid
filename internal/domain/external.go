@@ -55,7 +55,8 @@ type ExternalRepository interface {
 	// DeleteProvider deletes the provider and returns it; ErrConflict, and nothing deleted, when an account would be
 	// left with no way to sign in (no password, no passkey, no identity at another provider).
 	DeleteProvider(ctx context.Context, id string) (ExternalProvider, error)
-	// LinkIdentity stores i; ErrConflict when its (issuer, subject) is linked already.
+	// LinkIdentity stores i; ErrConflict when its (issuer, subject) is linked already, ErrProviderGone when no provider
+	// has its issuer. CreateExternalUser and AcceptInvite (with an identity) write nothing on either.
 	LinkIdentity(ctx context.Context, i ExternalIdentity) (ExternalIdentity, error)
 	GetIdentity(ctx context.Context, issuer, subject string) (ExternalIdentity, error)
 	// ListIdentities returns the user's identities, oldest first.
@@ -92,6 +93,8 @@ type ExternalFlow struct {
 var (
 	ErrProviderDown    = errors.New("the provider can't be reached")
 	ErrProviderRefused = errors.New("the provider refused the sign-in")
+	// ErrProviderGone: no provider has the identity's issuer (removed meanwhile); nothing was written.
+	ErrProviderGone = errors.New("the identity's provider was removed")
 )
 
 // Federation is the client side of OpenID Connect: the code flow at an external provider (PKCE S256, state, nonce,

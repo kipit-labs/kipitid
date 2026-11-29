@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -48,6 +49,7 @@ func TestProviders(t *testing.T) {
 
 func TestIdentities(t *testing.T) {
 	s := newStore(t)
+	provider(t, s, "https://idp.test")
 	u := user(t, s, "a@b.c")
 	i, err := s.LinkIdentity(ctx, domain.ExternalIdentity{UserID: u.ID, Issuer: "https://idp.test", Subject: "s1", Email: "a@idp.test"})
 	if err != nil || i.ID == "" || i.CreatedAt.IsZero() {
@@ -126,6 +128,7 @@ func TestLastWayToSignIn(t *testing.T) {
 
 func TestAcceptInviteWithIdentity(t *testing.T) {
 	s := newStore(t)
+	provider(t, s, "https://idp.test")
 	adm := user(t, s, "admin@b.c", "admin")
 	inv, err := s.CreateInvite(ctx, domain.Invite{TokenHash: "h", Email: "new@b.c", CreatedBy: adm.ID, ExpiresAt: time.Now().Add(time.Hour)})
 	if err != nil {
@@ -143,5 +146,32 @@ func TestAcceptInviteWithIdentity(t *testing.T) {
 	}
 	if i, err := s.GetIdentity(ctx, "https://idp.test", "s"); err != nil || i.UserID != u.ID {
 		t.Fatalf("identity %+v, %v", i, err)
+	}
+}
+
+// An identity links only through a provider that exists, in the write itself: one removed while someone signed in
+// through it can't leave an account with only a dormant identity.
+func TestIdentityNeedsItsProvider(t *testing.T) {
+	s := newStore(t)
+	u := user(t, s, "a@b.c")
+	gone := domain.ExternalIdentity{Issuer: "https://gone.test", Subject: "s"}
+	_, err := s.LinkIdentity(ctx, domain.ExternalIdentity{UserID: u.ID, Issuer: gone.Issuer, Subject: gone.Subject})
+	is(t, "link", err, domain.ErrProviderGone)
+	_, err = s.CreateExternalUser(ctx, domain.User{Email: "new@b.c"}, gone)
+	is(t, "create", err, domain.ErrProviderGone)
+	if _, err := s.GetUserByEmail(ctx, "new@b.c"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("the account stayed: %v", err)
+	}
+	adm := user(t, s, "admin@b.c", "admin")
+	if _, err := s.CreateInvite(ctx, domain.Invite{TokenHash: "h", Email: "inv@b.c", CreatedBy: adm.ID, ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.AcceptInvite(ctx, "h", domain.User{Name: "New"}, &gone)
+	is(t, "invite", err, domain.ErrProviderGone)
+	if _, err := s.AcceptInvite(ctx, "h", domain.User{Name: "New", PasswordHash: "x"}, nil); err != nil {
+		t.Fatalf("the invite was spent: %v", err)
+	}
+	if _, err := s.GetIdentity(ctx, gone.Issuer, gone.Subject); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("identity stored: %v", err)
 	}
 }

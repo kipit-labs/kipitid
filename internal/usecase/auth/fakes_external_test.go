@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -15,6 +16,8 @@ import (
 type fakeExternal struct {
 	providers  map[string]domain.ExternalProvider
 	identities map[string]domain.ExternalIdentity
+	// racing runs as an identity is about to be linked: what happens meanwhile.
+	racing func()
 }
 
 func (f *fakeRepos) CreateProvider(_ context.Context, p domain.ExternalProvider) (domain.ExternalProvider, error) {
@@ -99,6 +102,12 @@ func (f *fakeRepos) LinkIdentity(_ context.Context, i domain.ExternalIdentity) (
 	if err := f.err("LinkIdentity"); err != nil {
 		return domain.ExternalIdentity{}, err
 	}
+	if f.ext.racing != nil {
+		f.ext.racing()
+	}
+	if !slices.ContainsFunc(slices.Collect(maps.Values(f.ext.providers)), func(p domain.ExternalProvider) bool { return p.Issuer == i.Issuer }) {
+		return domain.ExternalIdentity{}, domain.ErrProviderGone
+	}
 	for _, o := range f.ext.identities {
 		if o.Issuer == i.Issuer && o.Subject == i.Subject {
 			return domain.ExternalIdentity{}, domain.ErrConflict
@@ -167,8 +176,11 @@ func (f *fakeRepos) CreateExternalUser(ctx context.Context, u domain.User, i dom
 		return domain.User{}, err
 	}
 	i.UserID = created.ID
-	_, err = f.LinkIdentity(ctx, i)
-	return created, err
+	if _, err = f.LinkIdentity(ctx, i); err != nil {
+		delete(f.users, created.ID) // the store's transaction
+		return domain.User{}, err
+	}
+	return created, nil
 }
 
 // fakeFederation is a provider that signs in whoever claims says, once its authorization URL was followed.

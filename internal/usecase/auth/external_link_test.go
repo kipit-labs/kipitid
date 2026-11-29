@@ -134,7 +134,11 @@ func TestUnlinkWithPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A removed provider's identities show by issuer.
-	if _, err := e.repos.LinkIdentity(ctx, domain.ExternalIdentity{UserID: e.ana.ID, Issuer: "https://gone.test", Subject: "x"}); err != nil {
+	gone := e.provider(t, e.admin, ProviderInput{Name: "Gone", Issuer: "https://gone.test", ClientID: "c", ClientSecret: "s"})
+	if _, err := e.repos.LinkIdentity(ctx, domain.ExternalIdentity{UserID: e.ana.ID, Issuer: gone.Issuer, Subject: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.RemoveProvider(ctx, e.admin, gone.ID); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := e.svc.Identities(ctx, e.ana); got.Identities[0].Provider != "https://gone.test" {
@@ -233,6 +237,36 @@ func TestExternalStorage(t *testing.T) {
 			is(t, tc.method, err, errStorage)
 			if len(e.repos.audit) != n {
 				t.Errorf("audited %v", e.repos.kinds()[n:])
+			}
+		})
+	}
+}
+
+// The provider removed while the browser was there, after its callback found it: nothing is linked or made, and the
+// flow has expired.
+func TestProviderRemovedMeanwhile(t *testing.T) {
+	for _, purpose := range []string{"create", "link", "invite"} {
+		t.Run(purpose, func(t *testing.T) {
+			e := newExtEnv(t)
+			var st ExternalStart
+			p := e.link
+			switch purpose {
+			case "create":
+				p = e.make
+				st = e.start(t, p.ID, "/", false)
+			case "link":
+				_, sess := e.session(t, e.anaToken)
+				st, _ = e.svc.StartLink(ctx, e.ana, sess, p.ID, pw)
+			case "invite":
+				inv, _ := e.svc.CreateInvite(ctx, e.admin, "zoe@home.test", false)
+				st, _ = e.svc.StartExternalInvite(ctx, p.ID, tokenOf(t, inv.Link), "Zoé")
+			}
+			e.fed.claims = domain.ExternalClaims{Subject: "new-sub", Email: "zoe@home.test", EmailVerified: true}
+			e.repos.ext.racing = func() { delete(e.repos.ext.providers, p.ID) }
+			_, err := e.finish(t, st)
+			is(t, purpose, err, ErrExternalExpired)
+			if _, err := e.repos.GetUserByEmail(ctx, "zoe@home.test"); err == nil {
+				t.Error("an account was made")
 			}
 		})
 	}
