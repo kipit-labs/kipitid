@@ -52,7 +52,7 @@ type authRequest struct{ domain.AuthRequest }
 var _ op.AuthRequest = authRequest{}
 
 func (r authRequest) GetID() string                     { return r.ID }
-func (authRequest) GetACR() string                      { return "" }
+func (r authRequest) GetACR() string                    { return provider.ACR(r.AMR) }
 func (r authRequest) GetAMR() []string                  { return r.AMR }
 func (r authRequest) GetAudience() []string             { return []string{r.ClientID} }
 func (r authRequest) GetAuthTime() time.Time            { return r.AuthTime }

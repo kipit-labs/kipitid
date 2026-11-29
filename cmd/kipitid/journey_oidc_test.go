@@ -22,6 +22,7 @@ import (
 	"github.com/kipit-labs/kipitid/internal/config"
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/age"
+	"github.com/kipit-labs/kipitid/internal/usecase/provider"
 )
 
 const (
@@ -155,7 +156,7 @@ func TestJourneyOIDC(t *testing.T) {
 	me := b.me()
 	idt := tokens.IDTokenClaims
 	if idt.Subject != me.ID || idt.Email != "ana@kipitid.test" || idt.Name != "Ana" || idt.Nonce != f.nonce ||
-		!slices.Equal(idt.AuthenticationMethodsReferences, []string{"pwd"}) || idt.AuthTime == 0 ||
+		!slices.Equal(idt.AuthenticationMethodsReferences, []string{"pwd"}) || idt.AuthenticationContextClassReference != provider.ACRPassword || idt.AuthTime == 0 ||
 		idt.Claims["email_verified"] != false || idt.Claims["kipitid_unit"] != "kg" {
 		t.Errorf("ID token = %+v", idt)
 	}

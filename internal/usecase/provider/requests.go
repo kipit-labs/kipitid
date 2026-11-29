@@ -84,9 +84,29 @@ func (s *Service) Fresh(r domain.AuthRequest, sess domain.Session) bool {
 	return r.MaxAge == nil || !sess.CreatedAt.Before(r.CreatedAt) || s.now().Sub(sess.CreatedAt) <= *r.MaxAge
 }
 
-// Methods is how the session's user signed in, as RFC 8176 values for the amr claim.
-// The hook for MFA: once sessions record their methods (passkey, TOTP), return them here.
-func Methods(domain.Session) []string { return []string{"pwd"} }
+// Methods is how the session's user signed in, as RFC 8176 values for the amr claim: pwd, then otp (authenticator
+// app or recovery code) or hwk / swk (a passkey on one device / synced), and mfa once a second factor passed. A
+// passkey alone is [hwk mfa]. Sessions from before kipitid recorded it signed in with a password.
+func Methods(sess domain.Session) []string {
+	if len(sess.AMR) == 0 {
+		return []string{"pwd"}
+	}
+	return sess.AMR
+}
+
+// The acr claim: how strongly the user signed in, from the amr kept on the request.
+const (
+	ACRMFA      = "kipitid:mfa"      // a second factor passed: a passkey, or a password and a code
+	ACRPassword = "kipitid:password" // a password alone
+)
+
+// ACR is the acr claim for amr.
+func ACR(amr []string) string {
+	if slices.Contains(amr, "mfa") {
+		return ACRMFA
+	}
+	return ACRPassword
+}
 
 // SaveCode keeps a hash of the code handed to the app for a completed request; one code per request.
 func (s *Service) SaveCode(ctx context.Context, id, code string) error {

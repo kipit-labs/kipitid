@@ -80,6 +80,18 @@ func TestLogoutDropsSecondStep(t *testing.T) {
 	}
 }
 
+// A signed-in browser signing in again (an app's prompt=login) sees the second step it waits on.
+func TestStateWhileSignedInAgain(t *testing.T) {
+	a := newAPI(t, config.Config{}, nil)
+	session := setUp(t, a)
+	enroll(t, a, session)
+	pending := cookieOf(do(a, req{method: "POST", path: "/api/auth/login", body: `{"email":"admin@b.c","password":"` + pw + `"}`, cookie: session}), mfaCookie)
+	w := do(a, req{method: "GET", path: "/api/auth/state", cookie: session, header: map[string]string{"Cookie": pending.Name + "=" + pending.Value}})
+	if !strings.Contains(w.Body.String(), `"mfa":["totp"]`) || !strings.Contains(w.Body.String(), `"user":`) {
+		t.Errorf("state: %s", w.Body)
+	}
+}
+
 // Admin routes need a second factor, passed within minutes; members are refused first, whatever they have.
 func TestAdminGate(t *testing.T) {
 	a := newAPI(t, config.Config{}, nil)

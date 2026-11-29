@@ -15,7 +15,8 @@ type credentials struct {
 
 func (a *API) authState(w http.ResponseWriter, r *http.Request) {
 	st, err := a.auth.AuthState(r.Context(), a.sessionToken(r))
-	if err == nil && st.User == nil {
+	// Signed in too: an app asking for a new sign-in (prompt=login) waits on its second step.
+	if err == nil {
 		st.MFA = a.auth.PendingMethods(r.Context(), a.cookie(r, mfaCookie))
 	}
 	reply(a, w, http.StatusOK, st, err)
