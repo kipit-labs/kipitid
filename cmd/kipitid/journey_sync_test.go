@@ -4,6 +4,7 @@ package main
 // writes friendships and profiles as its users.
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -11,9 +12,29 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zitadel/oidc/v3/pkg/client/rp"
+	"github.com/zitadel/oidc/v3/pkg/oidc"
+
 	kipitid "github.com/kipit-labs/kipitid/client"
 	"github.com/kipit-labs/kipitid/internal/config"
+	"github.com/kipit-labs/kipitid/internal/domain"
 )
+
+const grafanaSecret = "grafana-secret-0123456789abcdef01234567"
+
+// withGrafana adds "grafana", an oidc client: any app, sign-in only.
+func withGrafana(c *config.Config) {
+	c.Clients = append(c.Clients, domain.OIDCClient{ID: "grafana", Profile: "oidc", Secrets: []string{grafanaSecret},
+		RedirectURIs: []string{callback}})
+	c.SecretKey = secretKey
+}
+
+// grafana is the app "grafana" calling kipitid's API with its client credentials.
+func (a *testApp) grafana(t *testing.T) *client {
+	c := a.client(t)
+	c.clientID, c.secret = "grafana", grafanaSecret
+	return c
+}
 
 // trek is the app "trek" calling kipitid's API with its client credentials.
 func (a *testApp) trek(t *testing.T) *client {
@@ -143,4 +164,60 @@ func TestJourneySync(t *testing.T) {
 	if snap.Epoch != epoch || len(snap.Users) != 3 || len(snap.Friendships) != 1 {
 		t.Errorf("snapshot = %+v", snap)
 	}
+}
+
+// An app that isn't a kipit app signs people in and nothing more. In a kipit world, /api/v1 refuses its secret, so it
+// can neither read the world nor act as anyone, and the kipit scope gives it nothing. On a plain kipitid, with no
+// kipit app, there is no /api/v1 and discovery names no changes endpoint.
+func TestJourneyOIDCClientRefused(t *testing.T) {
+	app := newTestApp(t, func(c *config.Config) { withClients(c); withGrafana(c) })
+	admin := app.setUp(t)
+	ana := app.join(t, admin, "ana@kipitid.test", "Ana")
+	anaID, adminID := ana.me().ID, admin.me().ID
+	grafana := app.grafana(t)
+	for what, r := range map[string]response{
+		"snapshot":        grafana.do("GET", "/api/v1/snapshot", nil, nil),
+		"changes":         grafana.do("GET", "/api/v1/changes?after=0", nil, nil),
+		"befriend as Ana": grafana.do("POST", "/api/v1/friendships", kipitid.FriendshipRequest{From: anaID, To: adminID}, nil),
+		"Ana's profile":   grafana.do("PATCH", "/api/v1/users/"+anaID, map[string]string{"unit": "lb"}, nil),
+		"import": grafana.do("POST", "/api/v1/import/friendships", kipitid.ImportRequest{Friendships: []kipitid.Friendship{
+			{Requester: anaID, Addressee: adminID}}}, nil),
+	} {
+		want(t, what, r, http.StatusForbidden, "first_party_only")
+	}
+	var snap kipitid.Snapshot
+	want(t, "the kipit app", app.trek(t).do("GET", "/api/v1/snapshot", nil, &snap), http.StatusOK)
+	for _, u := range snap.Users {
+		if u.Subject == anaID && u.Unit != "kg" {
+			t.Errorf("Ana changed: %+v", u)
+		}
+	}
+	if len(snap.Friendships) != 0 {
+		t.Errorf("friendships = %+v", snap.Friendships)
+	}
+
+	// It signs Ana in with the standard claims; asking for kipit too gets it no kipitid_unit.
+	party := app.appAs(t, "grafana", grafanaSecret)
+	b := app.browser(t)
+	b.signIn("ana@kipitid.test")
+	f := newFlow("grafana")
+	tokens, err := rp.CodeExchange[*oidc.IDTokenClaims](f.ctx(), code(t, authorize(t, b, party, f), f), party, rp.WithCodeVerifier(f.verifier))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if idt := tokens.IDTokenClaims; idt.Subject != anaID || idt.Email != "ana@kipitid.test" || idt.Name != "Ana" || idt.Claims["kipitid_unit"] != nil {
+		t.Errorf("ID token = %+v", idt)
+	}
+	if info, err := rp.Userinfo[*oidc.UserInfo](f.ctx(), tokens.AccessToken, "Bearer", anaID, party); err != nil || info.Claims["kipitid_unit"] != nil {
+		t.Errorf("userinfo = %+v, %v", info, err)
+	}
+
+	plain := newTestApp(t, withGrafana)
+	plain.setUp(t)
+	var doc map[string]any
+	want(t, "discovery", plain.browser(t).do("GET", "/.well-known/openid-configuration", nil, &doc), http.StatusOK)
+	if _, ok := doc["kipitid_changes_endpoint"]; ok || fmt.Sprint(doc["scopes_supported"]) != "[openid profile email groups]" {
+		t.Errorf("a plain kipitid's discovery = %v", doc)
+	}
+	want(t, "a plain kipitid's /api/v1", plain.grafana(t).do("GET", "/api/v1/snapshot", nil, nil), http.StatusUnauthorized, "signed_out")
 }

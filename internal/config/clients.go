@@ -9,6 +9,7 @@ import (
 	"regexp"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
+	"github.com/kipit-labs/kipitid/internal/usecase/provider"
 )
 
 // MinSecretLength is the shortest client secret accepted: long enough that guessing it is hopeless.
@@ -63,9 +64,15 @@ func checkClient(c domain.OIDCClient) error {
 			}
 		}
 	}
+	if _, ok := provider.Profiles[c.Profile]; !ok && c.Profile != "" {
+		return fmt.Errorf(`profile must be "kipit" or "oidc"`)
+	}
 	if c.Poke != "" {
 		if u, err := url.Parse(c.Poke); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return fmt.Errorf("poke must be an http(s) URL")
+		}
+		if !provider.ProfileOf(c).Poke {
+			return fmt.Errorf("poke is for kipit apps only")
 		}
 	}
 	return nil

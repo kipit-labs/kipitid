@@ -262,9 +262,15 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 		mux.Handle("/oidc/", h)
 		mux.Handle("GET /.well-known/openid-configuration", h)
 		log.Info("OpenID Connect on", "issuer", cfg.AppURL, "clients", len(cfg.Clients))
-
-		mux.Handle("/api/v1/", api.Apps(ppl, svc.CheckSecret))
-		handler = httpdelivery.KickAfterWrites(mux, ppl.Kick)
+		for _, c := range cfg.Clients {
+			if c.Profile == "" {
+				log.Warn(fmt.Sprintf(`client %q has no profile: treated as kipit; set "profile": "kipit"`, c.ID))
+			}
+		}
+		if svc.World() {
+			mux.Handle("/api/v1/", api.Apps(ppl, svc.CheckApp))
+			handler = httpdelivery.KickAfterWrites(mux, ppl.Kick)
+		}
 	}
 	return httpdelivery.RealIP(cfg.RealIPHeader, cfg.TrustedProxies, log)(httpdelivery.SecureHeaders(handler, cfg.CookieSecure)), authSvc, nil
 }

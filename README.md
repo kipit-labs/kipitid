@@ -279,24 +279,32 @@ openssl rand -base64 32            # a client secret
 ```sh
 KIPITID_APP_URL=https://id.example.com
 KIPITID_SECRET_KEY=AGE-SECRET-KEY-1…
-KIPITID_CLIENTS='[{"id": "kipitrek", "secrets": ["…"],
+KIPITID_CLIENTS='[{"id": "kipitrek", "profile": "kipit", "secrets": ["…"],
   "redirectURIs": ["https://trek.example.com/api/auth/oidc/callback"],
   "postLogoutRedirectURIs": ["https://trek.example.com/"],
-  "poke": "http://trek:8080/api/kipitid/poke"}]'
+  "poke": "http://trek:8080/api/kipitid/poke"},
+ {"id": "grafana", "profile": "oidc", "secrets": ["…"],
+  "redirectURIs": ["https://grafana.example.com/login/generic_oauth"]}]'
 ```
 
 | Field | What |
 |---|---|
 | `id` | the `client_id`: lowercase letters, digits, `-`, `_`; it names the app's groups (`<id>:admin`) |
+| `profile` | `kipit` (a first-party kipit app: the `kipit` scope, [`/api/v1`](#the-apps-sync-apiv1), `poke`) or `oidc` (any app: sign-in only); missing is `kipit`, with a warning at start, until 1.0, from which kipitid refuses to start without it |
 | `secrets` | the client secret, at least 32 characters; two during a rotation (add the new one, switch the app, remove the old one) |
 | `redirectURIs` | where codes go, matched exactly: `https`, or `http` on localhost |
 | `postLogoutRedirectURIs` | where signing out may send the browser back to, same rules |
-| `poke` | optional: where kipitid POSTs an empty body after each change of people ([sync](#the-apps-sync-apiv1)); `http` or `https`, on the project network |
+| `poke` | optional, `kipit` only: where kipitid POSTs an empty body after each change of people ([sync](#the-apps-sync-apiv1)); `http` or `https`, on the project network |
 
 A broken list stops kipitid at start. Unknown fields are refused, so a misspelled one doesn't silently drop a setting.
 
 The app's side (kipitrek, kipitfit): issuer `https://id.example.com`, client id `kipitrek`, its secret, scopes
-`openid profile email groups kipit`, and the redirect URI above.
+`openid profile email groups kipit`, and the redirect URI above. Any other app (`oidc`) asks for `openid profile email
+groups`: the `kipit` scope is dropped from its requests.
+
+The profile decides what an app may do, and only the operator sets it, in `KIPITID_CLIENTS`. The kipit parts follow
+from the clients: with at least one `kipit` client, `/api/v1` is served and discovery carries the `kipit` scope and
+`kipitid_changes_endpoint`; with none, kipitid is a plain OpenID Connect provider, without either.
 
 - **Flow:** `response_type=code` only, with PKCE `S256` (required), `state` and `nonce`; the secret goes as HTTP Basic or
   in the form. No implicit or hybrid flow, no `response_mode` but `query`. The authorization response carries `iss`
@@ -304,7 +312,7 @@ The app's side (kipitrek, kipitfit): issuer `https://id.example.com`, client id 
   `max_age` are honoured (a signed-in user signs in again, through the second step when the account has one), and `prompt=none` answers `login_required` instead of
   showing a page. Only `grant_type=authorization_code` is served.
 - **Sign-in:** a signed-out browser goes to kipitid's sign-in page, then back to the app; a signed-in one goes straight
-  back. Apps are first-party: no consent screen. A banned user, or a session that ended, never completes a sign-in,
+  back. No consent screen, for `oidc` apps either until consent ships: list only apps you trust. A banned user, or a session that ended, never completes a sign-in,
   nor gets tokens for a code given before the ban. A sign-in request belongs to the browser that started it (a
   `kipitid_oidc` cookie, `__Host-` over HTTPS, lasting 30 minutes): another browser opening its link gets nothing.
 - **Tokens:** ID token and access token (a JWT) last 10 minutes, signed RS256. No refresh tokens: apps keep their own
@@ -356,10 +364,11 @@ kipitid at start: rotate, and the new key signs. Rotating the secret key itself 
 
 kipitid holds the people of the world and their friendships; each app keeps a copy, from an event log it pulls.
 Apps find it by `kipitid_changes_endpoint` in the discovery document (`<issuer>/api/v1/changes`): another provider
-has none, and an app pointed at it only signs people in.
+has none, nor has a kipitid without a `kipit` client, and an app pointed at it only signs people in.
 
 Every route takes the app's client credentials, HTTP Basic `client_id:secret` (the secrets of `KIPITID_CLIENTS`,
-compared as SHA-256 in constant time). Wrong secrets count against the address, 10 in 15 minutes, then
+compared as SHA-256 in constant time), of a `kipit` client: an `oidc` client's right secret is `403 first_party_only`
+(not counted below), a wrong secret `401 invalid_client`. Wrong secrets count against the address, 10 in 15 minutes, then
 `429`, in a limiter of the apps' own: only failures count, so an app's own requests, however many at once, never
 lock it out, nor the people signing in from its address. A request with no credentials guesses nothing and isn't
 counted. JSON in
@@ -385,9 +394,8 @@ pairs merge though recorded, those friendships being new to kipitid. Another app
 pairs: a friendship removed in one app can come back from another app's copy, the merge as documented. Acting as an unknown
 user is `404 unknown_user`, as a banned one `403 user_banned`; befriending oneself `400 self_friend`.
 
-> **Trust:** an app asserts which user acts. Any app's secret can act as any user on friendships and the profile,
-> nothing else. Fine for first-party apps in one world; before third-party apps become clients, this moves to the
-> user's own access token.
+> **Trust:** an app asserts which user acts. A `kipit` app's secret can act as any user on friendships and the
+> profile, nothing else. Only the operator makes an app `kipit`; any other app (`oidc`) never reaches `/api/v1`.
 
 **What apps learn of people:** `{subject, name, language, unit, visibility, banned, sessionsRevokedAt?}` of everyone in
 the world, never an email (the signed-in user's own comes in their ID token) nor a ban's reason. `sessionsRevokedAt` is

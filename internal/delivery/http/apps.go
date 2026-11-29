@@ -15,13 +15,14 @@ import (
 )
 
 // The apps' API, /api/v1: server to server, with the app's client credentials (HTTP Basic), no session or cookie.
-// An app acts as the user it names: any app's secret can act as any user on friendships and the profile, nothing
-// else. Fine for first-party apps in one world; third-party apps would need the user's own token instead.
+// An app acts as the user it names: a kipit app's secret can act as any user on friendships and the profile, nothing
+// else. Only kipit apps, which only the operator makes, are let in: any other app is first_party_only.
 
 type apps struct {
 	api    *API
 	people *people.Service
-	// check accepts a client's secret (provider.Service.CheckSecret: hashes compared in constant time).
+	// check accepts a kipit app's secret (provider.Service.CheckApp: hashes compared in constant time), and answers
+	// domain.ErrFirstPartyOnly to another app's.
 	check func(id, secret string) error
 	// limiter counts wrong secrets only, apart from the users' sign-ins: an app's own traffic, however busy, never
 	// locks it or the people behind its address out.
@@ -55,7 +56,15 @@ func (h *apps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, secret, ok := r.BasicAuth()
-	if !ok || h.check(id, secret) != nil {
+	err := domain.ErrUnauthorized
+	if ok {
+		err = h.check(id, secret)
+	}
+	if errors.Is(err, domain.ErrFirstPartyOnly) { // its own secret: no guess
+		h.api.fail(w, err)
+		return
+	}
+	if err != nil {
 		if ok { // a guess; no credentials at all guess nothing
 			h.limiter.fail(r.Context(), ip)
 		}

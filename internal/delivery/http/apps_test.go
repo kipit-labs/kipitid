@@ -36,6 +36,9 @@ func newApps(t *testing.T, wait ...func()) (http.Handler, *sqlite.Store) {
 	a := New(auth.NewService(st, security.NewBcryptHasher(4), nil, auth.Options{}, log), config.Config{}, log)
 	svc := people.NewService(st, people.Options{Now: time.Now, Log: log})
 	check := func(id, secret string) error {
+		if id == "grafana" && secret == appSecret {
+			return domain.ErrFirstPartyOnly
+		}
 		if id != "trek" || secret != appSecret {
 			return domain.ErrUnauthorized
 		}
@@ -86,6 +89,16 @@ func TestAppsNeedTheirSecret(t *testing.T) {
 		want(t, "a wrong secret", call(h, "GET", "/api/v1/snapshot", "", "trek", "guess"), http.StatusUnauthorized, "invalid_client")
 	}
 	want(t, "the right one, too late", call(h, "GET", "/api/v1/snapshot", ""), http.StatusTooManyRequests, "too_many_attempts")
+}
+
+// An app that isn't a kipit app is refused with its right secret, which is no guess: it never counts against the
+// address.
+func TestAppsFirstPartyOnly(t *testing.T) {
+	h, _ := newApps(t)
+	for range 20 {
+		want(t, "an oidc client", call(h, "GET", "/api/v1/snapshot", "", "grafana", appSecret), http.StatusForbidden, "first_party_only")
+	}
+	want(t, "the kipit app", call(h, "GET", "/api/v1/snapshot", ""), http.StatusOK, "")
 }
 
 // An app's own requests never count, however many run at once: only wrong secrets do, in a limiter of the apps' own.

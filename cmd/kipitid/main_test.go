@@ -102,6 +102,24 @@ func TestWireRefusesAnotherSecretKey(t *testing.T) {
 	}
 }
 
+// A client without a profile is kipit, as every client was before profiles, and kipitid says so at start.
+func TestWireWarnsOfClientsWithoutProfile(t *testing.T) {
+	app := newTestApp(t, func(c *config.Config) { withClients(c); withGrafana(c) })
+	st, err := sqlite.Open(context.Background(), app.cfg.DBPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	var logs strings.Builder
+	if _, _, err := wire(context.Background(), app.cfg, st, nil, nil, time.Now, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(logs.String(), `level=WARN msg="client \"trek\" has no profile: treated as kipit; set \"profile\": \"kipit\""`) ||
+		strings.Contains(logs.String(), `\"grafana\" has no profile`) {
+		t.Errorf("logs = %s", logs.String())
+	}
+}
+
 // kipitid starts on a hex KIPITID_SECRET_KEY, and its age form opens what that sealed: either can replace the other.
 func TestWireWithHexSecretKey(t *testing.T) {
 	const hexKey = "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"

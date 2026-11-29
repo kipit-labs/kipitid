@@ -27,7 +27,7 @@ profile on a client**, and nothing else.
 
 ## What is kipit-specific today
 
-Read from the code on `main`:
+Read from the code on `main` before phase 1 (phase 1 since: the first four rows follow the profile):
 
 | Part | Where it is wired | Today |
 |---|---|---|
@@ -358,7 +358,7 @@ updated with it.
 1. **Profiles.** `profile` in the client JSON; `poke` and the `kipit` scope only for `kipit`; `/api/v1` mounted
    with a `kipit` client and answering `403 first_party_only` to the others; `kipitid_changes_endpoint` only with one;
    the start-up warning. Closes the `/api/v1` hole. `routeAccess`, `journey_sync_test.go` and a journey of an `oidc`
-   client refused.
+   client refused. Done: `provider.Profiles`; discovery lists the `kipit` scope only with a `kipit` client too.
 2. **Account page follows the world.** `world` in `/api/auth/state`; unit and visibility hidden without it; Playwright
    on both.
 3. **Consent.** `grants` (user, client, scopes, time); the web app's consent page before an `oidc` client's code;

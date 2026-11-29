@@ -74,10 +74,16 @@ var allScopes = []string{"openid", "profile", "email", "groups", "kipit"}
 // app is the relying party: trek, with secret, asking for scopes (allScopes when none).
 func (a *testApp) app(t *testing.T, secret string, scopes ...string) rp.RelyingParty {
 	t.Helper()
+	return a.appAs(t, "trek", secret, scopes...)
+}
+
+// appAs is the relying party of client id.
+func (a *testApp) appAs(t *testing.T, id, secret string, scopes ...string) rp.RelyingParty {
+	t.Helper()
 	if scopes == nil {
 		scopes = allScopes
 	}
-	party, err := rp.NewRelyingPartyOIDC(context.Background(), issuer, "trek", secret, callback, scopes,
+	party, err := rp.NewRelyingPartyOIDC(context.Background(), issuer, id, secret, callback, scopes,
 		rp.WithHTTPClient(&http.Client{Transport: a.transport()}),
 		rp.WithVerifierOpts(rp.WithNonce(func(ctx context.Context) string { n, _ := ctx.Value(nonceKey{}).(string); return n })))
 	if err != nil {

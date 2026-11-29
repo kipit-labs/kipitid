@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kipit-labs/kipitid/internal/config"
 )
 
 type access int
@@ -13,7 +15,7 @@ const (
 	public access = iota
 	member        // any signed-in user
 	admin
-	appOnly // an app, with its client credentials; a session is no use
+	appOnly // a kipit app, with its client credentials; a session is no use
 )
 
 // routeAccess is every API and OpenID Connect route and who may call it. The OpenID Connect ones are public to
@@ -125,9 +127,10 @@ func TestRoutesRefuseWhoMayNotCallThem(t *testing.T) {
 	}
 }
 
-// The apps' routes answer only an app's client credentials: a session, even an admin's, is no use.
+// The apps' routes answer only a kipit app's client credentials: a session, even an admin's, is no use, and an oidc
+// client's secret is refused.
 func TestAppRoutesNeedTheirSecret(t *testing.T) {
-	app := newTestApp(t, withClients)
+	app := newTestApp(t, func(c *config.Config) { withClients(c); withGrafana(c) })
 	adm := app.setUp(t)
 	mem := app.join(t, adm, "member@kipitid.test", "Member")
 	for route, who := range routeAccess {
@@ -139,6 +142,7 @@ func TestAppRoutesNeedTheirSecret(t *testing.T) {
 			for _, c := range []*client{app.client(t), mem, adm} {
 				want(t, "without the app's secret", c.do(method, path(pattern), "{}", nil), http.StatusUnauthorized, "invalid_client")
 			}
+			want(t, "an app that isn't a kipit app", app.grafana(t).do(method, path(pattern), "{}", nil), http.StatusForbidden, "first_party_only")
 			if r := app.trek(t).do(method, path(pattern)+"?after=0", "{}", nil); r.status == http.StatusUnauthorized {
 				t.Errorf("the app: %d %s", r.status, r)
 			}

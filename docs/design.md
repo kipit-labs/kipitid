@@ -82,12 +82,12 @@ it with go-oidc and `golang.org/x/oauth2`, the rules are in `usecase/auth/extern
 
 ## Apps as clients
 
-Each app is a confidential OIDC client: `client_id`, one or two `client_secret`s (two during a rotation), exact
-redirect URIs, post-logout redirect URIs, changes-poke URL. Clients come from kipitid's config (env `KIPITID_CLIENTS`,
+Each app is a confidential OIDC client: `client_id`, its profile (`kipit` for a kipit app, `oidc` for any other),
+one or two `client_secret`s (two during a rotation), exact redirect URIs, post-logout redirect URIs, changes-poke URL. Clients come from kipitid's config (env `KIPITID_CLIENTS`,
 JSON), not from a UI: the world template writes them. The README has the fields and the rules they are checked by.
 
 ```json
-[{"id": "kipitrek", "secrets": ["…"], "redirectURIs": ["https://trek.example.com/api/auth/oidc/callback"],
+[{"id": "kipitrek", "profile": "kipit", "secrets": ["…"], "redirectURIs": ["https://trek.example.com/api/auth/oidc/callback"],
   "postLogoutRedirectURIs": ["https://trek.example.com/"], "poke": "http://trek:8080/api/kipitid/poke"}]
 ```
 
@@ -99,8 +99,10 @@ scopes, so a non-kipit app can be a client with the standard ones; an app sees `
 groups only. A sign-in request is bound to the browser that started it (a cookie, hashed with the request), so its
 link is worthless elsewhere; `prompt=login`, `max_age` and `prompt=none` are honoured. Each address has a budget of
 sign-in requests and of token requests with a wrong client secret, and the waiting requests are capped. The client JSON takes new fields additively
-(unknown ones are refused, so each is added on purpose): a later `firstParty` flag (consent for the others), public
-clients, refresh tokens.
+(unknown ones are refused, so each is added on purpose): `profile` (built, replacing the planned `firstParty` flag;
+[generic-oidc.md](generic-oidc.md)), then consent for `oidc` clients, public clients, refresh tokens. Only `kipit`
+clients get the `kipit` scope, `/api/v1` and a poke; `/api/v1` and `kipitid_changes_endpoint` exist only when one is
+configured. A client without `profile` is `kipit`, with a warning at start, until 1.0.
 
 On the app, three settings: `<APP>_OIDC_ISSUER`, `<APP>_OIDC_CLIENT_ID`, `<APP>_OIDC_CLIENT_SECRET`, plus
 `<APP>_LOCAL_LOGIN=false` to hide the password form.
@@ -148,9 +150,9 @@ answers and before returning: the copy has the change by then, and the sync stay
 returned relation locally was the other way, but it makes a second writer racing the sync. A pull failing after a write kipitid took is logged, not an error: the next poke brings
 it.
 
-> **Trust:** a client asserts which user acts. Any app's secret can act as any user on friends and profile, nothing
-> else. Fine for first-party apps in one world; upgrade to the user's own access token (stored refresh tokens) before
-> third-party apps become clients.
+> **Trust:** a client asserts which user acts. A `kipit` client's secret can act as any user on friends and profile,
+> nothing else. Only the operator makes a client `kipit` (`KIPITID_CLIENTS`); any other (`oidc`) gets
+> `403 first_party_only` here, so third-party apps can be clients without the user's own access token.
 
 ## Shared Go modules
 

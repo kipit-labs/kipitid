@@ -8,11 +8,13 @@ import (
 const secret = "0123456789abcdef0123456789abcdef"
 
 func TestClients(t *testing.T) {
-	ok := `[{"id":"kipitrek","secrets":["` + secret + `","` + secret + `x"],"redirectURIs":["https://trek.example.com/cb","http://localhost:5173/cb"],` +
+	ok := `[{"id":"kipitrek","profile":"kipit","secrets":["` + secret + `","` + secret + `x"],"redirectURIs":["https://trek.example.com/cb","http://localhost:5173/cb"],` +
 		`"postLogoutRedirectURIs":["https://trek.example.com/"],"poke":"http://trek:8080/api/kipitid/poke"},` +
-		`{"id":"kipitfit","secrets":["` + secret + `"],"redirectURIs":["http://127.0.0.1/cb"]}]`
+		`{"id":"kipitfit","secrets":["` + secret + `"],"redirectURIs":["http://127.0.0.1/cb"],"poke":"http://fit:8080/api/kipitid/poke"},` +
+		`{"id":"grafana","profile":"oidc","secrets":["` + secret + `"],"redirectURIs":["https://grafana.example.com/cb"]}]`
 	list, err := clients(ok)
-	if err != nil || len(list) != 2 || list[0].ID != "kipitrek" || len(list[0].Secrets) != 2 || list[0].Poke == "" {
+	if err != nil || len(list) != 3 || list[0].ID != "kipitrek" || len(list[0].Secrets) != 2 || list[0].Poke == "" ||
+		list[0].Profile != "kipit" || list[1].Profile != "" || list[2].Profile != "oidc" {
 		t.Fatalf("clients = %+v, %v", list, err)
 	}
 	if list, err := clients(""); err != nil || list != nil {
@@ -37,6 +39,8 @@ func TestClients(t *testing.T) {
 		"a custom scheme":       client("a", s, `"trek://cb"`, ""),
 		"an http logout":        client("a", s, r, `"http://a.example.com/"`),
 		"a bad poke":            `[{"id":"a","secrets":[` + s + `],"redirectURIs":[` + r + `],"poke":"trek"}]`,
+		"an unknown profile":    `[{"id":"a","profile":"admin","secrets":[` + s + `],"redirectURIs":[` + r + `]}]`,
+		"an oidc client's poke": `[{"id":"a","profile":"oidc","secrets":[` + s + `],"redirectURIs":[` + r + `],"poke":"http://a:8080/poke"}]`,
 		"the same id twice":     strings.TrimSuffix(client("a", s, r, ""), "]") + "," + strings.TrimPrefix(client("a", s, r, ""), "["),
 		"a user in the address": client("a", s, `"https://me@a.example.com/cb"`, ""),
 	} {

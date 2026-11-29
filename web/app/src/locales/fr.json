@@ -307,6 +307,7 @@
     "user_banned": "Cet utilisateur est banni.",
     "import_too_large": "Un import prend 5000 amitiés au plus : envoyez-les en plusieurs fois.",
     "invalid_client": "Les identifiants de cette application sont refusés.",
+    "first_party_only": "Seules les applications kipit peuvent appeler cette API : cette application ne fait que connecter les gens.",
     "generic": "Une erreur est survenue",
     "network": "Serveur injoignable. Vérifiez votre connexion.",
     "signed_out": "Connectez-vous d'abord.",

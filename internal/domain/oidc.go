@@ -15,9 +15,15 @@ type OIDCClient struct {
 	RedirectURIs []string `json:"redirectURIs"`
 	// PostLogoutRedirectURIs are where signing out may send the browser back to.
 	PostLogoutRedirectURIs []string `json:"postLogoutRedirectURIs"`
-	// Poke is where kipitid will tell the app that people changed (the sync, a later phase).
+	// Profile is the kind of app: "kipit", a first-party kipit app (the kipit scope, /api/v1, pokes), or "oidc", any
+	// app, sign-in only. Missing is kipit until 1.0 (provider.ProfileOf).
+	Profile string `json:"profile,omitempty"`
+	// Poke is where kipitid tells the app that people changed: kipit apps only.
 	Poke string `json:"poke,omitempty"`
 }
+
+// ErrFirstPartyOnly refuses /api/v1 to an app that isn't a kipit app, even with its right secret.
+var ErrFirstPartyOnly = Coded(ErrForbidden, "first_party_only", "only kipit apps may call this API: this app signs people in, nothing more")
 
 // AuthRequest is an app asking to sign someone in, from /oidc/authorize until its code is exchanged.
 type AuthRequest struct {

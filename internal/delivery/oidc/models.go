@@ -37,9 +37,10 @@ func (client) RestrictAdditionalAccessTokenScopes() func([]string) []string {
 	return func(s []string) []string { return s }
 }
 
-// IsScopeAllowed lets kipitid's own scopes through, next to the standard ones op always keeps.
-func (client) IsScopeAllowed(scope string) bool {
-	return scope == provider.ScopeGroups || scope == provider.ScopeKipit
+// IsScopeAllowed lets kipitid's own scopes through as the client's profile allows, next to the standard ones op
+// always keeps: op drops the others from the request.
+func (c client) IsScopeAllowed(scope string) bool {
+	return provider.ProfileOf(c.OIDCClient).Allows(scope)
 }
 
 // IDTokenUserinfoClaimsAssertion puts the claims in the ID token too: an app needs no userinfo call.
