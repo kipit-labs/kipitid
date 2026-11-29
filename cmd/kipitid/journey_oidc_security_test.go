@@ -3,12 +3,19 @@ package main
 // OpenID Connect attacks: each test plays one, and kipitid must turn it away.
 
 import (
+	"context"
+	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
+
+	jose "github.com/go-jose/go-jose/v4"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
+	"github.com/kipit-labs/kipitid/internal/infrastructure/sqlite"
 )
 
 // A sign-in request belongs to the browser that started it: someone else's browser, signed in, opening it gets no
@@ -90,4 +97,103 @@ func TestJourneyOIDCTokenRefusals(t *testing.T) {
 	if n != tries {
 		t.Errorf("%d refusals recorded, want trek's %d", n, tries)
 	}
+}
+
+// signed is a JWT of claims signed with kipitid's current key, as kipitid would sign it.
+func (a *testApp) signed(t *testing.T, claims map[string]any) string {
+	t.Helper()
+	st, err := sqlite.Open(context.Background(), a.cfg.DBPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	svc, err := newProvider(a.cfg, st, slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	kid, key, err := svc.SigningKey(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: jose.JSONWebKey{Key: key, KeyID: kid}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := json.Marshal(claims)
+	jws, err := signer.Sign(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := jws.CompactSerialize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// Only an ID token kipitid gave a configured app signs its user out of kipitid: not an access token (an API
+// that was sent one could sign the user out), and an expired ID token only once the user says so.
+func TestJourneyOIDCEndSessionHint(t *testing.T) {
+	app := newTestApp(t, withClients)
+	app.setUp(t)
+	b := app.browser(t)
+	b.signIn("admin@kipitid.test")
+	party := app.app(t, appSecret)
+	f := newFlow("hint")
+	tokens, e := exchange(t, party, code(t, authorize(t, b, party, f), f), f)
+	if e != "" {
+		t.Fatal(e)
+	}
+	sub := tokens.IDTokenClaims.Subject
+	end := func(hint string) *url.URL {
+		return b.follow(party.GetEndSessionEndpoint() + "?" + url.Values{"id_token_hint": {hint},
+			"post_logout_redirect_uri": {signedOutTo}, "state": {"bye"}}.Encode())
+	}
+
+	now := time.Now()
+	for name, hint := range map[string]string{
+		"the access token": tokens.AccessToken,
+		"no azp":           app.signed(t, map[string]any{"iss": issuer, "sub": sub, "aud": []string{"trek"}, "exp": now.Add(time.Minute).Unix(), "iat": now.Unix()}),
+		"another app's":    app.signed(t, map[string]any{"iss": issuer, "sub": sub, "aud": []string{"fit"}, "azp": "fit", "exp": now.Add(time.Minute).Unix(), "iat": now.Unix()}),
+	} {
+		end(hint)
+		want(t, name+": still signed in", b.do("GET", "/api/me", nil, nil), http.StatusOK)
+	}
+
+	expired := app.signed(t, map[string]any{"iss": issuer, "sub": sub, "aud": []string{"trek"}, "azp": "trek",
+		"exp": now.Add(-time.Hour).Unix(), "iat": now.Add(-2 * time.Hour).Unix()})
+	at := end(expired)
+	if at.Host != "kipitid.test" || at.Path != "/sign-out" || at.Query().Get("id_token_hint") != expired || at.Query().Get("state") != "bye" {
+		t.Errorf("an expired ID token: sent to %s", at)
+	}
+	want(t, "an expired ID token: still signed in", b.do("GET", "/api/me", nil, nil), http.StatusOK)
+
+	// Another site's form can't confirm.
+	type confirmed struct {
+		status   int
+		Redirect string
+	}
+	confirm := func(origin string) confirmed {
+		form := at.Query()
+		form.Set("confirm", "1")
+		req, _ := http.NewRequestWithContext(context.Background(), "POST", issuer+"/oidc/end_session", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", origin)
+		res, err := b.http.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		r := confirmed{status: res.StatusCode}
+		_ = json.NewDecoder(res.Body).Decode(&r)
+		return r
+	}
+	if r := confirm("http://evil.test"); r.status == http.StatusOK && r.Redirect != "" {
+		t.Errorf("confirmed from another site: %+v", r)
+	}
+	want(t, "confirmed from another site: still signed in", b.do("GET", "/api/me", nil, nil), http.StatusOK)
+	if r := confirm(issuer); r.status != http.StatusOK || r.Redirect != signedOutTo+"?state=bye" {
+		t.Errorf("confirmed: %+v", r)
+	}
+	want(t, "confirmed: signed out", b.do("GET", "/api/me", nil, nil), http.StatusUnauthorized, "signed_out")
 }
