@@ -11,18 +11,18 @@ type Repo interface {
 	// GetPerson returns a person and the visibility of their items;
 	// ErrNotFound when there is none.
 	GetPerson(ctx context.Context, id string) (Person, Visibility, error)
-	// Get returns the friendship between a and b in either direction;
+	// GetFriendship returns the friendship between a and b in either direction;
 	// ErrNotFound when there is none.
-	Get(ctx context.Context, a, b string) (Friendship, error)
-	// Create stores f with its CreatedAt; ErrConflict when the pair has one,
+	GetFriendship(ctx context.Context, a, b string) (Friendship, error)
+	// CreateFriendship stores f with its CreatedAt; ErrConflict when the pair has one,
 	// either way round.
-	Create(ctx context.Context, f Friendship) error
-	// Accept accepts the pending request from requester to addressee;
+	CreateFriendship(ctx context.Context, f Friendship) error
+	// AcceptFriendship accepts the pending request from requester to addressee;
 	// ErrNotFound when there is no such request.
-	Accept(ctx context.Context, requesterID, addresseeID string, at time.Time) error
-	// Delete removes the friendship between a and b in either direction;
+	AcceptFriendship(ctx context.Context, requesterID, addresseeID string, at time.Time) error
+	// DeleteFriendship removes the friendship between a and b in either direction;
 	// ErrNotFound when there is none.
-	Delete(ctx context.Context, a, b string) error
+	DeleteFriendship(ctx context.Context, a, b string) error
 	// ListConnections returns the user's friends and pending requests,
 	// newest first.
 	ListConnections(ctx context.Context, userID string) ([]Connection, error)
@@ -31,9 +31,9 @@ type Repo interface {
 // InteractionRepo stores the kudos and comments on an app's items, in the
 // app's own tables.
 type InteractionRepo interface {
-	// Counts returns the kudos and comments on each item, as viewer sees
+	// InteractionCounts returns the kudos and comments on each item, as viewer sees
 	// them; an item with none is left out.
-	Counts(ctx context.Context, viewerID string, itemIDs []string) (map[string]Counts, error)
+	InteractionCounts(ctx context.Context, viewerID string, itemIDs []string) (map[string]Counts, error)
 	// AddKudos is a no-op when the user already gave kudos.
 	AddKudos(ctx context.Context, itemID, userID string, at time.Time) error
 	// RemoveKudos is a no-op when the user gave none.

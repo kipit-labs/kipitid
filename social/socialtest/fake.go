@@ -68,7 +68,7 @@ func (f *Fake) GetPerson(_ context.Context, id string) (social.Person, social.Vi
 	return p.person, p.visibility, nil
 }
 
-func (f *Fake) Get(_ context.Context, a, b string) (social.Friendship, error) {
+func (f *Fake) GetFriendship(_ context.Context, a, b string) (social.Friendship, error) {
 	fr, ok := f.pairs[key(a, b)]
 	if !ok {
 		return social.Friendship{}, social.ErrNotFound
@@ -76,7 +76,7 @@ func (f *Fake) Get(_ context.Context, a, b string) (social.Friendship, error) {
 	return fr.Friendship, nil
 }
 
-func (f *Fake) Create(_ context.Context, fr social.Friendship) error {
+func (f *Fake) CreateFriendship(_ context.Context, fr social.Friendship) error {
 	k := key(fr.RequesterID, fr.AddresseeID)
 	if _, ok := f.pairs[k]; ok {
 		return social.ErrConflict
@@ -85,7 +85,7 @@ func (f *Fake) Create(_ context.Context, fr social.Friendship) error {
 	return nil
 }
 
-func (f *Fake) Accept(_ context.Context, requesterID, addresseeID string, at time.Time) error {
+func (f *Fake) AcceptFriendship(_ context.Context, requesterID, addresseeID string, at time.Time) error {
 	k := key(requesterID, addresseeID)
 	fr, ok := f.pairs[k]
 	if !ok || fr.RequesterID != requesterID || fr.Accepted {
@@ -96,7 +96,7 @@ func (f *Fake) Accept(_ context.Context, requesterID, addresseeID string, at tim
 	return nil
 }
 
-func (f *Fake) Delete(_ context.Context, a, b string) error {
+func (f *Fake) DeleteFriendship(_ context.Context, a, b string) error {
 	k := key(a, b)
 	if _, ok := f.pairs[k]; !ok {
 		return social.ErrNotFound
@@ -126,7 +126,7 @@ func (f *Fake) ListConnections(_ context.Context, userID string) ([]social.Conne
 	return out, nil
 }
 
-func (f *Fake) Counts(_ context.Context, viewerID string, itemIDs []string) (map[string]social.Counts, error) {
+func (f *Fake) InteractionCounts(_ context.Context, viewerID string, itemIDs []string) (map[string]social.Counts, error) {
 	out := map[string]social.Counts{}
 	for k := range f.kudos {
 		if slices.Contains(itemIDs, k[0]) {
