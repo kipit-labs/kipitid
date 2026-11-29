@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -238,5 +239,36 @@ func TestJourneyOIDCPromptMaxAge(t *testing.T) {
 	}
 	if auth := tokens.IDTokenClaims.GetAuthTime(); auth.Before(before) {
 		t.Errorf("auth_time %s, before the request at %s", auth, before)
+	}
+}
+
+// An access token is a JWT op types "JWT", not "at+jwt" (RFC 9068), so an API tells it from an ID token by its
+// client_id claim, which ID tokens also carry; ID tokens alone have a nonce and azp.
+func TestJourneyOIDCAccessTokenClaims(t *testing.T) {
+	app := newTestApp(t, withClients)
+	app.setUp(t)
+	b := app.browser(t)
+	b.signIn("admin@kipitid.test")
+	party := app.app(t, appSecret)
+	f := newFlow("at")
+	tokens, e := exchange(t, party, code(t, authorize(t, b, party, f), f), f)
+	if e != "" {
+		t.Fatal(e)
+	}
+	claims := func(jwt string) map[string]any {
+		parts := strings.Split(jwt, ".")
+		raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+		var c map[string]any
+		if err != nil || len(parts) != 3 || json.Unmarshal(raw, &c) != nil {
+			t.Fatalf("JWT %q", jwt)
+		}
+		return c
+	}
+	at, idt := claims(tokens.AccessToken), claims(tokens.IDToken)
+	if at["client_id"] != "trek" || at["iss"] != issuer || at["azp"] != nil || at["nonce"] != nil {
+		t.Errorf("access token claims = %v", at)
+	}
+	if idt["azp"] != "trek" || idt["nonce"] != f.nonce {
+		t.Errorf("ID token claims = %v", idt)
 	}
 }
