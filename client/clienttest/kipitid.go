@@ -122,18 +122,6 @@ func (k *Kipitid) DeleteUser(subject string) {
 	k.event(client.EventUserDeleted, subject, "")
 }
 
-// SignOutEverywhere ends subject's sessions at kipitid now (user.sessions_revoked): the app ends theirs made before.
-func (k *Kipitid) SignOutEverywhere(subject string) {
-	k.apiMu.Lock()
-	defer k.apiMu.Unlock()
-	if u, ok := k.users[subject]; ok {
-		at := k.now()
-		u.SessionsRevokedAt = &at
-		k.users[subject] = u
-		k.event(client.EventSessionsRevoked, subject, "")
-	}
-}
-
 // Befriend makes requester ask addressee, and addressee accept when accepted, as another app would: by the rules.
 func (k *Kipitid) Befriend(requester, addressee string, accepted bool) error {
 	k.apiMu.Lock()

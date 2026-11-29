@@ -31,7 +31,8 @@ type User struct {
 	Visibility social.Visibility `json:"visibility"`
 	// Banned users may not sign in: the app signs them out.
 	Banned bool `json:"banned"`
-	// SessionsRevokedAt is the user's last sign-out everywhere: the app signs out what was signed in before it.
+	// SessionsRevokedAt is the user's last sign-out, of one kipitid session or all: the app signs out what was
+	// signed in before it (a snapshot doesn't say which session ended).
 	SessionsRevokedAt *time.Time `json:"sessionsRevokedAt,omitempty"`
 }
 
@@ -56,6 +57,9 @@ type Event struct {
 	Other      string      `json:"other,omitempty"`
 	User       *User       `json:"user,omitempty"`
 	Friendship *Friendship `json:"friendship,omitempty"`
+	// SID is the kipitid session a user.sessions_revoked ended, the sid of the ID tokens it signed in with; empty
+	// when it ended all of them.
+	SID string `json:"sid,omitempty"`
 }
 
 // Changes answers GET /api/v1/changes?after=<cursor>: the events after it, oldest first. Ask after Cursor next, at

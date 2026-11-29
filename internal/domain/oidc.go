@@ -46,6 +46,8 @@ type AuthRequest struct {
 	UserID   string
 	AuthTime time.Time
 	AMR      []string
+	// SessionID is the session that signed in, the ID token's sid: an app ends what signed in from it when it ends.
+	SessionID string
 	// CodeHash is the SHA-256 of the code handed to the app, issued at CodeAt.
 	CodeHash  string
 	CodeAt    time.Time
@@ -63,7 +65,7 @@ type AuthRequestRepository interface {
 	CreateAuthRequest(ctx context.Context, r AuthRequest) error
 	GetAuthRequest(ctx context.Context, id string) (AuthRequest, error)
 	// CompleteAuthRequest records who signed in, once: ErrNotFound for an unknown or already completed request.
-	CompleteAuthRequest(ctx context.Context, id, userID string, at time.Time, amr []string) error
+	CompleteAuthRequest(ctx context.Context, id, userID, sessionID string, at time.Time, amr []string) error
 	// SaveAuthCode sets the code of a completed request, once: ErrNotFound otherwise.
 	SaveAuthCode(ctx context.Context, id, codeHash string, at time.Time) error
 	// ConsumeAuthCode deletes and returns the request of the code, so a code works once.

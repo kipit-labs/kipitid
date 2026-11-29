@@ -197,6 +197,7 @@ func TestKipitidChanges(t *testing.T) {
 	}
 	k.DeleteUser("cy")
 	k.SignOutEverywhere("ana")
+	k.SignOut("ana", "s1")
 	bo := person("bo", "Bo")
 	bo.Banned = true
 	k.SetUser(bo)
@@ -206,12 +207,12 @@ func TestKipitidChanges(t *testing.T) {
 	}
 
 	var ch client.Changes
-	if status := get(t, k, "/changes?after=0", "fit-secret", &ch); status != http.StatusOK || ch.More || ch.Cursor != 11 {
+	if status := get(t, k, "/changes?after=0", "fit-secret", &ch); status != http.StatusOK || ch.More || ch.Cursor != 12 {
 		t.Fatalf("changes = %d %+v", status, ch)
 	}
 	var kinds []string
 	for _, e := range ch.Events {
-		s := e.Kind + " " + e.Subject + " " + e.Other
+		s := e.Kind + " " + e.Subject + " " + e.Other + " " + e.SID
 		if e.User != nil {
 			s += " user"
 		}
@@ -223,7 +224,7 @@ func TestKipitidChanges(t *testing.T) {
 	if strings.Join(kinds, "\n") != strings.Join([]string{
 		"user.upserted ana user", "user.upserted bo user", "user.upserted cy", "friendship.upserted ana bo friendship",
 		"friendship.upserted ana bo friendship", "friendship.upserted cy ana", "friendship.deleted cy ana", "user.deleted cy",
-		"user.sessions_revoked ana user", "user.banned bo user", "user.upserted bo user",
+		"user.sessions_revoked ana user", "user.sessions_revoked ana s1 user", "user.banned bo user", "user.upserted bo user",
 	}, "\n") {
 		t.Errorf("events:\n%s", strings.Join(kinds, "\n"))
 	}
@@ -232,7 +233,7 @@ func TestKipitidChanges(t *testing.T) {
 	if status := get(t, k, "/snapshot", "fit-secret", &snap); status != http.StatusOK {
 		t.Fatalf("snapshot = %d", status)
 	}
-	if snap.Epoch != ch.Epoch || snap.Cursor != 11 || len(snap.Users) != 2 || snap.Users[0].Subject != "ana" ||
+	if snap.Epoch != ch.Epoch || snap.Cursor != 12 || len(snap.Users) != 2 || snap.Users[0].Subject != "ana" ||
 		snap.Users[0].SessionsRevokedAt == nil || !snap.Users[0].SessionsRevokedAt.Equal(t0) || !snap.Users[1].Banned ||
 		strings.Join(snap.Deleted, ",") != "cy" || len(snap.Friendships) != 1 || snap.Friendships[0].AcceptedAt == nil {
 		t.Errorf("snapshot = %+v", snap)
@@ -244,15 +245,15 @@ func TestKipitidChanges(t *testing.T) {
 	for i := range 501 {
 		k.SetUser(person("p"+strconv.Itoa(i), "P"))
 	}
-	if get(t, k, "/changes?after=11", "fit-secret", &ch); !ch.More || ch.Cursor != 511 || len(ch.Events) != 500 {
+	if get(t, k, "/changes?after=12", "fit-secret", &ch); !ch.More || ch.Cursor != 512 || len(ch.Events) != 500 {
 		t.Errorf("a full page: more %v, cursor %d, %d events", ch.More, ch.Cursor, len(ch.Events))
 	}
 	epoch := ch.Epoch
 	k.NewEpoch()
-	if get(t, k, "/changes?after=512", "fit-secret", &ch); ch.More || ch.Epoch == epoch || len(ch.Events) != 0 {
+	if get(t, k, "/changes?after=513", "fit-secret", &ch); ch.More || ch.Epoch == epoch || len(ch.Events) != 0 {
 		t.Errorf("after a new epoch: %+v", ch)
 	}
-	for path, want := range map[string]int{"/changes?after=513": http.StatusGone, "/changes?after=x": http.StatusBadRequest,
+	for path, want := range map[string]int{"/changes?after=514": http.StatusGone, "/changes?after=x": http.StatusBadRequest,
 		"/nothing": http.StatusNotFound} {
 		if status := get(t, k, path, "fit-secret", nil); status != want {
 			t.Errorf("%s = %d, want %d", path, status, want)

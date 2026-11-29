@@ -31,6 +31,7 @@ type authRequestRow struct {
 	UserID        string    `bun:"user_id,nullzero"`
 	AuthTime      time.Time `bun:"auth_time,nullzero"`
 	AMR           string    `bun:"amr"`
+	SessionID     string
 	CodeHash      string    `bun:"code_hash,nullzero"`
 	CodeAt        time.Time `bun:"code_at,nullzero"`
 	CreatedAt     time.Time
@@ -44,7 +45,7 @@ func (r authRequestRow) domain() domain.AuthRequest {
 	}
 	return domain.AuthRequest{PromptNone: r.PromptNone, MaxAge: maxAge, ID: r.ID, ClientID: r.ClientID, RedirectURI: r.RedirectURI, State: r.State, Nonce: r.Nonce,
 		Scopes: strings.Fields(r.Scopes), CodeChallenge: r.CodeChallenge, BrowserHash: r.BrowserHash, UserID: r.UserID, AuthTime: r.AuthTime,
-		AMR: strings.Fields(r.AMR), CodeHash: r.CodeHash, CodeAt: r.CodeAt, CreatedAt: r.CreatedAt}
+		AMR: strings.Fields(r.AMR), SessionID: r.SessionID, CodeHash: r.CodeHash, CodeAt: r.CodeAt, CreatedAt: r.CreatedAt}
 }
 
 func (s *Store) CreateAuthRequest(ctx context.Context, r domain.AuthRequest) error {
@@ -65,9 +66,9 @@ func (s *Store) GetAuthRequest(ctx context.Context, id string) (domain.AuthReque
 	return r.domain(), mapErr(err)
 }
 
-func (s *Store) CompleteAuthRequest(ctx context.Context, id, userID string, at time.Time, amr []string) error {
+func (s *Store) CompleteAuthRequest(ctx context.Context, id, userID, sessionID string, at time.Time, amr []string) error {
 	return affected(s.db.NewUpdate().Model((*authRequestRow)(nil)).
-		Set("user_id = ?, auth_time = ?, amr = ?", userID, ts(at), strings.Join(amr, " ")).
+		Set("user_id = ?, session_id = ?, auth_time = ?, amr = ?", userID, sessionID, ts(at), strings.Join(amr, " ")).
 		Where("id = ? AND user_id IS NULL", id).Exec(ctx))
 }
 

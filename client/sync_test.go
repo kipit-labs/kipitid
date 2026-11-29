@@ -84,6 +84,7 @@ func TestSyncSnapshotThenChanges(t *testing.T) {
 	e.k.deleteFriendship("ana", "bo")
 	e.k.raw(client.EventUserBanned, "bo")
 	e.k.raw(client.EventSessionsRevoked, "ana")
+	e.k.signOut("ana", "s1")
 	e.k.raw("user.frobbed", "ana")
 	e.k.setFriendship(client.Friendship{Requester: "ana", Addressee: "nobody", CreatedAt: t0}) // someone the app hasn't
 	e.k.deleteFriendship("cy", "nobody")
@@ -92,8 +93,9 @@ func TestSyncSnapshotThenChanges(t *testing.T) {
 	if e.app.users["ana"].Name != "Ana B" || e.friendship("ana", "bo") != "" || e.friendship("bo", "cy") != "" || e.app.users["cy"].Subject != "" {
 		t.Errorf("after the changes: %+v, ana-bo %q, bo-cy %q", e.app.users, e.friendship("ana", "bo"), e.friendship("bo", "cy"))
 	}
-	// Sessions made before the ban or the sign-out end, at kipitid's time of it.
-	if strings.Join(e.app.revoked, " ") != "bo@08:08 ana@08:09" || e.app.cursor.Seq != 13 {
+	// Sessions made before the ban or the sign-out everywhere end, at kipitid's time of it; one kipitid session's
+	// sign-out ends those signed in from it.
+	if strings.Join(e.app.revoked, " ") != "bo@08:08 ana@08:09 ana/s1@08:10" || e.app.cursor.Seq != 14 {
 		t.Errorf("revoked %v, cursor %+v", e.app.revoked, e.app.cursor)
 	}
 	if n := e.app.setCursors(); n < 6 { // one per page: changes are kept as they come

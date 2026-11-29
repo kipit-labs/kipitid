@@ -291,6 +291,20 @@ func (c *client) me() user {
 	return u
 }
 
+// sessionID is the id of the client's kipitid session: the sid of the ID tokens it signs in to apps with.
+func (c *client) sessionID() string {
+	c.t.Helper()
+	var list []session
+	want(c.t, "sessions", c.do("GET", "/api/me/sessions", nil, &list), http.StatusOK)
+	for _, s := range list {
+		if s.Current {
+			return s.ID
+		}
+	}
+	c.t.Fatal("no current session")
+	return ""
+}
+
 // A fresh instance needs the setup token for its first admin, who then invites people; invites work once, can be
 // revoked, and sessions end on sign-out.
 func TestJourneyAccounts(t *testing.T) {

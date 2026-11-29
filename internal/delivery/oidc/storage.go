@@ -102,8 +102,16 @@ func (s *storage) CreateAccessToken(_ context.Context, r op.TokenRequest) (strin
 	return id, exp, nil
 }
 
+// SetUserinfoFromRequest fills the ID token, with the sid of the kipitid session that signed in: op sets no sid, and
+// userinfo has none.
 func (s *storage) SetUserinfoFromRequest(ctx context.Context, info *zoidc.UserInfo, r op.IDTokenRequest, scopes []string) error {
-	return s.userinfo(ctx, info, r.GetClientID(), r.GetSubject(), scopes, r.GetAMR())
+	if err := s.userinfo(ctx, info, r.GetClientID(), r.GetSubject(), scopes, r.GetAMR()); err != nil {
+		return err
+	}
+	if ar, ok := r.(authRequest); ok && ar.SessionID != "" {
+		info.AppendClaims("sid", ar.SessionID)
+	}
+	return nil
 }
 
 func (s *storage) SetUserinfoFromToken(ctx context.Context, info *zoidc.UserInfo, tokenID, subject, _ string) error {

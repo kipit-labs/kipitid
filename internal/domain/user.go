@@ -112,8 +112,9 @@ type SessionRepository interface {
 	TouchSession(ctx context.Context, tokenHash string, at time.Time, ip string) error
 	// ListSessions returns the user's live sessions, most recently used first.
 	ListSessions(ctx context.Context, userID string) ([]Session, error)
-	// DeleteSession ends a session on purpose (a sign-out): the apps drop the user's sessions too
-	// (user.sessions_revoked), as DeleteSessionByID and DeleteUserSessions do.
+	// DeleteSession ends a session on purpose (a sign-out): the apps drop theirs signed in from it too
+	// (user.sessions_revoked naming it), as DeleteSessionByID does; DeleteUserSessions has them drop all of the
+	// user's.
 	DeleteSession(ctx context.Context, tokenHash string) error
 	// ExpireSession deletes a session that ran out (unused too long): no event, the apps' sessions live on.
 	ExpireSession(ctx context.Context, tokenHash string) error

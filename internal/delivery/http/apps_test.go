@@ -172,7 +172,7 @@ func TestAppsChangesAndSnapshot(t *testing.T) {
 		t.Fatal("ban and sign out")
 	}
 	w = call(h, "GET", "/api/v1/changes?after="+itoa(ch.Cursor), "")
-	if json.Unmarshal(w.Body.Bytes(), &ch) != nil || len(ch.Events) != 2 || ch.Events[1].Kind != kipitid.EventSessionsRevoked ||
+	if json.Unmarshal(w.Body.Bytes(), &ch) != nil || len(ch.Events) != 2 || ch.Events[1].Kind != kipitid.EventSessionsRevoked || ch.Events[1].SID != "s" ||
 		ch.Events[1].At.IsZero() || ch.Events[1].User.SessionsRevokedAt == nil {
 		t.Errorf("revoked: %d %s", w.Code, w.Body)
 	}

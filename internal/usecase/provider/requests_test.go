@@ -121,7 +121,8 @@ func TestCodeFlow(t *testing.T) {
 	isErr(t, "code before sign-in", s.SaveCode(ctx, r.ID, "code"), ErrRequestGone)
 
 	done, err := s.Complete(ctx, r.ID, browser, repos.users["u1"], sess)
-	if err != nil || done.UserID != "u1" || !done.AuthTime.Equal(sess.CreatedAt) || !slices.Equal(done.AMR, []string{"pwd"}) {
+	if err != nil || done.UserID != "u1" || !done.AuthTime.Equal(sess.CreatedAt) || !slices.Equal(done.AMR, []string{"pwd"}) ||
+		done.SessionID != "s1" {
 		t.Fatalf("completed = %+v, %v", done, err)
 	}
 	_, err = s.Complete(ctx, r.ID, browser, repos.users["u1"], sess)
@@ -135,7 +136,7 @@ func TestCodeFlow(t *testing.T) {
 	}
 
 	got, err := s.ExchangeCode(ctx, "code")
-	if err != nil || got.ID != r.ID || got.UserID != "u1" || got.Nonce != "n" {
+	if err != nil || got.ID != r.ID || got.UserID != "u1" || got.Nonce != "n" || got.SessionID != "s1" { // the ID token's sid
 		t.Fatalf("exchanged = %+v, %v", got, err)
 	}
 	_, err = s.ExchangeCode(ctx, "code")

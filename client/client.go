@@ -62,6 +62,9 @@ type Identity struct {
 	// AuthTime is when the person last proved who they are at the provider (auth_time); zero when it didn't say.
 	// A sign-in started with ?prompt=login asks for a fresh one.
 	AuthTime time.Time
+	// SID is the provider's session the person signed in from (sid): keep it with the app's session, a
+	// user.sessions_revoked naming it ends that one. Empty when the provider didn't say.
+	SID string
 }
 
 // App is what the app does with a sign-in.

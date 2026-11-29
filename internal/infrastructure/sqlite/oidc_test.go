@@ -44,11 +44,11 @@ func TestAuthRequests(t *testing.T) {
 	}
 
 	is(t, "code before sign-in", s.SaveAuthCode(ctx, "r1", "h", at), domain.ErrNotFound)
-	is(t, "complete unknown", s.CompleteAuthRequest(ctx, "nope", u.ID, at, nil), domain.ErrNotFound)
-	if err := s.CompleteAuthRequest(ctx, "r1", u.ID, at, []string{"pwd", "otp"}); err != nil {
+	is(t, "complete unknown", s.CompleteAuthRequest(ctx, "nope", u.ID, "s1", at, nil), domain.ErrNotFound)
+	if err := s.CompleteAuthRequest(ctx, "r1", u.ID, "s1", at, []string{"pwd", "otp"}); err != nil {
 		t.Fatal(err)
 	}
-	is(t, "complete twice", s.CompleteAuthRequest(ctx, "r1", u.ID, at, nil), domain.ErrNotFound)
+	is(t, "complete twice", s.CompleteAuthRequest(ctx, "r1", u.ID, "s1", at, nil), domain.ErrNotFound)
 	if err := s.SaveAuthCode(ctx, "r1", "hash", at); err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestAuthRequests(t *testing.T) {
 
 	got, err = s.ConsumeAuthCode(ctx, "hash")
 	if err != nil || got.ID != "r1" || got.UserID != u.ID || !slices.Equal(got.AMR, []string{"pwd", "otp"}) || !got.AuthTime.Equal(at) ||
-		!got.CodeAt.Equal(at) || got.CodeChallenge != "ch" {
+		!got.CodeAt.Equal(at) || got.CodeChallenge != "ch" || got.SessionID != "s1" {
 		t.Fatalf("consumed = %+v, %v", got, err)
 	}
 	_, err = s.ConsumeAuthCode(ctx, "hash")
@@ -73,7 +73,7 @@ func TestConsumeAuthCodeOnce(t *testing.T) {
 	if err := s.CreateAuthRequest(ctx, authRequest("r1", now)); err != nil {
 		t.Fatal(err)
 	}
-	_ = s.CompleteAuthRequest(ctx, "r1", u.ID, now, nil)
+	_ = s.CompleteAuthRequest(ctx, "r1", u.ID, "s1", now, nil)
 	_ = s.SaveAuthCode(ctx, "r1", "hash", now)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -117,7 +117,7 @@ func TestAuthRequestsCleanUp(t *testing.T) {
 	is(t, "deleted request", err, domain.ErrNotFound)
 
 	// A deleted account takes its requests along.
-	if err := s.CompleteAuthRequest(ctx, "new", u.ID, now, nil); err != nil {
+	if err := s.CompleteAuthRequest(ctx, "new", u.ID, "s1", now, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.DeleteUser(ctx, u.ID); err != nil {

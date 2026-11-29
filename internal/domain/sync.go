@@ -38,6 +38,8 @@ type Event struct {
 	OtherID    string
 	User       *User
 	Friendship *Friendship
+	// SessionID is the session a user.sessions_revoked ended, the sid of its ID tokens; "" when it ended them all.
+	SessionID string
 }
 
 // Changes is a page of the event log after a cursor. Cursor is the seq to ask after next; More, whether more follow.
