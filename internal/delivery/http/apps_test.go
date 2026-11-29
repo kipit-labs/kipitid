@@ -23,8 +23,9 @@ import (
 
 const appSecret = "trek-secret-0123456789abcdef0123456789"
 
-// newApps serves the apps' API on a fresh database, for one app "trek", and the store to make people in.
-func newApps(t *testing.T) (http.Handler, *sqlite.Store) {
+// newApps serves the apps' API on a fresh database, for one app "trek", and the store to make people in. wait, if
+// given, runs in each good secret's check.
+func newApps(t *testing.T, wait ...func()) (http.Handler, *sqlite.Store) {
 	t.Helper()
 	st, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "kipitid.db"))
 	if err != nil {
@@ -37,6 +38,9 @@ func newApps(t *testing.T) (http.Handler, *sqlite.Store) {
 	check := func(id, secret string) error {
 		if id != "trek" || secret != appSecret {
 			return domain.ErrUnauthorized
+		}
+		for _, w := range wait {
+			w()
 		}
 		return nil
 	}
@@ -54,8 +58,11 @@ func call(h http.Handler, method, path, body string, auth ...string) *httptest.R
 	if auth[0] != "" {
 		r.SetBasicAuth(auth[0], auth[1])
 	}
+	// Its own context, as a server gives each request.
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
+	h.ServeHTTP(w, r.WithContext(ctx))
 	return w
 }
 
@@ -79,6 +86,33 @@ func TestAppsNeedTheirSecret(t *testing.T) {
 		want(t, "a wrong secret", call(h, "GET", "/api/v1/snapshot", "", "trek", "guess"), http.StatusUnauthorized, "invalid_client")
 	}
 	want(t, "the right one, too late", call(h, "GET", "/api/v1/snapshot", ""), http.StatusTooManyRequests, "too_many_attempts")
+}
+
+// An app's own requests never count, however many run at once: only wrong secrets do, in a limiter of the apps' own.
+func TestAppsConcurrentRequests(t *testing.T) {
+	const n = 50
+	arrived, release := make(chan struct{}), make(chan struct{})
+	h, _ := newApps(t, func() { arrived <- struct{}{}; <-release })
+	codes := make(chan int, n)
+	for range n {
+		go func() { codes <- call(h, "GET", "/api/v1/snapshot", "").Code }()
+	}
+	// Every request is in its check at once, or was turned away before it.
+	waiting := 0
+	for range n {
+		select {
+		case <-arrived:
+			waiting++
+		case c := <-codes:
+			t.Errorf("a good request answered %d", c)
+		}
+	}
+	close(release)
+	for range waiting {
+		if c := <-codes; c != http.StatusOK {
+			t.Errorf("a good request answered %d", c)
+		}
+	}
 }
 
 // The changes and the snapshot are full rows, never an email; a cursor kipitid no longer has is 410.

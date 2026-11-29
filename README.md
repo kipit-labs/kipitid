@@ -260,8 +260,10 @@ Apps find it by `kipitid_changes_endpoint` in the discovery document (`<issuer>/
 has none, and an app pointed at it only signs people in.
 
 Every route takes the app's client credentials, HTTP Basic `client_id:secret` (the secrets of `KIPITID_CLIENTS`,
-compared as SHA-256 in constant time). Wrong secrets count against the address in the same limiter as wrong
-passwords (10 in 15 minutes, then `429`); a request with no credentials guesses nothing and isn't counted. JSON in
+compared as SHA-256 in constant time). Wrong secrets count against the address, 10 in 15 minutes, then
+`429`, in a limiter of the apps' own: only failures count, so an app's own requests, however many at once, never
+lock it out, nor the people signing in from its address. A request with no credentials guesses nothing and isn't
+counted. JSON in
 and out, `Cache-Control: no-store`; the types are the `client` module's (`client/api.go`).
 
 | Route | Body | Answer |

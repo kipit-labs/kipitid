@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	kipitid "github.com/kipit-labs/kipitid/client"
 	"github.com/kipit-labs/kipitid/internal/domain"
@@ -22,13 +23,15 @@ type apps struct {
 	people *people.Service
 	// check accepts a client's secret (provider.Service.CheckSecret: hashes compared in constant time).
 	check func(id, secret string) error
-	mux   *http.ServeMux
+	// limiter counts wrong secrets only, apart from the users' sign-ins: an app's own traffic, however busy, never
+	// locks it or the people behind its address out.
+	limiter *failLimiter
+	mux     *http.ServeMux
 }
 
-// Apps serves /api/v1 for the clients check accepts. Wrong secrets count against the address in the API's
-// failed-attempt limiter, as wrong passwords do.
+// Apps serves /api/v1 for the clients check accepts. Wrong secrets count against the address, 10 in 15 minutes.
 func (a *API) Apps(svc *people.Service, check func(id, secret string) error) http.Handler {
-	h := &apps{api: a, people: svc, check: check, mux: http.NewServeMux()}
+	h := &apps{api: a, people: svc, check: check, limiter: newFailLimiter(10, 15*time.Minute), mux: http.NewServeMux()}
 	h.mux.HandleFunc("GET /api/v1/changes", h.changes)
 	h.mux.HandleFunc("GET /api/v1/snapshot", h.snapshot)
 	h.mux.HandleFunc("POST /api/v1/friendships", h.addFriend)
@@ -45,22 +48,21 @@ func (a *API) Apps(svc *people.Service, check func(id, secret string) error) htt
 func (h *apps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	ip := clientNet(r)
-	if !h.api.limiter.allow(r.Context(), ip) {
+	// Only failures count, not checks running: a burst of guesses may all be checked, but a secret is 32
+	// characters or more (config.MinSecretLength), and the check costs a hash.
+	if h.limiter.failed(ip) {
 		tooMany(w)
 		return
 	}
 	id, secret, ok := r.BasicAuth()
 	if !ok || h.check(id, secret) != nil {
 		if ok { // a guess; no credentials at all guess nothing
-			h.api.limiter.fail(r.Context(), ip)
-		} else {
-			h.api.limiter.pass(r.Context(), ip)
+			h.limiter.fail(r.Context(), ip)
 		}
 		w.Header().Set("WWW-Authenticate", `Basic realm="kipitid"`)
 		writeError(w, http.StatusUnauthorized, "invalid_client", "this app's client credentials are refused", nil)
 		return
 	}
-	h.api.limiter.pass(r.Context(), ip)
 	h.mux.ServeHTTP(w, r)
 }
 
