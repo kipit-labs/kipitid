@@ -123,3 +123,45 @@ func TestNeedsADomain(t *testing.T) {
 		t.Errorf("an IP address: %v", err)
 	}
 }
+
+// A broken record or ceremony state is an error, never a ceremony.
+func TestBrokenInput(t *testing.T) {
+	p, err := New(origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := domain.User{ID: "u1", Email: "ana@b.c"}
+	broken := []domain.Passkey{{ID: "p1", Credential: []byte("{")}}
+	find := func(string, string) ([]domain.Passkey, error) { return nil, nil }
+	for name, err := range map[string]error{
+		"url":                          func() error { _, err := New("http://%zz"); return err }(),
+		"record, registering":          func() error { _, _, err := p.BeginRegistration(u, broken); return err }(),
+		"record, signing in":           func() error { _, _, err := p.BeginLogin(u.ID, broken); return err }(),
+		"state, registering":           func() error { _, err := p.FinishRegistration(u, nil, []byte("{"), nil); return err }(),
+		"state, signing in":            func() error { _, err := p.FinishLogin([]byte("{"), nil, find); return err }(),
+		"record, finishing a register": func() error { return finishRegistration(t, p, u, broken) }(),
+		// The test authenticator, too, refuses what it can't read.
+		"options to create": func() error { _, err := (&webauthntest.Authenticator{}).Create([]byte("{")); return err }(),
+		"options to get":    func() error { _, err := (&webauthntest.Authenticator{}).Get([]byte("{")); return err }(),
+		"no passkey to get": func() error { _, err := (&webauthntest.Authenticator{}).Get([]byte(`{"publicKey":{}}`)); return err }(),
+	} {
+		if err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+// finishRegistration answers a registration ceremony of u's, then finishes it with existing as the stored passkeys.
+func finishRegistration(t *testing.T, p *Passkeys, u domain.User, existing []domain.Passkey) error {
+	t.Helper()
+	options, state, err := p.BeginRegistration(u, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, err := (&webauthntest.Authenticator{Origin: origin}).Create(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = p.FinishRegistration(u, existing, state, answer)
+	return err
+}
