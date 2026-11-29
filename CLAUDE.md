@@ -9,10 +9,12 @@ the apps import, each with its own `go.mod` so an app pulls in nothing else:
 - `client/`: connecting an app to kipitid (later).
 
 ## Rules
-- `social` is standard library only, enforced by depguard in `.golangci.yml`; never `//nolint` it, fix the import. The
+- `social` is standard library only and stays on Go 1.22 (apps must not need a newer toolchain), enforced by depguard in `.golangci.yml`; never `//nolint` it, fix the import. The
   rules (`social` itself) know nothing of HTTP or test helpers.
 - The rules live in `social`; storage stays in each app (its SQL, migrations, feed query), behind `social.Repo` and
   `social.InteractionRepo`. Adapters return or wrap `social.ErrNotFound` / `social.ErrConflict`.
+- JSON types, their consts and the error codes live in `social/wire.go` and nothing else does: the UI generates its
+  TypeScript from that file.
 - User-facing errors are `*social.Error` with a stable `code`, listed in `social.Codes`; the apps map them to their
   own error type and translate each code. A new code is a change the apps must follow.
 - Sessions and the error JSON stay the app's: `socialhttp.Options` brings `CurrentUser` and `WriteError`. App data
