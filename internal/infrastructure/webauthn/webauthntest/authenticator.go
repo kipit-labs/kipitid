@@ -11,6 +11,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/go-webauthn/webauthn/protocol/webauthncbor"
 	"github.com/go-webauthn/webauthn/protocol/webauthncose"
@@ -50,6 +51,13 @@ type options struct {
 			ID string `json:"id"`
 		} `json:"allowCredentials"`
 	} `json:"publicKey"`
+}
+
+// Clone is another device holding the same keys, their counters where they are now.
+func (a *Authenticator) Clone() *Authenticator {
+	c := *a
+	c.keys = slices.Clone(a.keys)
+	return &c
 }
 
 // Create makes a passkey for the registration options and returns the browser's response, as JSON.

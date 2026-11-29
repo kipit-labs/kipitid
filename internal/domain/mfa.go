@@ -3,8 +3,12 @@ package domain
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 )
+
+// ErrPasskeyCloned is a passkey that signed with a counter no higher than the last: another device holds its key.
+var ErrPasskeyCloned = errors.New("the passkey's signature counter went back: it may be copied")
 
 // Passkey is a WebAuthn credential: a key on a device or in a password manager that signs the person in.
 type Passkey struct {
@@ -62,6 +66,7 @@ type WebAuthn interface {
 	// BeginLogin asks for one of passkeys, or for any passkey of this site (a discoverable sign-in) when there are none.
 	BeginLogin(userID string, passkeys []Passkey) (options json.RawMessage, state []byte, err error)
 	// FinishLogin checks the browser's assertion and returns the passkey that signed, its record updated. find returns
-	// the passkeys of the account the browser says the key is for (userID).
+	// the passkeys of the account the browser says the key is for (userID). A key another device may hold too fails
+	// with ErrPasskeyCloned, and the passkey, its record as it was.
 	FinishLogin(state, response []byte, find func(credentialID, userID string) ([]Passkey, error)) (Passkey, error)
 }

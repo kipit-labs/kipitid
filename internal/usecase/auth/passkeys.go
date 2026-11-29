@@ -187,6 +187,12 @@ func (s *Service) finishLogin(ctx context.Context, ceremonyID, purpose, userID s
 	if lookup != nil && !errors.Is(lookup, domain.ErrNotFound) {
 		return domain.Passkey{}, lookup
 	}
+	if errors.Is(err, domain.ErrPasskeyCloned) {
+		if u, err := s.repos.GetUser(ctx, p.UserID); err == nil {
+			s.record(ctx, domain.AuditEvent{Kind: domain.AuditPasskeyCloned, Email: u.Email, Detail: p.Name})
+		}
+		return domain.Passkey{}, ErrPasskeyRefused
+	}
 	if err != nil {
 		s.log.Info("passkey refused", "err", err)
 		return domain.Passkey{}, ErrPasskeyRefused

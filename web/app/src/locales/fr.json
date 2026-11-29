@@ -239,7 +239,8 @@
       "passkey_added": "Clé d'accès ajoutée",
       "passkey_removed": "Clé d'accès retirée",
       "mfa_failed": "Second facteur erroné",
-      "step_up": "Identité confirmée"
+      "step_up": "Identité confirmée",
+      "passkey_cloned": "Clé d'accès refusée : elle a peut-être été copiée"
     }
   },
   "errors": {
