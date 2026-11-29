@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
 )
 
 type Config struct {
@@ -32,6 +34,10 @@ type Config struct {
 	TrustedProxies []netip.Prefix
 	// SMTP is nil without a mail server: admins then copy password and invite links by hand.
 	SMTP *SMTP
+	// Clients are the apps signing in through kipitid (KIPITID_CLIENTS); none turns OpenID Connect off.
+	Clients []domain.OIDCClient
+	// SecretKey is the age identity sealing the token signing keys, required with Clients.
+	SecretKey string
 
 	// Version is the running build (set by main, not the environment).
 	Version string
@@ -65,6 +71,14 @@ func Load() (Config, error) {
 	}
 	if c.RealIPHeader != "" && len(c.TrustedProxies) == 0 {
 		return c, errors.New("KIPITID_REAL_IP_HEADER needs KIPITID_TRUSTED_PROXIES: the proxies allowed to set it")
+	}
+	var err error
+	if c.Clients, err = clients(env("KIPITID_CLIENTS", "")); err != nil {
+		return c, err
+	}
+	c.SecretKey = strings.TrimSpace(env("KIPITID_SECRET_KEY", ""))
+	if len(c.Clients) > 0 && c.SecretKey == "" {
+		return c, errors.New("KIPITID_CLIENTS needs KIPITID_SECRET_KEY, which seals the token signing keys: make one with `kipitid secret-key`")
 	}
 	if host := env("KIPITID_SMTP_HOST", ""); host != "" {
 		port, err := strconv.Atoi(env("KIPITID_SMTP_PORT", "587"))
