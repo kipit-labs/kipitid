@@ -44,6 +44,7 @@ func (s *Service) providerOf(ctx context.Context) func(issuer string) domain.Ext
 	ps, err := s.repos.ListProviders(ctx)
 	if err != nil {
 		s.log.Error("list providers", "err", err)
+		ps = nil
 	}
 	return func(issuer string) domain.ExternalProvider {
 		for _, p := range ps {

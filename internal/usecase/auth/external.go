@@ -75,6 +75,7 @@ func (s *Service) buttons(ctx context.Context) []ProviderButton {
 	ps, err := s.repos.ListProviders(ctx)
 	if err != nil {
 		s.log.Error("list providers", "err", err)
+		return nil
 	}
 	out := []ProviderButton{}
 	for _, p := range ps {
