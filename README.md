@@ -327,12 +327,13 @@ be `http(s)`; they are meant for the project network (`http://trek:8080/...`), s
 go get github.com/kipit-labs/kipitid/client
 ```
 
-An app signing in with kipitid, or with any OpenID Connect provider for sign-in only. Go 1.25 or later; it pulls in
-go-oidc and `golang.org/x/oauth2`, nothing else.
+An app signing in with kipitid, or with any OpenID Connect provider for sign-in only, and keeping its copy of
+kipitid's people and friendships. Go 1.25 or later; it pulls in go-oidc, `golang.org/x/oauth2` and the `social`
+module (standard library only), nothing else.
 
 | Package | What |
 |---|---|
-| `client` | `New(Config, App)`; `Start` and `Callback`, the handlers of the code flow on `StartPath` (`/api/auth/oidc/start`) and `CallbackPath` (`/api/auth/oidc/callback`); `SignOutURL`; `HoldLink`, `PendingLink`, `ClaimLink`, `DropLink` for linking an existing account |
+| `client` | `New(Config, App)`; `Start` and `Callback`, the handlers of the code flow on `StartPath` (`/api/auth/oidc/start`) and `CallbackPath` (`/api/auth/oidc/callback`); `SignOutURL`; `HoldLink`, `PendingLink`, `ClaimLink`, `DropLink`; `IsKipitid`, `Puller` and the writes ([sync](#syncing-people-and-friendships)); the JSON of `/api/v1` (`api.go`); `HoldLink`, `PendingLink`, `ClaimLink`, `DropLink` for linking an existing account |
 | `clienttest` | `New(t, id, secret)`: a fake provider on `httptest` (code flow, PKCE, RS256 ID tokens, sign-out), for an app's journeys |
 
 ```go
@@ -372,7 +373,37 @@ mux.HandleFunc("GET "+client.CallbackPath, c.Callback)
   time, whose `release(true)` ends it (linked) or `release(false)` gives it back (a wrong password), and `DropLink`
   ends it (the person chose not to link). The password check, its limits and the link itself are the app's. Held in
   memory: one replica of the app.
-- Telling kipitid from another provider (its `kipitid_changes_endpoint`) comes with the friends sync.
+
+### Syncing people and friendships
+
+`c.IsKipitid(ctx)` says whether the issuer is kipitid (its discovery has `kipitid_changes_endpoint`): then people and
+friendships come from it; otherwise the app keeps its own. Connected:
+
+```go
+puller := c.Puller(people, store) // people: the app's client.People; store: its social.Repo
+mux.HandleFunc("POST "+client.PokePath, puller.Poke) // /api/kipitid/poke, the client's poke URL at kipitid
+go puller.Run(ctx, func(err error) { log.Warn("kipitid sync", "err", err) })
+```
+
+- **The app implements `client.People`:** `UpsertUser` (a row for every person of the world, signed in there yet or
+  not, by `User.Subject`), `DeleteUser` (the user and their data, as the app's own account deletion), `RevokeSessions`
+  (on `user.banned` and `user.sessions_revoked`), `UserID` (the app's id of a subject, which its `social.Repo` takes;
+  `social.ErrNotFound` for none), `Subjects` (every subject it has, so a snapshot deletes the ones kipitid no longer
+  has), `Cursor` / `SetCursor` (kept in the app's storage). Friendships are written through the app's `social.Repo`,
+  so its feeds stay plain SQL joins; connected, the sync is the only writer of that table.
+- **`Run`** syncs at start, on each poke (`Poke` answers 202 at once) and every 5 minutes (`PullInterval`), until its
+  context ends; a failed sync goes to the callback and is tried again on the next poke or tick. `Sync` is one pull,
+  one at a time.
+- **A sync** takes a snapshot when the app has no cursor, when kipitid's `epoch` changed, or when kipitid answers
+  `410`, and applies its deletions too: users and friendships kipitid doesn't have are removed (friendships with
+  someone not from kipitid, waiting for the import, stay). Then it applies the changes after the cursor and saves it
+  after each page, so a failure resumes from there; applying a change twice is harmless. Kinds it doesn't know are
+  skipped.
+- **The writes**, as the acting user's subject: `AddFriend(ctx, from, to)` (a `social.Relation`), `AcceptFriend`,
+  `RemoveFriend`, `UpdateProfile(ctx, subject, ProfileRequest)`, `ImportFriendships(ctx, []Friendship)` (once on the
+  first sync, then for each person as they link; it returns how many kipitid merged). The app applies the result
+  from the sync, like any change. kipitid's refusals come back as `social.ErrSelfFriend`, wrapped `social.ErrNotFound`
+  / `social.ErrConflict`, or an `*APIError` with its `Status` and `Code` (`user_banned`, `invalid_unit`…).
 
 ## The `social` module
 
