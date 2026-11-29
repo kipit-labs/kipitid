@@ -26,7 +26,7 @@ func RunInteractions(t *testing.T, newRepo func(t *testing.T) InteractionFixture
 		fx := newRepo(t)
 		ana, bo := fx.NewPerson("Ana", social.VisibilityPublic), fx.NewPerson("Bo", social.VisibilityPublic)
 		item, other := fx.NewItem(ana), fx.NewItem(ana)
-		if c, err := fx.Repo.Counts(ctx, ana, nil); err != nil || len(c) != 0 {
+		if c, err := fx.Repo.InteractionCounts(ctx, ana, nil); err != nil || len(c) != 0 {
 			t.Fatalf("Counts of no items = %+v, %v", c, err)
 		}
 		for _, u := range []string{ana, bo, bo} {
@@ -37,14 +37,14 @@ func RunInteractions(t *testing.T, newRepo func(t *testing.T) InteractionFixture
 		if err := fx.Repo.RemoveKudos(ctx, other, bo); err != nil {
 			t.Fatalf("RemoveKudos never given = %v", err)
 		}
-		c, err := fx.Repo.Counts(ctx, bo, []string{item, other})
+		c, err := fx.Repo.InteractionCounts(ctx, bo, []string{item, other})
 		if err != nil || len(c) != 1 || c[item] != (social.Counts{Kudos: 2, Kudoed: true}) {
 			t.Fatalf("Counts = %+v, %v", c, err)
 		}
 		if err := fx.Repo.RemoveKudos(ctx, item, bo); err != nil {
 			t.Fatal(err)
 		}
-		if c, _ := fx.Repo.Counts(ctx, bo, []string{item}); c[item] != (social.Counts{Kudos: 1}) {
+		if c, _ := fx.Repo.InteractionCounts(ctx, bo, []string{item}); c[item] != (social.Counts{Kudos: 1}) {
 			t.Fatalf("Counts after RemoveKudos = %+v", c)
 		}
 	})
@@ -73,7 +73,7 @@ func RunInteractions(t *testing.T, newRepo func(t *testing.T) InteractionFixture
 		if _, err := fx.Repo.GetComment(ctx, other, first.ID); !errors.Is(err, social.ErrNotFound) {
 			t.Fatalf("GetComment on another item = %v, want ErrNotFound", err)
 		}
-		if c, _ := fx.Repo.Counts(ctx, ana, []string{item, other}); c[item].Comments != 2 || c[other].Comments != 1 {
+		if c, _ := fx.Repo.InteractionCounts(ctx, ana, []string{item, other}); c[item].Comments != 2 || c[other].Comments != 1 {
 			t.Fatalf("Counts = %+v", c)
 		}
 		if err := fx.Repo.DeleteComment(ctx, first.ID); err != nil {

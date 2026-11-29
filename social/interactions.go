@@ -59,7 +59,7 @@ func (in *Interactions) write(ctx context.Context, viewerID string, it Item) err
 // Counts returns the kudos and comments on items the caller already shows
 // viewer; an item with none is left out.
 func (in *Interactions) Counts(ctx context.Context, viewerID string, itemIDs []string) (map[string]Counts, error) {
-	return in.repo.Counts(ctx, viewerID, itemIDs)
+	return in.repo.InteractionCounts(ctx, viewerID, itemIDs)
 }
 
 // SetKudos gives or takes back viewer's kudos.

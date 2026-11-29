@@ -45,25 +45,25 @@ func (b broken) GetPerson(ctx context.Context, id string) (social.Person, social
 	return b.Fake.GetPerson(ctx, id)
 }
 
-func (b broken) Get(ctx context.Context, x, y string) (social.Friendship, error) {
-	if err := b.err("Get"); err != nil {
+func (b broken) GetFriendship(ctx context.Context, x, y string) (social.Friendship, error) {
+	if err := b.err("GetFriendship"); err != nil {
 		return social.Friendship{}, err
 	}
-	return b.Fake.Get(ctx, x, y)
+	return b.Fake.GetFriendship(ctx, x, y)
 }
 
-func (b broken) Create(ctx context.Context, f social.Friendship) error {
-	if err := b.err("Create"); err != nil {
+func (b broken) CreateFriendship(ctx context.Context, f social.Friendship) error {
+	if err := b.err("CreateFriendship"); err != nil {
 		return err
 	}
-	return b.Fake.Create(ctx, f)
+	return b.Fake.CreateFriendship(ctx, f)
 }
 
-func (b broken) Accept(ctx context.Context, x, y string, at time.Time) error {
-	if err := b.err("Accept"); err != nil {
+func (b broken) AcceptFriendship(ctx context.Context, x, y string, at time.Time) error {
+	if err := b.err("AcceptFriendship"); err != nil {
 		return err
 	}
-	return b.Fake.Accept(ctx, x, y, at)
+	return b.Fake.AcceptFriendship(ctx, x, y, at)
 }
 
 func (b broken) ListConnections(ctx context.Context, id string) ([]social.Connection, error) {
@@ -85,14 +85,14 @@ func TestStorageFailures(t *testing.T) {
 		fail string
 		call func(*social.Service) error
 	}{
-		{"Get", func(s *social.Service) error { _, err := s.Relation(ctx, ana, bo); return err }},
-		{"Get", func(s *social.Service) error { _, err := s.Profile(ctx, ana, bo); return err }},
-		{"Get", func(s *social.Service) error { _, err := s.CanView(ctx, ana, bo); return err }},
-		{"Get", func(s *social.Service) error { _, err := s.AddFriend(ctx, ana, bo); return err }},
+		{"GetFriendship", func(s *social.Service) error { _, err := s.Relation(ctx, ana, bo); return err }},
+		{"GetFriendship", func(s *social.Service) error { _, err := s.Profile(ctx, ana, bo); return err }},
+		{"GetFriendship", func(s *social.Service) error { _, err := s.CanView(ctx, ana, bo); return err }},
+		{"GetFriendship", func(s *social.Service) error { _, err := s.AddFriend(ctx, ana, bo); return err }},
 		{"GetPerson", func(s *social.Service) error { _, err := s.Profile(ctx, ana, bo); return err }},
 		{"GetPerson", func(s *social.Service) error { _, err := s.CanViewItem(ctx, ana, social.Item{OwnerID: bo}); return err }},
-		{"Create", func(s *social.Service) error { _, err := s.AddFriend(ctx, ana, bo); return err }},
-		{"Accept", func(s *social.Service) error { _, err := s.AddFriend(ctx, ana, cy); return err }},
+		{"CreateFriendship", func(s *social.Service) error { _, err := s.AddFriend(ctx, ana, bo); return err }},
+		{"AcceptFriendship", func(s *social.Service) error { _, err := s.AddFriend(ctx, ana, cy); return err }},
 		{"ListConnections", func(s *social.Service) error { _, err := s.Connections(ctx, ana); return err }},
 	}
 	for _, c := range cases {

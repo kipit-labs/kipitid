@@ -115,7 +115,7 @@ type race struct {
 	ghost  bool   // Get never finds what Create conflicts with
 }
 
-func (r *race) Create(ctx context.Context, f social.Friendship) error {
+func (r *race) CreateFriendship(ctx context.Context, f social.Friendship) error {
 	if r.before != nil {
 		r.before()
 		r.before = nil
@@ -123,14 +123,14 @@ func (r *race) Create(ctx context.Context, f social.Friendship) error {
 	if r.ghost {
 		return social.ErrConflict
 	}
-	return r.Repo.Create(ctx, f)
+	return r.Repo.CreateFriendship(ctx, f)
 }
 
-func (r *race) Get(ctx context.Context, a, b string) (social.Friendship, error) {
+func (r *race) GetFriendship(ctx context.Context, a, b string) (social.Friendship, error) {
 	if r.ghost {
 		return social.Friendship{}, social.ErrNotFound
 	}
-	return r.Repo.Get(ctx, a, b)
+	return r.Repo.GetFriendship(ctx, a, b)
 }
 
 // Two people asking each other at once end up friends; a conflict that
@@ -164,7 +164,7 @@ func TestAddFriendRace(t *testing.T) {
 // Friendships carry the service's clock, not the store's.
 func TestFriendshipTime(t *testing.T) {
 	p := newPeople(t)
-	f, err := p.repo.Get(context.Background(), p.ana, p.maybe)
+	f, err := p.repo.GetFriendship(context.Background(), p.ana, p.maybe)
 	if err != nil || !f.CreatedAt.Equal(at) {
 		t.Fatalf("created %v, %v; want %v", f.CreatedAt, err, at)
 	}

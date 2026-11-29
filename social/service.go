@@ -25,7 +25,7 @@ func (s *Service) Relation(ctx context.Context, viewerID, otherID string) (Relat
 	case "":
 		return RelationNone, nil
 	}
-	f, err := s.repo.Get(ctx, viewerID, otherID)
+	f, err := s.repo.GetFriendship(ctx, viewerID, otherID)
 	if errors.Is(err, ErrNotFound) {
 		return RelationNone, nil
 	}
@@ -120,9 +120,9 @@ func (s *Service) AddFriend(ctx context.Context, viewerID, otherID string) (Rela
 	// Twice at most: a conflict on Create means the other side asked at the
 	// same time, and the second Get finds their request.
 	for range 2 {
-		f, err := s.repo.Get(ctx, viewerID, otherID)
+		f, err := s.repo.GetFriendship(ctx, viewerID, otherID)
 		if errors.Is(err, ErrNotFound) {
-			err = s.repo.Create(ctx, Friendship{RequesterID: viewerID, AddresseeID: otherID, CreatedAt: s.now().UTC()})
+			err = s.repo.CreateFriendship(ctx, Friendship{RequesterID: viewerID, AddresseeID: otherID, CreatedAt: s.now().UTC()})
 			if errors.Is(err, ErrConflict) {
 				continue
 			}
@@ -135,7 +135,7 @@ func (s *Service) AddFriend(ctx context.Context, viewerID, otherID string) (Rela
 			return "", err
 		}
 		if f.RelationFor(viewerID) == RelationIncoming {
-			if err := s.repo.Accept(ctx, otherID, viewerID, s.now().UTC()); err != nil {
+			if err := s.repo.AcceptFriendship(ctx, otherID, viewerID, s.now().UTC()); err != nil {
 				return "", err
 			}
 			return RelationFriends, nil
@@ -150,5 +150,5 @@ func (s *Service) RemoveFriend(ctx context.Context, viewerID, otherID string) er
 	if viewerID == "" {
 		return ErrUnauthorized
 	}
-	return s.repo.Delete(ctx, viewerID, otherID)
+	return s.repo.DeleteFriendship(ctx, viewerID, otherID)
 }
