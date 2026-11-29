@@ -115,7 +115,6 @@
     "unbanned": "{{name}} peut se reconnecter.",
     "linkTitle": "Un lien de mot de passe pour {{name}}",
     "linkDescription": "Pour choisir un nouveau mot de passe quand on a oublié le sien. Il marche une fois, pendant 24 heures.",
-    "sendEmail": "L'envoyer aussi à {{email}}",
     "makeLink": "Créer le lien",
     "linkFailed": "Création du lien impossible",
     "copyLink": "Copier le lien",
@@ -134,7 +133,10 @@
     "revokeInviteDescription": "Le lien ne marchera plus.",
     "inviteRevoked": "Invitation révoquée.",
     "by": "par {{actor}}",
-    "more": "Voir plus ancien"
+    "more": "Voir plus ancien",
+    "linkEmailDescription": "On lui envoie par e-mail un lien pour choisir un nouveau mot de passe, quand on a oublié le sien. Il marche une fois, pendant 24 heures.",
+    "emailLink": "Lui envoyer le lien",
+    "linkSent": "Envoyé à {{email}}."
   },
   "audit": {
     "kinds": {

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"unicode/utf8"
 
@@ -45,28 +46,15 @@ func (s *Service) UpdateMe(ctx context.Context, me domain.User, p Profile) (doma
 	return me, s.repos.UpdateProfile(ctx, me)
 }
 
-// DeleteMe deletes me's account once me gives the password. The only admin can't go while others remain: they'd
-// have no one to invite people or make admins.
+// DeleteMe deletes me's account once me gives the password. The last admin can't go: the others would have no one to
+// invite people or make admins, and with no account left setup would open again to whoever comes first.
 func (s *Service) DeleteMe(ctx context.Context, me domain.User, password string) error {
 	if err := s.checkCurrentPassword(ctx, me, password); err != nil {
 		return err
 	}
-	if me.IsAdmin() {
-		us, err := s.repos.ListUsers(ctx)
-		if err != nil {
-			return err
-		}
-		admins := 0
-		for _, u := range us {
-			if u.IsAdmin() {
-				admins++
-			}
-		}
-		if admins == 1 && len(us) > 1 {
-			return ErrLastAdmin
-		}
-	}
-	if err := s.repos.DeleteUser(ctx, me.ID); err != nil {
+	if err := s.repos.DeleteUser(ctx, me.ID); errors.Is(err, domain.ErrConflict) {
+		return ErrLastAdmin
+	} else if err != nil {
 		return err
 	}
 	s.record(ctx, domain.AuditEvent{Kind: domain.AuditAccountDeleted, Email: me.Email})

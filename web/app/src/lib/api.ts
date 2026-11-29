@@ -61,8 +61,8 @@ export type Session = { id: string; userAgent: string; ip: string; createdAt: st
 
 export type Invite = { id: string; email: string; createdBy: string; createdAt: string; expiresAt: string };
 
-/** A link to hand to someone; emailSent says whether it went by email too. */
-export type Link = { link: string; emailSent: boolean };
+/** A link to hand to someone, or none when it went to them by email (emailSent). */
+export type Link = { link?: string; emailSent: boolean };
 
 export type AuditKind =
   | "setup"
@@ -108,7 +108,7 @@ export const api = {
   revokeSession: (id: string) => send<void>("DELETE", `/me/sessions/${encodeURIComponent(id)}`),
   revokeOtherSessions: () => send<void>("DELETE", "/me/sessions"),
   users: () => request<User[]>("/admin/users"),
-  passwordLink: (id: string, send_: boolean) => send<Link>("POST", `/admin/users/${encodeURIComponent(id)}/password-link`, { send: send_ }),
+  passwordLink: (id: string) => send<Link>("POST", `/admin/users/${encodeURIComponent(id)}/password-link`, {}),
   ban: (id: string, reason: string) => send<void>("PUT", `/admin/users/${encodeURIComponent(id)}/ban`, { reason }),
   unban: (id: string) => send<void>("DELETE", `/admin/users/${encodeURIComponent(id)}/ban`),
   setGroup: (id: string, group: string, member: boolean) =>

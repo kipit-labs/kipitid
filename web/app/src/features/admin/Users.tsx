@@ -72,7 +72,9 @@ export function AdminUsers() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        {!u.bannedAt && <DropdownMenuItem onSelect={() => setPending({ user: u, action: "link" })}>{t("admin.passwordLink")}</DropdownMenuItem>}
+                        {!u.bannedAt && !isAdmin(u) && (
+                          <DropdownMenuItem onSelect={() => setPending({ user: u, action: "link" })}>{t("admin.passwordLink")}</DropdownMenuItem>
+                        )}
                         {isAdmin(u) ? (
                           <DropdownMenuItem onSelect={() => setPending({ user: u, action: "revoke" })}>{t("admin.revoke")}</DropdownMenuItem>
                         ) : (

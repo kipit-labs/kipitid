@@ -9,16 +9,17 @@ func (a *API) users(w http.ResponseWriter, r *http.Request) {
 	reply(a, w, http.StatusOK, us, err)
 }
 
-// passwordLink hands an admin a link where the user chooses a new password, emailed too when send is set.
+// passwordLink emails the user a link to choose a new password, or hands it to the admin when email is off.
 func (a *API) passwordLink(w http.ResponseWriter, r *http.Request) {
-	var b struct {
-		Send bool `json:"send"`
-	}
+	var b struct{}
 	if !decode(w, r, &b) {
 		return
 	}
-	link, sent, err := a.auth.PasswordLink(r.Context(), user(r), r.PathValue("id"), b.Send)
-	reply(a, w, http.StatusOK, map[string]any{"link": link, "emailSent": sent}, err)
+	link, sent, err := a.auth.PasswordLink(r.Context(), user(r), r.PathValue("id"))
+	reply(a, w, http.StatusOK, struct {
+		Link      string `json:"link,omitempty"`
+		EmailSent bool   `json:"emailSent"`
+	}{link, sent}, err)
 }
 
 func (a *API) ban(w http.ResponseWriter, r *http.Request) {

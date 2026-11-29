@@ -76,6 +76,8 @@ func TestJourneyAdminsAndLockout(t *testing.T) {
 		t.Fatalf("Bo = %+v", me)
 	}
 	app.join(t, bo, "cy@kipitid.test", "Cy")
+	want(t, "an admin's password link", bo.do("POST", "/api/admin/users/"+admin.me().ID+"/password-link", map[string]bool{}, nil),
+		http.StatusConflict, "admin_user")
 	want(t, "ban an admin", bo.do("PUT", "/api/admin/users/"+admin.me().ID+"/ban", map[string]string{"reason": "x"}, nil), http.StatusConflict, "admin_user")
 	want(t, "own groups", bo.do("DELETE", "/api/admin/users/"+id+"/groups/admin", nil, nil), http.StatusBadRequest, "self")
 	want(t, "remove Bo", admin.do("DELETE", "/api/admin/users/"+id+"/groups/admin", nil, nil), http.StatusNoContent)
