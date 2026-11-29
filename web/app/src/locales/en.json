@@ -241,7 +241,9 @@
       "passkey_removed": "Passkey removed",
       "mfa_failed": "Wrong second factor",
       "step_up": "Confirmed it's them",
-      "passkey_cloned": "Passkey refused: it may be copied"
+      "passkey_cloned": "Passkey refused: it may be copied",
+      "sign_in_pending": "Right password, waiting for the second factor",
+      "passkey_renamed": "Passkey renamed"
     }
   },
   "errors": {

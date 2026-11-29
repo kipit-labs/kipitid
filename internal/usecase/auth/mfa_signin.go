@@ -43,6 +43,11 @@ func (s *Service) secondStep(ctx context.Context, u domain.User, resetHash strin
 	}
 	token := randomToken(32)
 	s.pending.put(hashToken(token), pendingSignIn{userID: u.ID, amr: []string{amrPassword}, resetHash: resetHash}, s.now().Add(SecondStepTTL))
+	detail := ""
+	if resetHash != "" {
+		detail = "reset"
+	}
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditSignInPending, Email: u.Email, Detail: detail})
 	return &SecondStep{Token: token, Methods: methods}
 }
 

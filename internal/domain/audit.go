@@ -48,6 +48,9 @@ const (
 	AuditStepUp AuditKind = "step_up"
 	// AuditPasskeyCloned is a passkey whose signature counter didn't move forward: two devices hold it. Refused.
 	AuditPasskeyCloned AuditKind = "passkey_cloned"
+	// AuditSignInPending is a right password (or reset link, detail "reset") waiting for its second factor.
+	AuditSignInPending  AuditKind = "sign_in_pending"
+	AuditPasskeyRenamed AuditKind = "passkey_renamed" // detail: the new name
 )
 
 // AuditKinds is every kind, for the test that each has a label.
@@ -56,7 +59,7 @@ var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPa
 	AuditPasswordCheckFailed, AuditRegistered, AuditInviteCreated, AuditInviteDeleted, AuditInviteAccepted,
 	AuditSessionRevoked, AuditOtherSessionsRevoked, AuditTokenRefused, AuditAppSignedOut, AuditKeyRotated,
 	AuditTOTPEnabled, AuditTOTPDisabled, AuditRecoveryCodeUsed, AuditPasskeyAdded, AuditPasskeyRemoved, AuditMFAFailed,
-	AuditStepUp, AuditPasskeyCloned}
+	AuditStepUp, AuditPasskeyCloned, AuditSignInPending, AuditPasskeyRenamed}
 
 // AuditEvent is one security event. Emails are copied in, so the log outlives the accounts.
 type AuditEvent struct {
