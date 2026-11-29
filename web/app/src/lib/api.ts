@@ -77,7 +77,13 @@ export type AuditKind =
   | "group_removed"
   | "account_deleted"
   | "locked"
-  | "password_check_failed";
+  | "password_check_failed"
+  | "registered"
+  | "invite_created"
+  | "invite_deleted"
+  | "invite_accepted"
+  | "session_revoked"
+  | "other_sessions_revoked";
 
 export type AuditEvent = {
   id: string;

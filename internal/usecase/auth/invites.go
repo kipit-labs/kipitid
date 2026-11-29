@@ -36,6 +36,7 @@ func (s *Service) CreateInvite(ctx context.Context, me domain.User, email string
 	if err != nil {
 		return InviteLink{}, err
 	}
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditInviteCreated, Email: email, Actor: me.Email})
 	out := InviteLink{Invite: i, Link: s.opts.AppURL + "/invite#token=" + url.QueryEscape(token)}
 	// Until they pick one, invitees get the language of the admin inviting them.
 	out.EmailSent = send && s.mail(ctx, email, emailsIn(me.Language).invite, out.Link)
@@ -53,7 +54,12 @@ func (s *Service) DeleteInvite(ctx context.Context, me domain.User, id string) e
 	if !me.IsAdmin() {
 		return ErrNotAdmin
 	}
-	return s.repos.DeleteInvite(ctx, id)
+	i, err := s.repos.DeleteInvite(ctx, id)
+	if err != nil {
+		return err
+	}
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditInviteDeleted, Email: i.Email, Actor: me.Email})
+	return nil
 }
 
 // AcceptInvite creates the invited account and returns it with a session token.
@@ -71,6 +77,7 @@ func (s *Service) AcceptInvite(ctx context.Context, token, name, password string
 	case err != nil:
 		return domain.User{}, "", err
 	}
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditInviteAccepted, Email: u.Email})
 	session, err := s.newSession(ctx, u.ID)
 	return u, session, err
 }

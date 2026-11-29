@@ -152,7 +152,13 @@
       "group_removed": "Retiré du groupe",
       "account_deleted": "Compte supprimé",
       "locked": "Bloqué",
-      "password_check_failed": "Mot de passe actuel faux"
+      "password_check_failed": "Mot de passe actuel faux",
+      "registered": "Inscription",
+      "invite_created": "Invitation",
+      "invite_deleted": "Invitation révoquée",
+      "invite_accepted": "Inscription par invitation",
+      "session_revoked": "Appareil déconnecté",
+      "other_sessions_revoked": "Autres appareils déconnectés"
     }
   },
   "errors": {

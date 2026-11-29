@@ -175,10 +175,18 @@ func (s *Service) RevokeSession(ctx context.Context, me domain.User, current dom
 	if id == current.ID {
 		return ErrCurrentSession
 	}
-	return s.repos.DeleteSessionByID(ctx, me.ID, id)
+	if err := s.repos.DeleteSessionByID(ctx, me.ID, id); err != nil {
+		return err
+	}
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditSessionRevoked, Email: me.Email})
+	return nil
 }
 
 // RevokeOtherSessions signs the user out everywhere but here.
 func (s *Service) RevokeOtherSessions(ctx context.Context, me domain.User, current domain.Session) error {
-	return s.repos.DeleteUserSessions(ctx, me.ID, current.TokenHash)
+	if err := s.repos.DeleteUserSessions(ctx, me.ID, current.TokenHash); err != nil {
+		return err
+	}
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditOtherSessionsRevoked, Email: me.Email})
+	return nil
 }

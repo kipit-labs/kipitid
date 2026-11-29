@@ -278,12 +278,13 @@ func (f *fakeRepos) AcceptInvite(ctx context.Context, tokenHash string, u domain
 	return domain.User{}, domain.ErrNotFound
 }
 
-func (f *fakeRepos) DeleteInvite(_ context.Context, id string) error {
-	if _, ok := f.invites[id]; !ok {
-		return domain.ErrNotFound
+func (f *fakeRepos) DeleteInvite(_ context.Context, id string) (domain.Invite, error) {
+	i, ok := f.invites[id]
+	if !ok {
+		return domain.Invite{}, domain.ErrNotFound
 	}
 	delete(f.invites, id)
-	return nil
+	return i, nil
 }
 
 func (f *fakeRepos) ReplaceReset(_ context.Context, r domain.PasswordReset) error {

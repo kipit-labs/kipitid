@@ -215,6 +215,7 @@ func (s *Service) Register(ctx context.Context, email, name, password string) (d
 	if err != nil {
 		return domain.User{}, "", err
 	}
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditRegistered, Email: u.Email})
 	token, err := s.newSession(ctx, u.ID)
 	return u, token, err
 }

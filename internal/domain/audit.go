@@ -24,13 +24,20 @@ const (
 	// AuditLocked is a sign-in or password check refused by a lock, the right password or not.
 	AuditLocked AuditKind = "locked"
 	// AuditPasswordCheckFailed is a wrong current password, to change the password or delete the account.
-	AuditPasswordCheckFailed AuditKind = "password_check_failed"
+	AuditPasswordCheckFailed  AuditKind = "password_check_failed"
+	AuditRegistered           AuditKind = "registered"
+	AuditInviteCreated        AuditKind = "invite_created"
+	AuditInviteDeleted        AuditKind = "invite_deleted"
+	AuditInviteAccepted       AuditKind = "invite_accepted"
+	AuditSessionRevoked       AuditKind = "session_revoked"
+	AuditOtherSessionsRevoked AuditKind = "other_sessions_revoked"
 )
 
 // AuditKinds is every kind, for the test that each has a label.
 var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPasswordChanged, AuditPasswordReset,
 	AuditPasswordLink, AuditBanned, AuditUnbanned, AuditGroupAdded, AuditGroupRemoved, AuditAccountDeleted, AuditLocked,
-	AuditPasswordCheckFailed}
+	AuditPasswordCheckFailed, AuditRegistered, AuditInviteCreated, AuditInviteDeleted, AuditInviteAccepted,
+	AuditSessionRevoked, AuditOtherSessionsRevoked}
 
 // AuditEvent is one security event. Emails are copied in, so the log outlives the accounts.
 type AuditEvent struct {

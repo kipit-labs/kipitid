@@ -152,7 +152,13 @@
       "group_removed": "Removed from group",
       "account_deleted": "Account deleted",
       "locked": "Locked out",
-      "password_check_failed": "Wrong current password"
+      "password_check_failed": "Wrong current password",
+      "registered": "Signed up",
+      "invite_created": "Invited",
+      "invite_deleted": "Invite revoked",
+      "invite_accepted": "Joined by invite",
+      "session_revoked": "Signed out a device",
+      "other_sessions_revoked": "Signed out the other devices"
     }
   },
   "errors": {
