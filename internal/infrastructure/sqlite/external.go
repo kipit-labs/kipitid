@@ -102,11 +102,20 @@ func (s *Store) DeleteProvider(ctx context.Context, id string) (domain.ExternalP
 }
 
 func (s *Store) LinkIdentity(ctx context.Context, i domain.ExternalIdentity) (domain.ExternalIdentity, error) {
-	row := newIdentityRow(i)
-	if _, err := s.db.NewInsert().Model(&row).Exec(ctx); err != nil {
-		return domain.ExternalIdentity{}, mapErr(err)
+	return insertIdentity(ctx, s.db, i)
+}
+
+// insertIdentity stores i if a provider has its issuer, in the statement itself: a provider removed meanwhile is
+// ErrProviderGone, not a dormant identity for an account that may have no other way in.
+func insertIdentity(ctx context.Context, db bun.IDB, i domain.ExternalIdentity) (domain.ExternalIdentity, error) {
+	r := newIdentityRow(i)
+	res, err := db.ExecContext(ctx, `INSERT INTO external_identities (id, user_id, issuer, subject, email, created_at)
+		SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM external_providers WHERE issuer = ?)`,
+		r.ID, r.UserID, r.Issuer, r.Subject, r.Email, r.CreatedAt, r.Issuer)
+	if err = affected(res, err); errors.Is(err, domain.ErrNotFound) {
+		return domain.ExternalIdentity{}, domain.ErrProviderGone
 	}
-	return row.domain(), nil
+	return r.domain(), err
 }
 
 func (s *Store) GetIdentity(ctx context.Context, issuer, subject string) (domain.ExternalIdentity, error) {
@@ -155,10 +164,9 @@ func (s *Store) CreateExternalUser(ctx context.Context, u domain.User, i domain.
 	return created, err
 }
 
-// linkIdentity links i to user id; tx is the caller's transaction.
+// linkIdentity links i to user id; tx is the caller's transaction, which an error rolls back.
 func linkIdentity(ctx context.Context, tx bun.Tx, id string, i domain.ExternalIdentity) error {
 	i.UserID = id
-	row := newIdentityRow(i)
-	_, err := tx.NewInsert().Model(&row).Exec(ctx)
-	return mapErr(err)
+	_, err := insertIdentity(ctx, tx, i)
+	return err
 }

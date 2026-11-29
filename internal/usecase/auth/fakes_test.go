@@ -286,7 +286,9 @@ func (f *fakeRepos) AcceptInvite(ctx context.Context, tokenHash string, u domain
 		created, err := f.CreateUser(ctx, u)
 		if err == nil && ext != nil {
 			ext.UserID = created.ID
-			_, err = f.LinkIdentity(ctx, *ext)
+			if _, err = f.LinkIdentity(ctx, *ext); err != nil {
+				delete(f.users, created.ID) // the store's transaction
+			}
 		}
 		if err != nil {
 			return domain.User{}, err
