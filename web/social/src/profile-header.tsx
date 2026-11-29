@@ -12,10 +12,13 @@ export type ProfileHeaderProps = {
   meta?: ReactNode;
   /** The app's buttons next to the friend action, e.g. copy link or edit profile. */
   actions?: ReactNode;
+  /** The name's heading level, under the page's own title; 2 by default. */
+  headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
 };
 
 /** A person's avatar, name and friend action, and why their posts don't show when they don't. */
-export function ProfileHeader({ profile, meta, actions }: ProfileHeaderProps) {
+export function ProfileHeader({ profile, meta, actions, headingLevel = 2 }: ProfileHeaderProps) {
+  const Heading = `h${headingLevel}` as const;
   const { t } = useTranslation("social");
   const user = useNamed()(profile.user);
   const self = profile.relation === "self";
@@ -33,7 +36,7 @@ export function ProfileHeader({ profile, meta, actions }: ProfileHeaderProps) {
       <div className="flex flex-wrap items-center gap-4">
         <PersonAvatar person={user} className="size-16" />
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-2xl font-semibold">{user.name}</h1>
+          <Heading className="truncate text-2xl font-semibold">{user.name}</Heading>
           {meta && <div className="text-sm text-muted-foreground">{meta}</div>}
         </div>
         <div className="flex flex-wrap gap-2">

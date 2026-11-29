@@ -1,6 +1,7 @@
 import { createContext, useContext, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 
+import { request } from "./api.js";
 import type { Person } from "./types.gen.js";
 
 /** Something the viewer changed, for the app to refetch what it shows of it (a feed, an item's counts). */
@@ -23,6 +24,13 @@ export type SocialConfig = {
   navigate?: (href: string) => void;
   /** Called after each change the viewer makes. */
   onChange?: (change: SocialChange) => void;
+  /**
+   * Makes the package's requests instead of its own fetch, e.g. so they throw the app's error class. Gets the full
+   * URL; a failure throws an error with the HTTP `status` (and `code`, `params`) of the app's error JSON.
+   */
+  fetcher?: <T>(url: string, init: RequestInit) => Promise<T>;
+  /** The name to show for a person; defaults to theirs, or "No name". */
+  displayName?: (person: Person) => string;
 };
 
 export const SocialContext = createContext<SocialConfig | null>(null);
@@ -46,8 +54,14 @@ export function useLink(href: string) {
   };
 }
 
-/** The person with a name to show, even when they set none. */
+/** The person with the name to show: the app's displayName, else theirs, else "No name". */
 export function useNamed() {
   const { t } = useTranslation("social");
-  return (p: Person): Person => (p.name ? p : { ...p, name: t("person.noName") });
+  const { displayName } = useSocial();
+  return (p: Person): Person => ({ ...p, name: displayName ? displayName(p) : p.name || t("person.noName") });
+}
+
+/** The app's fetcher, else the package's. */
+export function useRequest() {
+  return useSocial().fetcher ?? request;
 }
