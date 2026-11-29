@@ -60,7 +60,7 @@ The image is `ghcr.io/kipit-labs/kipitid`, distroless, running as a non-root use
 | `KIPITID_SMTP_USERNAME`, `KIPITID_SMTP_PASSWORD` | | sent only over TLS, or to localhost |
 | `KIPITID_SMTP_FROM` | | the sender, e.g. `kipitid <id@example.com>`; required with a host |
 | `KIPITID_CLIENTS` | | the apps signing in through kipitid, JSON (see [Apps](#apps-openid-connect)); empty turns OpenID Connect off |
-| `KIPITID_SECRET_KEY` | | an age secret key (`AGE-SECRET-KEY-1…`) sealing the token signing keys and the authenticator apps' secrets in the database; required with clients, and for authenticator apps (without it only passkeys are second factors). Keep it: a lost key strands both |
+| `KIPITID_SECRET_KEY` | | an age secret key (`AGE-SECRET-KEY-1…`) sealing the token signing keys and the authenticator apps' secrets in the database; required with clients, for authenticator apps (without it only passkeys are second factors) and for [sign-in providers](#sign-in-providers) (their client secrets). Keep it: a lost key strands them |
 
 Behind a reverse proxy, set `KIPITID_REAL_IP_HEADER` and `KIPITID_TRUSTED_PROXIES` to the proxy's own addresses
 (the narrowest range that holds them): without them every client counts as the proxy's IP in the sign-in limits,
@@ -115,6 +115,47 @@ about at start.
   `403 step_up_required` when theirs last passed more than 15 minutes ago: `POST /api/me/mfa` passes it again. The app
   asks for both on the admin pages; the setup ends there, so the first admin adds a second factor first.
 
+### Sign-in providers
+
+People can sign in to kipitid through an OpenID Connect provider (Google, Authentik, Pocket ID…), kipitid being its
+client. An admin adds one on the admin pages (*Providers*): a name for its button, the issuer URL (`https://`, or
+`http://` on localhost), the client ID and secret it gave kipitid (registered there with the redirect URI
+`<KIPITID_APP_URL>/api/auth/external/callback`), and what it does for someone no account is linked to:
+
+- **Link only** (default): they are refused (`external_not_linked`). They need an account, made by an invite or a
+  sign-up, and link the provider from their account page. An invite can be accepted with a provider instead of a
+  password.
+- **Create accounts**: their first sign-in makes them an account, from the email the provider says is verified
+  (`email_verified`), optionally only for listed email domains. Never by linking to an existing account with that
+  email (`external_email_taken`): its owner signs in and links the provider instead.
+
+How it holds:
+
+- An identity is the provider's (issuer, subject), linked to one account. Its email is shown, never trusted.
+- The flow is the code flow with PKCE `S256`, `state` and `nonce` (go-oidc and `golang.org/x/oauth2`), the ID token
+  checked (signature, issuer, audience, expiry, nonce) and the response's `iss` checked when the provider says it
+  sends one (RFC 9207). The state is bound to the browser that started it by an HttpOnly cookie (`kipitid_external`,
+  `__Host-` over HTTPS) and works once, for 10 minutes. The page to come back to is a path on kipitid only: no
+  scheme, `//`, `\` or control character.
+- The client secret is sealed with `KIPITID_SECRET_KEY`: without the key, adding a provider answers
+  `providers_need_key`. Removing a provider leaves its identities, dormant (adding the same issuer again wakes them),
+  and is refused when an account would be left with no way to sign in (`provider_in_use`).
+- **Linking** takes the signed-in session, the password (when the account has one) and, when the account has a second
+  factor, one passed within 15 minutes (`step_up_required`), as changing a second factor does; the session must still
+  be signed in when the provider sends the browser back. Unlinking takes the same, and never the last way to sign in
+  (`last_sign_in`): an account keeps a password, a passkey or another identity.
+- **A provider's sign-in is not kipitid's second factor:** the session's `amr` is `["ext"]`. An account with a second
+  factor (every admin has one) still passes it after the provider (`["ext","otp","mfa"]`), so an admin's rights never
+  come from a provider alone.
+- An app's `prompt=login` or `max_age` sends the browser to the provider with `prompt=login` and `max_age=0`, and the
+  provider's `auth_time` must be no older than the start of the flow (a minute of clock skew): `external_not_fresh`
+  otherwise. Without them, the session counts from the provider's `auth_time`.
+- Starting a sign-in counts against the network like a passkey ceremony; every provider added or removed, identity
+  linked or unlinked, sign-in through a provider (`sign_in`, detail `ext <provider>`) and refusal
+  (`external_refused`, detail `<provider>: <code>`) is audited.
+- An account made by a provider has no password: it signs in with the provider. *Forgot your password?* (or an
+  admin's password link) gives it one, which adding a passkey or an authenticator app, or deleting the account, takes.
+
 ### API
 
 JSON over `/api`, signed in by the `kipitid_session` cookie (`__Host-kipitid_session` over HTTPS; HttpOnly,
@@ -125,7 +166,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | Route | Who | Answer |
 |---|---|---|
 | `GET /api/health` | anyone | 204 |
-| `GET /api/auth/state` | anyone | `{setupRequired, registrationOpen, emailEnabled, passkeys, mfa?, user?}`: `passkeys` when they work here; `mfa`, the methods a sign-in from this browser waits for |
+| `GET /api/auth/state` | anyone | `{setupRequired, registrationOpen, emailEnabled, passkeys, mfa?, providers?, user?}`: `passkeys` when they work here; `mfa`, the methods a sign-in from this browser waits for; `providers`, `[{id, name}]` to sign in with |
 | `POST /api/auth/setup` | anyone, once | `{setupToken, email, name, password}` → the admin, signed in |
 | `POST /api/auth/login` | anyone | `{email, password}` → the user, signed in, or `202 {mfa}`: the [second step](#second-factors); locks under [sign-in protection](#sign-in-protection) |
 | `POST /api/auth/mfa` | the browser on its second step | `{code}` or `{ceremony, credential}` → the user, signed in |
@@ -137,6 +178,9 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/auth/password/forgot` | anyone, when email is on | `{email}` → 204, the same whether the account exists or not |
 | `POST /api/auth/password/reset` | anyone with a link | `{token, password}` → the user, signed in, every other session signed out; with a second factor `202 {mfa}`, and the new password is set (and the sessions signed out) once it passes |
 | `POST /api/invites/accept` | anyone with a link | `{token, name, password}` → the user, signed in |
+| `POST /api/auth/external/{id}/start` | anyone | `{page, fresh}` → `{url}`: the provider's page to send the browser to; back on `page` (a path, `/` by default) once done, `fresh` when an app asked for a new sign-in |
+| `POST /api/auth/external/{id}/invite` | anyone with a link | `{token, name}` → `{url}`: accepts the invite with the provider instead of a password |
+| `GET /api/auth/external/callback` | the browser back from the provider | 303: signed in, to `page` (or on to the app's request); to `page` with the cookie of the [second step](#second-factors) when the account has a second factor; to `page?external_error=<code>` when refused |
 | `GET` / `PATCH /api/me` | signed in | the user; `{name?, language?, unit?, visibility?}` |
 | `DELETE /api/me` | signed in | `{password}` → 204; never the last admin |
 | `PUT /api/me/password` | signed in | `{currentPassword, password}` → 204, the other sessions signed out |
@@ -153,6 +197,9 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/me/passkeys` | signed in | `{ceremony, name, credential}` → 201, the passkey |
 | `PATCH /api/me/passkeys/{id}` | signed in | `{name}` → 204 |
 | `DELETE /api/me/passkeys/{id}` | signed in | `{password}` → 204 |
+| `GET /api/me/identities` | signed in | `{password, identities: [{id, issuer, provider, email, createdAt, lastUsedAt?}]}`: whether the account has a password, and its linked identities |
+| `POST /api/me/identities` | signed in | `{provider, password}` → `{url}`: links the identity the browser signs in with there, back on `/` |
+| `DELETE /api/me/identities/{id}` | signed in | `{password}` → 204; never the last way to sign in |
 | `GET /api/admin/users` | admin | every user, with groups, ban and `mfa` (has a second factor) |
 | `POST /api/admin/users/{id}/password-link` | admin | `{}` → `{link?, emailSent}`: a link valid 24 h, emailed to the user when email is on (and then not returned); not for admins or banned users |
 | `PUT` / `DELETE /api/admin/users/{id}/ban` | admin | `{reason}` → 204: bans and signs out everywhere / lifts it |
@@ -160,9 +207,11 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `GET` / `POST /api/admin/invites` | admin | pending invites / `{email, send}` → the invite with `{link, emailSent}`, valid 7 days |
 | `DELETE /api/admin/invites/{id}` | admin | 204 |
 | `GET /api/admin/audit?before={id}` | admin | 100 security events, newest first |
+| `GET` / `POST /api/admin/providers` | admin | `[{id, name, issuer, clientId, policy, domains, createdAt}]` / `{name, issuer, clientId, clientSecret, policy, domains}` → 201, the provider (the issuer's discovery must answer) |
+| `DELETE /api/admin/providers/{id}` | admin | 204 |
 
 Every `admin` route also needs the admin's second factor within 15 minutes ([second factors](#second-factors)).
-Passkey ceremonies starting count against the network (30 in 15 minutes), as the server keeps each in memory until it
+Passkey ceremonies and provider sign-ins starting count against the network (30 in 15 minutes), as the server keeps each in memory until it
 ends. Admins are the members of the `admin` group, admin of kipitid and every app; groups like `<client>:admin` come with
 OpenID Connect.
 
@@ -232,8 +281,8 @@ The app's side (kipitrek, kipitfit): issuer `https://id.example.com`, client id 
 | `name`, `locale` | `profile` | `locale` is `en` or `fr`, absent until picked |
 | `groups` | `groups` | `admin` (admin everywhere) and the app's own `<client>:…` groups, never another app's. `admin` and `<client>:admin` only when the sign-in passed a second factor (`amr` holds `mfa`): an admin who signs in without one is a member in the apps |
 | `kipitid_unit` | `kipit` | `kg` or `lb` |
-| `amr`, `auth_time` | | how and when the user signed in, RFC 8176: `pwd`, `otp` (authenticator app or recovery code), `hwk` / `swk` (a passkey on one device / synced), `mfa` once a second factor passed; e.g. `["pwd","otp","mfa"]`, `["hwk","mfa"]` |
-| `acr` | | `kipitid:mfa` when `amr` holds `mfa`, else `kipitid:password`; `acr_values` in the request is ignored, so an app wanting a second factor checks `acr` (or `amr`) and refuses |
+| `amr`, `auth_time` | | how and when the user signed in, RFC 8176: `pwd`, `otp` (authenticator app or recovery code), `hwk` / `swk` (a passkey on one device / synced), `mfa` once a second factor passed, `ext` for a [sign-in provider](#sign-in-providers) (not registered in RFC 8176); e.g. `["pwd","otp","mfa"]`, `["hwk","mfa"]`, `["ext"]` |
+| `acr` | | `kipitid:mfa` when `amr` holds `mfa`, `kipitid:external` for a provider's sign-in without it, else `kipitid:password`; `acr_values` in the request is ignored, so an app wanting a second factor checks `acr` (or `amr`) and refuses |
 
 The standard scopes give only standard claims, so any OpenID Connect app can sign in with kipitid.
 

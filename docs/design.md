@@ -59,7 +59,21 @@ person:
 - **link only** (default): they need an account or an invite; signed-in users link the provider from their account page.
 - **create**: a first sign-in creates the account, optionally only for listed email domains (your own Authentik).
 
-Identities are matched by (issuer, subject). An email is trusted only when the provider says `email_verified`.
+Identities are matched by (issuer, subject). An email is trusted only when the provider says `email_verified`, and
+never links an existing account: its owner signs in and links the provider (password, and a recent second factor when
+the account has one, as for changing factors).
+
+Built (phase 5) as a port and an adapter: `domain.Federation` is the provider side, `infrastructure/federation` does
+it with go-oidc and `golang.org/x/oauth2`, the rules are in `usecase/auth/external*.go`. Decisions:
+
+- A provider's sign-in is `amr` `ext`, never kipitid's second factor: an account with one passes it after the
+  provider, so admin rights (which need `mfa`) never come from a provider alone. `acr` is `kipitid:external` without it.
+- The flow lives in the server's memory, keyed by the hash of its state, the state in an HttpOnly cookie: a callback
+  works once, in the browser that started it.
+- "The last way to sign in" (password, passkey, identity at an existing provider) is a condition of the `DELETE`
+  itself, for unlinking and for removing a provider.
+- An app's `prompt=login` / `max_age` asks the provider for a fresh sign-in and checks its `auth_time`; the session
+  then starts at kipitid's now, otherwise at the provider's `auth_time`.
 
 ## Apps as clients
 
@@ -257,7 +271,8 @@ the client (needs a kipitid admin API) and sets the env.
    writes an event per change in its transaction (triggers), serves `/api/v1` (changes, snapshot, writes, import) to
    client credentials and pokes each app; the `client` module's puller applies it all through the app's interface
    and `social.Repo`. `user.sessions_revoked` drops all of a person's app sessions: ID tokens carry no `sid` yet.
-5. **External providers in kipitid** (port of kipitiny's SSO, with the link/create policy).
+5. **External providers in kipitid** (port of kipitiny's SSO, with the link/create policy). Built: see [Signing in
+   through external providers](#signing-in-through-external-providers).
 6. **`kipit-world` template** in kipitiny.
 7. Later: a world feed (apps push activity), notifications in one place, "Connect to kipitid" in kipitiny.
 
