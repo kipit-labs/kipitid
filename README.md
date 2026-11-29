@@ -252,7 +252,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/me/identities` | signed in | `{provider, password}` → `{url}`: links the identity the browser signs in with there, back on `/` |
 | `POST /api/me/confirm` | signed in | `{provider}` → `{url}`: a [confirm](#confirming-without-a-password) at the provider, which sends the browser back to `/` |
 | `DELETE /api/me/identities/{id}` | signed in | `{password}` → 204; never the last way to sign in |
-| `GET /api/admin/users` | admin | every user, with groups, ban and `mfa` (has a second factor) |
+| `GET /api/admin/users` | admin | every user, with groups, ban, `mfa` (has a second factor) and `lastSignInAt` (from the audit log; absent if never) |
 | `POST /api/admin/users/{id}/password-link` | admin | `{}` → `{link?, emailSent}`: a link valid 24 h, emailed to the user when email is on (and then not returned); not for admins or banned users |
 | `PUT` / `DELETE /api/admin/users/{id}/ban` | admin | `{reason}` → 204: bans and signs out everywhere / lifts it |
 | `PUT` / `DELETE /api/admin/users/{id}/groups/{group}` | admin | 204: adds to or removes from `admin` |

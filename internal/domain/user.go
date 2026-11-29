@@ -45,7 +45,14 @@ type User struct {
 	TOTPSecret string `json:"-"`
 	// MFA is whether the account has a second factor: TOTP or a passkey. Read only, from TOTPSecret and the passkeys.
 	MFA bool `json:"mfa"`
+	// LastSignInAt is when the account last signed in (SignInKinds in the audit log), nil if never. Read only, set by
+	// ListUsers alone.
+	LastSignInAt *time.Time `json:"lastSignInAt,omitempty"`
 }
+
+// SignInKinds are the audit events where an account signs in: a sign-in, and the setup, sign-up, invite or password
+// reset that signs it in.
+var SignInKinds = []AuditKind{AuditSignIn, AuditSetup, AuditRegistered, AuditInviteAccepted, AuditPasswordReset}
 
 func (u User) IsAdmin() bool { return slices.Contains(u.Groups, GroupAdmin) }
 
@@ -117,7 +124,7 @@ type UserRepository interface {
 	// UpdateProfile saves u's name, language, unit and visibility.
 	UpdateProfile(ctx context.Context, u User) error
 	UpdatePassword(ctx context.Context, id, hash string) error
-	// ListUsers returns every account, by name.
+	// ListUsers returns every account, by name, with its LastSignInAt.
 	ListUsers(ctx context.Context) ([]User, error)
 	// SetGroup adds the user to group, or removes them.
 	SetGroup(ctx context.Context, id, group string, member bool) error

@@ -51,6 +51,11 @@ func TestJourneyBan(t *testing.T) {
 	want(t, "no link while banned", admin.do("POST", "/api/admin/users/"+id+"/password-link", map[string]bool{}, nil), http.StatusConflict, "banned_user")
 	want(t, "unban", admin.do("DELETE", "/api/admin/users/"+id+"/ban", nil, nil), http.StatusNoContent)
 	want(t, "back in", bo.do("POST", "/api/auth/login", map[string]string{"email": "bo@kipitid.test", "password": password}, nil), http.StatusOK)
+	admin.do("GET", "/api/admin/users", nil, &users)
+	// The admin's is the setup, Bo's the sign-in just now.
+	if users[0].LastSignInAt == nil || users[1].LastSignInAt == nil {
+		t.Errorf("last sign-ins: %+v", users)
+	}
 
 	evs := audit(t, admin)
 	if !has(evs, "setup", "admin@kipitid.test") || !has(evs, "banned", "bo@kipitid.test") || !has(evs, "sign_in", "bo@kipitid.test") {
