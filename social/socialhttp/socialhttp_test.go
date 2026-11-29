@@ -191,5 +191,10 @@ func TestRoutes(t *testing.T) {
 		if _, pattern := w.mux.Handler(httptest.NewRequest(method, path, nil)); pattern != route {
 			t.Errorf("%s is served by %q", route, pattern)
 		}
+		// Signed out, only a profile and an item's comments can be read.
+		want := route == "GET /api/social/people/{id}" || route == "GET /api/hikes/{id}/comments"
+		if got := socialhttp.Public(route); got != want {
+			t.Errorf("Public(%s) = %v, want %v", route, got, want)
+		}
 	}
 }
