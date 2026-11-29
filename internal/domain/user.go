@@ -36,6 +36,10 @@ type User struct {
 	BannedAt  *time.Time `json:"bannedAt,omitempty"`
 	BanReason string     `json:"banReason,omitempty"`
 	CreatedAt time.Time  `json:"createdAt"`
+	// TOTPSecret is the authenticator app's key (base32), "" while TOTP is off.
+	TOTPSecret string `json:"-"`
+	// MFA is whether the account has a second factor: TOTP or a passkey. Read only, from TOTPSecret and the passkeys.
+	MFA bool `json:"mfa"`
 }
 
 func (u User) IsAdmin() bool { return slices.Contains(u.Groups, GroupAdmin) }
@@ -51,6 +55,10 @@ type Session struct {
 	CreatedAt  time.Time `json:"createdAt"`
 	LastUsedAt time.Time `json:"lastUsedAt"`
 	ExpiresAt  time.Time `json:"expiresAt"`
+	// AMR is how it signed in, as OpenID Connect's amr values (RFC 8176): "pwd", "otp", "hwk"/"swk" (a passkey),
+	// "mfa" once a second factor passed. MFAAt is when one last did, at sign-in or since (a step-up); nil for none.
+	AMR   []string   `json:"-"`
+	MFAAt *time.Time `json:"-"`
 }
 
 type Invite struct {
@@ -106,6 +114,8 @@ type SessionRepository interface {
 	// DeleteUserSessions deletes every session of the user but the one of keepTokenHash ("" for none).
 	DeleteUserSessions(ctx context.Context, userID, keepTokenHash string) error
 	DeleteExpiredSessions(ctx context.Context) error
+	// SetSessionMFA records that the session passed a second factor at at, and how it is signed in now.
+	SetSessionMFA(ctx context.Context, tokenHash string, amr []string, at time.Time) error
 }
 
 // InviteRepository keeps the links to join.

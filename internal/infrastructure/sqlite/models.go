@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"strings"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -24,6 +25,8 @@ type userRow struct {
 	BannedAt     *time.Time
 	BanReason    string
 	CreatedAt    time.Time
+	TOTPSecret   string     `bun:"totp_secret"`
+	MFA          bool       `bun:"mfa,scanonly"`
 	Groups       []groupRow `bun:"rel:has-many,join:id=user_id"`
 }
 
@@ -36,7 +39,7 @@ type groupRow struct {
 
 func newUserRow(u domain.User) userRow {
 	return userRow{ID: u.ID, Email: u.Email, Name: u.Name, PasswordHash: u.PasswordHash, Language: u.Language,
-		Unit: u.Unit, Visibility: u.Visibility, BannedAt: u.BannedAt, BanReason: u.BanReason, CreatedAt: u.CreatedAt}
+		Unit: u.Unit, Visibility: u.Visibility, BannedAt: u.BannedAt, BanReason: u.BanReason, CreatedAt: u.CreatedAt, TOTPSecret: u.TOTPSecret}
 }
 
 // domain lists groups as an empty list rather than nil, for the JSON.
@@ -47,7 +50,7 @@ func (r userRow) domain() domain.User {
 	}
 	return domain.User{ID: r.ID, Email: r.Email, Name: r.Name, PasswordHash: r.PasswordHash, Groups: groups,
 		Language: r.Language, Unit: r.Unit, Visibility: r.Visibility, BannedAt: r.BannedAt, BanReason: r.BanReason,
-		CreatedAt: r.CreatedAt}
+		CreatedAt: r.CreatedAt, TOTPSecret: r.TOTPSecret, MFA: r.MFA}
 }
 
 type sessionRow struct {
@@ -61,11 +64,14 @@ type sessionRow struct {
 	CreatedAt  time.Time
 	LastUsedAt time.Time
 	ExpiresAt  time.Time
+	// AMR is space-separated.
+	AMR   string `bun:"amr"`
+	MFAAt *time.Time
 }
 
 func (r sessionRow) domain() domain.Session {
 	return domain.Session{ID: r.ID, TokenHash: r.TokenHash, UserID: r.UserID, UserAgent: r.UserAgent, IP: r.IP,
-		CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, ExpiresAt: r.ExpiresAt}
+		CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, ExpiresAt: r.ExpiresAt, AMR: strings.Fields(r.AMR), MFAAt: r.MFAAt}
 }
 
 type inviteRow struct {
@@ -115,4 +121,29 @@ type auditRow struct {
 func (r auditRow) domain() domain.AuditEvent {
 	return domain.AuditEvent{ID: r.ID, At: r.At, Kind: r.Kind, Email: r.Email, Actor: r.Actor, IP: r.IP,
 		UserAgent: r.UserAgent, Detail: r.Detail}
+}
+
+type passkeyRow struct {
+	bun.BaseModel `bun:"table:passkeys,alias:passkey"`
+
+	ID           string `bun:"id,pk"`
+	UserID       string
+	Name         string
+	CredentialID string
+	Credential   string
+	Synced       bool
+	CreatedAt    time.Time
+	LastUsedAt   *time.Time
+}
+
+func (r passkeyRow) domain() domain.Passkey {
+	return domain.Passkey{ID: r.ID, UserID: r.UserID, Name: r.Name, CredentialID: r.CredentialID,
+		Credential: []byte(r.Credential), Synced: r.Synced, CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt}
+}
+
+type recoveryRow struct {
+	bun.BaseModel `bun:"table:recovery_codes,alias:recovery"`
+
+	UserID   string `bun:"user_id,pk"`
+	CodeHash string `bun:"code_hash,pk"`
 }

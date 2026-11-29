@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"context"
 	"encoding/json"
 	"time"
 )
@@ -27,6 +28,28 @@ func (p Passkey) AMR() string {
 		return "swk"
 	}
 	return "hwk"
+}
+
+// MFARepository keeps the second factors: TOTP, recovery codes and passkeys.
+type MFARepository interface {
+	// SetTOTP turns TOTP on with secret and the hashes of new recovery codes, replacing any, or off with "" and none.
+	SetTOTP(ctx context.Context, userID, secret string, recoveryHashes []string) error
+	// UseTOTPStep records the time step of a code just accepted; ErrConflict when it or a later one already was, so a
+	// code signs in once.
+	UseTOTPStep(ctx context.Context, userID string, step int64) error
+	// UseRecoveryCode deletes the user's code of that hash, or returns ErrNotFound.
+	UseRecoveryCode(ctx context.Context, userID, hash string) error
+	CountRecoveryCodes(ctx context.Context, userID string) (int, error)
+	// CreatePasskey stores p; ErrConflict when its credential is already registered.
+	CreatePasskey(ctx context.Context, p Passkey) (Passkey, error)
+	// ListPasskeys returns the user's passkeys, oldest first.
+	ListPasskeys(ctx context.Context, userID string) ([]Passkey, error)
+	GetPasskeyByCredentialID(ctx context.Context, credentialID string) (Passkey, error)
+	RenamePasskey(ctx context.Context, userID, id, name string) error
+	// DeletePasskey deletes one of the user's passkeys and returns it, or returns ErrNotFound.
+	DeletePasskey(ctx context.Context, userID, id string) (Passkey, error)
+	// PasskeyUsed stores the passkey's record after a sign-in (its counter moved) and when it was.
+	PasskeyUsed(ctx context.Context, id string, credential []byte, at time.Time) error
 }
 
 // WebAuthn runs the two halves of each passkey ceremony. Options go to the browser's navigator.credentials, its
