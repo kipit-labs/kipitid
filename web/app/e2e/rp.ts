@@ -1,7 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
-export const RP = "http://localhost:8094";
+/** kipitid's port in the tests (E2E_PORT, for runs side by side); the app's is the next one. */
+export const E2E_PORT = Number(process.env.E2E_PORT || 8093);
+export const RP = `http://localhost:${E2E_PORT + 1}`;
 /** The app as kipitid knows it (KIPITID_CLIENTS in playwright.config.ts). */
 export const RP_CLIENT = { id: "e2e-trail", secret: "e2e-trail-secret-0123456789abcdef0123456789" };
 

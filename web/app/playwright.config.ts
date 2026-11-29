@@ -1,8 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-import { RP, RP_CLIENT } from "./e2e/rp";
+import { E2E_PORT as port, RP, RP_CLIENT } from "./e2e/rp";
 
-const port = 8093;
 export const SETUP_TOKEN = "e2e-setup-token";
 
 // UI tests drive the real app (Go binary, embedded build, SQLite) in a real browser: WebKit at phone size, as on the
