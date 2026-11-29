@@ -47,6 +47,13 @@ func (l *failLimiter) allow(ctx context.Context, ip string) bool {
 	return true
 }
 
+// failed reports whether ip has failed too often, not counting the attempts running: for checks too cheap to race.
+func (l *failLimiter) failed(ip string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.recent(ip)) >= l.max
+}
+
 // fail records ctx's attempt as failed.
 func (l *failLimiter) fail(ctx context.Context, ip string) {
 	l.mu.Lock()
