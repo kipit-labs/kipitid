@@ -67,6 +67,15 @@ linters:
           allow:
             - $gostd
             - github.com/kipit-labs/kipitid/social
+        # An app importing client pulls in go-oidc and oauth2, and nothing else.
+        client-module:
+          list-mode: strict
+          files: ["**/client/**"]
+          allow:
+            - $gostd
+            - github.com/coreos/go-oidc/v3/oidc
+            - golang.org/x/oauth2
+            - github.com/kipit-labs/kipitid/client
         # The rules know nothing of HTTP or of their test helpers.
         social-rules:
           files: ["**/social/*.go", "!$test"]

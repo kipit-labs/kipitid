@@ -1,8 +1,10 @@
 BIN := bin/kipitid
 VERSION ?= dev
-# Only goes up: raise it when coverage does. COVERAGE_FLOOR is the server's, SOCIAL_COVERAGE_FLOOR the social module's.
+# Only goes up: raise it when coverage does. COVERAGE_FLOOR is the server's, SOCIAL_COVERAGE_FLOOR the social
+# module's, CLIENT_COVERAGE_FLOOR the client module's.
 COVERAGE_FLOOR := 94.0
 SOCIAL_COVERAGE_FLOOR := 90
+CLIENT_COVERAGE_FLOOR := 96
 GOLANGCI_LINT_VERSION := v2.15.0
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 PLAYWRIGHT_VERSION = $(shell node -p "require('./web/app/node_modules/@playwright/test/package.json').version")
@@ -10,7 +12,8 @@ DEV_ENV := KIPITID_ADDR=:8080 KIPITID_DATA_DIR=./data KIPITID_LOG_LEVEL=debug KI
 	KIPITID_SETUP_TOKEN=dev-setup-token KIPITID_SMTP_HOST=localhost KIPITID_SMTP_PORT=1025 KIPITID_SMTP_FROM="kipitid <id@kipitid.localhost>"
 
 .PHONY: all build ui ui-stub dev-api dev-web dev-mail test cover lint e2e docker clean \
-	test-server cover-server lint-server test-social cover-social lint-social
+	test-server cover-server lint-server test-social cover-social lint-social \
+	test-client cover-client lint-client
 
 all: build
 
@@ -36,9 +39,9 @@ dev-web:
 dev-mail:
 	docker compose up -d mailpit
 
-test: test-server test-social
-cover: cover-server cover-social
-lint: lint-server lint-social
+test: test-server test-social test-client
+cover: cover-server cover-social cover-client
+lint: lint-server lint-social lint-client
 
 test-server: ui-stub
 	go test ./...
@@ -64,6 +67,17 @@ cover-social:
 
 lint-social:
 	cd social && $(GOLANGCI_LINT) run --config ../.golangci.yml ./...
+
+test-client:
+	cd client && go test ./...
+
+# Every test of the client module with the race detector; fails under CLIENT_COVERAGE_FLOOR.
+cover-client:
+	cd client && CGO_ENABLED=1 go test -race -coverpkg=./... -coverprofile=cover.out ./...
+	@cd client && go tool cover -func=cover.out | awk -v floor=$(CLIENT_COVERAGE_FLOOR) '/^total:/ { sub("%", "", $$3); print "client coverage " $$3 "% (floor " floor "%)"; if ($$3 + 0 < floor) exit 1 }'
+
+lint-client:
+	cd client && $(GOLANGCI_LINT) run --config ../.golangci.yml ./...
 
 # UI tests in real browsers (WebKit at phone size, Chromium desktop), in Playwright's image: no browser to install.
 e2e: build

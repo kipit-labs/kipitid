@@ -1,0 +1,137 @@
+package client
+
+import (
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+	"golang.org/x/oauth2"
+)
+
+// A sign-in's state, nonce and PKCE verifier live in a cookie of the browser that started it, so a link carrying
+// someone else's code signs no one in, and the app keeps nothing between the two steps.
+const (
+	flowCookie = "kipitid_flow"
+	flowTTL    = 10 * time.Minute
+)
+
+type flow struct {
+	State    string `json:"s"`
+	Nonce    string `json:"n"`
+	Verifier string `json:"v"`
+	// Next is the app's page to land on once signed in.
+	Next string `json:"r"`
+}
+
+// Start sends the browser to the provider to sign in; ?next= is the app's page to come back to.
+func (c *Client) Start(w http.ResponseWriter, r *http.Request) {
+	p, err := c.provider(r.Context())
+	if err != nil {
+		c.app.Failed(w, r, err)
+		return
+	}
+	f := flow{State: random(), Nonce: random(), Verifier: oauth2.GenerateVerifier(), Next: localPath(r.URL.Query().Get("next"))}
+	raw, _ := json.Marshal(f)
+	c.setCookie(w, base64.RawURLEncoding.EncodeToString(raw), int(flowTTL.Seconds()))
+	http.Redirect(w, r, c.oauth(p).AuthCodeURL(f.State, oauth2.S256ChallengeOption(f.Verifier), oidc.Nonce(f.Nonce)), http.StatusFound)
+}
+
+// Callback is where the provider sends the browser back: it checks the response, redeems the code, verifies the
+// ID token and hands the identity to the app's SignIn.
+func (c *Client) Callback(w http.ResponseWriter, r *http.Request) {
+	f, ok := readFlow(r)
+	c.setCookie(w, "", -1) // a sign-in is used once
+	id, err := c.finish(r, f, ok)
+	if err == nil {
+		err = c.app.SignIn(w, r, id)
+	}
+	if err != nil {
+		c.app.Failed(w, r, err)
+		return
+	}
+	http.Redirect(w, r, f.Next, http.StatusFound)
+}
+
+func (c *Client) finish(r *http.Request, f flow, ok bool) (Identity, error) {
+	q := r.URL.Query()
+	if !ok || subtle.ConstantTimeCompare([]byte(q.Get("state")), []byte(f.State)) != 1 {
+		return Identity{}, ErrExpired
+	}
+	p, err := c.provider(r.Context())
+	if err != nil {
+		return Identity{}, err
+	}
+	// RFC 9207: a response from another provider (mix-up) names its own issuer, or none.
+	if iss := q.Get("iss"); iss != c.cfg.Issuer && (iss != "" || p.issParam) {
+		return Identity{}, refused("the response names issuer %q", iss)
+	}
+	if e := q.Get("error"); e != "" {
+		return Identity{}, refused("%s: %s", e, q.Get("error_description"))
+	}
+	ctx := c.ctx(r.Context())
+	tok, err := c.oauth(p).Exchange(ctx, q.Get("code"), oauth2.VerifierOption(f.Verifier))
+	if err != nil {
+		return Identity{}, refused("code exchange: %v", err)
+	}
+	raw, _ := tok.Extra("id_token").(string)
+	if raw == "" {
+		return Identity{}, refused("no ID token")
+	}
+	idt, err := p.oidc.Verifier(&oidc.Config{ClientID: c.cfg.ClientID}).Verify(ctx, raw)
+	if err != nil {
+		return Identity{}, refused("ID token: %v", err)
+	}
+	if subtle.ConstantTimeCompare([]byte(idt.Nonce), []byte(f.Nonce)) != 1 {
+		return Identity{}, refused("the ID token is for another sign-in")
+	}
+	var claims struct {
+		Email         string   `json:"email"`
+		EmailVerified bool     `json:"email_verified"`
+		Name          string   `json:"name"`
+		Groups        []string `json:"groups"`
+	}
+	if err := idt.Claims(&claims); err != nil {
+		return Identity{}, refused("ID token claims: %v", err)
+	}
+	return Identity{Subject: idt.Subject, Email: claims.Email, EmailVerified: claims.EmailVerified, Name: claims.Name,
+		Admin: admin(claims.Groups, c.cfg.ClientID), IDToken: raw}, nil
+}
+
+func (c *Client) setCookie(w http.ResponseWriter, value string, maxAge int) {
+	// Lax: the provider sends the browser back with a top-level GET from its own site.
+	http.SetCookie(w, &http.Cookie{Name: flowCookie, Value: value, Path: CallbackPath, MaxAge: maxAge, HttpOnly: true,
+		Secure: c.cfg.SecureCookies, SameSite: http.SameSiteLaxMode})
+}
+
+func readFlow(r *http.Request) (flow, bool) {
+	var f flow
+	ck, err := r.Cookie(flowCookie)
+	if err != nil {
+		return f, false
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(ck.Value)
+	if err != nil || json.Unmarshal(raw, &f) != nil || f.State == "" {
+		return flow{}, false
+	}
+	f.Next = localPath(f.Next)
+	return f, true
+}
+
+func random() string {
+	b := make([]byte, 24)
+	_, _ = rand.Read(b) // never fails (crypto/rand panics on failure since Go 1.24)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// localPath keeps p if it is a path on the app's host, so a sign-in can't be made to land elsewhere.
+func localPath(p string) string {
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.ContainsAny(p, "\\\r\n") {
+		return "/"
+	}
+	return p
+}
