@@ -30,7 +30,7 @@ type fitPeople struct {
 	// before is the time of the last revocation, by subject.
 	before map[string]time.Time
 	cursor kipitid.Cursor
-	synced  chan struct{}
+	synced chan struct{}
 }
 
 func (p *fitPeople) UpsertUser(_ context.Context, u kipitid.User) error {
