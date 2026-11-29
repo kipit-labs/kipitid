@@ -1,6 +1,6 @@
 {
   "name": "@kipit-labs/social",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "kipit-labs friends, kudos and comments: React components and TanStack Query hooks on the shared /api/social routes.",
   "license": "MIT",
   "repository": {
