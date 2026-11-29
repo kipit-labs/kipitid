@@ -17,9 +17,14 @@ const LinkPath = "/api/auth/oidc/link"
 const (
 	linkCookie = "kipitid_link"
 	linkTTL    = 5 * time.Minute
+	// maxLinks caps the sign-ins held at once, the oldest dropped first, so a flood of sign-ins can't grow the store
+	// without end. shortcut: a flood past it drops real people's sign-ins (they sign in again); a shared store with
+	// per-IP caps if that happens.
+	maxLinks = 10_000
 )
 
 type heldLink struct {
+	key     string
 	id      Identity
 	expires time.Time
 	// claimed while a request checks the password: one at a time.
@@ -34,15 +39,15 @@ func (c *Client) HoldLink(w http.ResponseWriter, r *http.Request, id Identity) {
 	token := random()
 	now := c.now()
 	c.linkMu.Lock()
-	for k, h := range c.links {
-		if !now.Before(h.expires) {
-			delete(c.links, k)
-		}
-	}
 	if old, ok := c.linkKey(r); ok {
-		delete(c.links, old)
+		c.forget(old)
 	}
-	c.links[hashLink(token)] = &heldLink{id: id, expires: now.Add(linkTTL)}
+	// Oldest first: expired ones, then as many as the cap needs, without looking at the rest.
+	for e := c.order.Front(); e != nil && (!now.Before(e.Value.(*heldLink).expires) || c.order.Len() >= c.maxLinks); e = c.order.Front() {
+		c.forget(e.Value.(*heldLink).key)
+	}
+	key := hashLink(token)
+	c.links[key] = c.order.PushBack(&heldLink{key: key, id: id, expires: now.Add(linkTTL)})
 	c.linkMu.Unlock()
 	c.setLinkCookie(w, token, int(linkTTL.Seconds()))
 }
@@ -73,8 +78,8 @@ func (c *Client) ClaimLink(r *http.Request) (id Identity, release func(done bool
 		c.linkMu.Lock()
 		defer c.linkMu.Unlock()
 		if done || !c.now().Before(h.expires) {
-			if c.links[key] == h {
-				delete(c.links, key)
+			if e, ok := c.links[key]; ok && e.Value == h {
+				c.forget(key)
 			}
 			return
 		}
@@ -86,7 +91,7 @@ func (c *Client) ClaimLink(r *http.Request) (id Identity, release func(done bool
 func (c *Client) DropLink(w http.ResponseWriter, r *http.Request) {
 	c.linkMu.Lock()
 	if key, ok := c.linkKey(r); ok {
-		delete(c.links, key)
+		c.forget(key)
 	}
 	c.linkMu.Unlock()
 	c.setLinkCookie(w, "", -1)
@@ -98,11 +103,19 @@ func (c *Client) held(r *http.Request) (*heldLink, string, bool) {
 	if !ok {
 		return nil, "", false
 	}
-	h, ok := c.links[key]
-	if !ok || !c.now().Before(h.expires) {
+	e, ok := c.links[key]
+	if !ok || !c.now().Before(e.Value.(*heldLink).expires) {
 		return nil, "", false
 	}
-	return h, key, true
+	return e.Value.(*heldLink), key, true
+}
+
+// forget drops the held sign-in at key, if any; c.linkMu is held.
+func (c *Client) forget(key string) {
+	if e, ok := c.links[key]; ok {
+		c.order.Remove(e)
+		delete(c.links, key)
+	}
 }
 
 // linkKey is the store's key for the browser's cookie: its hash, so the store holds no usable token.

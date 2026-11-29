@@ -11,3 +11,6 @@ func HeldLinks(c *Client) int {
 	defer c.linkMu.Unlock()
 	return len(c.links)
 }
+
+// SetMaxLinks replaces how many sign-ins the client holds at most.
+func SetMaxLinks(c *Client, n int) { c.maxLinks = n }
