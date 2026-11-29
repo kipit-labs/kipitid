@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -49,6 +50,9 @@ func (s *Service) Login(ctx context.Context, email, password, device string) (do
 	// Told only with the right password: the reason is theirs.
 	if u.BannedAt != nil {
 		return domain.User{}, "", banned(u.BanReason)
+	}
+	if u.MFA {
+		return domain.User{}, "", s.secondStep(ctx, u)
 	}
 	_ = s.repos.DeleteExpiredSessions(ctx)
 	token, err := s.newSession(ctx, u.ID)
@@ -149,12 +153,21 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 	return s.repos.DeleteSession(ctx, hashToken(token))
 }
 
+// newSession starts a session signed in with a password.
 func (s *Service) newSession(ctx context.Context, userID string) (string, error) {
+	return s.newSessionWith(ctx, userID, []string{amrPassword})
+}
+
+// newSessionWith starts a session signed in the ways amr says; with "mfa" among them, its second factor is now.
+func (s *Service) newSessionWith(ctx context.Context, userID string, amr []string) (string, error) {
 	token := randomToken(32)
 	now, c := s.now(), domain.ClientFrom(ctx)
-	err := s.repos.CreateSession(ctx, domain.Session{ID: ids.New(), TokenHash: hashToken(token), UserID: userID,
-		UserAgent: truncate(c.UserAgent, maxUserAgentLength), IP: c.IP, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(SessionTTL)})
-	return token, err
+	sess := domain.Session{ID: ids.New(), TokenHash: hashToken(token), UserID: userID, UserAgent: truncate(c.UserAgent, maxUserAgentLength),
+		IP: c.IP, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(SessionTTL), AMR: amr}
+	if slices.Contains(amr, amrMFA) {
+		sess.MFAAt = &now
+	}
+	return token, s.repos.CreateSession(ctx, sess)
 }
 
 // SessionView is a session as its owner sees it.
