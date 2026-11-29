@@ -24,7 +24,9 @@ type fakeRepos struct {
 	// changesErr is what Changes answers, once; pruned the last PruneEvents bound.
 	changesErr error
 	pruned     time.Time
-	fail       error
+	// prunes, if set, has each PruneEvents bound.
+	prunes chan time.Time
+	fail   error
 }
 
 func newFakeRepos() *fakeRepos {
@@ -85,7 +87,12 @@ func (f *fakeRepos) write() {
 }
 
 func (f *fakeRepos) PruneEvents(_ context.Context, before time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.pruned = before
+	if f.prunes != nil {
+		f.prunes <- before
+	}
 	return f.fail
 }
 

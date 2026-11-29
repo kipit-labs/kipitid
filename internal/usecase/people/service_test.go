@@ -152,7 +152,8 @@ func TestChanges(t *testing.T) {
 	ctx := context.Background()
 	repos := newFakeRepos()
 	s, _ := newTestService(repos)
-	if ch, err := s.Changes(ctx, 7); err != nil || ch.Cursor != 7 || !repos.pruned.Equal(t0.Add(-Retention)) {
+	// Reading prunes nothing: the log is pruned on a timer, pulled or not (Run), so an app's pull never writes.
+	if ch, err := s.Changes(ctx, 7); err != nil || ch.Cursor != 7 || !repos.pruned.IsZero() {
 		t.Fatalf("changes = %+v, %v; pruned before %v", ch, err, repos.pruned)
 	}
 	repos.changesErr = domain.ErrCursorPruned
@@ -166,10 +167,11 @@ func TestChanges(t *testing.T) {
 	if snap, err := s.Snapshot(ctx); err != nil || snap.Epoch != "e" {
 		t.Errorf("snapshot = %+v, %v", snap, err)
 	}
-	repos.fail = errStorage
+	repos.changesErr = errStorage
 	if _, err := s.Changes(ctx, 7); !errors.Is(err, errStorage) {
 		t.Errorf("storage failing = %v", err)
 	}
+	repos.fail = errStorage
 	if _, err := s.Snapshot(ctx); !errors.Is(err, errStorage) {
 		t.Errorf("snapshot, storage failing = %v", err)
 	}
@@ -185,7 +187,7 @@ func TestPokes(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
-		s.RunPokes(ctx)
+		s.Run(ctx)
 		close(done)
 	}()
 	poked := map[string]int{}
@@ -215,6 +217,27 @@ func TestPokes(t *testing.T) {
 	}
 }
 
+// The log is pruned of what is past Retention at start and then every PruneEvery, whether apps pull or not; a
+// failure is logged and the next tick tries again.
+func TestPrunes(t *testing.T) {
+	repos := newFakeRepos()
+	repos.fail, repos.prunes = errStorage, make(chan time.Time)
+	s := NewService(repos, Options{Now: func() time.Time { return t0 }, Log: discard, PruneEvery: time.Millisecond})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go s.Run(ctx)
+	for range 3 {
+		select {
+		case before := <-repos.prunes:
+			if !before.Equal(t0.Add(-Retention)) {
+				t.Fatalf("pruned before %v", before)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("not pruned")
+		}
+	}
+}
+
 // A log the poker can't read is logged, and pokes resume once it can.
 func TestPokesSurviveStorageFailures(t *testing.T) {
 	repos := newFakeRepos()
@@ -222,7 +245,7 @@ func TestPokesSurviveStorageFailures(t *testing.T) {
 	s, p := newTestService(repos, domain.OIDCClient{ID: "trek", Poke: "http://trek/poke"})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go s.RunPokes(ctx)
+	go s.Run(ctx)
 	s.Kick()
 	repos.mu.Lock()
 	repos.fail = nil
