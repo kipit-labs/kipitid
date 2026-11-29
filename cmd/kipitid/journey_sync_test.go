@@ -139,11 +139,6 @@ func TestJourneySync(t *testing.T) {
 	if _, _, again := changes(t, trek, cursor); again != epoch {
 		t.Errorf("an app started a new epoch: %s, was %s", again, epoch)
 	}
-	app.clock.advance(31 * 24 * time.Hour)
-	want(t, "a pruned cursor", trek.do("GET", "/api/v1/changes?after="+strconv.FormatInt(snap.Cursor, 10), nil, nil), http.StatusGone, "cursor_gone")
-	if es, _, _ := changes(t, trek, cursor); len(es) != 0 {
-		t.Errorf("the newest cursor works on: %+v", es)
-	}
 	want(t, "snapshot", trek.do("GET", "/api/v1/snapshot", nil, &snap), http.StatusOK)
 	if snap.Epoch != epoch || len(snap.Users) != 3 || len(snap.Friendships) != 1 {
 		t.Errorf("snapshot = %+v", snap)

@@ -28,6 +28,8 @@ const (
 	PageSize = 500
 	// PokeTimeout is how long an app has to take a poke. None is retried: the app pulls every 5 minutes anyway.
 	PokeTimeout = 5 * time.Second
+	// PruneEvery is how often Run prunes the log of the events past Retention.
+	PruneEvery = time.Hour
 )
 
 var (
@@ -41,8 +43,9 @@ type Options struct {
 	// Clients are the apps; the ones with a poke URL are poked after each change.
 	Clients []domain.OIDCClient
 	Poker   domain.Poker
-	// PokeTimeout replaces the default PokeTimeout, for tests.
+	// PokeTimeout and PruneEvery replace the defaults, for tests.
 	PokeTimeout time.Duration
+	PruneEvery  time.Duration
 	Now         func() time.Time
 	Log         *slog.Logger
 }
@@ -58,6 +61,9 @@ type Service struct {
 func NewService(repos Repos, opts Options) *Service {
 	if opts.PokeTimeout == 0 {
 		opts.PokeTimeout = PokeTimeout
+	}
+	if opts.PruneEvery == 0 {
+		opts.PruneEvery = PruneEvery
 	}
 	return &Service{repos: repos, social: social.NewService(repos, opts.Now), opts: opts, kick: make(chan struct{}, 1)}
 }
@@ -168,14 +174,11 @@ func (s *Service) merge(ctx context.Context, f social.Friendship) (bool, error) 
 	return true, s.repos.AcceptFriendship(ctx, have.RequesterID, have.AddresseeID, now)
 }
 
-// Changes are the events after the cursor, pruning those past Retention first. A cursor naming no event kipitid
+// Changes are the events after the cursor; it writes nothing (Run prunes the log). A cursor naming no event kipitid
 // keeps is ErrCursorGone, whether pruned or never kept (kipitid restored from a backup, or a cursor made up): that
 // app takes a snapshot, and only it. An app can't start a new epoch, or any app could make every app snapshot again
 // and again: the operator does, after a restore (kipitid epoch new).
 func (s *Service) Changes(ctx context.Context, after int64) (domain.Changes, error) {
-	if err := s.repos.PruneEvents(ctx, s.opts.Now().Add(-Retention)); err != nil {
-		return domain.Changes{}, err
-	}
 	ch, err := s.repos.Changes(ctx, after, PageSize)
 	if errors.Is(err, domain.ErrGone) {
 		return domain.Changes{}, ErrCursorGone

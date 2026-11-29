@@ -16,11 +16,15 @@ func (s *Service) Kick() {
 	}
 }
 
-// RunPokes pokes every app with a poke URL at start (a restarted, maybe restored kipitid), then each time a Kick finds
-// the log moved on, until ctx ends. Each app has a queue of one: a poke says nothing but "pull", so one waiting is as
+// Run prunes the log of the events past Retention at start and every PruneEvery, whether apps pull or not, until ctx
+// ends. And it pokes every app with a poke URL at start (a restarted, maybe restored kipitid), then each time a Kick
+// finds the log moved on. Each app has a queue of one: a poke says nothing but "pull", so one waiting is as
 // good as many, and an app slow to answer delays only its own. A poke that fails is logged, never retried: the app
 // pulls every 5 minutes.
-func (s *Service) RunPokes(ctx context.Context) {
+func (s *Service) Run(ctx context.Context) {
+	prune := time.NewTicker(s.opts.PruneEvery)
+	defer prune.Stop()
+	s.prune(ctx)
 	var queues []chan struct{}
 	for _, c := range s.opts.Clients {
 		if c.Poke == "" {
@@ -43,11 +47,22 @@ func (s *Service) RunPokes(ctx context.Context) {
 				}
 			}
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-s.kick:
+		for wait := true; wait; {
+			select {
+			case <-ctx.Done():
+				return
+			case <-prune.C:
+				s.prune(ctx)
+			case <-s.kick:
+				wait = false
+			}
 		}
+	}
+}
+
+func (s *Service) prune(ctx context.Context) {
+	if err := s.repos.PruneEvents(ctx, s.opts.Now().Add(-Retention)); err != nil && ctx.Err() == nil {
+		s.opts.Log.Error("prune the event log", "err", err)
 	}
 }
 

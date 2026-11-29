@@ -306,7 +306,8 @@ the store's sign-out methods for sessions), so there is no change without its ev
 
 **Cursors and epochs.** Each event's `seq` is a time in microseconds, kept strictly increasing. An app starts from a
 snapshot, then asks for the changes after its `cursor` (at once again while `more`), and keeps `epoch` and `cursor`.
-Events are kept 30 days (the newest always); an older cursor is `410`, and the app takes a snapshot again. A cursor
+Events are kept 30 days (the newest always; kipitid prunes them hourly, pulled or not, and an app's pull never
+writes); an older cursor is `410`, and the app takes a snapshot again. A cursor
 naming no event kipitid keeps is `410` too, for that app alone: no app can make every other app start over. The
 `epoch` is new with the database and whenever the operator says so: after restoring a backup, run
 `kipitid epoch new` (`docker compose exec kipitid /kipitid epoch new`), and every app sees the new `epoch` on its

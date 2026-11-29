@@ -236,6 +236,9 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 	mux.Handle("/api/", api)
 	mux.Handle("/", app.Handler())
 	var handler http.Handler = mux
+	// The event log is written and pruned with no app too: one may come.
+	ppl := people.NewService(st, people.Options{Clients: cfg.Clients, Poker: poke.New(), Now: now, Log: log})
+	go ppl.Run(ctx)
 	if len(cfg.Clients) == 0 {
 		log.Info("OpenID Connect off: no KIPITID_CLIENTS")
 	} else {
@@ -255,9 +258,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 		mux.Handle("GET /.well-known/openid-configuration", h)
 		log.Info("OpenID Connect on", "issuer", cfg.AppURL, "clients", len(cfg.Clients))
 
-		ppl := people.NewService(st, people.Options{Clients: cfg.Clients, Poker: poke.New(), Now: now, Log: log})
 		mux.Handle("/api/v1/", api.Apps(ppl, svc.CheckSecret))
-		go ppl.RunPokes(ctx)
 		handler = httpdelivery.KickAfterWrites(mux, ppl.Kick)
 	}
 	return httpdelivery.RealIP(cfg.RealIPHeader, cfg.TrustedProxies, log)(httpdelivery.SecureHeaders(handler, cfg.CookieSecure)), authSvc, nil
