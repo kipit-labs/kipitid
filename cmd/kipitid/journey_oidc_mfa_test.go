@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"database/sql"
 	"net/http"
 	"slices"
 	"testing"
@@ -66,4 +68,51 @@ func TestJourneyOIDCSecondFactor(t *testing.T) {
 	cid, cred = ceremony(t, b2, "/api/auth/passkey/options", map[string]any{}, key.Get)
 	want(t, "passkey", b2.do("POST", "/api/auth/passkey", map[string]any{"ceremony": cid, "credential": cred}, nil), http.StatusOK)
 	wantMethods("passkey", signIn(b2, newFlow("passkey")), "hwk", "mfa")
+}
+
+// An admin's groups reach an app only from a sign-in that passed a second factor: an admin who signed in with the
+// password alone, or whose session predates kipitid recording how, is a member there.
+func TestJourneyOIDCAdminNeedsSecondFactor(t *testing.T) {
+	app := newTestApp(t, withClients)
+	admin := app.setUp(t)
+	party := app.app(t, appSecret)
+	isAdmin := func(name string, b *client, want bool) {
+		t.Helper()
+		f := newFlow(name)
+		tokens, e := exchange(t, party, code(t, authorize(t, b, party, f), f), f)
+		if e != "" {
+			t.Fatal(e)
+		}
+		info, err := rp.Userinfo[*oidc.UserInfo](context.Background(), tokens.AccessToken, "Bearer", tokens.IDTokenClaims.Subject, party)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for what, claims := range map[string]map[string]any{"ID token": tokens.IDTokenClaims.Claims, "userinfo": info.Claims} {
+			if groups, ok := claims["groups"].([]any); !ok || slices.Contains(groups, any("admin")) != want {
+				t.Errorf("%s: %s groups = %#v", name, what, claims["groups"])
+			}
+		}
+	}
+
+	bo := app.join(t, admin, "bo@kipitid.test", "Bo")
+	want(t, "make Bo admin", admin.do("PUT", "/api/admin/users/"+bo.me().ID+"/groups/admin", nil, nil), http.StatusNoContent)
+	b := app.browser(t)
+	b.signIn("bo@kipitid.test")
+	isAdmin("password alone", b, false)
+	app.enroll(t, b)
+	isAdmin("after his second factor", b, true)
+
+	// A session from before migration 00003 reads amr "pwd", whatever the account has since.
+	a := app.browser(t)
+	a.signIn("admin@kipitid.test")
+	isAdmin("password and code", a, true)
+	db, err := sql.Open("sqlite", app.cfg.DBPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`UPDATE sessions SET amr = 'pwd', mfa_at = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	isAdmin("a session from before", a, false)
 }

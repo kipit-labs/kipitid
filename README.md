@@ -224,7 +224,7 @@ The app's side (kipitrek, kipitfit): issuer `https://id.example.com`, client id 
 | `sub` | `openid` | the user id: stable, never reused; key local users on it |
 | `email`, `email_verified` | `email` | `email_verified` is `false`: kipitid doesn't verify emails yet, so never link accounts by email |
 | `name`, `locale` | `profile` | `locale` is `en` or `fr`, absent until picked |
-| `groups` | `groups` | `admin` (admin everywhere) and the app's own `<client>:…` groups, never another app's |
+| `groups` | `groups` | `admin` (admin everywhere) and the app's own `<client>:…` groups, never another app's. `admin` and `<client>:admin` only when the sign-in passed a second factor (`amr` holds `mfa`): an admin who signs in without one is a member in the apps |
 | `kipitid_unit` | `kipit` | `kg` or `lb` |
 | `amr`, `auth_time` | | how and when the user signed in, RFC 8176: `pwd`, `otp` (authenticator app or recovery code), `hwk` / `swk` (a passkey on one device / synced), `mfa` once a second factor passed; e.g. `["pwd","otp","mfa"]`, `["hwk","mfa"]` |
 | `acr` | | `kipitid:mfa` when `amr` holds `mfa`, else `kipitid:password`; `acr_values` in the request is ignored, so an app wanting a second factor checks `acr` (or `amr`) and refuses |
