@@ -106,7 +106,7 @@ func (h *apps) snapshot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := kipitid.Snapshot{Epoch: snap.Epoch, Cursor: snap.Cursor, Users: make([]kipitid.User, len(snap.Users)),
-		Friendships: make([]kipitid.Friendship, len(snap.Friendships))}
+		Friendships: make([]kipitid.Friendship, len(snap.Friendships)), Deleted: snap.Deleted}
 	for i, u := range snap.Users {
 		out.Users[i] = toUser(u)
 	}

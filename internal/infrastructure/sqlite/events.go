@@ -155,6 +155,10 @@ func (s *Store) Snapshot(ctx context.Context) (domain.Snapshot, error) {
 		if err := tx.NewSelect().Model(&friendships).Order("requester_id", "addressee_id").Scan(ctx); err != nil {
 			return err
 		}
+		snap.Deleted = []string{}
+		if err := tx.NewSelect().Table("deleted_users").Column("id").Order("id").Scan(ctx, &snap.Deleted); err != nil {
+			return err
+		}
 		snap.Users, snap.Friendships = make([]domain.User, len(users)), make([]domain.Friendship, len(friendships))
 		for i, u := range users {
 			snap.Users[i] = u.domain()

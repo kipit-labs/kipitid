@@ -48,12 +48,14 @@ type Changes struct {
 	Events []Event
 }
 
-// Snapshot is every user and friendship, as of Cursor in Epoch.
+// Snapshot is every user and friendship, as of Cursor in Epoch, and the ids of every user ever deleted: an app deletes
+// those, never one only missing from Users (an empty or older kipitid would wipe it).
 type Snapshot struct {
 	Epoch       string
 	Cursor      int64
 	Users       []User
 	Friendships []Friendship
+	Deleted     []string
 }
 
 // Kinds of cursor EventRepository.Changes refuses: older than the log kept (pruned), or naming an event kipitid

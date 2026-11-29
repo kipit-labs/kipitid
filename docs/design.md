@@ -275,8 +275,11 @@ Spike first:
   seq an app holds; an app's cursor naming no event kept answers `410` to that app alone. A new epoch, which makes
   every app snapshot, comes only from setup and from the operator's `kipitid epoch new` after a restore: an app
   must not be able to make all the others start over.
-- **Snapshots delete too.** Applying a snapshot removes the users and friendships it does not contain, or deleted
-  people linger as ghosts.
+- **Snapshots delete too, but only the deleted.** A user missing from a snapshot is not a deleted one: an empty or
+  restored-from-old kipitid would wipe every app. kipitid keeps a tombstone of every deleted user forever (written by
+  the deletion's own trigger) and the snapshot names them in `deleted`; the app deletes those and no one else. A
+  user absent and not tombstoned only has their app sessions ended, and the app logs it. Friendships, which carry no
+  data of their own, are replaced by the snapshot's.
 
 Decided (the avatar, language and registration points stay open):
 

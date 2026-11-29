@@ -217,6 +217,22 @@ func TestSnapshotFriendships(t *testing.T) {
 	}
 }
 
+// A snapshot names the deleted, kept forever, so an app deletes them and only them: one missing from it is not gone.
+func TestSnapshotDeleted(t *testing.T) {
+	s := newStore(t)
+	ana, bo := user(t, s, "ana@b.c"), user(t, s, "bo@b.c")
+	snap, err := s.Snapshot(ctx)
+	if err != nil || snap.Deleted == nil || len(snap.Deleted) != 0 {
+		t.Fatalf("nobody deleted: %+v, %v", snap.Deleted, err)
+	}
+	must(t, s.DeleteUser(ctx, bo.ID))
+	must(t, s.PruneEvents(ctx, time.Now().Add(time.Hour)))
+	snap, err = s.Snapshot(ctx)
+	if err != nil || len(snap.Deleted) != 1 || snap.Deleted[0] != bo.ID || len(snap.Users) != 1 || snap.Users[0].ID != ana.ID {
+		t.Errorf("deleted = %+v, users %d, %v", snap.Deleted, len(snap.Users), err)
+	}
+}
+
 func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
