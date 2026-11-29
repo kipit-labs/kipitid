@@ -98,12 +98,22 @@ func TestExternalSignIn(t *testing.T) {
 	is(t, "another browser", err, ErrExternalExpired)
 	_, err = e.finish(t, st)
 	is(t, "tried in another browser first", err, ErrExternalExpired)
+	if ev := e.lastEvent(); ev.Kind != domain.AuditExternalRefused || ev.Detail != "external_expired" {
+		t.Errorf("audit %+v", ev)
+	}
+
+	// A state kipitid doesn't know (made up, empty, or too late) isn't audited: anyone can send one.
+	n := len(e.repos.audit)
 	st = e.start(t, e.link.ID, "/", false)
 	e.clock.advance(externalFlowTTL)
 	_, err = e.finish(t, st)
 	is(t, "too late", err, ErrExternalExpired)
-	if ev := e.lastEvent(); ev.Kind != domain.AuditExternalRefused || ev.Detail != "external_expired" {
-		t.Errorf("audit %+v", ev)
+	for _, state := range []string{"", "made-up"} {
+		_, err = e.svc.FinishExternal(ctx, state, url.Values{"state": {state}})
+		is(t, "state "+state, err, ErrExternalExpired)
+	}
+	if len(e.repos.audit) != n {
+		t.Errorf("audited %v", e.repos.kinds()[n:])
 	}
 }
 

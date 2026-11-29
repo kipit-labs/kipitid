@@ -137,8 +137,8 @@ func (s *Service) startExternal(ctx context.Context, f externalFlow) (ExternalSt
 func (s *Service) FinishExternal(ctx context.Context, cookieState string, response url.Values) (ExternalDone, error) {
 	state := response.Get("state")
 	f, _, ok := s.externals.take(hashToken(state))
-	if !ok || state == "" {
-		return ExternalDone{Page: "/", Next: "/"}, s.refused(ctx, "", "", ErrExternalExpired)
+	if !ok || state == "" { // anyone can send one: not audited, the callback's limiter counts it
+		return ExternalDone{Page: "/", Next: "/"}, ErrExternalExpired
 	}
 	done := ExternalDone{Page: f.page, Next: "/"}
 	if f.purpose == extSignIn {
