@@ -31,6 +31,15 @@ describe("ProfileHeader", () => {
     expect(screen.getByText(text)).toBeInTheDocument();
   });
 
+  it.each([
+    [false, true],
+    [true, false],
+    [undefined, false],
+  ])("says when they haven't joined the app yet: joined %s", (joined, shown) => {
+    renderSocial(<ProfileHeader profile={profile({ user: { id: "ana", name: "Ana", joined } })} />, { appName: "kipitfit" });
+    expect(screen.queryByText("Not on kipitfit yet") !== null).toBe(shown);
+  });
+
   it("takes the page's heading level and the app's display names", () => {
     renderSocial(<ProfileHeader profile={profile({ user: { id: "ana", name: "" } })} headingLevel={1} />, {
       displayName: (p) => p.name || `hiker ${p.id}`,

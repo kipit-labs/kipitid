@@ -61,6 +61,13 @@ export function useNamed() {
   return (p: Person): Person => ({ ...p, name: displayName ? displayName(p) : p.name || t("person.noName") });
 }
 
+/** "Not on <appName> yet" for a person of the world who hasn't joined the app, else undefined: for the app's pickers too. */
+export function useNotJoined() {
+  const { t } = useTranslation("social");
+  const { appName } = useSocial();
+  return (p: Person): string | undefined => (p.joined === false ? t("person.notJoined", { app: appName }) : undefined);
+}
+
 /** The app's fetcher, else the package's. */
 export function useRequest() {
   return useSocial().fetcher ?? request;

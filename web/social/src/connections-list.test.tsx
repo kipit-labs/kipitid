@@ -31,6 +31,24 @@ describe("ConnectionsList", () => {
     expect(within(friends).getByRole("link", { name: /Unnamed hiker/ })).toHaveAttribute("href", "/u/cy");
   });
 
+  it.each([
+    ["en", "Not on kipitrek yet"],
+    ["fr", "Pas encore sur kipitrek"],
+  ])("says who hasn't joined the app yet (%s)", async (lng, text) => {
+    mockApi({
+      "GET /api/social/connections": {
+        json: {
+          friends: [{ id: "bo", name: "Bo", joined: false }, { id: "cy", name: "Cy", joined: true }, { id: "di", name: "Di" }],
+          incoming: [{ id: "ana", name: "Ana", joined: false }],
+          outgoing: [],
+        },
+      },
+    });
+    renderSocial(<ConnectionsList />, {}, lng);
+    const items = await screen.findAllByRole("listitem");
+    expect(items.map((li) => within(li).queryByText(text) !== null)).toEqual([true, true, false, false]);
+  });
+
   it("says when there are no friends, and hides empty request lists", async () => {
     mockApi({ "GET /api/social/connections": { json: { friends: [], incoming: [], outgoing: [] } } });
     renderSocial(<ConnectionsList />, {}, "fr");
