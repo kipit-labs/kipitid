@@ -1,0 +1,95 @@
+package auth
+
+import (
+	"net/url"
+	"strings"
+	"testing"
+)
+
+// tokenOf is the token of a link the service handed out.
+func tokenOf(t *testing.T, link string) string {
+	t.Helper()
+	u, err := url.Parse(link)
+	if err != nil || u.Query().Get("token") == "" || !strings.HasPrefix(link, "https://id.example/") {
+		t.Fatalf("link %q", link)
+	}
+	return u.Query().Get("token")
+}
+
+func TestInvites(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	admin := e.admin(t)
+	_, err := e.svc.CreateInvite(ctx, admin, "nope", false)
+	is(t, "bad email", err, ErrInvalidEmail)
+	_, err = e.svc.CreateInvite(ctx, admin, "admin@example.com", false)
+	is(t, "taken", err, ErrEmailTaken)
+	inv, err := e.svc.CreateInvite(ctx, admin, " Ana@B.c", true)
+	if err != nil || inv.Email != "ana@b.c" || inv.EmailSent || !strings.Contains(inv.Link, "/invite?token=") {
+		t.Fatalf("invite = %+v, %v", inv, err)
+	}
+	if list, _ := e.svc.ListInvites(ctx, admin); len(list) != 1 || list[0].ID != inv.ID {
+		t.Fatalf("invites = %+v", list)
+	}
+	_, _, err = e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), "Ana", "short")
+	is(t, "short password", err, errPasswordShort)
+	ana, token, err := e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), " Ana ", pw)
+	if err != nil || ana.Email != "ana@b.c" || ana.Name != "Ana" || ana.IsAdmin() || token == "" {
+		t.Fatalf("accept = %+v, %v", ana, err)
+	}
+	_, _, err = e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), "Eve", pw)
+	is(t, "twice", err, ErrInvalidInvite)
+	if list, _ := e.svc.ListInvites(ctx, admin); len(list) != 0 {
+		t.Errorf("used invite listed: %+v", list)
+	}
+
+	_, err = e.svc.CreateInvite(ctx, ana, "bo@b.c", false)
+	is(t, "member invites", err, ErrNotAdmin)
+	_, err = e.svc.ListInvites(ctx, ana)
+	is(t, "member lists", err, ErrNotAdmin)
+	is(t, "member revokes", e.svc.DeleteInvite(ctx, ana, inv.ID), ErrNotAdmin)
+
+	bo, _ := e.svc.CreateInvite(ctx, admin, "bo@b.c", false)
+	if err := e.svc.DeleteInvite(ctx, admin, bo.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = e.svc.AcceptInvite(ctx, tokenOf(t, bo.Link), "Bo", pw)
+	is(t, "revoked", err, ErrInvalidInvite)
+
+	cy, _ := e.svc.CreateInvite(ctx, admin, "cy@b.c", false)
+	e.clock.advance(InviteTTL)
+	_, _, err = e.svc.AcceptInvite(ctx, tokenOf(t, cy.Link), "Cy", pw)
+	is(t, "expired", err, ErrInvalidInvite)
+
+	// Two invites for one email: the second to be used finds the email taken.
+	d1, _ := e.svc.CreateInvite(ctx, admin, "di@b.c", false)
+	d2, _ := e.svc.CreateInvite(ctx, admin, "di@b.c", false)
+	e.member(t, admin, "ed@b.c", "Ed")
+	if _, _, err := e.svc.AcceptInvite(ctx, tokenOf(t, d1.Link), "Di", pw); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = e.svc.AcceptInvite(ctx, tokenOf(t, d2.Link), "Di", pw)
+	is(t, "email taken since", err, ErrEmailTaken)
+}
+
+// With a mail server, an invite goes by email in the inviting admin's language; a failed send still gives the link.
+func TestInviteEmail(t *testing.T) {
+	e := newEnv(t, true, Options{})
+	admin := e.admin(t)
+	lang := "fr"
+	admin, _ = e.svc.UpdateMe(ctx, admin, Profile{Language: &lang})
+	inv, err := e.svc.CreateInvite(ctx, admin, "ana@b.c", true)
+	if err != nil || !inv.EmailSent || len(e.mailer.sent) != 1 {
+		t.Fatalf("invite = %+v, %v, sent %v", inv, err, e.mailer.sent)
+	}
+	if m := e.mailer.sent[0]; m.to != "ana@b.c" || m.subject != "Vous êtes invité sur kipitid" || !strings.Contains(m.body, inv.Link) {
+		t.Errorf("mail = %+v", m)
+	}
+	if inv, _ := e.svc.CreateInvite(ctx, admin, "bo@b.c", false); inv.EmailSent {
+		t.Error("emailed without send")
+	}
+	e.mailer.failing = true
+	inv, err = e.svc.CreateInvite(ctx, admin, "cy@b.c", true)
+	if err != nil || inv.EmailSent || inv.Link == "" {
+		t.Errorf("failed send = %+v, %v", inv, err)
+	}
+}

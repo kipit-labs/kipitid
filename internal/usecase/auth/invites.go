@@ -1,0 +1,89 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"net/url"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
+)
+
+// InviteLink is a new invite with the link to hand to the person; the link can't be shown again (only its hash is
+// stored). EmailSent is whether it was also emailed.
+type InviteLink struct {
+	domain.Invite
+	Link      string `json:"link"`
+	EmailSent bool   `json:"emailSent"`
+}
+
+// CreateInvite makes a link to join with email, mailing it when send is set and the server sends email.
+func (s *Service) CreateInvite(ctx context.Context, me domain.User, email string, send bool) (InviteLink, error) {
+	if !me.IsAdmin() {
+		return InviteLink{}, ErrNotAdmin
+	}
+	email, err := normalizeEmail(email)
+	if err != nil {
+		return InviteLink{}, err
+	}
+	if _, err := s.repos.GetUserByEmail(ctx, email); err == nil {
+		return InviteLink{}, ErrEmailTaken
+	} else if !errors.Is(err, domain.ErrNotFound) {
+		return InviteLink{}, err
+	}
+	token := randomToken(32)
+	i, err := s.repos.CreateInvite(ctx, domain.Invite{TokenHash: hashToken(token), Email: email, CreatedBy: me.ID,
+		ExpiresAt: s.now().Add(InviteTTL)})
+	if err != nil {
+		return InviteLink{}, err
+	}
+	out := InviteLink{Invite: i, Link: s.opts.AppURL + "/invite?token=" + url.QueryEscape(token)}
+	// Until they pick one, invitees get the language of the admin inviting them.
+	out.EmailSent = send && s.mail(ctx, email, emailsIn(me.Language).invite, out.Link)
+	return out, nil
+}
+
+func (s *Service) ListInvites(ctx context.Context, me domain.User) ([]domain.Invite, error) {
+	if !me.IsAdmin() {
+		return nil, ErrNotAdmin
+	}
+	return s.repos.ListInvites(ctx)
+}
+
+func (s *Service) DeleteInvite(ctx context.Context, me domain.User, id string) error {
+	if !me.IsAdmin() {
+		return ErrNotAdmin
+	}
+	return s.repos.DeleteInvite(ctx, id)
+}
+
+// AcceptInvite creates the invited account and returns it with a session token.
+func (s *Service) AcceptInvite(ctx context.Context, token, name, password string) (domain.User, string, error) {
+	u, err := s.newUser("", name, password)
+	if err != nil {
+		return domain.User{}, "", err
+	}
+	u, err = s.repos.AcceptInvite(ctx, hashToken(token), u)
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		return domain.User{}, "", ErrInvalidInvite
+	case errors.Is(err, domain.ErrConflict): // the email got an account since
+		return domain.User{}, "", ErrEmailTaken
+	case err != nil:
+		return domain.User{}, "", err
+	}
+	session, err := s.newSession(ctx, u.ID)
+	return u, session, err
+}
+
+// mail sends e with link to an address, reporting whether it went; a failure is logged, the link still works.
+func (s *Service) mail(ctx context.Context, to string, e email, link string) bool {
+	if s.mailer == nil {
+		return false
+	}
+	subject, body := e.render(link)
+	if err := s.mailer.Send(ctx, to, subject, body); err != nil {
+		s.log.Error("send email", "subject", subject, "err", err)
+		return false
+	}
+	return true
+}

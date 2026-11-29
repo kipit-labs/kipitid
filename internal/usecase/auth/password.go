@@ -1,0 +1,137 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"time"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
+)
+
+// ChangePassword replaces the signed-in user's password once they give the current one, and signs out their other
+// sessions.
+func (s *Service) ChangePassword(ctx context.Context, me domain.User, current domain.Session, old, password string) error {
+	if s.hasher.Compare(me.PasswordHash, old) != nil {
+		return ErrWrongPassword
+	}
+	if err := s.setPassword(ctx, me.ID, password, current.TokenHash); err != nil {
+		return err
+	}
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditPasswordChanged, Email: me.Email})
+	return nil
+}
+
+// RequestPasswordReset emails a reset link to the account, if there is one. Unknown and banned emails succeed
+// silently, so the form tells nothing of who has an account. Without a mail server it fails with ErrEmailDisabled:
+// an admin hands out the link instead.
+func (s *Service) RequestPasswordReset(ctx context.Context, email string) error {
+	if s.mailer == nil {
+		return ErrEmailDisabled
+	}
+	email, err := normalizeEmail(email)
+	if err != nil {
+		return err
+	}
+	u, err := s.repos.GetUserByEmail(ctx, email)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	if err != nil || u.BannedAt != nil {
+		return err
+	}
+	prev, err := s.repos.GetReset(ctx, u.ID)
+	if err == nil && s.now().Before(prev.CreatedAt.Add(resetCooldown)) {
+		return nil
+	}
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+	link, err := s.issueReset(ctx, u.ID, ResetTTL)
+	if err != nil {
+		return err
+	}
+	subject, body := emailsIn(u.Language).passwordReset.render(link)
+	if err := s.mailer.Send(ctx, u.Email, subject, body); err != nil {
+		// An undelivered link must not hold the cooldown.
+		_ = s.repos.DeleteResets(context.WithoutCancel(ctx), u.ID)
+		return err
+	}
+	return nil
+}
+
+// PasswordLink is, for an admin, a link where user id chooses a new password, which is how people who forgot theirs
+// get back in without email. It is emailed when send is set and the server sends email.
+func (s *Service) PasswordLink(ctx context.Context, me domain.User, id string, send bool) (link string, emailed bool, err error) {
+	if !me.IsAdmin() {
+		return "", false, ErrNotAdmin
+	}
+	u, err := s.repos.GetUser(ctx, id)
+	if err != nil {
+		return "", false, err
+	}
+	if u.BannedAt != nil {
+		return "", false, ErrBannedUser
+	}
+	if link, err = s.issueReset(ctx, u.ID, AdminResetTTL); err != nil {
+		return "", false, err
+	}
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditPasswordLink, Email: u.Email, Actor: me.Email})
+	return link, send && s.mail(ctx, u.Email, emailsIn(u.Language).adminReset, link), nil
+}
+
+// issueReset stores a new reset token for the user, replacing any earlier one, and returns its link.
+func (s *Service) issueReset(ctx context.Context, userID string, ttl time.Duration) (string, error) {
+	token, now := randomToken(32), s.now()
+	if err := s.repos.ReplaceReset(ctx, domain.PasswordReset{TokenHash: hashToken(token), UserID: userID, CreatedAt: now, ExpiresAt: now.Add(ttl)}); err != nil {
+		return "", err
+	}
+	return s.opts.AppURL + "/reset-password?token=" + url.QueryEscape(token), nil
+}
+
+// ResetPassword consumes a reset link, sets the new password, signs out every session and signs the user in.
+func (s *Service) ResetPassword(ctx context.Context, token, password string) (domain.User, string, error) {
+	// Checked first, so a rejected password doesn't burn the link.
+	if err := checkPassword(password); err != nil {
+		return domain.User{}, "", err
+	}
+	r, err := s.repos.ConsumeReset(ctx, hashToken(token))
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.User{}, "", ErrInvalidReset
+	}
+	if err != nil {
+		return domain.User{}, "", err
+	}
+	u, err := s.repos.GetUser(ctx, r.UserID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.User{}, "", ErrInvalidReset
+	}
+	if err != nil {
+		return domain.User{}, "", err
+	}
+	if u.BannedAt != nil {
+		return domain.User{}, "", banned(u.BanReason)
+	}
+	if err := s.setPassword(ctx, u.ID, password, ""); err != nil {
+		return domain.User{}, "", err
+	}
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditPasswordReset, Email: u.Email})
+	session, err := s.newSession(ctx, u.ID)
+	return u, session, err
+}
+
+// setPassword stores a new password and signs out every session but keep's ("" for all), so whoever knew the old
+// one is out; pending reset links die with it.
+func (s *Service) setPassword(ctx context.Context, userID, password, keep string) error {
+	hash, err := s.hash(password)
+	if err != nil {
+		return err
+	}
+	if err := s.repos.UpdatePassword(ctx, userID, hash); err != nil {
+		return err
+	}
+	if err := s.repos.DeleteUserSessions(ctx, userID, keep); err != nil {
+		return err
+	}
+	return s.repos.DeleteResets(ctx, userID)
+}

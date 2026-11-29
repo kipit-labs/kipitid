@@ -1,0 +1,285 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
+)
+
+const pw = "correct horse"
+
+type env struct {
+	svc    *Service
+	repos  *fakeRepos
+	clock  *clock
+	mailer *fakeMailer
+}
+
+// newEnv builds the service on fakes; mail on or off.
+func newEnv(t *testing.T, mail bool, opts Options) *env {
+	t.Helper()
+	c := newClock()
+	repos := newFakeRepos(c.now)
+	e := &env{repos: repos, clock: c, mailer: &fakeMailer{}}
+	var m domain.Mailer
+	if mail {
+		m = e.mailer
+	}
+	if opts.SetupToken == "" {
+		opts.SetupToken = "setup"
+	}
+	opts.AppURL = "https://id.example/"
+	e.svc = NewService(repos, fakeHasher{}, m, opts, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	e.svc.now = c.now
+	if err := e.svc.InitAuth(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+var ctx = domain.WithClient(context.Background(), domain.Client{UserAgent: "Firefox", IP: "192.0.2.1"})
+
+func (e *env) admin(t *testing.T) domain.User {
+	t.Helper()
+	u, _, err := e.svc.Setup(ctx, "setup", "Admin@Example.com ", "Admin", pw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+// member creates an account through an invite and returns it with its session token.
+func (e *env) member(t *testing.T, admin domain.User, email, name string) (domain.User, string) {
+	t.Helper()
+	inv, err := e.svc.CreateInvite(ctx, admin, email, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, token, err := e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), name, pw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u, token
+}
+
+func is(t *testing.T, what string, err, want error) {
+	t.Helper()
+	if !errors.Is(err, want) {
+		t.Fatalf("%s: err = %v, want %v", what, err, want)
+	}
+}
+
+func TestSetup(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	st, _ := e.svc.AuthState(ctx, "")
+	if !st.SetupRequired || st.RegistrationOpen || st.EmailEnabled {
+		t.Fatalf("fresh state = %+v", st)
+	}
+	_, _, err := e.svc.Setup(ctx, "wrong", "a@b.c", "", pw)
+	is(t, "wrong token", err, ErrWrongSetupToken)
+	_, _, err = e.svc.Setup(ctx, "setup", "a@b.c", "", "short")
+	is(t, "short password", err, errPasswordShort)
+	_, _, err = e.svc.Setup(ctx, "setup", "a@b.c", "", string(make([]byte, 73))+"aaaaaaaaaa")
+	is(t, "long password", err, errPasswordLong)
+	_, _, err = e.svc.Setup(ctx, "setup", "not an email", "", pw)
+	is(t, "bad email", err, ErrInvalidEmail)
+	_, _, err = e.svc.Setup(ctx, "setup", "a@b.c", string(make([]rune, 81)), pw)
+	is(t, "long name", err, ErrNameTooLong)
+	u := e.admin(t)
+	if !u.IsAdmin() || u.Email != "admin@example.com" {
+		t.Fatalf("admin = %+v", u)
+	}
+	_, _, err = e.svc.Setup(ctx, "setup", "b@b.c", "", pw)
+	is(t, "second setup", err, ErrSetupDone)
+	if st, _ := e.svc.AuthState(ctx, ""); st.SetupRequired || st.User != nil {
+		t.Fatalf("state after setup = %+v", st)
+	}
+	if !slices.Equal(e.repos.kinds(), []domain.AuditKind{domain.AuditSetup}) {
+		t.Errorf("audit = %v", e.repos.kinds())
+	}
+}
+
+// A configured token survives restarts; with none, a random one is made and logged.
+func TestInitAuthRandomToken(t *testing.T) {
+	c := newClock()
+	svc := NewService(newFakeRepos(c.now), fakeHasher{}, nil, Options{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err := svc.InitAuth(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(svc.setupToken) < 20 {
+		t.Errorf("setup token %q", svc.setupToken)
+	}
+}
+
+func TestRegister(t *testing.T) {
+	closed := newEnv(t, false, Options{})
+	closed.admin(t)
+	_, _, err := closed.svc.Register(ctx, "zoe@b.c", "Zoé", pw)
+	is(t, "closed", err, ErrRegistrationClosed)
+
+	open := newEnv(t, false, Options{Registration: true})
+	_, _, err = open.svc.Register(ctx, "zoe@b.c", "Zoé", pw)
+	is(t, "before setup", err, ErrRegistrationClosed)
+	open.admin(t)
+	if st, _ := open.svc.AuthState(ctx, ""); !st.RegistrationOpen {
+		t.Error("registration closed with it on")
+	}
+	_, _, err = open.svc.Register(ctx, "bad", "Zoé", pw)
+	is(t, "bad email", err, ErrInvalidEmail)
+	_, _, err = open.svc.Register(ctx, "zoe@b.c", "Zoé", "short")
+	is(t, "short", err, errPasswordShort)
+	u, token, err := open.svc.Register(ctx, "Zoe@b.c", "Zoé", pw)
+	if err != nil || u.IsAdmin() || u.Email != "zoe@b.c" {
+		t.Fatalf("register = %+v, %v", u, err)
+	}
+	if got, _, err := open.svc.Authenticate(ctx, token); err != nil || got.ID != u.ID {
+		t.Fatalf("session = %+v, %v", got, err)
+	}
+	_, _, err = open.svc.Register(ctx, "zoe@b.c", "Eve", pw)
+	is(t, "twice", err, ErrEmailTaken)
+}
+
+func TestLogin(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	e.admin(t)
+	_, _, err := e.svc.Login(ctx, "admin@example.com", "wrong password")
+	is(t, "bad password", err, ErrWrongCredentials)
+	_, _, err = e.svc.Login(ctx, "nobody@example.com", pw)
+	is(t, "unknown user", err, ErrWrongCredentials)
+	u, token, err := e.svc.Login(ctx, " ADMIN@example.com", pw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, sess, err := e.svc.Authenticate(ctx, token)
+	if err != nil || got.ID != u.ID {
+		t.Fatalf("Authenticate = %+v, %v", got, err)
+	}
+	if sess.UserAgent != "Firefox" || sess.IP != "192.0.2.1" || sess.ID == "" {
+		t.Errorf("session = %+v, want the client's", sess)
+	}
+	if err := e.svc.Logout(ctx, token); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = e.svc.Authenticate(ctx, token)
+	is(t, "after logout", err, ErrSignedOut)
+	_, _, err = e.svc.Authenticate(ctx, "")
+	is(t, "no token", err, ErrSignedOut)
+	if err := e.svc.Logout(ctx, ""); err != nil {
+		t.Error(err)
+	}
+	want := []domain.AuditKind{domain.AuditSetup, domain.AuditSignInFailed, domain.AuditSignInFailed, domain.AuditSignIn}
+	if !slices.Equal(e.repos.kinds(), want) {
+		t.Errorf("audit = %v, want %v", e.repos.kinds(), want)
+	}
+	if ev := e.repos.audit[2]; ev.Email != "nobody@example.com" || ev.IP != "192.0.2.1" || ev.UserAgent != "Firefox" {
+		t.Errorf("failed sign-in event = %+v", ev)
+	}
+}
+
+// Five wrong passwords lock the account for anyone, the right password included, until the window passes; unknown
+// emails lock the same, so the lock tells nothing. A sign-in starts the count again.
+func TestLockout(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	e.admin(t)
+	for _, email := range []string{"admin@example.com", "nobody@example.com"} {
+		for range maxFailures {
+			_, _, err := e.svc.Login(ctx, email, "wrong password")
+			is(t, "failure", err, ErrWrongCredentials)
+			e.clock.advance(time.Minute)
+		}
+		_, _, err := e.svc.Login(ctx, email, pw)
+		is(t, email+" locked", err, ErrLocked)
+	}
+	// The admin's failures were at minutes 0 to 4; it is minute 10.
+	e.clock.advance(4 * time.Minute)
+	_, _, err := e.svc.Login(ctx, "admin@example.com", pw)
+	is(t, "still locked: five failures in the last 15 minutes", err, ErrLocked)
+	e.clock.advance(2 * time.Minute)
+	if _, _, err := e.svc.Login(ctx, "admin@example.com", pw); err != nil {
+		t.Fatalf("after the window: %v", err)
+	}
+	_, _, err = e.svc.Login(ctx, "admin@example.com", "wrong password")
+	is(t, "count starts again", err, ErrWrongCredentials)
+	if _, _, err := e.svc.Login(ctx, "admin@example.com", pw); err != nil {
+		t.Fatalf("one failure after a sign-in: %v", err)
+	}
+}
+
+func TestAuthenticateTouches(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	e.admin(t)
+	_, token, _ := e.svc.Login(ctx, "admin@example.com", pw)
+	_, before, _ := e.svc.Authenticate(ctx, token)
+	e.clock.advance(time.Minute)
+	moved := domain.WithClient(context.Background(), domain.Client{IP: "198.51.100.7"})
+	if _, s, _ := e.svc.Authenticate(moved, token); !s.LastUsedAt.Equal(before.LastUsedAt) {
+		t.Error("touched within the interval")
+	}
+	e.clock.advance(touchInterval)
+	_, s, _ := e.svc.Authenticate(moved, token)
+	if !s.LastUsedAt.Equal(e.clock.now()) || s.IP != "198.51.100.7" {
+		t.Errorf("not touched: %+v", s)
+	}
+	e.clock.advance(SessionTTL)
+	_, _, err := e.svc.Authenticate(ctx, token)
+	is(t, "expired", err, ErrSignedOut)
+}
+
+func TestSessions(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	admin := e.admin(t)
+	_, phone, _ := e.svc.Login(ctx, "admin@example.com", pw)
+	e.clock.advance(time.Minute)
+	_, laptop, _ := e.svc.Login(ctx, "admin@example.com", pw)
+	_, here, _ := e.svc.Authenticate(ctx, laptop)
+	list, err := e.svc.Sessions(ctx, admin, here)
+	if err != nil || len(list) != 3 || !list[0].Current || list[1].Current {
+		t.Fatalf("sessions = %+v, %v", list, err)
+	}
+	is(t, "revoke current", e.svc.RevokeSession(ctx, admin, here, here.ID), ErrCurrentSession)
+	_, phoneSess, _ := e.svc.Authenticate(ctx, phone)
+	if err := e.svc.RevokeSession(ctx, admin, here, phoneSess.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = e.svc.Authenticate(ctx, phone)
+	is(t, "revoked", err, ErrSignedOut)
+	is(t, "revoke twice", e.svc.RevokeSession(ctx, admin, here, phoneSess.ID), domain.ErrNotFound)
+	if err := e.svc.RevokeOtherSessions(ctx, admin, here); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := e.svc.Sessions(ctx, admin, here); len(list) != 1 || !list[0].Current {
+		t.Errorf("after revoking the others: %+v", list)
+	}
+}
+
+func TestStorageErrors(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	e.admin(t)
+	e.repos.fail["FailedSignIns"] = true
+	_, _, err := e.svc.Login(ctx, "admin@example.com", pw)
+	is(t, "lock count", err, errStorage)
+	e.repos.fail = map[string]bool{"GetUserByEmail": true}
+	_, _, err = e.svc.Login(ctx, "admin@example.com", pw)
+	is(t, "user", err, errStorage)
+	e.repos.fail = map[string]bool{"CountUsers": true}
+	_, err = e.svc.AuthState(ctx, "")
+	is(t, "state", err, errStorage)
+	e.repos.fail = map[string]bool{"Record": true, "TouchSession": true}
+	_, token, err := e.svc.Login(ctx, "admin@example.com", pw)
+	if err != nil {
+		t.Fatalf("a failed audit write fails the sign-in: %v", err)
+	}
+	e.clock.advance(touchInterval)
+	if _, _, err := e.svc.Authenticate(ctx, token); err != nil {
+		t.Fatalf("a failed touch fails the request: %v", err)
+	}
+	e.repos.fail = map[string]bool{"GetSession": true}
+	_, err = e.svc.AuthState(ctx, token)
+	is(t, "session", err, errStorage)
+}

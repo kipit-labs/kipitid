@@ -1,0 +1,270 @@
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"log/slog"
+	"net/mail"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
+)
+
+// Repos is the storage the service runs on.
+type Repos interface {
+	domain.UserRepository
+	domain.SessionRepository
+	domain.InviteRepository
+	domain.ResetRepository
+	domain.AuditRepository
+}
+
+// Options are the hoster's settings.
+type Options struct {
+	// SetupToken replaces the random token the first admin needs, when set.
+	SetupToken string
+	// AppURL starts the links the service hands out.
+	AppURL string
+	// Registration lets anyone sign up once the admin exists, else only invites do.
+	Registration bool
+}
+
+// Service signs people up and in: the first admin, invites, sessions, passwords, and each user's own settings.
+type Service struct {
+	repos  Repos
+	hasher domain.PasswordHasher
+	// mailer is nil without a mail server: admins hand the links over instead.
+	mailer domain.Mailer
+	opts   Options
+	log    *slog.Logger
+	now    func() time.Time
+	// dummyHash keeps sign-in timing the same whether or not the user exists.
+	dummyHash func() string
+
+	setupMu    sync.Mutex
+	setupToken string
+}
+
+// NewService builds the service; mailer is nil when no mail server is set.
+func NewService(repos Repos, hasher domain.PasswordHasher, mailer domain.Mailer, opts Options, log *slog.Logger) *Service {
+	opts.AppURL = strings.TrimRight(opts.AppURL, "/")
+	return &Service{repos: repos, hasher: hasher, mailer: mailer, opts: opts, log: log, now: time.Now,
+		dummyHash: sync.OnceValue(func() string {
+			hash, _ := hasher.Hash("kipitid-dummy-password")
+			return hash
+		})}
+}
+
+const (
+	SessionTTL = 30 * 24 * time.Hour
+	InviteTTL  = 7 * 24 * time.Hour
+	// ResetTTL is how long an emailed reset link lasts; AdminResetTTL one an admin hands out.
+	ResetTTL      = time.Hour
+	AdminResetTTL = 24 * time.Hour
+	// resetCooldown is the least time between two reset emails to one account, so the form can't flood an inbox.
+	resetCooldown = time.Minute
+	// maxFailures wrong passwords within lockWindow lock the account until the window has passed.
+	maxFailures = 5
+	lockWindow  = 15 * time.Minute
+	// touchInterval is how stale a session's last use gets before a request records it again.
+	touchInterval      = 5 * time.Minute
+	minPasswordLength  = 10
+	maxPasswordBytes   = 72 // bcrypt ignores the rest: refuse rather than truncate
+	maxNameLength      = 80
+	maxUserAgentLength = 512
+)
+
+type AuthState struct {
+	SetupRequired bool `json:"setupRequired"`
+	// RegistrationOpen is whether the sign-up form takes new accounts.
+	RegistrationOpen bool `json:"registrationOpen"`
+	// EmailEnabled is whether the server sends email: without, people ask an admin for reset links.
+	EmailEnabled bool         `json:"emailEnabled"`
+	User         *domain.User `json:"user,omitempty"`
+}
+
+// EmailEnabled reports whether a mail server is set.
+func (s *Service) EmailEnabled() bool { return s.mailer != nil }
+
+// InitAuth creates the one-time token required to create the first admin, so whoever reaches a fresh instance
+// first can't claim it without access to the server logs.
+func (s *Service) InitAuth(ctx context.Context) error {
+	n, err := s.repos.CountUsers(ctx)
+	if err != nil || n > 0 {
+		return err
+	}
+	token := s.opts.SetupToken
+	if token == "" {
+		token = randomToken(16)
+	}
+	s.setupMu.Lock()
+	s.setupToken = token
+	s.setupMu.Unlock()
+	s.log.Warn("no admin account yet: open the app and use this setup token", "setup_token", token)
+	return nil
+}
+
+func (s *Service) AuthState(ctx context.Context, sessionToken string) (AuthState, error) {
+	n, err := s.repos.CountUsers(ctx)
+	if err != nil {
+		return AuthState{}, err
+	}
+	st := AuthState{SetupRequired: n == 0, RegistrationOpen: s.opts.Registration && n > 0, EmailEnabled: s.EmailEnabled()}
+	if n == 0 {
+		return st, nil
+	}
+	u, _, err := s.Authenticate(ctx, sessionToken)
+	if errors.Is(err, domain.ErrUnauthorized) {
+		return st, nil
+	}
+	if err != nil {
+		return AuthState{}, err
+	}
+	st.User = &u
+	return st, nil
+}
+
+// Setup creates the first admin account and returns it with a session token.
+func (s *Service) Setup(ctx context.Context, setupToken, email, name, password string) (domain.User, string, error) {
+	s.setupMu.Lock()
+	defer s.setupMu.Unlock()
+
+	if n, err := s.repos.CountUsers(ctx); err != nil {
+		return domain.User{}, "", err
+	} else if n > 0 {
+		return domain.User{}, "", ErrSetupDone
+	}
+	if s.setupToken == "" || subtle.ConstantTimeCompare([]byte(strings.TrimSpace(setupToken)), []byte(s.setupToken)) != 1 {
+		return domain.User{}, "", ErrWrongSetupToken
+	}
+	email, err := normalizeEmail(email)
+	if err != nil {
+		return domain.User{}, "", err
+	}
+	u, err := s.newUser(email, name, password)
+	if err != nil {
+		return domain.User{}, "", err
+	}
+	u.Groups = []string{domain.GroupAdmin}
+	if u, err = s.repos.CreateUser(ctx, u); err != nil {
+		return domain.User{}, "", err
+	}
+	s.setupToken = ""
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditSetup, Email: u.Email})
+	token, err := s.newSession(ctx, u.ID)
+	return u, token, err
+}
+
+// Register creates an account for anyone when registration is on, once the admin exists, and returns it with a
+// session token.
+func (s *Service) Register(ctx context.Context, email, name, password string) (domain.User, string, error) {
+	if !s.opts.Registration {
+		return domain.User{}, "", ErrRegistrationClosed
+	}
+	if n, err := s.repos.CountUsers(ctx); err != nil {
+		return domain.User{}, "", err
+	} else if n == 0 {
+		return domain.User{}, "", ErrRegistrationClosed
+	}
+	email, err := normalizeEmail(email)
+	if err != nil {
+		return domain.User{}, "", err
+	}
+	if _, err := s.repos.GetUserByEmail(ctx, email); err == nil {
+		return domain.User{}, "", ErrEmailTaken
+	} else if !errors.Is(err, domain.ErrNotFound) {
+		return domain.User{}, "", err
+	}
+	u, err := s.newUser(email, name, password)
+	if err != nil {
+		return domain.User{}, "", err
+	}
+	u, err = s.repos.CreateUser(ctx, u)
+	if errors.Is(err, domain.ErrConflict) { // signed up twice at once
+		return domain.User{}, "", ErrEmailTaken
+	}
+	if err != nil {
+		return domain.User{}, "", err
+	}
+	token, err := s.newSession(ctx, u.ID)
+	return u, token, err
+}
+
+// newUser checks name and password and hashes the password.
+func (s *Service) newUser(email, name, password string) (domain.User, error) {
+	name = strings.TrimSpace(name)
+	if utf8.RuneCountInString(name) > maxNameLength {
+		return domain.User{}, ErrNameTooLong
+	}
+	hash, err := s.hash(password)
+	if err != nil {
+		return domain.User{}, err
+	}
+	return domain.User{Email: email, Name: name, PasswordHash: hash}, nil
+}
+
+// hash checks a new password and hashes it.
+func (s *Service) hash(password string) (string, error) {
+	if err := checkPassword(password); err != nil {
+		return "", err
+	}
+	return s.hasher.Hash(password)
+}
+
+func checkPassword(p string) error {
+	if utf8.RuneCountInString(p) < minPasswordLength {
+		return errPasswordShort
+	}
+	if len(p) > maxPasswordBytes {
+		return errPasswordLong
+	}
+	return nil
+}
+
+// record writes a security event with the requesting client. A failure is logged, never the caller's: the
+// action already happened.
+func (s *Service) record(ctx context.Context, e domain.AuditEvent) {
+	c := domain.ClientFrom(ctx)
+	e.At, e.IP, e.UserAgent = s.now(), c.IP, truncate(c.UserAgent, maxUserAgentLength)
+	if err := s.repos.Record(context.WithoutCancel(ctx), e); err != nil {
+		s.log.Error("audit", "kind", e.Kind, "err", err)
+	}
+}
+
+// normalizeEmail lowercases a bare address ("a@b.c"), refusing anything else.
+func normalizeEmail(email string) (string, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if a, err := mail.ParseAddress(email); err != nil || a.Address != email {
+		return "", ErrInvalidEmail
+	}
+	return email, nil
+}
+
+func randomToken(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b) // never fails (crypto/rand panics on failure since Go 1.24)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func hashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
