@@ -16,8 +16,9 @@ their friends are. Each app keeps its own data.
 
 **Status: phase 2.** Phase 1 is done: the server runs accounts, invites, sessions, password resets, bans, admins,
 passkeys, authenticator apps (TOTP) with recovery codes, second factors required of admins, an audit log, and OpenID
-Connect for the apps. Phase 2, under way: the `client` module apps sign in with. Outside providers and the friends sync
-come next. See
+Connect for the apps. Phase 2, under way: the `client` module apps sign in with. Phase 4, kipitid's side done: the
+friendships and profiles the apps share, with an event log they sync from; the apps switch next. Outside providers
+come after. See
 [docs/design.md](docs/design.md).
 
 ## The server
@@ -191,7 +192,7 @@ KIPITID_CLIENTS='[{"id": "kipitrek", "secrets": ["…"],
 | `secrets` | the client secret, at least 32 characters; two during a rotation (add the new one, switch the app, remove the old one) |
 | `redirectURIs` | where codes go, matched exactly: `https`, or `http` on localhost |
 | `postLogoutRedirectURIs` | where signing out may send the browser back to, same rules |
-| `poke` | optional, kept for the friends sync of a later phase |
+| `poke` | optional: where kipitid POSTs an empty body after each change of people ([sync](#the-apps-sync-apiv1)); `http` or `https`, on the project network |
 
 A broken list stops kipitid at start. Unknown fields are refused, so a misspelled one doesn't silently drop a setting.
 
@@ -251,6 +252,70 @@ its backup; keep the secret key apart from it, and safe: without it the keys can
 (`docker compose exec kipitid /kipitid keys rotate`) adds a key that signs from the next token, without a restart; the
 old one stays in the JWKS for 11 minutes, until what it signed has expired. A lost or changed secret key stops
 kipitid at start: rotate, and the new key signs. Rotating the secret key itself isn't supported yet.
+
+## The apps' sync (`/api/v1`)
+
+kipitid holds the people of the world and their friendships; each app keeps a copy, from an event log it pulls.
+Apps find it by `kipitid_changes_endpoint` in the discovery document (`<issuer>/api/v1/changes`): another provider
+has none, and an app pointed at it only signs people in.
+
+Every route takes the app's client credentials, HTTP Basic `client_id:secret` (the secrets of `KIPITID_CLIENTS`,
+compared as SHA-256 in constant time). Wrong secrets count against the address in the same limiter as wrong
+passwords (10 in 15 minutes, then `429`); a request with no credentials guesses nothing and isn't counted. JSON in
+and out, `Cache-Control: no-store`; the types are the `client` module's (`client/api.go`).
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /api/v1/snapshot` | | `{epoch, cursor, users, friendships}`: everyone, as of `cursor` |
+| `GET /api/v1/changes?after={cursor}` | | `{epoch, cursor, more, events}`, 500 at most; `410 cursor_gone` when kipitid no longer has that cursor |
+| `POST /api/v1/friendships` | `{from, to}` | `{relation}`: `from` asks `to`, or accepts `to`'s request |
+| `POST /api/v1/friendships/accept` | `{from, to}` | 204: `from` accepts `to`'s request; 404 without one |
+| `DELETE /api/v1/friendships` | `{from, to}` | 204: unfriends, cancels or declines; 404 without a friendship |
+| `PATCH /api/v1/users/{subject}` | `{name?, language?, unit?, visibility?}` | the user, under the account page's rules (`invalid_unit`…) |
+| `POST /api/v1/import/friendships` | `{friendships: [{requester, addressee, accepted}]}` | `{merged}`: how many changed |
+
+`from`, `to`, `subject`, `requester` and `addressee` are subjects (the `sub` of the ID token). Acting as an unknown
+user is `404 unknown_user`, as a banned one `403 user_banned`; befriending oneself `400 self_friend`.
+
+> **Trust:** an app asserts which user acts. Any app's secret can act as any user on friendships and the profile,
+> nothing else. Fine for first-party apps in one world; before third-party apps become clients, this moves to the
+> user's own access token.
+
+**What apps learn of people:** `{subject, name, language, unit, visibility}` of everyone in the world, never an email
+(the signed-in user's own comes in their ID token).
+
+**Events**, oldest first, each with the row as it is now (`user` or `friendship`; none once it is gone, a later event
+says so). An app ignores a kind it doesn't know.
+
+| Kind | When | The app |
+|---|---|---|
+| `user.upserted` | an account is made, or its name, language, unit or visibility changes, or its ban is lifted | makes or updates its row for that person, signed in there yet or not |
+| `user.deleted` | an account is deleted | deletes the user and their data |
+| `user.banned` | an account is banned | ends their sessions |
+| `user.sessions_revoked` | a kipitid session ends on purpose: a sign-out (from kipitid or an app), signing out other sessions, a new password, a first second factor | ends their sessions (all of that person's: kipitid's ID tokens carry no session id yet) |
+| `friendship.upserted` | a request, or its acceptance | writes `{requester, addressee, accepted, createdAt, acceptedAt?}` |
+| `friendship.deleted` | unfriended, cancelled, declined, or one side deleted | deletes the pair, either way round |
+
+An event is written in the same transaction as the change it records (SQLite triggers on `users` and `friendships`,
+the store's sign-out methods for sessions), so there is no change without its event. A session that runs out (unused
+7 days, or 30 days old) ends no app session.
+
+**Cursors and epochs.** Each event's `seq` is a time in microseconds, kept strictly increasing. An app starts from a
+snapshot, then asks for the changes after its `cursor` (at once again while `more`), and keeps `epoch` and `cursor`.
+Events are kept 30 days (the newest always); an older cursor is `410`, and the app takes a snapshot again, which
+removes the users and friendships it doesn't hold, or deleted people would linger. The `epoch` is new with the
+database and whenever kipitid finds its log went back: a cursor naming no event kipitid keeps and not older than the
+oldest kept is one kipitid handed out and lost, because it was restored from a backup (seqs being times, a restored
+kipitid never hands out a seq an app already holds). That app hears `410`; every other app sees the new `epoch` on
+its next pull and takes a snapshot too. A restore is thus caught the first time any app with a newer cursor pulls,
+whatever kipitid wrote since.
+
+**Pokes.** After each change kipitid POSTs an empty body to the `poke` URL of every app that has one, and once at
+start: the app answers at once and pulls. Each app has a queue of one (a poke says only "pull", so one waiting is as
+good as many), so a slow app delays nobody else; a poke gets 5 seconds and is never retried, redirects aren't followed,
+and the app pulls on its own every 5 minutes and at start, so a lost poke only delays. A poke carries nothing, so it
+needs no signature. **SSRF:** poke URLs come from the admin's `KIPITID_CLIENTS` only, never from a request, and must
+be `http(s)`; they are meant for the project network (`http://trek:8080/...`), server to server.
 
 ## The `client` module
 
