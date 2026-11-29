@@ -2,6 +2,7 @@ package auth
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -118,4 +119,33 @@ func TestConfirmFlow(t *testing.T) {
 	is(t, "signed out meanwhile", err, ErrExternalExpired)
 	_, err = e.svc.StartConfirm(ctx, zoe, sess, "nope")
 	is(t, "unknown provider", err, domain.ErrNotFound)
+}
+
+// A reset link to an account without a password says it signs in with a provider too: the password it chooses adds a
+// way in, and whoever didn't ask knows which.
+func TestResetNamesProviders(t *testing.T) {
+	e := newExtEnv(t)
+	e.svc.mailer = e.mailer
+	zoe, _, _ := e.zoe(t)
+	const note = "This account has no password yet and signs in with Home"
+	if err := e.svc.RequestPasswordReset(ctx, zoe.Email); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.Wait()
+	if _, _, err := e.svc.PasswordLink(ctx, e.admin, zoe.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.RequestPasswordReset(ctx, e.ana.Email); err != nil { // a password already: nothing to add
+		t.Fatal(err)
+	}
+	e.svc.Wait()
+	if len(e.mailer.sent) != 3 || !strings.Contains(e.mailer.sent[0].body, note) || !strings.Contains(e.mailer.sent[1].body, note) ||
+		strings.Contains(e.mailer.sent[2].body, "no password yet") {
+		t.Errorf("sent %+v", e.mailer.sent)
+	}
+	// The identities unreadable: the link goes anyway, without them.
+	e.repos.fail["ListIdentities"] = true
+	if _, _, err := e.svc.PasswordLink(ctx, e.admin, zoe.ID); err != nil || strings.Contains(e.mailer.sent[3].body, note) {
+		t.Errorf("without identities: %v, %+v", err, e.mailer.sent[3])
+	}
 }

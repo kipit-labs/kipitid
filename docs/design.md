@@ -75,6 +75,8 @@ it with go-oidc and `golang.org/x/oauth2`, the rules are in `usecase/auth/extern
 - An app's `prompt=login` / `max_age` asks the provider for a fresh sign-in and checks its `auth_time`; kipitid
   decides it from the app's request and the browser's session, never from the browser. The session then starts at
   kipitid's now, otherwise at the provider's `auth_time` (unknown: 30 days ago).
+- For `create`, the email domain allow-list is the main defence: a provider signs in whoever it knows, so without
+  domains it makes an account for anyone it has.
 - An account without a password confirms changes to how it signs in by a fresh sign-in at one of its identities
   (kipitiny's `confirmSSO`), recorded on the session (`confirmed_at`, 15 minutes), never by its session alone.
 

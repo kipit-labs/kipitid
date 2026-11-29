@@ -127,7 +127,9 @@ client. An admin adds one on the admin pages (*Providers*): a name for its butto
   password.
 - **Create accounts**: their first sign-in makes them an account, from the email the provider says is verified
   (`email_verified`), optionally only for listed email domains. Never by linking to an existing account with that
-  email (`external_email_taken`): its owner signs in and links the provider instead.
+  email (`external_email_taken`): its owner signs in and links the provider instead. **The email domains are what
+  keeps strangers out**: with none listed, anyone the provider signs in gets an account (fine for a family's own
+  Authentik, not for Google). List the domains you own, or keep the provider link-only.
 
 How it holds:
 
@@ -160,7 +162,8 @@ How it holds:
   through one turned off or on, identity linked or unlinked, sign-in through a provider (`sign_in`, detail `ext <provider>`) and refusal
   (`external_refused`, detail `<provider>: <code>`) is audited.
 - An account made by a provider has no password: it signs in with the provider. *Forgot your password?* (or an
-  admin's password link) gives it one.
+  admin's password link) gives it one; that email says which providers the account signs in with, and the account
+  page lists them, so a password nobody asked for doesn't go unseen.
 
 #### Confirming without a password
 

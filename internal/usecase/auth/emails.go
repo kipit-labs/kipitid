@@ -1,6 +1,9 @@
 package auth
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // email is a message template; %s in body is where the link goes.
 type email struct {
@@ -9,6 +12,8 @@ type email struct {
 
 type emailSet struct {
 	passwordReset, adminReset, invite email
+	// signsInWith ends a reset email to an account without a password; %s is its providers.
+	signsInWith string
 }
 
 // emails holds every email kipitid sends, per language.
@@ -36,6 +41,7 @@ Choose a password to finish creating your account:
 
 The link expires in 7 days.
 `},
+		signsInWith: "\nThis account has no password yet and signs in with %s: a password adds a way in, it doesn't replace it.\n",
 	},
 	"fr": {
 		passwordReset: email{"Réinitialisez votre mot de passe", `Quelqu'un a demandé à réinitialiser le mot de passe de votre compte kipitid.
@@ -60,6 +66,7 @@ Choisissez un mot de passe pour finir de créer votre compte :
 
 Le lien expire dans 7 jours.
 `},
+		signsInWith: "\nCe compte n'a pas encore de mot de passe et se connecte avec %s : un mot de passe ajoute un moyen d'entrer, il ne le remplace pas.\n",
 	},
 }
 
@@ -74,4 +81,12 @@ func emailsIn(lang string) emailSet {
 // render fills in the link.
 func (e email) render(link string) (subject, body string) {
 	return e.subject, fmt.Sprintf(e.body, link)
+}
+
+// withProviders adds to a reset email's body the providers an account without a password signs in with, if any.
+func (set emailSet) withProviders(body string, providers []string) string {
+	if len(providers) == 0 {
+		return body
+	}
+	return body + fmt.Sprintf(set.signsInWith, strings.Join(providers, ", "))
 }
