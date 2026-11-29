@@ -1,5 +1,5 @@
 import { Trash2 } from "lucide-react";
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "@kipit-labs/kipitidy/button";
@@ -21,10 +21,14 @@ export type CommentsPanelProps = {
   ownerId: string;
   /** The section's anchor: reached through #<id>, the page scrolls to it once drawn. */
   id?: string;
+  /** No card and no title, to sit in the app's own container (a floating panel). */
+  plain?: boolean;
+  /** On the column holding the thread and the box: give it a height and the thread scrolls above a fixed box. */
+  className?: string;
 };
 
 /** An item's comments, oldest first, and a box to add one. */
-export function CommentsPanel({ path, ownerId, id = "comments" }: CommentsPanelProps) {
+export function CommentsPanel({ path, ownerId, id = "comments", plain, className }: CommentsPanelProps) {
   const { t } = useTranslation("social");
   const { viewerId, signInHref, appName } = useSocial();
   const errorMessage = useErrorMessage();
@@ -34,24 +38,33 @@ export function CommentsPanel({ path, ownerId, id = "comments" }: CommentsPanelP
   useEffect(() => {
     if (location.hash === `#${id}`) document.getElementById(id)?.scrollIntoView();
   }, [id]);
+  // Show the newest comment, once loaded and after each post; scrolls the thread only, never the page.
+  const thread = useRef<HTMLDivElement>(null);
+  const count = comments.data?.length;
+  useEffect(() => {
+    const el = thread.current;
+    if (el && count) el.scrollTo?.({ top: el.scrollHeight });
+  }, [count]);
 
-  return (
-    <Section id={id} title={t("comments.title")}>
-      {comments.isPending ? (
-        <Loading className="py-4" />
-      ) : comments.isError ? (
-        <p role="alert" className="text-sm text-destructive">
-          {errorMessage(comments.error)}
-        </p>
-      ) : comments.data.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("comments.none")}</p>
-      ) : (
-        <ul className="space-y-3" aria-label={t("comments.title")}>
-          {comments.data.map((c) => (
-            <CommentRow key={c.id} comment={c} path={path} ownerId={ownerId} />
-          ))}
-        </ul>
-      )}
+  const column = (
+    <div id={plain ? id : undefined} className={["flex min-h-0 flex-col gap-4", className].filter(Boolean).join(" ")}>
+      <div ref={thread} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {comments.isPending ? (
+          <Loading className="py-4" />
+        ) : comments.isError ? (
+          <p role="alert" className="text-sm text-destructive">
+            {errorMessage(comments.error)}
+          </p>
+        ) : comments.data.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t("comments.none")}</p>
+        ) : (
+          <ul className="space-y-3" aria-label={t("comments.title")}>
+            {comments.data.map((c) => (
+              <CommentRow key={c.id} comment={c} path={path} ownerId={ownerId} />
+            ))}
+          </ul>
+        )}
+      </div>
       {viewerId !== undefined ? (
         <Composer path={path} />
       ) : (
@@ -61,6 +74,12 @@ export function CommentsPanel({ path, ownerId, id = "comments" }: CommentsPanelP
           </a>
         )
       )}
+    </div>
+  );
+  if (plain) return column;
+  return (
+    <Section id={id} title={t("comments.title")}>
+      {column}
     </Section>
   );
 }
