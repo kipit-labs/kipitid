@@ -1,6 +1,6 @@
 # @kipit-labs/social
 
-The friends, kudos and comments UI on those routes, in `web/social/`: React components, TanStack Query hooks and an
+The friends, kudos and comments UI on the shared `/api/social/*` routes: React components, TanStack Query hooks and an
 `en`/`fr` catalog. No router and no app wording: the app brings its links and its pages around them.
 
 ```sh
