@@ -180,6 +180,25 @@ func TestAuthorizeRefused(t *testing.T) {
 	}
 }
 
+// Tokens go only where they don't leak: never in a URL (logs, Referer), and only the code grant is served.
+func TestRefusedBeforeOP(t *testing.T) {
+	h, _ := newHandler(t, "")
+	if w := get(h, "/oidc/userinfo?access_token=leaked", nil); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid_request") {
+		t.Errorf("an access token in the query: %d %s", w.Code, w.Body)
+	}
+	for _, grant := range []string{"refresh_token", "client_credentials", "password", "urn:ietf:params:oauth:grant-type:jwt-bearer",
+		"urn:ietf:params:oauth:grant-type:token-exchange", "urn:ietf:params:oauth:grant-type:device_code"} {
+		r := httptest.NewRequest("POST", "/oidc/token", strings.NewReader(url.Values{"grant_type": {grant}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.SetBasicAuth("trek", trek.Secrets[0])
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"unsupported_grant_type"`) {
+			t.Errorf("grant %q: %d %s", grant, w.Code, w.Body)
+		}
+	}
+}
+
 // What kipitid doesn't do answers so, whoever asks.
 func TestUnsupported(t *testing.T) {
 	_, svc := newHandler(t, "")
