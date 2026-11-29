@@ -2,7 +2,7 @@ BIN := bin/kipitid
 VERSION ?= dev
 # Only goes up: raise it when coverage does. COVERAGE_FLOOR is the server's, SOCIAL_COVERAGE_FLOOR the social
 # module's, CLIENT_COVERAGE_FLOOR the client module's.
-COVERAGE_FLOOR := 94.0
+COVERAGE_FLOOR := 94.3
 SOCIAL_COVERAGE_FLOOR := 90
 CLIENT_COVERAGE_FLOOR := 97.7
 GOLANGCI_LINT_VERSION := v2.15.0
