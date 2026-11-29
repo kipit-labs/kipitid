@@ -1,4 +1,4 @@
-import { expect, heading, PASSWORD, signIn, test } from "./fixtures";
+import { expect, heading, PASSWORD, signIn, test, toast } from "./fixtures";
 
 test("edits the profile, kept across reloads", async ({ page, account }) => {
   const name = page.getByRole("textbox", { name: "Name" });
@@ -42,7 +42,8 @@ test("changes the password and signs in with the new one", async ({ page, accoun
 
   await page.getByLabel("Current password").fill(PASSWORD);
   await page.getByRole("button", { name: "Change password" }).click();
-  await expect(page.getByText("Password changed.")).toBeVisible();
+  // Sign out may be under it on a phone.
+  await toast(page, "Password changed.");
   account.password = "a brand new password";
 
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
