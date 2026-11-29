@@ -4,9 +4,22 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
 )
 
-// tokenOf is the token of a link the service handed out.
+// An invite is the word of an admin: it stops working once whoever made it no longer is one.
+func TestInviteDiesWithItsAdmin(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	admin := e.admin(t)
+	bo, _ := e.member(t, admin, "bo@b.c", "Bo")
+	_ = e.svc.SetGroup(ctx, admin, bo.ID, domain.GroupAdmin, true)
+	inv, _ := e.svc.CreateInvite(ctx, e.repos.users[bo.ID], "cy@b.c", false)
+	_ = e.svc.SetGroup(ctx, admin, bo.ID, domain.GroupAdmin, false)
+	_, _, err := e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), "Cy", pw)
+	is(t, "maker no longer admin", err, ErrInvalidInvite)
+}
+
 // tokenOf is the token of a link, which it carries in the fragment: browsers never send that to a server, so it
 // stays out of access logs and Referer headers.
 func tokenOf(t *testing.T, link string) string {

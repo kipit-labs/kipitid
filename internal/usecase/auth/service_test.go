@@ -108,15 +108,25 @@ func TestSetup(t *testing.T) {
 	}
 }
 
-// A configured token survives restarts; with none, a random one is made and logged.
-func TestInitAuthRandomToken(t *testing.T) {
+// A configured token survives restarts and stays out of the logs, where whoever reads them could claim the instance;
+// with none, a random one is made and logged, the logs being then the proof of access to the server.
+func TestInitAuthToken(t *testing.T) {
 	c := newClock()
-	svc := NewService(newFakeRepos(c.now), fakeHasher{}, nil, Options{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	var logs strings.Builder
+	svc := NewService(newFakeRepos(c.now), fakeHasher{}, nil, Options{}, slog.New(slog.NewTextHandler(&logs, nil)))
 	if err := svc.InitAuth(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(svc.setupToken) < 20 {
-		t.Errorf("setup token %q", svc.setupToken)
+	if len(svc.setupToken) < 20 || !strings.Contains(logs.String(), svc.setupToken) {
+		t.Errorf("setup token %q, logs %q", svc.setupToken, logs.String())
+	}
+	logs.Reset()
+	svc = NewService(newFakeRepos(c.now), fakeHasher{}, nil, Options{SetupToken: "from-the-env"}, slog.New(slog.NewTextHandler(&logs, nil)))
+	if err := svc.InitAuth(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if svc.setupToken != "from-the-env" || strings.Contains(logs.String(), "from-the-env") || !strings.Contains(logs.String(), "KIPITID_SETUP_TOKEN") {
+		t.Errorf("setup token %q, logs %q", svc.setupToken, logs.String())
 	}
 }
 
@@ -286,6 +296,28 @@ func TestAuthenticateTouches(t *testing.T) {
 	e.clock.advance(SessionTTL)
 	_, _, err := e.svc.Authenticate(ctx, token)
 	is(t, "expired", err, ErrSignedOut)
+}
+
+// A session unused for IdleTTL is over, before its SessionTTL: a forgotten browser doesn't stay signed in a month.
+func TestIdleSession(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	admin := e.admin(t)
+	_, kept, _ := e.svc.Login(ctx, "admin@example.com", pw, "")
+	_, forgotten, _ := e.svc.Login(ctx, "admin@example.com", pw, "")
+	for e.clock.advance(IdleTTL - time.Hour); ; e.clock.advance(time.Hour) {
+		if _, _, err := e.svc.Authenticate(ctx, kept); err != nil {
+			t.Fatal(err)
+		}
+		if e.clock.now().Sub(newClock().now()) > IdleTTL {
+			break
+		}
+	}
+	_, _, err := e.svc.Authenticate(ctx, forgotten)
+	is(t, "idle", err, ErrSignedOut)
+	_, here, _ := e.svc.Authenticate(ctx, kept)
+	if list, _ := e.svc.Sessions(ctx, admin, here); len(list) != 1 {
+		t.Errorf("sessions = %+v", list)
+	}
 }
 
 func TestSessions(t *testing.T) {

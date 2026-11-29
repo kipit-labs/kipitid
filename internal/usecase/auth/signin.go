@@ -127,6 +127,10 @@ func (s *Service) Authenticate(ctx context.Context, token string) (domain.User, 
 	if u.BannedAt != nil {
 		return domain.User{}, domain.Session{}, ErrSignedOut
 	}
+	if s.now().Sub(sess.LastUsedAt) >= IdleTTL {
+		_ = s.repos.DeleteSession(ctx, sess.TokenHash)
+		return domain.User{}, domain.Session{}, ErrSignedOut
+	}
 	if now := s.now(); now.Sub(sess.LastUsedAt) >= touchInterval {
 		ip := domain.ClientFrom(ctx).IP
 		// Only informs the sessions list: not worth failing the request.
@@ -163,9 +167,11 @@ type SessionView struct {
 // Sessions lists the user's live sessions, most recently used first; current is the one asking.
 func (s *Service) Sessions(ctx context.Context, me domain.User, current domain.Session) ([]SessionView, error) {
 	list, err := s.repos.ListSessions(ctx, me.ID)
-	out := make([]SessionView, len(list))
-	for i, sess := range list {
-		out[i] = SessionView{Session: sess, Current: sess.ID == current.ID}
+	out := []SessionView{}
+	for _, sess := range list {
+		if s.now().Sub(sess.LastUsedAt) < IdleTTL { // idle ones are over, deleted on their next use
+			out = append(out, SessionView{Session: sess, Current: sess.ID == current.ID})
+		}
 	}
 	return out, err
 }

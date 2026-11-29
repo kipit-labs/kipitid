@@ -262,7 +262,8 @@ func (f *fakeRepos) ListInvites(context.Context) ([]domain.Invite, error) {
 
 func (f *fakeRepos) AcceptInvite(ctx context.Context, tokenHash string, u domain.User) (domain.User, error) {
 	for id, i := range f.invites {
-		if i.TokenHash != tokenHash || i.UsedAt != nil || !i.ExpiresAt.After(f.now()) {
+		if maker := f.users[i.CreatedBy]; i.TokenHash != tokenHash || i.UsedAt != nil || !i.ExpiresAt.After(f.now()) ||
+			!maker.IsAdmin() || maker.BannedAt != nil {
 			continue
 		}
 		u.Email, u.Groups = i.Email, nil
