@@ -121,6 +121,32 @@ func TestSyncSnapshotRevokes(t *testing.T) {
 	}
 }
 
+// A ban and its lifting reach the app from the events as from a snapshot: the user upserted with Banned, signed out.
+// A ban the app fails to keep fails the sync before signing out, and the next sync applies it again.
+func TestSyncBans(t *testing.T) {
+	e := newSyncEnv(t)
+	e.k.setUser(user("bo", "Bo"))
+	e.sync(t)
+	for _, c := range []struct {
+		banned  bool
+		failOn  string
+		revoked string
+	}{{true, "UpsertUser", "bo@08:02"}, {false, "", "bo@08:02"}, {true, "", "bo@08:02 bo@08:04"}} {
+		e.k.ban("bo", c.banned)
+		if c.failOn != "" {
+			e.app.failOn = c.failOn
+			if err := e.p.Sync(context.Background()); !errors.Is(err, errBoom) || len(e.app.revoked) != 0 {
+				t.Errorf("failing on %s: %v, revoked %v", c.failOn, err, e.app.revoked)
+			}
+			e.app.failOn = ""
+		}
+		e.sync(t)
+		if got := strings.Join(e.app.revoked, " "); e.app.users["bo"].Banned != c.banned || got != c.revoked {
+			t.Errorf("banned %v: the app's %+v, revoked %s", c.banned, e.app.users["bo"], got)
+		}
+	}
+}
+
 // A friendship changes in place: accepted, the other way round, or back to a request.
 func TestSyncFriendshipsChange(t *testing.T) {
 	e := newSyncEnv(t)

@@ -132,7 +132,8 @@ On the app:
   have someone to point to. Rows with no sign-in yet show as "not on kipitrek yet".
 - `user.deleted` deletes the user and their data, as the app's own account deletion does.
 - `user.banned` and `user.sessions_revoked` delete their app sessions: a `user.sessions_revoked` with a `sid` (one
-  kipitid session signed out) only those signed in from it.
+  kipitid session signed out) only those signed in from it. A ban also updates the row (`banned`), as its lifting
+  does (a `user.upserted`): the app refuses a banned user's sessions.
 - Friendships land in the app's existing table, so feeds and visibility stay plain SQL joins.
 
 ## Writes go to kipitid

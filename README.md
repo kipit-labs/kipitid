@@ -409,9 +409,9 @@ says so). An app ignores a kind it doesn't know.
 
 | Kind | When | The app |
 |---|---|---|
-| `user.upserted` | an account is made (a provider's sign-in included), or its name, language, unit or visibility changes, or its ban is lifted | makes or updates its row for that person, signed in there yet or not |
+| `user.upserted` | an account is made (a provider's sign-in included), or its name, language, unit or visibility changes, or its ban is lifted | makes or updates its row for that person, signed in there yet or not, `banned` included |
 | `user.deleted` | an account is deleted | deletes the user and their data. kipitid keeps the subject forever, and a snapshot names it in `deleted`: an app deletes those, never a user only missing from a snapshot (kipitid may be empty or restored from an old backup), whose sessions it ends instead |
-| `user.banned` | an account is banned | ends their sessions |
+| `user.banned` | an account is banned | updates its row (`banned`), ends their sessions and refuses them while banned |
 | `user.sessions_revoked` | a kipitid session ends on purpose: a sign-out (from kipitid or an app) or one session signed out from the sessions list, with that session's id in `sid`; signing out other sessions, a new password, a first second factor, unlinking a provider, without one | with `sid`, ends their sessions signed in from that kipitid session (the ID token's `sid`), and those that recorded none; without, all of their sessions made before `at` |
 | `friendship.upserted` | a request, or its acceptance | writes `{requester, addressee, accepted, createdAt, acceptedAt?}` |
 | `friendship.deleted` | unfriended, cancelled, declined, or one side deleted | deletes the pair, either way round |
@@ -503,7 +503,8 @@ go puller.Run(ctx, func(err error) { log.Warn("kipitid sync", "err", err) })
 ```
 
 - **The app implements `client.People`:** `UpsertUser` (a row for every person of the world, signed in there yet or
-  not, by `User.Subject`), `DeleteUser` (the user and their data, as the app's own account deletion), `RevokeSessions(ctx,
+  not, by `User.Subject`; it keeps `User.Banned`, which comes with `user.banned` and goes with the `user.upserted` of a
+  lifted ban, and refuses a banned user's sessions), `DeleteUser` (the user and their data, as the app's own account deletion), `RevokeSessions(ctx,
   subject, sid, before)` (ends the sessions made before `before`: on `user.banned` and `user.sessions_revoked`, at the
   event's time, and in a snapshot for a banned user or one with `sessionsRevokedAt`; with a `sid`, from a sign-out of
   one kipitid session, only those whose `Identity.SID` was it, and those that kept none), `UserID` (the app's id of a subject, which its `social.Repo` takes;
