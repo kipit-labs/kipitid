@@ -16,6 +16,12 @@ CREATE INDEX friendships_addressee ON friendships (addressee_id);
 -- The last time the user's sessions were revoked: an app taking a snapshot signs out what was signed in before.
 ALTER TABLE users ADD COLUMN sessions_revoked_at TEXT;
 
+-- Every user deleted, kept forever (a snapshot names them, and the apps delete only those), by users_deleted.
+CREATE TABLE deleted_users (
+    id         TEXT PRIMARY KEY,
+    deleted_at TEXT NOT NULL
+) STRICT;
+
 -- The changes the apps copy. seq is a time in microseconds, made strictly increasing: a restored database never hands
 -- out a seq an app already holds, so an app's cursor naming no event is how kipitid finds it was restored. No foreign
 -- key: a user's deletion is an event too. user_id is the user, or the friendship's requester; other_id its addressee.
@@ -61,6 +67,7 @@ END;
 -- +goose StatementBegin
 CREATE TRIGGER users_deleted AFTER DELETE ON users BEGIN
     INSERT INTO events (seq, kind, user_id) SELECT seq, 'user.deleted', old.id FROM next_seq;
+    INSERT OR REPLACE INTO deleted_users (id, deleted_at) VALUES (old.id, strftime('%Y-%m-%dT%H:%M:%fZ'));
 END;
 -- +goose StatementEnd
 
@@ -90,6 +97,7 @@ DROP TRIGGER users_deleted;
 DROP TRIGGER users_updated;
 DROP TRIGGER users_inserted;
 DROP VIEW next_seq;
+DROP TABLE deleted_users;
 DROP TABLE epochs;
 DROP TABLE events;
 DROP TABLE friendships;

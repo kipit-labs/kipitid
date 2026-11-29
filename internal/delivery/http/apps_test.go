@@ -87,7 +87,7 @@ func TestAppsChangesAndSnapshot(t *testing.T) {
 	w := call(h, "GET", "/api/v1/snapshot", "")
 	var snap kipitid.Snapshot
 	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || json.Unmarshal(w.Body.Bytes(), &snap) != nil ||
-		snap.Epoch == "" || len(snap.Users) != 0 || snap.Users == nil || snap.Friendships == nil {
+		snap.Epoch == "" || len(snap.Users) != 0 || snap.Users == nil || snap.Friendships == nil || snap.Deleted == nil {
 		t.Fatalf("empty snapshot: %d %s %v", w.Code, w.Body, w.Header())
 	}
 	ana := newPerson(t, st, "Ana")
@@ -137,6 +137,14 @@ func TestAppsChangesAndSnapshot(t *testing.T) {
 		if banned, revoked := u.Subject == bo, u.Subject == ana; u.Banned != banned || (u.SessionsRevokedAt != nil) != revoked {
 			t.Errorf("snapshot user %+v", u)
 		}
+	}
+	// Deleted people are named, the absent aren't deleted.
+	if err := st.DeleteUser(ctx, bo); err != nil {
+		t.Fatal(err)
+	}
+	w = call(h, "GET", "/api/v1/snapshot", "")
+	if json.Unmarshal(w.Body.Bytes(), &snap) != nil || len(snap.Users) != 1 || len(snap.Deleted) != 1 || snap.Deleted[0] != bo {
+		t.Errorf("deleted: %d %s", w.Code, w.Body)
 	}
 	for _, after := range []string{"", "x", "-1"} {
 		want(t, "after="+after, call(h, "GET", "/api/v1/changes?after="+after, ""), http.StatusBadRequest, "invalid")

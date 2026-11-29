@@ -266,7 +266,7 @@ and out, `Cache-Control: no-store`; the types are the `client` module's (`client
 
 | Route | Body | Answer |
 |---|---|---|
-| `GET /api/v1/snapshot` | | `{epoch, cursor, users, friendships}`: everyone, as of `cursor` |
+| `GET /api/v1/snapshot` | | `{epoch, cursor, users, friendships, deleted}`: everyone, as of `cursor`, and every subject ever deleted |
 | `GET /api/v1/changes?after={cursor}` | | `{epoch, cursor, more, events}`, 500 at most; `410 cursor_gone` when kipitid no longer has that cursor |
 | `POST /api/v1/friendships` | `{from, to}` | `{relation}`: `from` asks `to`, or accepts `to`'s request |
 | `POST /api/v1/friendships/accept` | `{from, to}` | 204: `from` accepts `to`'s request; 404 without one |
@@ -292,7 +292,7 @@ says so). An app ignores a kind it doesn't know.
 | Kind | When | The app |
 |---|---|---|
 | `user.upserted` | an account is made, or its name, language, unit or visibility changes, or its ban is lifted | makes or updates its row for that person, signed in there yet or not |
-| `user.deleted` | an account is deleted | deletes the user and their data |
+| `user.deleted` | an account is deleted | deletes the user and their data. kipitid keeps the subject forever, and a snapshot names it in `deleted`: an app deletes those, never a user only missing from a snapshot (kipitid may be empty or restored from an old backup), whose sessions it ends instead |
 | `user.banned` | an account is banned | ends their sessions |
 | `user.sessions_revoked` | a kipitid session ends on purpose: a sign-out (from kipitid or an app), signing out other sessions, a new password, a first second factor | ends their sessions made before `at` (all of that person's: kipitid's ID tokens carry no session id yet) |
 | `friendship.upserted` | a request, or its acceptance | writes `{requester, addressee, accepted, createdAt, acceptedAt?}` |

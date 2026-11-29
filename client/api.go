@@ -67,12 +67,14 @@ type Changes struct {
 	Events []Event `json:"events"`
 }
 
-// Snapshot answers GET /api/v1/snapshot: every user and friendship, as of Cursor.
+// Snapshot answers GET /api/v1/snapshot: every user and friendship, as of Cursor, and the subjects of every user
+// ever deleted. An app deletes those, never a user only missing from Users.
 type Snapshot struct {
 	Epoch       string       `json:"epoch"`
 	Cursor      int64        `json:"cursor"`
 	Users       []User       `json:"users"`
 	Friendships []Friendship `json:"friendships"`
+	Deleted     []string     `json:"deleted"`
 }
 
 // FriendshipRequest is the body of the friendship writes: From is who acts, To the other person (subjects).
