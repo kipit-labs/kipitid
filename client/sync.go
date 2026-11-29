@@ -45,6 +45,9 @@ type People interface {
 	RevokeSessions(ctx context.Context, subject string, before time.Time) error
 	// UserID is the app's id of subject's user, the one its social.Repo takes; social.ErrNotFound when it has none.
 	UserID(ctx context.Context, subject string) (string, error)
+	// Subject is the reverse of UserID: the subject of the app's user userID; social.ErrNotFound when it has none
+	// (a user of the app's own, not linked yet).
+	Subject(ctx context.Context, userID string) (string, error)
 	// Subjects lists the subject of every user the app has from kipitid, for a snapshot to delete those kipitid
 	// names deleted.
 	Subjects(ctx context.Context) ([]string, error)
@@ -70,7 +73,7 @@ type Puller struct {
 }
 
 // Puller keeps people's copy, and the friendships in repo, the app's social.Repo. Connected, the sync is the only
-// writer of repo's friendships: the app's friend buttons call AddFriend and the others.
+// writer of repo's friendships: the app's friend buttons go through Friends, its profile settings UpdateProfile.
 func (c *Client) Puller(people People, repo social.Repo) *Puller {
 	return &Puller{c: c, people: people, repo: repo, kick: make(chan struct{}, 1), Log: slog.Default(),
 		after: time.After}
@@ -121,14 +124,20 @@ func (p *Puller) Run(ctx context.Context, failed func(error)) {
 }
 
 // Sync brings the app's copy up to date: a snapshot when it has none, when kipitid's epoch changed (it was restored)
-// or when kipitid no longer has its cursor, then every change after the cursor, which is saved page by page.
-// ErrNotKipitid when the provider isn't kipitid.
+// or when kipitid no longer has its cursor, then every change after the cursor, which is saved page by page. The
+// first sync of all (no cursor saved yet) pushes the app's friendships between linked users first, which kipitid
+// merges. ErrNotKipitid when the provider isn't kipitid.
 func (p *Puller) Sync(ctx context.Context) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	cur, err := p.people.Cursor(ctx)
 	if err != nil {
 		return err
+	}
+	if cur == (Cursor{}) {
+		if err := p.importAll(ctx); err != nil {
+			return err
+		}
 	}
 	for snapshots := 0; ; {
 		if cur.Epoch == "" {

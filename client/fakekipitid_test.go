@@ -323,6 +323,17 @@ func (a *copyApp) UserID(_ context.Context, subject string) (string, error) {
 	return "app-" + subject, nil
 }
 
+func (a *copyApp) Subject(_ context.Context, id string) (string, error) {
+	if err := a.fails("Subject"); err != nil {
+		return "", err
+	}
+	s, ok := strings.CutPrefix(id, "app-")
+	if _, known := a.users[s]; !ok || !known {
+		return "", social.ErrNotFound
+	}
+	return s, nil
+}
+
 func (a *copyApp) Subjects(context.Context) ([]string, error) {
 	if err := a.fails("Subjects"); err != nil {
 		return nil, err

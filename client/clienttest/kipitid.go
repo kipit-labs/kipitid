@@ -66,9 +66,9 @@ func NewKipitid(t testing.TB, clientID, clientSecret string) *Kipitid {
 		acceptedAt: map[[2]string]time.Time{}}
 	k.repo = world{Fake: socialtest.NewFake(), k: k}
 	k.svc = social.NewService(k.repo, k.now)
-	k.Provider.mu.Lock()
+	k.mu.Lock()
 	k.changes = k.URL + "/api/v1/changes"
-	k.Provider.mu.Unlock()
+	k.mu.Unlock()
 	for pattern, h := range map[string]func(http.ResponseWriter, *http.Request){
 		"GET /api/v1/changes":             k.serveChanges,
 		"GET /api/v1/snapshot":            func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, k.snapshot()) },
@@ -465,7 +465,7 @@ func (w world) AcceptFriendship(ctx context.Context, requester, addressee string
 }
 
 func (w world) DeleteFriendship(ctx context.Context, a, b string) error {
-	f, err := w.Fake.GetFriendship(ctx, a, b)
+	f, err := w.GetFriendship(ctx, a, b)
 	if err == nil {
 		err = w.Fake.DeleteFriendship(ctx, a, b)
 	}
