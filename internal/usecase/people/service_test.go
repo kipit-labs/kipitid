@@ -95,15 +95,19 @@ func TestUpdateProfile(t *testing.T) {
 	}
 }
 
-// Importing an app's friendships merges them: accepted wins over pending, a pair pending both ways is accepted, and
-// pairs with someone kipitid doesn't know are skipped.
+// Importing an app's friendships merges them, all or nothing: accepted wins over pending, a pair pending both ways is
+// accepted, and pairs with someone kipitid doesn't know, or banned, are skipped. More than MaxImport is refused.
 func TestImport(t *testing.T) {
 	ctx := context.Background()
 	repos := newFakeRepos()
-	for _, id := range []string{"ana", "bo", "cy", "di", "ed", "flo"} {
+	for _, id := range []string{"ana", "bo", "cy", "di", "ed", "flo", "gus"} {
 		repos.addUser(id, id)
 	}
+	repos.ban("gus")
 	s, _ := newTestService(repos)
+	if _, err := s.Import(ctx, make([]social.Friendship, MaxImport+1)); !errors.Is(err, ErrImportTooLarge) || repos.atomic != 0 {
+		t.Fatalf("too many = %v", err)
+	}
 	for _, f := range []social.Friendship{
 		{RequesterID: "ana", AddresseeID: "bo"},                 // pending at kipitid, accepted in the app
 		{RequesterID: "cy", AddresseeID: "di"},                  // pending at kipitid, the other way in the app
@@ -125,8 +129,10 @@ func TestImport(t *testing.T) {
 		{RequesterID: "ana", AddresseeID: "nobody"},              // unknown
 		{RequesterID: "ana", AddresseeID: "ana", Accepted: true}, // self
 		{RequesterID: "cy", AddresseeID: "ana"},                  // the other way round of one just imported: both ways
+		{RequesterID: "gus", AddresseeID: "ana", Accepted: true}, // banned
+		{RequesterID: "ana", AddresseeID: "gus", Accepted: true}, // banned the other way
 	})
-	if err != nil || n != 5 {
+	if err != nil || n != 5 || repos.atomic != 1 {
 		t.Fatalf("Import = %d, %v", n, err)
 	}
 	for _, c := range []struct {
@@ -141,6 +147,9 @@ func TestImport(t *testing.T) {
 		if err != nil || f.RequesterID != c.requester || f.Accepted != c.accepted {
 			t.Errorf("%s-%s = %+v, %v", c.a, c.b, f, err)
 		}
+	}
+	if _, err := repos.GetFriendship(ctx, "ana", "gus"); !errors.Is(err, social.ErrNotFound) {
+		t.Errorf("a banned user's friendship imported: %v", err)
 	}
 	repos.fail = errStorage
 	if _, err := s.Import(ctx, []social.Friendship{{RequesterID: "ana", AddresseeID: "bo"}}); !errors.Is(err, errStorage) {

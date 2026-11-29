@@ -26,7 +26,10 @@ type fakeRepos struct {
 	pruned     time.Time
 	// prunes, if set, has each PruneEvents bound.
 	prunes chan time.Time
-	fail   error
+	// atomic counts the Atomic calls; rolledBack is the last one's error.
+	atomic     int
+	rolledBack error
+	fail       error
 }
 
 func newFakeRepos() *fakeRepos {
@@ -44,6 +47,13 @@ func (f *fakeRepos) ban(id string) {
 	u := f.users[id]
 	u.BannedAt = &t0
 	f.users[id] = u
+}
+
+// Atomic runs fn, and keeps the error it rolled back on.
+func (f *fakeRepos) Atomic(ctx context.Context, fn func(context.Context) error) error {
+	f.atomic++
+	f.rolledBack = fn(ctx)
+	return f.rolledBack
 }
 
 func (f *fakeRepos) GetUser(_ context.Context, id string) (domain.User, error) {
