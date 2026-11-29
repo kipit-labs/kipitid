@@ -1,0 +1,75 @@
+import { createHash, randomBytes } from "node:crypto";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+
+export const RP = "http://localhost:8094";
+/** The app as kipitid knows it (KIPITID_CLIENTS in playwright.config.ts). */
+export const RP_CLIENT = { id: "e2e-trail", secret: "e2e-trail-secret-0123456789abcdef0123456789" };
+
+const b64url = (b: Buffer) => b.toString("base64url");
+const random = () => b64url(randomBytes(24));
+
+/** A tiny app signing in through kipitid, as kipitrek will: the code flow with PKCE, state and nonce, the issuer
+ * checked in the response, and its own session in a cookie. The ID token's signature is the Go journey's to check. */
+export function startRP(kipitid: string): Promise<Server> {
+  const server = createServer((req, res) => {
+    handle(kipitid, req, res).catch((e: Error) => page(res, 500, `<h1>Trail</h1><p>Error: ${escape(e.message)}</p>`));
+  });
+  return new Promise((resolve) => server.listen(new URL(RP).port, () => resolve(server)));
+}
+
+async function handle(kipitid: string, req: IncomingMessage, res: ServerResponse) {
+  const url = new URL(req.url ?? "/", RP);
+  const cookies = new Map((req.headers.cookie ?? "").split(/;\s*/).filter(Boolean).map((c) => c.split("=", 2) as [string, string]));
+  switch (url.pathname) {
+    case "/": {
+      const session = cookies.get("rp_session");
+      if (!session) return page(res, 200, `<h1>Trail</h1><p>Signed out of Trail.</p><a href="/login">Sign in with kipitid</a>`);
+      const { name, email } = JSON.parse(Buffer.from(session, "base64url").toString());
+      return page(res, 200, `<h1>Trail</h1><p>Signed in as ${escape(name)} (${escape(email)})</p><a href="/logout">Sign out</a>`);
+    }
+    case "/login": {
+      const [state, nonce, verifier] = [random(), random(), random()];
+      const challenge = b64url(createHash("sha256").update(verifier).digest());
+      const q = new URLSearchParams({ client_id: RP_CLIENT.id, redirect_uri: `${RP}/callback`, response_type: "code",
+        scope: "openid profile email", state, nonce, code_challenge: challenge, code_challenge_method: "S256" });
+      return redirect(res, `${kipitid}/oidc/authorize?${q}`, [`rp_flow=${state}.${nonce}.${verifier}; Path=/; HttpOnly`]);
+    }
+    case "/callback": {
+      const [state, nonce, verifier] = (cookies.get("rp_flow") ?? "").split(".");
+      if (url.searchParams.get("iss") !== kipitid) throw new Error("wrong issuer");
+      if (!state || url.searchParams.get("state") !== state) throw new Error("wrong state");
+      const token = await fetch(`${kipitid}/oidc/token`, {
+        method: "POST",
+        headers: { Authorization: `Basic ${btoa(`${RP_CLIENT.id}:${RP_CLIENT.secret}`)}`, "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ grant_type: "authorization_code", code: url.searchParams.get("code") ?? "",
+          redirect_uri: `${RP}/callback`, code_verifier: verifier }),
+      });
+      if (!token.ok) throw new Error(`token: ${token.status} ${await token.text()}`);
+      const { id_token: idToken } = await token.json();
+      const claims = JSON.parse(Buffer.from(idToken.split(".")[1], "base64url").toString());
+      if (claims.iss !== kipitid || claims.aud !== RP_CLIENT.id && !claims.aud?.includes?.(RP_CLIENT.id) || claims.nonce !== nonce)
+        throw new Error("wrong ID token");
+      const session = b64url(Buffer.from(JSON.stringify({ name: claims.name, email: claims.email, idToken })));
+      return redirect(res, "/", [`rp_session=${session}; Path=/; HttpOnly`, "rp_flow=; Path=/; Max-Age=0"]);
+    }
+    case "/logout": {
+      const session = cookies.get("rp_session");
+      const { idToken } = session ? JSON.parse(Buffer.from(session, "base64url").toString()) : { idToken: "" };
+      const q = new URLSearchParams({ id_token_hint: idToken, post_logout_redirect_uri: `${RP}/` });
+      return redirect(res, `${kipitid}/oidc/end_session?${q}`, ["rp_session=; Path=/; Max-Age=0"]);
+    }
+  }
+  page(res, 404, "<h1>Not found</h1>");
+}
+
+function page(res: ServerResponse, status: number, body: string) {
+  res.writeHead(status, { "Content-Type": "text/html; charset=utf-8" });
+  res.end(`<!doctype html><html lang="en"><title>Trail</title><body>${body}</body></html>`);
+}
+
+function redirect(res: ServerResponse, to: string, cookies: string[]) {
+  res.writeHead(302, { Location: to, "Set-Cookie": cookies });
+  res.end();
+}
+
+const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
