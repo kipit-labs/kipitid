@@ -157,6 +157,34 @@ func TestHoldLinkForgetsExpired(t *testing.T) {
 	}
 }
 
+// The store holds a bounded number of sign-ins: past it, the oldest is dropped, so a flood of sign-ins can't grow
+// it without end. The others, the newest included, stay.
+func TestHoldLinkCapped(t *testing.T) {
+	c, now := linkClient(false)
+	client.SetMaxLinks(c, 3)
+	var held []*http.Cookie
+	for range 5 {
+		held = append(held, hold(t, c, someone))
+		*now = now.Add(time.Second)
+	}
+	if n := client.HeldLinks(c); n != 3 {
+		t.Errorf("%d held, want 3", n)
+	}
+	for i, ck := range held {
+		if _, ok := c.PendingLink(linkRequest(ck)); ok != (i >= 2) {
+			t.Errorf("sign-in %d pending: %v", i, ok)
+		}
+	}
+	// One dropped makes room: none of the others goes.
+	c.DropLink(httptest.NewRecorder(), linkRequest(held[3]))
+	newest := hold(t, c, someone)
+	for _, ck := range []*http.Cookie{held[2], held[4], newest} {
+		if _, ok := c.PendingLink(linkRequest(ck)); !ok {
+			t.Errorf("%s dropped", ck.Value)
+		}
+	}
+}
+
 // DropLink ends the browser's held sign-in and clears its cookie, held or not.
 func TestDropLink(t *testing.T) {
 	c, _ := linkClient(false)

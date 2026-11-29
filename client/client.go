@@ -4,6 +4,7 @@
 package client
 
 import (
+	"container/list"
 	"context"
 	"fmt"
 	"net/http"
@@ -105,9 +106,11 @@ type Client struct {
 	failed  error
 	retryAt time.Time
 
-	// links are the sign-ins held for the link step (link.go), by their cookie's hash.
-	linkMu sync.Mutex
-	links  map[string]*heldLink
+	// links are the sign-ins held for the link step (link.go), by their cookie's hash; order has them oldest first.
+	linkMu   sync.Mutex
+	links    map[string]*list.Element
+	order    *list.List
+	maxLinks int
 }
 
 // provider is the discovery document, as far as the app needs it.
@@ -125,7 +128,7 @@ func New(cfg Config, app App) *Client {
 	if hc == nil {
 		hc = &http.Client{Timeout: timeout}
 	}
-	return &Client{cfg: cfg, app: app, http: hc, now: time.Now, links: map[string]*heldLink{}}
+	return &Client{cfg: cfg, app: app, http: hc, now: time.Now, links: map[string]*list.Element{}, order: list.New(), maxLinks: maxLinks}
 }
 
 // ctx makes go-oidc and oauth2 use the client's HTTP client.
