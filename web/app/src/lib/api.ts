@@ -1,0 +1,118 @@
+import type { Visibility } from "@kipit-labs/social";
+
+export class ApiError extends Error {
+  readonly status: number;
+  /** Names the error for the UI, which shows errors.<code> in its language. */
+  readonly code?: string;
+  /** Values the message for code is built from, e.g. a length limit. */
+  readonly params?: Record<string, string | number>;
+
+  constructor(status: number, message: string, code?: string, params?: Record<string, string | number>) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.params = params;
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.body) headers.set("Content-Type", "application/json");
+  const res = await fetch(`/api${path}`, { ...init, headers, credentials: "same-origin" });
+  if (!res.ok) {
+    let body: { error?: string; code?: string; params?: Record<string, string | number> } = {};
+    try {
+      body = await res.json();
+    } catch {
+      // Non-JSON error body.
+    }
+    throw new ApiError(res.status, body.error ?? res.statusText, body.code, body.params);
+  }
+  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+
+const send = <T>(method: string, path: string, body?: unknown) =>
+  request<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+
+export type Unit = "kg" | "lb";
+
+export type User = {
+  id: string;
+  email: string;
+  name: string;
+  /** "admin" is an admin of kipitid and every app. */
+  groups: string[];
+  /** "" until the user picks one. */
+  language: "" | "en" | "fr";
+  unit: Unit;
+  visibility: Visibility;
+  bannedAt?: string;
+  banReason?: string;
+  createdAt: string;
+};
+
+export const isAdmin = (u: Pick<User, "groups">) => u.groups.includes("admin");
+
+/** registrationOpen: anyone may sign up; emailEnabled: the server sends reset links itself. */
+export type AuthState = { setupRequired: boolean; registrationOpen: boolean; emailEnabled: boolean; user?: User };
+
+/** A signed-in browser. */
+export type Session = { id: string; userAgent: string; ip: string; createdAt: string; lastUsedAt: string; current: boolean };
+
+export type Invite = { id: string; email: string; createdBy: string; createdAt: string; expiresAt: string };
+
+/** A link to hand to someone; emailSent says whether it went by email too. */
+export type Link = { link: string; emailSent: boolean };
+
+export type AuditKind =
+  | "setup"
+  | "sign_in"
+  | "sign_in_failed"
+  | "password_changed"
+  | "password_reset"
+  | "password_link"
+  | "banned"
+  | "unbanned"
+  | "group_added"
+  | "group_removed"
+  | "account_deleted";
+
+export type AuditEvent = {
+  id: string;
+  at: string;
+  kind: AuditKind;
+  email: string;
+  actor?: string;
+  ip: string;
+  userAgent: string;
+  detail?: string;
+};
+
+type Profile = Partial<Pick<User, "name" | "language" | "unit" | "visibility">>;
+
+export const api = {
+  authState: () => request<AuthState>("/auth/state"),
+  setup: (b: { setupToken: string; email: string; name: string; password: string }) => send<User>("POST", "/auth/setup", b),
+  login: (b: { email: string; password: string }) => send<User>("POST", "/auth/login", b),
+  register: (b: { email: string; name: string; password: string }) => send<User>("POST", "/auth/register", b),
+  logout: () => send<void>("POST", "/auth/logout"),
+  acceptInvite: (b: { token: string; name: string; password: string }) => send<User>("POST", "/invites/accept", b),
+  forgotPassword: (email: string) => send<void>("POST", "/auth/password/forgot", { email }),
+  resetPassword: (b: { token: string; password: string }) => send<User>("POST", "/auth/password/reset", b),
+  updateMe: (b: Profile) => send<User>("PATCH", "/me", b),
+  deleteMe: (password: string) => send<void>("DELETE", "/me", { password }),
+  changePassword: (b: { currentPassword: string; password: string }) => send<void>("PUT", "/me/password", b),
+  sessions: () => request<Session[]>("/me/sessions"),
+  revokeSession: (id: string) => send<void>("DELETE", `/me/sessions/${encodeURIComponent(id)}`),
+  revokeOtherSessions: () => send<void>("DELETE", "/me/sessions"),
+  users: () => request<User[]>("/admin/users"),
+  passwordLink: (id: string, send_: boolean) => send<Link>("POST", `/admin/users/${encodeURIComponent(id)}/password-link`, { send: send_ }),
+  ban: (id: string, reason: string) => send<void>("PUT", `/admin/users/${encodeURIComponent(id)}/ban`, { reason }),
+  unban: (id: string) => send<void>("DELETE", `/admin/users/${encodeURIComponent(id)}/ban`),
+  setGroup: (id: string, group: string, member: boolean) =>
+    send<void>(member ? "PUT" : "DELETE", `/admin/users/${encodeURIComponent(id)}/groups/${encodeURIComponent(group)}`),
+  invites: () => request<Invite[]>("/admin/invites"),
+  createInvite: (email: string, send_: boolean) => send<Invite & Link>("POST", "/admin/invites", { email, send: send_ }),
+  deleteInvite: (id: string) => send<void>("DELETE", `/admin/invites/${encodeURIComponent(id)}`),
+  audit: (before = "") => request<AuditEvent[]>(`/admin/audit${before ? `?before=${encodeURIComponent(before)}` : ""}`),
+};
