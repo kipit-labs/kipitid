@@ -101,8 +101,10 @@ about at start.
   sessions, as a new password does; it counts as passed in this session.
 - **Second step:** a right password on an account with a second factor answers `202 {mfa: ["totp"|"passkey"]}` and
   no session; the sign-in waits 5 minutes for the second factor, in an HttpOnly `kipitid_mfa` cookie (so it is bound
-  to that browser). Wrong codes count against the network like wrong passwords, and 5 in 15 minutes lock the second
-  step of that account (`mfa_locked`); a new password (changed or reset) doesn't clear them. Every enrolment, removal, use of a recovery code, failure and step-up is
+  to that browser). Wrong codes count like wrong passwords: 5 in 15 minutes from one network lock the second step of
+  that account there, and 20 in an hour from anywhere lock it for every browser but the account's known devices
+  (`mfa_locked`), so whoever has the password can't lock the owner out; a new password (changed or reset) doesn't
+  clear them. Every enrolment, removal, use of a recovery code, failure and step-up is
   audited.
 - **Sessions remember how they signed in** (RFC 8176 `amr`): `pwd`, then `otp` (app or recovery code) or `hwk` / `swk`
   (a passkey kept on one device / synced), and `mfa` once a second factor passed, with the time it last did.

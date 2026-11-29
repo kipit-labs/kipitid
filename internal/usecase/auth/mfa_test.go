@@ -1,7 +1,9 @@
 package auth
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -400,4 +402,40 @@ func TestConcurrentCodes(t *testing.T) {
 	is(t, "one more while the first runs", err, ErrMFALocked)
 	close(held.release)
 	is(t, "the first", <-first, ErrWrongCode)
+}
+
+// Wrong codes lock the second step per network, so whoever has the password can't lock the owner out from elsewhere;
+// emailFailures from anywhere lock it for every browser but the account's known devices.
+func TestSecondStepLockPerNetwork(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	admin := e.admin(t)
+	ana, token := e.member(t, admin, "ana@b.c", "Ana")
+	secret, _, _ := e.enroll(t, token)
+	from := func(ip string) context.Context { return domain.WithClient(context.Background(), domain.Client{IP: ip}) }
+	finish := func(ctx context.Context, step *SecondStep, p Proof) error {
+		_, _, err := e.svc.FinishSignIn(ctx, step.Token, p)
+		return err
+	}
+	e.clock.advance(30 * time.Second)
+	step := e.secondStep(t, "ana@b.c")
+	for range maxFailures {
+		is(t, "wrong", finish(ctx, step, Proof{Code: "000000"}), ErrWrongCode)
+	}
+	right := func() Proof { return Proof{Code: TOTPCode(secret, e.clock.now())} }
+	is(t, "locked here", finish(ctx, step, right()), ErrMFALocked)
+	if err := finish(from("198.51.100.7"), step, right()); err != nil {
+		t.Fatalf("from another network: %v", err)
+	}
+
+	e.clock.advance(30 * time.Second)
+	step = e.secondStep(t, "ana@b.c")
+	for i := range emailFailures {
+		is(t, "spread wrong", finish(from(fmt.Sprintf("203.0.113.%d", i/maxFailures)), step, Proof{Code: "000000"}), ErrWrongCode)
+	}
+	is(t, "locked everywhere", finish(from("192.0.2.200"), step, right()), ErrMFALocked)
+	p := right()
+	p.Device = e.svc.DeviceToken(ana.ID)
+	if err := finish(from("192.0.2.200"), step, p); err != nil {
+		t.Errorf("from a known device: %v", err)
+	}
 }
