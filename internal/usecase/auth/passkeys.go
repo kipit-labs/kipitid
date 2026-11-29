@@ -163,14 +163,23 @@ func (s *Service) PasskeySignIn(ctx context.Context, ceremonyID string, response
 }
 
 // finishLogin checks a passkey's answer to the ceremony, which must be for purpose and userID, and stores its record
-// as used. Any refusal is ErrPasskeyRefused.
+// as used. Any refusal is ErrPasskeyRefused; a storage failure while finding the passkey comes back as is.
 func (s *Service) finishLogin(ctx context.Context, ceremonyID, purpose, userID string, response []byte,
 	find func(credentialID, userID string) ([]domain.Passkey, error)) (domain.Passkey, error) {
 	c, _, ok := s.ceremonies.take(ceremonyID)
 	if !ok || c.purpose != purpose || c.userID != userID || s.opts.Passkeys == nil {
 		return domain.Passkey{}, ErrPasskeyRefused
 	}
-	p, err := s.opts.Passkeys.FinishLogin(c.state, response, find)
+	// The library only says the lookup failed.
+	var lookup error
+	p, err := s.opts.Passkeys.FinishLogin(c.state, response, func(credentialID, userID string) ([]domain.Passkey, error) {
+		ps, err := find(credentialID, userID)
+		lookup = err
+		return ps, err
+	})
+	if lookup != nil && !errors.Is(lookup, domain.ErrNotFound) {
+		return domain.Passkey{}, lookup
+	}
 	if err != nil {
 		s.log.Info("passkey refused", "err", err)
 		return domain.Passkey{}, ErrPasskeyRefused
