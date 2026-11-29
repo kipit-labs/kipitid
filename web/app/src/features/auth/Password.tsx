@@ -1,12 +1,12 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useSearchParams } from "react-router";
+import { useNavigate } from "react-router";
 import { CardContent } from "@kipit-labs/kipitidy/card";
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 
 import { api } from "@/lib/api";
-import { authQuery, useSignIn } from "@/lib/auth";
+import { authQuery, useLinkToken, useSignIn } from "@/lib/auth";
 
 import { Form, PasswordInput, Shell, Switch } from "./Shell";
 
@@ -48,13 +48,13 @@ export function ForgotPassword() {
 export function ResetPassword() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [params] = useSearchParams();
+  const token = useLinkToken();
   const [password, setPassword] = useState("");
   const reset = useSignIn(api.resetPassword);
   return (
     <Shell title={t("auth.resetTitle")} subtitle={t("auth.resetSubtitle")} footer={<Switch to="/" link={t("auth.backToLogin")} />}>
       <Form
-        onSubmit={() => reset.mutate({ token: params.get("token") ?? "", password }, { onSuccess: () => navigate("/", { replace: true }) })}
+        onSubmit={() => reset.mutate({ token, password }, { onSuccess: () => navigate("/", { replace: true }) })}
         pending={reset.isPending}
         error={reset.error}
         submit={t("auth.resetSubmit")}

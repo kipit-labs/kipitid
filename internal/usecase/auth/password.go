@@ -98,13 +98,14 @@ func (s *Service) PasswordLink(ctx context.Context, me domain.User, id string) (
 	return link, emailed, nil
 }
 
-// issueReset stores a new reset token for the user, replacing any earlier one, and returns its link.
+// issueReset stores a new reset token for the user, replacing any earlier one, and returns its link. The token rides
+// in the fragment, which browsers never send: it stays out of access logs and Referer headers.
 func (s *Service) issueReset(ctx context.Context, userID string, ttl time.Duration) (string, error) {
 	token, now := randomToken(32), s.now()
 	if err := s.repos.ReplaceReset(ctx, domain.PasswordReset{TokenHash: hashToken(token), UserID: userID, CreatedAt: now, ExpiresAt: now.Add(ttl)}); err != nil {
 		return "", err
 	}
-	return s.opts.AppURL + "/reset-password?token=" + url.QueryEscape(token), nil
+	return s.opts.AppURL + "/reset-password#token=" + url.QueryEscape(token), nil
 }
 
 // ResetPassword consumes a reset link, sets the new password, signs out every session and signs the user in.

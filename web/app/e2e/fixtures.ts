@@ -32,8 +32,8 @@ export async function inviteLink(baseURL: string | undefined, email: string): Pr
   return path(link);
 }
 
-/** A link's path and query, to open on the test server. */
-export const path = (link: string) => new URL(link).pathname + new URL(link).search;
+/** A link's path and fragment (where its token rides), to open on the test server. */
+export const path = (link: string) => new URL(link).pathname + new URL(link).hash;
 
 /** A test's account; a test that changes the password updates it, for the clean-up. */
 export type Account = { email: string; name: string; password: string };

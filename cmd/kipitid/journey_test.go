@@ -186,7 +186,7 @@ func (a *testApp) setUp(t *testing.T) *client {
 // tokenIn is the token of a link kipitid handed out.
 func tokenIn(t *testing.T, link string) string {
 	t.Helper()
-	_, token, ok := strings.Cut(link, "token=")
+	_, token, ok := strings.Cut(link, "#token=")
 	if !ok || !strings.HasPrefix(link, "http://kipitid.test/") {
 		t.Fatalf("link %q", link)
 	}

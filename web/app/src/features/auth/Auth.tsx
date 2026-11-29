@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useSearchParams } from "react-router";
+import { useNavigate } from "react-router";
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 
 import { api } from "@/lib/api";
-import { authQuery, useSignIn } from "@/lib/auth";
+import { authQuery, useLinkToken, useSignIn } from "@/lib/auth";
 
 import { Form, PasswordInput, Shell, Switch } from "./Shell";
 
@@ -82,14 +82,14 @@ export function Register() {
 export function AcceptInvite() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [params] = useSearchParams();
+  const token = useLinkToken();
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const accept = useSignIn(api.acceptInvite);
   return (
     <Shell title={t("auth.inviteTitle")} subtitle={t("auth.inviteSubtitle")}>
       <Form
-        onSubmit={() => accept.mutate({ token: params.get("token") ?? "", name, password }, { onSuccess: () => navigate("/", { replace: true }) })}
+        onSubmit={() => accept.mutate({ token, name, password }, { onSuccess: () => navigate("/", { replace: true }) })}
         pending={accept.isPending}
         error={accept.error}
         submit={t("auth.inviteSubmit")}
