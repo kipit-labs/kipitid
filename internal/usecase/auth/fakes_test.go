@@ -350,7 +350,7 @@ func (f *fakeRepos) Failures(_ context.Context, kind domain.AuditKind, email, ne
 	for _, e := range f.audit {
 		switch {
 		case e.Email != email:
-		case e.Kind == domain.AuditSignIn || e.Kind == domain.AuditPasswordReset || e.Kind == domain.AuditPasswordChanged:
+		case e.Kind == domain.AuditSignIn || kind != domain.AuditMFAFailed && (e.Kind == domain.AuditPasswordReset || e.Kind == domain.AuditPasswordChanged):
 			n = 0
 		case e.Kind == kind && e.At.After(since) && (net == "" || e.Net == net):
 			n++

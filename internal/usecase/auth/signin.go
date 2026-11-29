@@ -52,7 +52,7 @@ func (s *Service) Login(ctx context.Context, email, password, device string) (do
 		return domain.User{}, "", banned(u.BanReason)
 	}
 	if u.MFA {
-		return domain.User{}, "", s.secondStep(ctx, u)
+		return domain.User{}, "", s.secondStep(ctx, u, "")
 	}
 	_ = s.repos.DeleteExpiredSessions(ctx)
 	token, err := s.newSession(ctx, u.ID)

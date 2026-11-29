@@ -78,7 +78,8 @@ type AuditRepository interface {
 	// ListAudit returns the newest events, at most limit, older than before (an event ID, "" for the newest).
 	ListAudit(ctx context.Context, before string, limit int) ([]AuditEvent, error)
 	// Failures counts email's events of kind since since, from net only unless net is "", back to its last sign-in,
-	// password reset or password change.
+	// password reset or password change (back to its last sign-in only for AuditMFAFailed: a new password doesn't
+	// clear wrong codes).
 	Failures(ctx context.Context, kind AuditKind, email, net string, since time.Time) (int, error)
 }
 

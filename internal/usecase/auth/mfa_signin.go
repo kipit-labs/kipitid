@@ -21,16 +21,18 @@ type SecondStep struct {
 
 func (*SecondStep) Error() string { return "a second factor is needed" }
 
-// pendingSignIn is a sign-in between its password and its second factor.
+// pendingSignIn is a sign-in between its password and its second factor. resetHash is the password a reset link
+// chose, set once the second factor passes.
 type pendingSignIn struct {
-	userID string
-	amr    []string
+	userID    string
+	amr       []string
+	resetHash string
 }
 
-// secondStep starts the second step of u's sign-in, the password passed.
-func (s *Service) secondStep(ctx context.Context, u domain.User) error {
+// secondStep starts the second step of u's sign-in, the password passed (or a reset link to resetHash, else "").
+func (s *Service) secondStep(ctx context.Context, u domain.User, resetHash string) error {
 	token := randomToken(32)
-	s.pending.put(hashToken(token), pendingSignIn{userID: u.ID, amr: []string{amrPassword}}, s.now().Add(SecondStepTTL))
+	s.pending.put(hashToken(token), pendingSignIn{userID: u.ID, amr: []string{amrPassword}, resetHash: resetHash}, s.now().Add(SecondStepTTL))
 	return &SecondStep{Token: token, Methods: s.methods(ctx, u)}
 }
 
@@ -92,6 +94,11 @@ func (s *Service) FinishSignIn(ctx context.Context, token string, p Proof) (doma
 	}
 	if _, _, ok := s.pending.take(hashToken(token)); !ok {
 		return domain.User{}, "", ErrSignInExpired
+	}
+	if pend.resetHash != "" {
+		if err := s.resetTo(ctx, u, pend.resetHash); err != nil {
+			return domain.User{}, "", err
+		}
 	}
 	_ = s.repos.DeleteExpiredSessions(ctx)
 	amr := addAMR(pend.amr, method, amrMFA)

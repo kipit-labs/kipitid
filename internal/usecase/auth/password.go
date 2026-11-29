@@ -108,7 +108,8 @@ func (s *Service) issueReset(ctx context.Context, userID string, ttl time.Durati
 	return s.opts.AppURL + "/reset-password#token=" + url.QueryEscape(token), nil
 }
 
-// ResetPassword consumes a reset link, sets the new password, signs out every session and signs the user in.
+// ResetPassword consumes a reset link, sets the new password, signs out every session and signs the user in. With a
+// second factor, all of that waits for it to pass (FinishSignIn): the link proves the email, not the second factor.
 func (s *Service) ResetPassword(ctx context.Context, token, password string) (domain.User, string, error) {
 	// Checked first, so a rejected password doesn't burn the link.
 	if err := checkPassword(password); err != nil {
@@ -131,16 +132,27 @@ func (s *Service) ResetPassword(ctx context.Context, token, password string) (do
 	if u.BannedAt != nil {
 		return domain.User{}, "", banned(u.BanReason)
 	}
-	if err := s.setPassword(ctx, u.ID, password, ""); err != nil {
+	hash, err := s.hash(password)
+	if err != nil {
 		return domain.User{}, "", err
 	}
-	s.record(ctx, domain.AuditEvent{Kind: domain.AuditPasswordReset, Email: u.Email})
-	// The link proves the email, not the second factor.
 	if u.MFA {
-		return domain.User{}, "", s.secondStep(ctx, u)
+		return domain.User{}, "", s.secondStep(ctx, u, hash)
+	}
+	if err := s.resetTo(ctx, u, hash); err != nil {
+		return domain.User{}, "", err
 	}
 	session, err := s.newSession(ctx, u.ID)
 	return u, session, err
+}
+
+// resetTo sets the password hash a reset link chose, signing out every session.
+func (s *Service) resetTo(ctx context.Context, u domain.User, hash string) error {
+	if err := s.storePassword(ctx, u.ID, hash, ""); err != nil {
+		return err
+	}
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditPasswordReset, Email: u.Email})
+	return nil
 }
 
 // setPassword stores a new password and signs out every session but keep's ("" for all), so whoever knew the old
@@ -150,6 +162,10 @@ func (s *Service) setPassword(ctx context.Context, userID, password, keep string
 	if err != nil {
 		return err
 	}
+	return s.storePassword(ctx, userID, hash, keep)
+}
+
+func (s *Service) storePassword(ctx context.Context, userID, hash, keep string) error {
 	if err := s.repos.UpdatePassword(ctx, userID, hash); err != nil {
 		return err
 	}

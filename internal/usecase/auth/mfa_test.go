@@ -188,16 +188,69 @@ func TestResetPasswordAsksTheSecondFactor(t *testing.T) {
 	e := newEnv(t, false, Options{})
 	admin := e.admin(t)
 	ana, token := e.member(t, admin, "ana@b.c", "Ana")
-	e.enroll(t, token)
+	secret, _, _ := e.enroll(t, token)
 	link, _, err := e.svc.PasswordLink(ctx, admin, ana.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
+	e.clock.advance(30 * time.Second)
 	_, session, err := e.svc.ResetPassword(ctx, tokenOf(t, link), "a new password")
 	var step *SecondStep
 	if !errors.As(err, &step) || session != "" {
 		t.Fatalf("reset: %q, %v", session, err)
 	}
+	// Until the second step passes, nothing changed: the old password, the sessions, the wrong-code count.
+	if _, _, err := e.svc.Login(ctx, "ana@b.c", "a new password", ""); !errors.Is(err, ErrWrongCredentials) {
+		t.Errorf("the new password before the second step: %v", err)
+	}
+	if _, _, err := e.svc.Authenticate(ctx, token); err != nil {
+		t.Errorf("the sessions before the second step: %v", err)
+	}
+	if slices.Contains(e.repos.kinds(), domain.AuditPasswordReset) {
+		t.Error("reset audited before the second step")
+	}
+	_, session, err = e.svc.FinishSignIn(ctx, step.Token, Proof{Code: TOTPCode(secret, e.clock.now())})
+	if err != nil || session == "" {
+		t.Fatalf("second step: %q, %v", session, err)
+	}
+	if _, _, err := e.svc.Authenticate(ctx, token); err == nil {
+		t.Error("the other sessions outlived the reset")
+	}
+	if !errors.As(e.loginErr("a new password"), &step) || !errors.Is(e.loginErr(pw), ErrWrongCredentials) {
+		t.Error("the new password isn't set")
+	}
+	if k := e.repos.kinds(); !slices.Contains(k, domain.AuditPasswordReset) {
+		t.Errorf("audit = %v", k)
+	}
+}
+
+func (e *env) loginErr(password string) error {
+	_, _, err := e.svc.Login(ctx, "ana@b.c", password, "")
+	return err
+}
+
+// Neither a password reset nor a change clears the wrong codes: whoever has the password can't buy more guesses.
+func TestPasswordKeepsWrongCodes(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	admin := e.admin(t)
+	ana, token := e.member(t, admin, "ana@b.c", "Ana")
+	secret, _, sess := e.enroll(t, token)
+	e.clock.advance(30 * time.Second)
+	step := e.secondStep(t, "ana@b.c")
+	for range maxFailures - 1 {
+		_, _, err := e.svc.FinishSignIn(ctx, step.Token, Proof{Code: "000000"})
+		is(t, "wrong", err, ErrWrongCode)
+	}
+	ana, _, _ = e.svc.Authenticate(ctx, token)
+	if err := e.svc.ChangePassword(ctx, ana, sess, pw, pw); err != nil {
+		t.Fatal(err)
+	}
+	e.repos.audit = append(e.repos.audit, domain.AuditEvent{Kind: domain.AuditPasswordReset, Email: "ana@b.c", At: e.clock.now()})
+	step = e.secondStep(t, "ana@b.c")
+	_, _, err := e.svc.FinishSignIn(ctx, step.Token, Proof{Code: "000000"})
+	is(t, "the last wrong one", err, ErrWrongCode)
+	_, _, err = e.svc.FinishSignIn(ctx, step.Token, Proof{Code: TOTPCode(secret, e.clock.now())})
+	is(t, "locked", err, ErrMFALocked)
 }
 
 func TestDisableTOTP(t *testing.T) {

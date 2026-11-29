@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/uptrace/bun"
+
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/ids"
 )
@@ -31,10 +33,13 @@ func (s *Store) ListAudit(ctx context.Context, before string, limit int) ([]doma
 }
 
 func (s *Store) Failures(ctx context.Context, kind domain.AuditKind, email, net string, since time.Time) (int, error) {
+	resets := []domain.AuditKind{domain.AuditSignIn, domain.AuditPasswordReset, domain.AuditPasswordChanged}
+	if kind == domain.AuditMFAFailed {
+		resets = resets[:1]
+	}
 	q := s.db.NewSelect().Model((*auditRow)(nil)).
 		Where("email = ? AND kind = ? AND at > ?", email, kind, ts(since)).
-		Where("at > COALESCE((SELECT max(at) FROM audit_events WHERE email = ? AND kind IN (?, ?, ?)), '')",
-			email, domain.AuditSignIn, domain.AuditPasswordReset, domain.AuditPasswordChanged)
+		Where("at > COALESCE((SELECT max(at) FROM audit_events WHERE email = ? AND kind IN (?)), '')", email, bun.In(resets))
 	if net != "" {
 		q = q.Where("net = ?", net)
 	}
