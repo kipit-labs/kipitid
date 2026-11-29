@@ -61,8 +61,9 @@ func (s *Service) sendReset(ctx context.Context, email string) error {
 	if err != nil {
 		return err
 	}
-	subject, body := emailsIn(u.Language).passwordReset.render(link)
-	if err := s.mailer.Send(ctx, u.Email, subject, body); err != nil {
+	set := emailsIn(u.Language)
+	subject, body := set.passwordReset.render(link)
+	if err := s.mailer.Send(ctx, u.Email, subject, set.withProviders(body, s.passwordlessVia(ctx, u))); err != nil {
 		// An undelivered link must not hold the cooldown.
 		_ = s.repos.DeleteResets(ctx, u.ID)
 		return err
@@ -87,8 +88,9 @@ func (s *Service) PasswordLink(ctx context.Context, me domain.User, id string) (
 		return "", false, err
 	}
 	if s.mailer != nil {
-		subject, body := emailsIn(u.Language).adminReset.render(link)
-		if err := s.mailer.Send(ctx, u.Email, subject, body); err != nil {
+		set := emailsIn(u.Language)
+		subject, body := set.adminReset.render(link)
+		if err := s.mailer.Send(ctx, u.Email, subject, set.withProviders(body, s.passwordlessVia(ctx, u))); err != nil {
 			_ = s.repos.DeleteResets(context.WithoutCancel(ctx), u.ID)
 			return "", false, err
 		}

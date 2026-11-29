@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
@@ -73,4 +74,25 @@ func (s *Service) Unlink(ctx context.Context, me domain.User, sess domain.Sessio
 	}
 	s.record(ctx, domain.AuditEvent{Kind: domain.AuditExternalUnlinked, Email: me.Email, Detail: s.providerOf(ctx)(i.Issuer).Name})
 	return nil
+}
+
+// passwordlessVia names the providers u signs in with, when it has no password: a reset then gives it its first one,
+// beside them. A failure only leaves them out.
+func (s *Service) passwordlessVia(ctx context.Context, u domain.User) []string {
+	if u.PasswordHash != "" {
+		return nil
+	}
+	is, err := s.repos.ListIdentities(ctx, u.ID)
+	if err != nil {
+		s.log.Error("list identities", "err", err)
+		return nil
+	}
+	of := s.providerOf(ctx)
+	var out []string
+	for _, i := range is {
+		if p := of(i.Issuer); p.ID != "" && !slices.Contains(out, p.Name) {
+			out = append(out, p.Name)
+		}
+	}
+	return out
 }
