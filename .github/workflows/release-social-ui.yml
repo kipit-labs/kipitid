@@ -58,7 +58,11 @@ jobs:
           # A re-run after a published version (or the first one, published by hand) goes straight to the release.
           if npm view "@kipit-labs/social@$v" version >/dev/null 2>&1; then exit 0; fi
           npm install -g npm@latest # trusted publishing needs npm >= 11.5.1
-          npm publish --access public # prepack builds dist/
+          # npm view can miss a version npm is still validating (404), and publishing it again then fails with 409
+          # "Cannot publish over previously staged version": that version is there, go on to the release.
+          npm publish --access public 2>publish.err && s=0 || s=$? # prepack builds dist/
+          cat publish.err >&2
+          [ "$s" = 0 ] || grep -qi 'cannot publish over' publish.err
       - name: GitHub release
         if: steps.tag.outputs.skip != 'true'
         env:
