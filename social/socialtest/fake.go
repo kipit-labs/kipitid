@@ -64,6 +64,15 @@ func (f *Fake) SetVisibility(id string, v social.Visibility) {
 	}
 }
 
+// SetJoined says whether an account joined the app; until then the fake doesn't
+// say. An unknown id is left unknown.
+func (f *Fake) SetJoined(id string, joined bool) {
+	if p, ok := f.people[id]; ok {
+		p.person.Joined = &joined
+		f.people[id] = p
+	}
+}
+
 // AddItem returns a new item id; the fake keeps no items, only their kudos
 // and comments.
 func (f *Fake) AddItem(string) string { return "item" + f.id() }

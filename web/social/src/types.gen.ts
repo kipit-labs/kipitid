@@ -32,11 +32,14 @@ export type Code = typeof CodeSelfFriend | typeof CodeCommentEmpty | typeof Code
  */
 export const MaxComment = 1000;
 /**
- * Person is what others see of an account: never its email.
+ * Person is what others see of an account: never its email. Joined is whether
+ * they signed in to the app yet, a person of the world being there before; nil
+ * when the store doesn't say, and the UI then shows them as joined.
  */
 export interface Person {
   id: string;
   name: string;
+  joined?: boolean;
 }
 /**
  * Connections are the viewer's friends and pending requests.
