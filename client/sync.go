@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"sync"
@@ -41,8 +42,8 @@ type People interface {
 	RevokeSessions(ctx context.Context, subject string, before time.Time) error
 	// UserID is the app's id of subject's user, the one its social.Repo takes; social.ErrNotFound when it has none.
 	UserID(ctx context.Context, subject string) (string, error)
-	// Subjects lists the subject of every user the app has from kipitid, for a snapshot to delete those kipitid no
-	// longer has.
+	// Subjects lists the subject of every user the app has from kipitid, for a snapshot to delete those kipitid
+	// names deleted.
 	Subjects(ctx context.Context) ([]string, error)
 	// Cursor and SetCursor keep the app's Cursor, in its own storage.
 	Cursor(ctx context.Context) (Cursor, error)
@@ -56,6 +57,9 @@ type Puller struct {
 	people People
 	repo   social.Repo
 	kick   chan struct{}
+	// Log gets what the app should know of, though no error: a snapshot lacking a user it never deleted.
+	// slog.Default() unless set before Run.
+	Log *slog.Logger
 	// mu makes the syncs one at a time.
 	mu sync.Mutex
 }
@@ -63,7 +67,7 @@ type Puller struct {
 // Puller keeps people's copy, and the friendships in repo, the app's social.Repo. Connected, the sync is the only
 // writer of repo's friendships: the app's friend buttons call AddFriend and the others.
 func (c *Client) Puller(people People, repo social.Repo) *Puller {
-	return &Puller{c: c, people: people, repo: repo, kick: make(chan struct{}, 1)}
+	return &Puller{c: c, people: people, repo: repo, kick: make(chan struct{}, 1), Log: slog.Default()}
 }
 
 // Poke is the handler of PokePath: kipitid saying people changed. It answers at once and Run pulls; a poke carries

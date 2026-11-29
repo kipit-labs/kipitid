@@ -1,8 +1,10 @@
 package client_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -141,8 +143,8 @@ func TestSyncFriendshipsChange(t *testing.T) {
 	}
 }
 
-// A new epoch (a restored kipitid) or a cursor kipitid no longer has means a snapshot, which deletes what it
-// doesn't hold: people and friendships changed with no event the app saw.
+// A new epoch (a restored kipitid) or a cursor kipitid no longer has means a snapshot, which deletes the people it
+// names deleted and the friendships it doesn't hold: changed with no event the app saw.
 func TestSyncSnapshotDeletes(t *testing.T) {
 	for _, how := range []string{"epoch", "gone"} {
 		t.Run(how, func(t *testing.T) {
@@ -159,6 +161,7 @@ func TestSyncSnapshotDeletes(t *testing.T) {
 			change := func() {
 				e.k.mu.Lock()
 				delete(e.k.users, "cy")
+				e.k.deleted = append(e.k.deleted, "cy")
 				delete(e.k.friendships, [2]string{"bo", "cy"})
 				delete(e.k.friendships, [2]string{"ana", "bo"})
 				e.k.mu.Unlock()
@@ -184,6 +187,31 @@ func TestSyncSnapshotDeletes(t *testing.T) {
 				t.Errorf("cursor %+v", e.app.cursor)
 			}
 		})
+	}
+}
+
+// A snapshot deletes no one only missing from it: kipitid may be empty (a new database where the old one was) or
+// restored from an old backup. The missing are signed out, and logged.
+func TestSyncSnapshotDeletesOnlyTheDeleted(t *testing.T) {
+	e := newSyncEnv(t)
+	var logged bytes.Buffer
+	e.p.Log = slog.New(slog.NewTextHandler(&logged, nil))
+	client.SetNow(e.c, func() time.Time { return t0.Add(2 * time.Hour) })
+	e.k.setUser(user("ana", "Ana"))
+	e.k.setUser(user("bo", "Bo"))
+	e.k.setFriendship(accepted("ana", "bo"))
+	e.sync(t)
+	e.k.restore(func() {
+		e.k.mu.Lock()
+		e.k.users, e.k.friendships = map[string]client.User{}, map[[2]string]client.Friendship{}
+		e.k.mu.Unlock()
+	})
+	e.sync(t)
+	if len(e.app.users) != 2 || strings.Join(e.app.revoked, " ") != "ana@10:00 bo@10:00" {
+		t.Errorf("an empty kipitid: users %+v, revoked %v", e.app.users, e.app.revoked)
+	}
+	if !strings.Contains(logged.String(), "subject=ana") || !strings.Contains(logged.String(), "subject=bo") {
+		t.Errorf("logged %q", logged.String())
 	}
 }
 

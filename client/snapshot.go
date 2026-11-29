@@ -5,9 +5,10 @@ import (
 	"net/http"
 )
 
-// snapshot replaces the app's copy with kipitid's snapshot, deleting the users and friendships it doesn't hold
-// (deleted while the app wasn't looking, or lost to a restore), and saves its cursor. Friendships with someone not
-// from kipitid (waiting to be imported) stay.
+// snapshot replaces the app's copy with kipitid's snapshot, and saves its cursor. It deletes the users the snapshot
+// names deleted, and the friendships between its users it doesn't hold. A user only missing from it is kept and
+// signed out, and logged: kipitid may be empty or restored from an old backup, and must not wipe the app. Friendships
+// with someone not in the snapshot (waiting to be imported, or missing) stay.
 func (p *Puller) snapshot(ctx context.Context) (Cursor, error) {
 	var snap Snapshot
 	if err := p.c.call(ctx, http.MethodGet, "/snapshot", nil, &snap); err != nil {
@@ -27,11 +28,21 @@ func (p *Puller) snapshot(ctx context.Context) (Cursor, error) {
 	if err != nil {
 		return Cursor{}, err
 	}
+	deleted := map[string]bool{}
+	for _, s := range snap.Deleted {
+		deleted[s] = true
+	}
 	for _, s := range held {
-		if !keep[s] {
-			if err := p.people.DeleteUser(ctx, s); err != nil {
-				return Cursor{}, err
-			}
+		switch {
+		case keep[s]:
+		case deleted[s]:
+			err = p.people.DeleteUser(ctx, s)
+		default:
+			p.Log.Warn("kipitid's snapshot lacks a user it never deleted: kept, signed out", "subject", s)
+			err = p.people.RevokeSessions(ctx, s, p.c.now())
+		}
+		if err != nil {
+			return Cursor{}, err
 		}
 	}
 	want := map[[2]string]bool{}

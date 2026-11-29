@@ -29,6 +29,8 @@ type fakeKipitid struct {
 	users       map[string]client.User
 	friendships map[[2]string]client.Friendship
 	events      []client.Event
+	// deleted are kipitid's tombstones, every subject ever deleted.
+	deleted []string
 	// gone answers the next changes 410; status answers every API call with it; noChanges leaves the endpoint out
 	// of discovery.
 	gone      bool
@@ -75,6 +77,7 @@ func (k *fakeKipitid) deleteUser(subject string) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	delete(k.users, subject)
+	k.deleted = append(k.deleted, subject)
 	k.event(client.EventUserDeleted, subject, "")
 }
 
@@ -121,7 +124,8 @@ func (k *fakeKipitid) api(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.Method + " " + r.URL.Path {
 	case "GET /api/v1/snapshot":
-		snap := client.Snapshot{Epoch: k.epoch, Cursor: k.seq, Users: []client.User{}, Friendships: []client.Friendship{}}
+		snap := client.Snapshot{Epoch: k.epoch, Cursor: k.seq, Users: []client.User{}, Friendships: []client.Friendship{},
+			Deleted: append([]string{}, k.deleted...)}
 		for _, u := range k.users {
 			snap.Users = append(snap.Users, u)
 		}
