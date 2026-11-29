@@ -66,7 +66,8 @@ func (p *Puller) UpdateProfile(ctx context.Context, userID string, req ProfileRe
 
 // Linked pushes the friendships of the app's user userID with its other linked users to kipitid, which merges them,
 // and says how many it changed. The app calls it once it gave an existing user their subject (its link step), so
-// friends made before kipitid carry over; the first sync pushed those of the users linked by then.
+// friends made before kipitid carry over; the first sync pushed those of the users linked by then. On an error the
+// link step must fail and be retried, which is safe: kipitid records the user only once all of theirs are in.
 func (p *Puller) Linked(ctx context.Context, userID string) (int, error) {
 	n, err := p.importFriendships(ctx, []string{userID}, true)
 	if n > 0 {
