@@ -23,8 +23,11 @@ nothing else:
 - Schema changes are goose migrations in `internal/infrastructure/sqlite/migrations`, additive; STRICT tables, TEXT
   ULIDs, UTC times. No destructive migration without asking.
 - Security is the product: tokens (sessions, invites, resets) are stored as SHA-256 only and shown once; a wrong
-  email and a wrong password look the same; every security event (sign-ins, failures, password changes, bans, group
-  changes, deletions) goes to `audit_events`. A new one is an `AuditKind` with a translation.
+  email and a wrong password look the same; every security event (sign-ins, failures, locks, password changes, bans,
+  group changes, deletions, invites, session revokes) goes to `audit_events`. A new one is an `AuditKind` with a
+  translation. Free text going into the log is capped (`record`). Links carry tokens in the fragment (`#token=`).
+  Unauthenticated routes answer the same whatever the account: mail they trigger goes out in the background.
+  Rules about the last admin are conditions of the write itself (SQL), never a check before it.
 - Every route is behind `protect` (session, CSRF, `no-store`) unless listed in `publicRoutes`; admin checks are in the
   usecase, before any other check, so a member learns nothing.
 - Admins are the `admin` group; `domain.Groups` lists the groups an admin may grant. `<client>:admin` comes with OIDC.
