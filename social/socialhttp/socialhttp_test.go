@@ -198,3 +198,37 @@ func TestRoutes(t *testing.T) {
 		}
 	}
 }
+
+// forwarding is an app connected to kipitid (kipitid's client.Friends): the reads are social.Service's over the
+// app's copy, the friend actions go elsewhere, here a list.
+type forwarding struct {
+	*social.Service
+	sent []string
+}
+
+func (f *forwarding) AddFriend(_ context.Context, viewer, other string) (social.Relation, error) {
+	f.sent = append(f.sent, "add "+viewer+" "+other)
+	return social.RelationOutgoing, nil
+}
+
+func (f *forwarding) RemoveFriend(_ context.Context, viewer, other string) error {
+	f.sent = append(f.sent, "remove "+viewer+" "+other)
+	return nil
+}
+
+// Mount serves any Service, so an app's handlers are the same whether its friend actions run here or go to kipitid.
+func TestMountForwarding(t *testing.T) {
+	f := socialtest.NewFake()
+	ana, bo := f.AddPerson("Ana", social.VisibilityFriends), f.AddPerson("Bo", social.VisibilityFriends)
+	svc := &forwarding{Service: social.NewService(f, time.Now)}
+	w := world{mux: http.NewServeMux()}
+	socialhttp.Mount(w.mux, svc, opts)
+	w.run(t, []call{
+		{"ask", "PUT", "/api/social/friends/" + bo, ana, "", 200, `{"relation":"outgoing"}` + "\n"},
+		{"remove", "DELETE", "/api/social/friends/" + bo, ana, "", 204, ""},
+		{"connections, from the copy", "GET", "/api/social/connections", ana, "", 200, `{"friends":[],"incoming":[],"outgoing":[]}` + "\n"},
+	})
+	if want := []string{"add " + ana + " " + bo, "remove " + ana + " " + bo}; !slices.Equal(svc.sent, want) {
+		t.Errorf("sent %v, want %v", svc.sent, want)
+	}
+}

@@ -48,8 +48,17 @@ func Public(route string) bool {
 	return route == "GET /api/social/people/{id}" || strings.HasPrefix(route, "GET ") && strings.HasSuffix(route, "/comments")
 }
 
+// Service is what Mount serves: a *social.Service, or one whose friend actions go elsewhere, such as kipitid's
+// client.Friends for an app connected to kipitid. An app's main picks one, its handlers take either.
+type Service interface {
+	Connections(ctx context.Context, viewerID string) (social.Connections, error)
+	Profile(ctx context.Context, viewerID, id string) (social.Profile, error)
+	AddFriend(ctx context.Context, viewerID, otherID string) (social.Relation, error)
+	RemoveFriend(ctx context.Context, viewerID, otherID string) error
+}
+
 // Mount serves Routes. Signed out, only a public profile answers.
-func Mount(mux *http.ServeMux, svc *social.Service, o Options) {
+func Mount(mux *http.ServeMux, svc Service, o Options) {
 	handlers := map[string]http.HandlerFunc{
 		"GET /api/social/connections": func(w http.ResponseWriter, r *http.Request) {
 			c, err := svc.Connections(r.Context(), o.viewer(r))
