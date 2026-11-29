@@ -30,6 +30,25 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+// Served over HTTPS, the cookies are Secure (and HSTS on) unless turned off on purpose.
+func TestCookieSecureFollowsAppURL(t *testing.T) {
+	for _, c := range []struct {
+		url, secure string
+		want        bool
+	}{
+		{"http://localhost:8080", "", false},
+		{"https://id.example.com", "", true},
+		{"https://id.example.com", "false", false},
+		{"http://localhost:8080", "true", true},
+	} {
+		t.Setenv("KIPITID_APP_URL", c.url)
+		t.Setenv("KIPITID_COOKIE_SECURE", c.secure)
+		if got, _ := Load(); got.CookieSecure != c.want {
+			t.Errorf("%s, %q: secure %v", c.url, c.secure, got.CookieSecure)
+		}
+	}
+}
+
 func TestLoadSMTP(t *testing.T) {
 	t.Setenv("KIPITID_SMTP_HOST", "mailpit")
 	if _, err := Load(); err == nil {
