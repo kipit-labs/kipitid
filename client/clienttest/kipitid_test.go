@@ -143,11 +143,11 @@ func TestKipitidWrites(t *testing.T) {
 		{[]client.Friendship{{Requester: "ana", Addressee: "dee", Accepted: true}}, 1}, // new, accepted
 		{[]client.Friendship{{Requester: "cy", Addressee: "dee"}}, 0},                  // banned: skipped
 	} {
-		if n, err := c.ImportFriendships(ctx, step.fs); n != step.merged || err != nil {
+		if n, err := c.ImportFriendships(ctx, client.ImportRequest{Friendships: step.fs}); n != step.merged || err != nil {
 			t.Errorf("import %+v = %d, %v; want %d", step.fs, n, err, step.merged)
 		}
 	}
-	if _, err := c.ImportFriendships(ctx, make([]client.Friendship, 5001)); code(err) != "import_too_large" {
+	if _, err := c.ImportFriendships(ctx, client.ImportRequest{Friendships: make([]client.Friendship, 5001)}); code(err) != "import_too_large" {
 		t.Errorf("too large: %v", err)
 	}
 	if err := k.Befriend("cy", "bo", false); code(err) != "user_banned" {
@@ -157,6 +157,21 @@ func TestKipitidWrites(t *testing.T) {
 		t.Error("Befriend a banned user: no error")
 	}
 
+	// Done with ana and dee: once unfriended, importing them again brings nothing back; bo isn't done.
+	ad := []client.Friendship{{Requester: "ana", Addressee: "dee", Accepted: true}}
+	if n, err := c.ImportFriendships(ctx, client.ImportRequest{Friendships: ad, Done: []string{"ana", "dee", "nobody"}}); n != 0 || err != nil {
+		t.Errorf("import, done = %d, %v", n, err)
+	}
+	if err := c.RemoveFriend(ctx, "ana", "dee"); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := c.ImportFriendships(ctx, client.ImportRequest{Friendships: append(ad, client.Friendship{Requester: "bo", Addressee: "ana"})}); n != 0 || err != nil {
+		t.Errorf("import again = %d, %v", n, err)
+	}
+	// Dee just linked an account of the app's own: hers merge though she was done.
+	if n, err := c.ImportFriendships(ctx, client.ImportRequest{Friendships: ad, Done: []string{"dee"}, Linked: "dee"}); n != 1 || err != nil {
+		t.Errorf("import of the linked = %d, %v", n, err)
+	}
 	var got []string
 	for _, f := range k.Friendships() {
 		got = append(got, f.Requester+">"+f.Addressee+map[bool]string{true: "+"}[f.Accepted])

@@ -105,7 +105,7 @@ func TestImport(t *testing.T) {
 	}
 	repos.ban("gus")
 	s, _ := newTestService(repos)
-	if _, err := s.Import(ctx, make([]social.Friendship, MaxImport+1)); !errors.Is(err, ErrImportTooLarge) || repos.atomic != 0 {
+	if _, err := s.Import(ctx, "fit", make([]social.Friendship, MaxImport+1), nil, ""); !errors.Is(err, ErrImportTooLarge) || repos.atomic != 0 {
 		t.Fatalf("too many = %v", err)
 	}
 	for _, f := range []social.Friendship{
@@ -120,7 +120,7 @@ func TestImport(t *testing.T) {
 			_ = repos.AcceptFriendship(ctx, f.RequesterID, f.AddresseeID, t0)
 		}
 	}
-	n, err := s.Import(ctx, []social.Friendship{
+	n, err := s.Import(ctx, "fit", []social.Friendship{
 		{RequesterID: "ana", AddresseeID: "bo", Accepted: true},
 		{RequesterID: "di", AddresseeID: "cy"},
 		{RequesterID: "flo", AddresseeID: "ed"},
@@ -131,7 +131,7 @@ func TestImport(t *testing.T) {
 		{RequesterID: "cy", AddresseeID: "ana"},                  // the other way round of one just imported: both ways
 		{RequesterID: "gus", AddresseeID: "ana", Accepted: true}, // banned
 		{RequesterID: "ana", AddresseeID: "gus", Accepted: true}, // banned the other way
-	})
+	}, nil, "")
 	if err != nil || n != 5 || repos.atomic != 1 {
 		t.Fatalf("Import = %d, %v", n, err)
 	}
@@ -152,7 +152,54 @@ func TestImport(t *testing.T) {
 		t.Errorf("a banned user's friendship imported: %v", err)
 	}
 	repos.fail = errStorage
-	if _, err := s.Import(ctx, []social.Friendship{{RequesterID: "ana", AddresseeID: "bo"}}); !errors.Is(err, errStorage) {
+	if _, err := s.Import(ctx, "fit", []social.Friendship{{RequesterID: "ana", AddresseeID: "bo"}}, nil, ""); !errors.Is(err, errStorage) {
+		t.Errorf("storage failing = %v", err)
+	}
+}
+
+// An app imports a user's friendships once: a pair both of whose users it already imported is kipitid's since, so
+// an app importing its stale copy again (a retried first sync, a lost cursor) brings back nothing removed. A newly
+// linked user's pairs still go in; so do another app's first import's, the documented merge.
+func TestImportOnce(t *testing.T) {
+	ctx := context.Background()
+	repos := newFakeRepos()
+	for _, id := range []string{"ana", "bo", "cy", "gus"} {
+		repos.addUser(id, id)
+	}
+	repos.ban("gus")
+	s, _ := newTestService(repos)
+	ab := []social.Friendship{{RequesterID: "ana", AddresseeID: "bo", Accepted: true}}
+	if n, err := s.Import(ctx, "fit", ab, []string{"ana", "bo", "nobody", "gus"}, ""); n != 1 || err != nil {
+		t.Fatalf("first import = %d, %v", n, err)
+	}
+	if got := repos.imported["fit"]; len(got) != 2 || !got["ana"] || !got["bo"] {
+		t.Errorf("recorded %v", got)
+	}
+	if err := s.RemoveFriend(ctx, "ana", "bo"); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.Import(ctx, "fit", ab, []string{"ana", "bo"}, ""); n != 0 || err != nil {
+		t.Errorf("again = %d, %v", n, err)
+	}
+	if _, err := repos.GetFriendship(ctx, "ana", "bo"); !errors.Is(err, social.ErrNotFound) {
+		t.Errorf("brought back: %v", err)
+	}
+	// Bo just linked an account of the app's own: his pairs are new to kipitid.
+	if n, err := s.Import(ctx, "fit", ab, []string{"bo"}, "bo"); n != 1 || err != nil {
+		t.Errorf("Bo linked = %d, %v", n, err)
+	}
+	if n, err := s.Import(ctx, "fit", []social.Friendship{{RequesterID: "cy", AddresseeID: "ana"}, {RequesterID: "bo", AddresseeID: "ana"}},
+		[]string{"cy"}, ""); n != 1 || err != nil || !repos.imported["fit"]["cy"] {
+		t.Errorf("cy linked = %d, %v", n, err)
+	}
+	if err := s.RemoveFriend(ctx, "ana", "bo"); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.Import(ctx, "trek", ab, nil, ""); n != 1 || err != nil {
+		t.Errorf("another app's = %d, %v", n, err)
+	}
+	repos.fail = errStorage
+	if _, err := s.Import(ctx, "fit", nil, []string{"ana"}, ""); !errors.Is(err, errStorage) {
 		t.Errorf("storage failing = %v", err)
 	}
 }

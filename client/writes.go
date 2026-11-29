@@ -124,10 +124,11 @@ func (c *Client) UpdateProfile(ctx context.Context, subject string, p ProfileReq
 }
 
 // ImportFriendships pushes the app's friendships between linked users to kipitid, once on its first sync, and for
-// each person as they link: kipitid merges them (accepted wins over pending, pending both ways is accepted) and says
-// how many it changed.
-func (c *Client) ImportFriendships(ctx context.Context, fs []Friendship) (int, error) {
+// each person as they link: kipitid merges them (accepted wins over pending, pending both ways is accepted), skipping
+// pairs both of whose users the app imported already, and says how many it changed. req.Done and req.Linked say
+// whose friendships it completes, and who was just linked (ImportRequest).
+func (c *Client) ImportFriendships(ctx context.Context, req ImportRequest) (int, error) {
 	var r ImportReply
-	err := c.call(ctx, http.MethodPost, "/import/friendships", ImportRequest{Friendships: fs}, &r)
+	err := c.call(ctx, http.MethodPost, "/import/friendships", req, &r)
 	return r.Merged, err
 }

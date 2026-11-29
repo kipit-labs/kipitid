@@ -342,9 +342,16 @@ and out, `Cache-Control: no-store`; the types are the `client` module's (`client
 | `POST /api/v1/friendships/accept` | `{from, to}` | 204: `from` accepts `to`'s request; 404 without one |
 | `DELETE /api/v1/friendships` | `{from, to}` | 204: unfriends, cancels or declines; 404 without a friendship |
 | `PATCH /api/v1/users/{subject}` | `{name?, language?, unit?, visibility?}` | the user, under the account page's rules (`invalid_unit`…) |
-| `POST /api/v1/import/friendships` | `{friendships: [{requester, addressee, accepted}]}`, 5000 at most (`400 import_too_large`) | `{merged}`: how many changed, all in one transaction; pairs with an unknown or banned user are skipped |
+| `POST /api/v1/import/friendships` | `{friendships: [{requester, addressee, accepted}], done?: [subject], linked?: subject}`, 5000 friendships at most (`400 import_too_large`) | `{merged}`: how many changed, all in one transaction; pairs with an unknown or banned user are skipped, and so are pairs both of whose users this app named `done` before, unless one is `linked`; `done` is recorded with it |
 
-`from`, `to`, `subject`, `requester` and `addressee` are subjects (the `sub` of the ID token). Acting as an unknown
+`from`, `to`, `subject`, `requester` and `addressee` are subjects (the `sub` of the ID token).
+
+**Imports happen once per user and app.** `done` names the users whose friendships the request completes: kipitid
+records them for that app (by its client id, `friendship_imports`) and holds their friendships from then on, so the
+app importing its copy again (a first sync retried after its snapshot failed, an app restored from an old backup)
+brings back nothing removed since. `linked` is the user the app just linked to an account of its own: that user's
+pairs merge though recorded, those friendships being new to kipitid. Another app's first import still merges its
+pairs: a friendship removed in one app can come back from another app's copy, the merge as documented. Acting as an unknown
 user is `404 unknown_user`, as a banned one `403 user_banned`; befriending oneself `400 self_friend`.
 
 > **Trust:** an app asserts which user acts. Any app's secret can act as any user on friendships and the profile,
@@ -475,8 +482,8 @@ go puller.Run(ctx, func(err error) { log.Warn("kipitid sync", "err", err) })
   `kipitid_changes_endpoint` on the issuer's own scheme and host, reads 64 MiB of an answer at most, and stops with
   an error when a page says `more` without moving the cursor.
 - **The writes**, as the acting user's subject: `AddFriend(ctx, from, to)` (a `social.Relation`), `AcceptFriend`,
-  `RemoveFriend`, `UpdateProfile(ctx, subject, ProfileRequest)`, `ImportFriendships(ctx, []Friendship)` (it returns
-  how many kipitid merged). The app applies the result from the sync, like any change. kipitid's refusals come back
+  `RemoveFriend`, `UpdateProfile(ctx, subject, ProfileRequest)`, `ImportFriendships(ctx, ImportRequest)` (it
+  returns how many kipitid merged). The app applies the result from the sync, like any change. kipitid's refusals come back
   as `social.ErrSelfFriend`, wrapped `social.ErrNotFound` / `social.ErrConflict`, or an `*APIError` with its `Status`
   and `Code` (`user_banned`, `invalid_unit`…). An app calls them through the helpers below, by its own user ids.
 
@@ -507,7 +514,11 @@ socialhttp.Mount(mux, friends, opts)
   pending, pending both ways is accepted). Friends with someone not linked stay in the app. When the app links an
   existing user to their subject later (its link step), it calls **`Puller.Linked(ctx, userID)`**, which pushes
   that user's friendships with linked users and pulls; it says how many kipitid merged. More than 5000 friendships
-  go in parts of 5000, each merged on its own: a retry after a failed part merges nothing twice.
+  go in parts of 5000, each merged on its own: a retry after a failed part merges nothing twice. The last part
+  names the users it covered `done` (all those linked for the first sync, the user for `Linked`, sent as `linked`
+  too), so kipitid imports each user's friendships from the app once: a retried first sync, or one after the app lost
+  its cursor, brings back nothing removed since. A second app's first import can still bring back a friendship
+  removed in the first one: that's the merge.
 
 #### Testing connected mode
 

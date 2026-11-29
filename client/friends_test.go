@@ -275,3 +275,23 @@ func TestImportFriendshipsInParts(t *testing.T) {
 		t.Errorf("kipitid holds %d friendships; the app signed out %v", n, e.app.revoked)
 	}
 }
+
+// A first sync whose import went in but whose snapshot failed tries again; an unfriending in between stays: kipitid
+// already has those users' friendships, and the copy's stale pair isn't brought back.
+func TestImportRetriedKeepsUnfriending(t *testing.T) {
+	e := newFriendsEnv(t, "ana", "bo")
+	ctx := context.Background()
+	e.linked("ana", "bo")
+	e.befriend(t, "app-ana", "app-bo", true)
+	e.app.failOn = "UpsertUser"
+	if err := e.p.Sync(ctx); !errors.Is(err, errBoom) || e.kipitid() != "ana>bo+" {
+		t.Fatalf("first sync = %v, kipitid %q", err, e.kipitid())
+	}
+	e.app.failOn = ""
+	if err := e.friends.RemoveFriend(ctx, "app-ana", "app-bo"); err != nil {
+		t.Fatal(err)
+	}
+	if e.kipitid() != "" || e.friendshipOf("app-ana", "app-bo") != "" {
+		t.Errorf("unfriending undone: kipitid %q, the app %q", e.kipitid(), e.friendshipOf("app-ana", "app-bo"))
+	}
+}

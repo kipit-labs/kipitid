@@ -68,7 +68,7 @@ func (p *Puller) UpdateProfile(ctx context.Context, userID string, req ProfileRe
 // and says how many it changed. The app calls it once it gave an existing user their subject (its link step), so
 // friends made before kipitid carry over; the first sync pushed those of the users linked by then.
 func (p *Puller) Linked(ctx context.Context, userID string) (int, error) {
-	n, err := p.importFriendships(ctx, []string{userID})
+	n, err := p.importFriendships(ctx, []string{userID}, true)
 	if n > 0 {
 		p.pull(ctx)
 	}
@@ -107,19 +107,23 @@ func (p *Puller) importAll(ctx context.Context) error {
 			return err
 		}
 	}
-	_, err = p.importFriendships(ctx, ids)
+	_, err = p.importFriendships(ctx, ids, false)
 	return err
 }
 
-// importFriendships pushes the friendships of the app's users ids with linked users, each pair once.
-func (p *Puller) importFriendships(ctx context.Context, ids []string) (int, error) {
+// importFriendships pushes the friendships of the app's users ids with linked users, each pair once, and names ids
+// done on the last part: kipitid then holds their friendships, and importing them again merges nothing. linked says
+// ids is the one user just linked, whose pairs merge though kipitid has them as done.
+func (p *Puller) importFriendships(ctx context.Context, ids []string, linked bool) (int, error) {
 	seen := map[[2]string]bool{}
 	var fs []Friendship
+	var done []string
 	for _, id := range ids {
 		me, err := p.people.Subject(ctx, id)
 		if err != nil {
 			return 0, err
 		}
+		done = append(done, me)
 		cs, err := p.repo.ListConnections(ctx, id)
 		if err != nil {
 			return 0, err
@@ -140,11 +144,21 @@ func (p *Puller) importFriendships(ctx context.Context, ids []string) (int, erro
 			fs = append(fs, f)
 		}
 	}
+	var just string
+	if linked {
+		just = done[0]
+	}
 	merged := 0
-	for len(fs) > 0 {
+	for len(fs) > 0 || len(done) > 0 {
 		part := fs[:min(maxImport, len(fs))]
 		fs = fs[len(part):]
-		n, err := p.c.ImportFriendships(ctx, part)
+		var last []string
+		if len(fs) == 0 {
+			// shortcut: all of done rides on the last part, so some 30000 linked users fill kipitid's 1 MiB body
+			// limit; send done in parts too if an app gets that big.
+			last, done = done, nil
+		}
+		n, err := p.c.ImportFriendships(ctx, ImportRequest{Friendships: part, Done: last, Linked: just})
 		if merged += n; err != nil {
 			return merged, err
 		}

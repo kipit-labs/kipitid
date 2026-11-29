@@ -19,7 +19,10 @@ type Repos interface {
 	GetUser(ctx context.Context, id string) (domain.User, error)
 	UpdateProfile(ctx context.Context, u domain.User) error
 	domain.EventRepository
-	// Atomic runs fn in one transaction, in which fn calls only the social.Repo methods.
+	// ImportedUsers are the users whose friendships the app clientID imported already; MarkImported records more.
+	ImportedUsers(ctx context.Context, clientID string) (map[string]bool, error)
+	MarkImported(ctx context.Context, clientID string, ids []string) error
+	// Atomic runs fn in one transaction, in which fn calls only the social.Repo methods and the two above.
 	Atomic(ctx context.Context, fn func(context.Context) error) error
 }
 
@@ -131,37 +134,65 @@ func (s *Service) UpdateProfile(ctx context.Context, subject string, p auth.Prof
 	return u, s.repos.UpdateProfile(ctx, u)
 }
 
-// Import merges an app's friendships into kipitid's, all or none, and says how many it changed: accepted wins over
-// pending, and a pair pending both ways is accepted. Pairs with someone kipitid doesn't know (yet), or banned, are
-// skipped. More than MaxImport is ErrImportTooLarge.
-func (s *Service) Import(ctx context.Context, fs []social.Friendship) (int, error) {
+// Import merges the app clientID's friendships into kipitid's, all or none, and says how many it changed: accepted
+// wins over pending, and a pair pending both ways is accepted. Pairs with someone kipitid doesn't know (yet), or
+// banned, are skipped, and so are pairs both of whose users the app imported already: kipitid holds those since, and
+// the app's copy may be stale (a retried first sync, a lost cursor). Pairs with linked, the user the app just linked
+// to an account of its own, merge though: those friendships are new to kipitid. done are the users whose
+// friendships this completes, recorded in the same transaction. Another app's first import still merges its pairs:
+// one removed in an app can come back from another app's copy. More than MaxImport friendships is ErrImportTooLarge.
+func (s *Service) Import(ctx context.Context, clientID string, fs []social.Friendship, done []string, linked string) (int, error) {
 	if len(fs) > MaxImport {
 		return 0, ErrImportTooLarge
 	}
 	ok := map[string]bool{}
+	may := func(id string) (bool, error) {
+		if _, seen := ok[id]; !seen {
+			_, err := s.acting(ctx, id)
+			if err != nil && !errors.Is(err, ErrUnknownUser) && !errors.Is(err, ErrUserBanned) {
+				return false, err
+			}
+			ok[id] = err == nil
+		}
+		return ok[id], nil
+	}
 	var merge []social.Friendship
 	for _, f := range fs {
 		if f.RequesterID == f.AddresseeID {
 			continue
 		}
-		skip := false
-		for _, id := range []string{f.RequesterID, f.AddresseeID} {
-			if _, seen := ok[id]; !seen {
-				_, err := s.acting(ctx, id)
-				if err != nil && !errors.Is(err, ErrUnknownUser) && !errors.Is(err, ErrUserBanned) {
-					return 0, err
-				}
-				ok[id] = err == nil
-			}
-			skip = skip || !ok[id]
+		a, err := may(f.RequesterID)
+		if err != nil {
+			return 0, err
 		}
-		if !skip {
+		b, err := may(f.AddresseeID)
+		if err != nil {
+			return 0, err
+		}
+		if a && b {
 			merge = append(merge, f)
+		}
+	}
+	var mark []string
+	for _, id := range done {
+		yes, err := may(id)
+		if err != nil {
+			return 0, err
+		}
+		if yes {
+			mark = append(mark, id)
 		}
 	}
 	merged := 0
 	err := s.repos.Atomic(ctx, func(ctx context.Context) error {
+		imported, err := s.repos.ImportedUsers(ctx, clientID)
+		if err != nil {
+			return err
+		}
 		for _, f := range merge {
+			if imported[f.RequesterID] && imported[f.AddresseeID] && linked != f.RequesterID && linked != f.AddresseeID {
+				continue
+			}
 			changed, err := s.merge(ctx, f)
 			if err != nil {
 				return err
@@ -170,7 +201,7 @@ func (s *Service) Import(ctx context.Context, fs []social.Friendship) (int, erro
 				merged++
 			}
 		}
-		return nil
+		return s.repos.MarkImported(ctx, clientID, mark)
 	})
 	if err != nil {
 		return 0, err

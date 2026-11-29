@@ -30,10 +30,12 @@ type fakeRepos struct {
 	atomic     int
 	rolledBack error
 	fail       error
+	// imported are the users whose friendships each app imported.
+	imported map[string]map[string]bool
 }
 
 func newFakeRepos() *fakeRepos {
-	return &fakeRepos{Fake: socialtest.NewFake(), users: map[string]domain.User{}}
+	return &fakeRepos{Fake: socialtest.NewFake(), users: map[string]domain.User{}, imported: map[string]map[string]bool{}}
 }
 
 func (f *fakeRepos) addUser(id, name string) domain.User {
@@ -54,6 +56,20 @@ func (f *fakeRepos) Atomic(ctx context.Context, fn func(context.Context) error) 
 	f.atomic++
 	f.rolledBack = fn(ctx)
 	return f.rolledBack
+}
+
+func (f *fakeRepos) ImportedUsers(_ context.Context, clientID string) (map[string]bool, error) {
+	return f.imported[clientID], f.fail
+}
+
+func (f *fakeRepos) MarkImported(_ context.Context, clientID string, ids []string) error {
+	if f.imported[clientID] == nil {
+		f.imported[clientID] = map[string]bool{}
+	}
+	for _, id := range ids {
+		f.imported[clientID][id] = true
+	}
+	return f.fail
 }
 
 func (f *fakeRepos) GetUser(_ context.Context, id string) (domain.User, error) {

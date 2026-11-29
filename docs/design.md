@@ -259,6 +259,13 @@ which would otherwise drop the friendships kipitid doesn't hold; it pushes the p
 names. The app's link step calls `Puller.Linked(ctx, userID)` once a user has their subject: it pushes theirs. Later
 snapshots (a new epoch, a `410`) never import again: kipitid is the truth by then.
 
+The client can't tell a first sync from one after its cursor was lost (the app restored from a backup), nor from one
+retried after its snapshot failed: each imports the copy again, which would bring back what was removed since.
+kipitid keeps which users each app imported (`friendship_imports`, by client id): an import names the users it
+completes (`done`), recorded in its transaction, and kipitid merges a pair only if one of its users isn't recorded
+yet for that app, or is the one just linked (`linked`: their old account's friendships are new). A second app's
+first import still merges what the first app removed: that's the documented merge.
+
 ## Deploying a world with kipitiny
 
 A `kipit-world` template: one compose with kipitid, kipitrek (+ PostGIS), kipitfit (+ Garage), on `id.`, `trek.`,

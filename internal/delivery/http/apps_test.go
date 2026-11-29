@@ -219,6 +219,13 @@ func TestAppsWrites(t *testing.T) {
 	if f, err := st.GetFriendship(context.Background(), ana, bo); err != nil || !f.Accepted || f.RequesterID != bo {
 		t.Errorf("imported = %+v, %v", f, err)
 	}
+	// Done with Ana and Bo: once unfriended, importing them again brings nothing back.
+	again := `{"friendships":[{"requester":"` + bo + `","addressee":"` + ana + `","accepted":true}],"done":["` + ana + `","` + bo + `"]}`
+	want(t, "import, done", call(h, "POST", "/api/v1/import/friendships", again), http.StatusOK, "")
+	want(t, "unfriend", call(h, "DELETE", "/api/v1/friendships", pair(ana, bo)), http.StatusNoContent, "")
+	if w := call(h, "POST", "/api/v1/import/friendships", again); strings.TrimSpace(w.Body.String()) != `{"merged":0}` {
+		t.Errorf("import again: %d %s", w.Code, w.Body)
+	}
 	many := `{"friendships":[` + strings.Repeat(`{"requester":"a","addressee":"b"},`, people.MaxImport) + `{"requester":"a","addressee":"b"}]}`
 	want(t, "too many", call(h, "POST", "/api/v1/import/friendships", many), http.StatusBadRequest, "import_too_large")
 	want(t, "unknown route", call(h, "GET", "/api/v1/people", ""), http.StatusNotFound, "not_found")

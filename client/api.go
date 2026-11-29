@@ -91,9 +91,15 @@ type ProfileRequest struct {
 	Visibility *social.Visibility `json:"visibility,omitempty"`
 }
 
-// ImportRequest is the body of POST /api/v1/import/friendships: the app's friendships between linked users.
+// ImportRequest is the body of POST /api/v1/import/friendships: the app's friendships between linked users. Done are
+// the subjects whose friendships the request completes: kipitid holds those users' friendships from then on, and a
+// later import from the app merges no pair both of whose users are done. Linked is the subject the app just linked
+// to an existing user of its own: that user's pairs merge though they were done (a resync took the user kipitid
+// made in the app for them).
 type ImportRequest struct {
 	Friendships []Friendship `json:"friendships"`
+	Done        []string     `json:"done,omitempty"`
+	Linked      string       `json:"linked,omitempty"`
 }
 
 // ImportReply says how many friendships the import changed at kipitid.
