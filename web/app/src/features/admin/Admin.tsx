@@ -12,9 +12,10 @@ import { EnrollMFA } from "./EnrollMFA";
 
 export { AdminAudit } from "./Audit";
 export { AdminInvites } from "./Invites";
+export { AdminProviders } from "./Providers";
 export { AdminUsers } from "./Users";
 
-/** The admin's pages: people, invites, the audit log. They need a second factor, passed within the last minutes. */
+/** The admin's pages: people, invites, sign-in providers, the audit log. They need a second factor, passed within the last minutes. */
 export function AdminLayout() {
   const { t } = useTranslation();
   const me = useMe();
@@ -30,6 +31,7 @@ export function AdminLayout() {
   const pages = [
     { to: "/admin", label: t("admin.users"), end: true },
     { to: "/admin/invites", label: t("admin.invites"), end: false },
+    { to: "/admin/providers", label: t("admin.providers"), end: false },
     { to: "/admin/audit", label: t("admin.audit"), end: false },
   ];
   return (

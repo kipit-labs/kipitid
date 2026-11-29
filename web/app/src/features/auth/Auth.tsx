@@ -5,8 +5,9 @@ import { useNavigate } from "react-router";
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 
 import { api } from "@/lib/api";
-import { authQuery, useLinkToken, useSignIn } from "@/lib/auth";
+import { authQuery, signInAgain, useLinkToken, useSignIn } from "@/lib/auth";
 
+import { ProviderButtons } from "./ProviderButtons";
 import { PasskeySignIn } from "./SecondStep";
 import { Form, PasswordInput, Shell, Switch } from "./Shell";
 
@@ -56,6 +57,8 @@ export function Login() {
         </p>
       </Form>
       {passkeys && <PasskeySignIn />}
+      {/* Back here once signed in there, to the app's request if one is waiting; fresh when the app asks for a new sign-in. */}
+      <ProviderButtons start={(id) => api.startExternal(id, { page: window.location.pathname + window.location.search, fresh: signInAgain() })} />
     </Shell>
   );
 }
@@ -101,6 +104,7 @@ export function AcceptInvite() {
         <FloatingInput label={t("auth.name")} autoFocus autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
         <PasswordInput isNew value={password} onChange={setPassword} />
       </Form>
+      <ProviderButtons start={(id) => api.startExternalInvite(id, { token, name })} />
     </Shell>
   );
 }

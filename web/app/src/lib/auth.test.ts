@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { pendingAuthRequest, signInAgain } from "./auth";
+import { externalError, pendingAuthRequest, signInAgain } from "./auth";
 
 describe("pendingAuthRequest", () => {
   it("reads the app sign-in kipitid sent the browser here for", () => {
@@ -21,5 +21,16 @@ describe("signInAgain", () => {
     expect(signInAgain("?authRequest=01JDZ")).toBe(false);
     expect(signInAgain("?login=1")).toBe(false);
     expect(signInAgain("")).toBe(false);
+  });
+});
+
+describe("externalError", () => {
+  it("reads the code of a failed provider sign-in, and the address without it", () => {
+    expect(externalError("?authRequest=01JDZ&external_error=external_not_linked")).toEqual({ code: "external_not_linked", search: "?authRequest=01JDZ" });
+    expect(externalError("?external_error=provider_refused")).toEqual({ code: "provider_refused", search: "" });
+  });
+  it("is null otherwise", () => {
+    expect(externalError("?authRequest=01JDZ")).toEqual({ code: null, search: "?authRequest=01JDZ" });
+    expect(externalError("")).toEqual({ code: null, search: "" });
   });
 });

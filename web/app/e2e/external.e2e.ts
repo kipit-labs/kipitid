@@ -1,0 +1,103 @@
+import type { Page } from "@playwright/test";
+
+import { adminAPI, expect, heading, navLink, PASSWORD, path, test } from "./fixtures";
+import { addProvider, IDP_CLIENT, issuer } from "./idp";
+import { RP } from "./rp";
+
+/** Signs in at the provider, whose page the browser is on. */
+async function atProvider(page: Page, email: string, { name = "", verified = true } = {}) {
+  await expect(heading(page, "Provider")).toBeVisible();
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Full name").fill(name);
+  await page.getByLabel("Email verified").setChecked(verified);
+  await page.getByRole("button", { name: "Continue" }).click();
+}
+
+test("a member links a provider from the account page, then signs in with it", async ({ page, account, baseURL }) => {
+  const idp = await addProvider(baseURL, "link");
+  const email = `e2e-${crypto.randomUUID()}@idp.test`;
+  try {
+    await page.reload();
+    await page.getByRole("button", { name: `Link ${idp.name}` }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Password").fill(PASSWORD);
+    await dialog.getByRole("button", { name: "Continue" }).click();
+    await atProvider(page, email);
+    await expect(page.getByRole("list", { name: "Sign-in providers" })).toContainText(`${idp.name}${email}`);
+
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await page.getByRole("button", { name: `Continue with ${idp.name}` }).click();
+    await atProvider(page, email);
+    await expect(heading(page, "Account")).toBeVisible();
+    await expect(page.getByText(account.email)).toBeVisible();
+  } finally {
+    await idp.remove();
+  }
+});
+
+test("a provider that creates accounts signs someone new in to an app, from a verified email only, and again when it asks", async ({ page, baseURL }) => {
+  const idp = await addProvider(baseURL, "create");
+  const email = `e2e-${crypto.randomUUID()}@idp.test`;
+  try {
+    await page.goto(RP);
+    await page.getByRole("link", { name: "Sign in with kipitid" }).click();
+    await page.getByRole("button", { name: `Continue with ${idp.name}` }).click();
+    await atProvider(page, email, { verified: false });
+    await expect(page.getByRole("alert")).toHaveText("The provider didn't confirm your email address.");
+    await expect(page).not.toHaveURL(/external_error/);
+
+    await page.getByRole("button", { name: `Continue with ${idp.name}` }).click();
+    await atProvider(page, email, { name: "Zoé" });
+    await expect(page.getByText(`Signed in as Zoé (${email})`)).toBeVisible();
+
+    // The app asks for a fresh sign-in: kipitid has the provider ask again.
+    await page.goto(`${RP}/login?prompt=login`);
+    await page.getByRole("button", { name: `Continue with ${idp.name}` }).click();
+    await atProvider(page, email, { name: "Zoé" });
+    await expect(page.getByText(`Signed in as Zoé (${email})`)).toBeVisible();
+    await page.goto("/");
+    await expect(page.getByRole("list", { name: "Sign-in providers" })).toContainText(idp.name);
+  } finally {
+    await removePasswordless(page, baseURL);
+    await idp.remove();
+  }
+});
+
+/** Deletes the account signed in on page, which has no password: the admin's password link gives it one first. */
+async function removePasswordless(page: Page, baseURL: string | undefined) {
+  const me = await page.request.get("/api/me");
+  if (!me.ok()) return;
+  const { id } = await me.json();
+  const admin = await adminAPI(baseURL);
+  const { link } = await (await admin.post(`/api/admin/users/${id}/password-link`, { data: {} })).json();
+  await admin.dispose();
+  const token = new URLSearchParams(new URL(link).hash.slice(1)).get("token");
+  expect((await page.request.post("/api/auth/password/reset", { data: { token, password: PASSWORD } })).ok(), path(link)).toBeTruthy();
+  expect((await page.request.delete("/api/me", { data: { password: PASSWORD } })).status()).toBe(204);
+}
+
+test("an admin adds a provider, shown on the sign-in page, and removes it", async ({ admin, guest }) => {
+  const name = `IdP ${crypto.randomUUID().slice(0, 6)}`;
+  await admin.goto("/admin");
+  await navLink(admin, "Providers").click();
+  await expect(admin.getByText("/api/auth/external/callback")).toBeVisible();
+  await admin.getByLabel("Name on the button").fill(name);
+  await admin.getByLabel("Issuer URL").fill(issuer());
+  await admin.getByLabel("Client ID").fill(IDP_CLIENT.id);
+  await admin.getByLabel("Client secret").fill(IDP_CLIENT.secret);
+  await admin.getByRole("radio", { name: "Creates accounts" }).click();
+  await admin.getByLabel("Email domains").fill("idp.test, example.com");
+  await admin.getByRole("button", { name: "Add the provider" }).click();
+  await expect(admin.getByRole("list", { name: "Sign-in providers" })).toContainText(`${name}`);
+  await expect(admin.getByRole("list", { name: "Sign-in providers" })).toContainText("Creates accounts for idp.test, example.com");
+
+  await guest.goto("/");
+  await expect(guest.getByRole("button", { name: `Continue with ${name}` })).toBeVisible();
+
+  await admin.getByRole("button", { name: `Remove ${name}` }).click();
+  await admin.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await expect(admin.getByText(`${name} removed.`)).toBeVisible();
+  await guest.reload();
+  await expect(heading(guest, "Sign in")).toBeVisible();
+  await expect(guest.getByRole("button", { name: `Continue with ${name}` })).toBeHidden();
+});
