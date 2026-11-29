@@ -24,6 +24,7 @@ import (
 	"github.com/kipit-labs/kipitid/internal/infrastructure/security"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/smtp"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/sqlite"
+	"github.com/kipit-labs/kipitid/internal/infrastructure/webauthn"
 	"github.com/kipit-labs/kipitid/internal/usecase/auth"
 	"github.com/kipit-labs/kipitid/internal/usecase/provider"
 	"github.com/kipit-labs/kipitid/web/app"
@@ -130,7 +131,7 @@ func serve() error {
 	if err != nil {
 		return err
 	}
-	handler, authSvc, err := wire(ctx, cfg, st, mailer, key, log)
+	handler, authSvc, err := wire(ctx, cfg, st, mailer, key, time.Now, log)
 	if err != nil {
 		return err
 	}
@@ -184,11 +185,17 @@ func deviceKey(path string) ([]byte, error) {
 }
 
 // wire builds kipitid on an open store: the use cases, the API and the web app behind the real-IP and
-// security-header middleware, and the auth service to Wait for at shutdown. mailer is nil when email is off.
-func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domain.Mailer, deviceKey []byte, log *slog.Logger) (http.Handler, *auth.Service, error) {
-	authSvc := auth.NewService(st, security.NewBcryptHasher(0), mailer, auth.Options{
-		SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled, DeviceKey: deviceKey,
-	}, log)
+// security-header middleware, and the auth service to Wait for at shutdown. mailer is nil when email is off; now is
+// the clock.
+func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domain.Mailer, deviceKey []byte, now func() time.Time,
+	log *slog.Logger) (http.Handler, *auth.Service, error) {
+	opts := auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled, DeviceKey: deviceKey, Now: now}
+	if pk, err := webauthn.New(cfg.AppURL); err != nil {
+		log.Warn("passkeys off", "err", err)
+	} else {
+		opts.Passkeys = pk
+	}
+	authSvc := auth.NewService(st, security.NewBcryptHasher(0), mailer, opts, log)
 	if err := authSvc.InitAuth(ctx); err != nil {
 		return nil, nil, err
 	}

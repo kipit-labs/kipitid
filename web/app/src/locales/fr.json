@@ -1,7 +1,8 @@
 {
   "common": {
     "cancel": "Annuler",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "continue": "Continuer"
   },
   "nav": {
     "label": "Pages",
@@ -70,6 +71,70 @@
     "deleteConfirmTitle": "Supprimer votre compte ?",
     "deleteConfirmDescription": "C'est définitif. Tapez votre mot de passe pour confirmer.",
     "deleteForever": "Supprimer définitivement"
+  },
+  "mfa": {
+    "title": "Connexion en deux étapes",
+    "subtitle": "Saisissez le code de votre application d'authentification, ou un de vos codes de secours.",
+    "subtitlePasskey": "Confirmez que c'est vous avec votre clé d'accès.",
+    "otherAccount": "Utiliser un autre compte",
+    "code": "Code",
+    "codeHint": "6 chiffres de l'application, ou un code de secours.",
+    "usePasskey": "Utiliser une clé d'accès",
+    "signInPasskey": "Se connecter avec une clé d'accès",
+    "passkeyFailed": "La clé d'accès n'a pas fonctionné. Réessayez.",
+    "appTitle": "Application d'authentification",
+    "appDescription": "La connexion par mot de passe demande aussi un code d'une application (1Password, Bitwarden, Google Authenticator…).",
+    "appOn_zero": "Activée. Plus aucun code de secours : désactivez puis réactivez l'application pour en avoir de nouveaux.",
+    "appOn_one": "Activée. {{count}} code de secours restant.",
+    "appOn_many": "Activée. {{count}} codes de secours restants.",
+    "appOn_other": "Activée. {{count}} codes de secours restants.",
+    "appOff": "L'application d'authentification ne vous connecte plus.",
+    "turnOn": "Activer",
+    "turnOff": "Désactiver",
+    "enableTitle": "Ajouter une application d'authentification",
+    "enablePassword": "Confirmez votre mot de passe pour la configurer.",
+    "scanTitle": "Scannez avec votre application d'authentification",
+    "scanDescription": "Puis saisissez le code à 6 chiffres qu'elle affiche.",
+    "qrCode": "QR code pour l'application d'authentification",
+    "manualKey": "Impossible de scanner ? Saisissez plutôt cette clé :",
+    "copyKey": "Copier la clé",
+    "codesTitle": "Gardez vos codes de secours",
+    "codesDescription": "Chacun vous connecte une fois si vous perdez l'application. Rangez-les en lieu sûr : ils ne sont affichés que maintenant.",
+    "codesList": "Codes de secours",
+    "copyCodes": "Copier les codes",
+    "savedCodes": "Je les ai gardés",
+    "disableTitle": "Désactiver l'application d'authentification ?",
+    "disableDescription": "Ses codes et vos codes de secours ne fonctionneront plus.",
+    "useCode": "Utiliser plutôt un code",
+    "usePassword": "Application perdue ? Utilisez votre mot de passe",
+    "adminTitle": "Les admins ont besoin d'un second facteur",
+    "adminDescription": "Ajoutez une clé d'accès ou une application d'authentification pour utiliser les pages d'admin.",
+    "stepUpTitle": "Confirmez que c'est vous",
+    "stepUpDescription": "Les actions d'admin demandent votre second facteur dans les 15 dernières minutes.",
+    "confirm": "Confirmer"
+  },
+  "passkeys": {
+    "title": "Clés d'accès",
+    "description": "Connectez-vous avec votre empreinte, votre visage ou le code de l'appareil plutôt qu'un mot de passe. Une clé d'accès sert aussi de second facteur.",
+    "add": "Ajouter une clé d'accès",
+    "unavailable": "Les clés d'accès demandent kipitid à son adresse en HTTPS (ou sur localhost), dans un navigateur qui les prend en charge.",
+    "none": "Pas encore de clé d'accès. Une clé d'accès ne fonctionne que sur {{host}}, où elle a été ajoutée.",
+    "added": "Ajoutée {{when}}",
+    "used": "utilisée {{when}}",
+    "neverUsed": "jamais utilisée",
+    "renameOf": "Renommer {{name}}",
+    "removeOf": "Retirer {{name}}",
+    "addTitle": "Ajouter une clé d'accès",
+    "addDescription": "Nommez-la d'après l'appareil ou le gestionnaire de mots de passe qui la garde, puis confirmez votre mot de passe.",
+    "name": "Nom",
+    "nameHint": "Par exemple : iPhone, YubiKey, 1Password.",
+    "addedToast": "Clé d'accès {{name}} ajoutée.",
+    "renameTitle": "Renommer la clé d'accès",
+    "save": "Enregistrer",
+    "removeTitle": "Retirer la clé d'accès {{name}} ?",
+    "removeDescription": "Elle ne vous connecte plus. Supprimez-la aussi de l'appareil ou du gestionnaire de mots de passe qui la garde.",
+    "remove": "Retirer",
+    "removed": "Clé d'accès {{name}} retirée."
   },
   "sessions": {
     "title": "Où vous êtes connecté",
@@ -140,7 +205,8 @@
     "more": "Voir plus ancien",
     "linkEmailDescription": "On lui envoie par e-mail un lien pour choisir un nouveau mot de passe, quand on a oublié le sien. Il marche une fois, pendant 24 heures.",
     "emailLink": "Lui envoyer le lien",
-    "linkSent": "Envoyé à {{email}}."
+    "linkSent": "Envoyé à {{email}}.",
+    "mfa": "2FA"
   },
   "audit": {
     "kinds": {

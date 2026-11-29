@@ -1,9 +1,10 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LogOut } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { VisibilityPicker } from "@kipit-labs/social";
 import { Button } from "@kipit-labs/kipitidy/button";
+import { Loading } from "@kipit-labs/kipitidy/loading";
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
 import { Section } from "@kipit-labs/kipitidy/section";
@@ -11,14 +12,16 @@ import { Segmented, SegmentedItem } from "@kipit-labs/kipitidy/segmented";
 
 import { currentLanguage, isLanguage, setLanguage } from "@/i18n";
 import { api, type User } from "@/lib/api";
-import { useMe, useSetMe } from "@/lib/auth";
+import { mfaQuery, useMe, useSetMe } from "@/lib/auth";
 
 import { PageTitle } from "@/features/layout/Layout";
 import { DeleteAccount } from "./DeleteAccount";
+import { Passkeys } from "./Passkeys";
 import { PasswordCard } from "./PasswordCard";
 import { Sessions } from "./Sessions";
+import { TwoFactor } from "./TwoFactor";
 
-/** The signed-in person's own account: profile, password, sessions, sign out, deletion. */
+/** The signed-in person's own account: profile, password, second factors, sessions, sign out, deletion. */
 export function Account() {
   const { t } = useTranslation();
   const me = useMe();
@@ -30,6 +33,7 @@ export function Account() {
       <div className="space-y-4">
         <Profile me={me} />
         <PasswordCard />
+        <SecondFactors />
         <Sessions />
         <Button variant="outline" className="w-full" loading={logout.isPending} onClick={() => logout.mutate()}>
           <LogOut data-icon="inline-start" />
@@ -37,6 +41,18 @@ export function Account() {
         </Button>
         <DeleteAccount />
       </div>
+    </>
+  );
+}
+
+/** The second factors: the authenticator app and the passkeys. */
+export function SecondFactors() {
+  const mfa = useQuery(mfaQuery);
+  if (!mfa.data) return <Loading className="py-4" />;
+  return (
+    <>
+      <Passkeys state={mfa.data} />
+      <TwoFactor state={mfa.data} />
     </>
   );
 }

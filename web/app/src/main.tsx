@@ -10,15 +10,17 @@ import { TooltipProvider } from "@kipit-labs/kipitidy/tooltip";
 import "./index.css";
 import i18n from "./i18n";
 import { App } from "./App";
-import { signedOutPaths } from "./lib/auth";
+import { signedOutPaths, stepUpQuery } from "./lib/auth";
 import { ApiError } from "./lib/api";
 import { errorMessage } from "./lib/errors";
 import { Account } from "./features/account/Account";
 import { AdminAudit, AdminInvites, AdminLayout, AdminUsers } from "./features/admin/Admin";
 
-// A 401 anywhere means the session is gone: re-check auth to show the sign-in.
+// A 401 anywhere means the session (or the sign-in waiting for its second step) is gone: re-check auth to show the
+// sign-in. An admin action asking for a fresh second factor turns the admin pages to asking for one.
 const onError = (err: Error) => {
   if (err instanceof ApiError && err.status === 401) void queryClient.invalidateQueries({ queryKey: ["auth"] });
+  if (err instanceof ApiError && err.code === "step_up_required") queryClient.setQueryData(stepUpQuery.queryKey, true);
 };
 declare module "@tanstack/react-query" {
   interface Register {

@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/usecase/auth"
@@ -15,6 +16,8 @@ const (
 	sessionCookie = "kipitid_session"
 	// deviceCookie marks a browser its user signed in on (auth.DeviceToken); it outlives sign-out.
 	deviceCookie = "kipitid_device"
+	// mfaCookie names the sign-in waiting for its second factor (auth.SecondStep): this browser's alone.
+	mfaCookie = "kipitid_mfa"
 )
 
 // publicRoutes are reachable without a session.
@@ -28,6 +31,10 @@ var publicRoutes = map[string]bool{
 	"POST /api/auth/password/forgot": true,
 	"POST /api/auth/password/reset":  true, // the reset token is the credential
 	"POST /api/invites/accept":       true, // the invite token is the credential
+	"POST /api/auth/mfa":             true, // the pending sign-in's cookie and the second factor are the credentials
+	"POST /api/auth/mfa/options":     true,
+	"POST /api/auth/passkey":         true, // the passkey is the credential
+	"POST /api/auth/passkey/options": true,
 }
 
 type signedInKey struct{}
@@ -62,6 +69,9 @@ func (a *API) protect(mux *http.ServeMux) http.Handler {
 			return
 		}
 		u, sess, err := a.auth.Authenticate(r.Context(), a.sessionToken(r))
+		if err == nil && strings.Contains(pattern, " /api/admin/") {
+			err = a.auth.AdminAccess(u, sess)
+		}
 		if err != nil {
 			a.fail(w, err)
 			return
@@ -130,7 +140,8 @@ func (a *API) setCookie(w http.ResponseWriter, name, value string, maxAge int) {
 }
 
 // limited runs a credential check under the per-IP failure limiter: check returns the user signed in and the session
-// token to set, and its failures count against the IP. The browser becomes one of the user's known devices.
+// token to set, and its failures count against the IP. The browser becomes one of the user's known devices. A right
+// password on an account with a second factor answers 202 {mfa: methods} instead, the pending sign-in in a cookie.
 func (a *API) limited(w http.ResponseWriter, r *http.Request, body any, check func() (domain.User, string, error), status int) {
 	ip := clientNet(r)
 	if !a.limiter.allow(r.Context(), ip) {
@@ -141,18 +152,31 @@ func (a *API) limited(w http.ResponseWriter, r *http.Request, body any, check fu
 		return
 	}
 	v, token, err := check()
+	var step *auth.SecondStep
+	if errors.As(err, &step) {
+		a.limiter.pass(r.Context(), ip)
+		a.setCookie(w, mfaCookie, step.Token, int(auth.SecondStepTTL.Seconds()))
+		writeJSON(w, http.StatusAccepted, struct {
+			MFA []string `json:"mfa"`
+		}{step.Methods})
+		return
+	}
 	if err != nil {
 		a.limiter.fail(r.Context(), ip)
 		a.fail(w, err)
 		return
 	}
 	a.limiter.pass(r.Context(), ip)
+	if a.cookie(r, mfaCookie) != "" {
+		a.setCookie(w, mfaCookie, "", -1)
+	}
 	a.setSessionCookie(w, token, int(auth.SessionTTL.Seconds()))
 	a.setCookie(w, deviceCookie, a.auth.DeviceToken(v.ID), int(auth.DeviceTTL.Seconds()))
 	writeJSON(w, status, v)
 }
 
-// checked runs check, which needs the user's password, under the per-IP failure limiter: a wrong password counts.
+// checked runs check, which needs the user's password or second factor, under the per-IP failure limiter: a wrong one
+// counts.
 func (a *API) checked(w http.ResponseWriter, r *http.Request, body any, check func() error) bool {
 	ip := clientNet(r)
 	if !a.limiter.allow(r.Context(), ip) {
@@ -163,7 +187,8 @@ func (a *API) checked(w http.ResponseWriter, r *http.Request, body any, check fu
 		return false
 	}
 	if err := check(); err != nil {
-		if errors.Is(err, auth.ErrWrongPassword) {
+		if errors.Is(err, auth.ErrWrongPassword) || errors.Is(err, auth.ErrWrongCode) || errors.Is(err, auth.ErrCodeUsed) ||
+			errors.Is(err, auth.ErrPasskeyRefused) {
 			a.limiter.fail(r.Context(), ip)
 		}
 		a.fail(w, err)

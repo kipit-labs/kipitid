@@ -20,6 +20,7 @@ import (
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/security"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/sqlite"
+	"github.com/kipit-labs/kipitid/internal/infrastructure/webauthn"
 	"github.com/kipit-labs/kipitid/internal/usecase/auth"
 )
 
@@ -53,7 +54,11 @@ func newAPI(t *testing.T, cfg config.Config, m *mails) *API {
 	if m != nil {
 		mailer = m
 	}
-	svc := auth.NewService(st, security.NewBcryptHasher(4), mailer, auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL}, log)
+	pk, err := webauthn.New(cfg.AppURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := auth.NewService(st, security.NewBcryptHasher(4), mailer, auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Passkeys: pk}, log)
 	if err := svc.InitAuth(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -203,6 +208,7 @@ func TestSignedOut(t *testing.T) {
 func TestErrorStatuses(t *testing.T) {
 	a := newAPI(t, config.Config{}, nil)
 	admin := setUp(t, a)
+	enroll(t, a, admin)
 	for i := range 5 {
 		w := do(a, req{method: "POST", path: "/api/auth/login", body: `{"email":"x@b.c","password":"wrong password"}`})
 		want(t, fmt.Sprint("failure ", i), w, http.StatusUnauthorized, "invalid_credentials")

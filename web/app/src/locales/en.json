@@ -1,7 +1,8 @@
 {
   "common": {
     "cancel": "Cancel",
-    "retry": "Try again"
+    "retry": "Try again",
+    "continue": "Continue"
   },
   "nav": {
     "label": "Pages",
@@ -70,6 +71,69 @@
     "deleteConfirmTitle": "Delete your account?",
     "deleteConfirmDescription": "This can't be undone. Type your password to confirm.",
     "deleteForever": "Delete forever"
+  },
+  "mfa": {
+    "title": "Two-step sign-in",
+    "subtitle": "Enter the code your authenticator app shows, or one of your recovery codes.",
+    "subtitlePasskey": "Confirm it's you with your passkey.",
+    "otherAccount": "Use another account",
+    "code": "Code",
+    "codeHint": "6 digits from the app, or a recovery code.",
+    "usePasskey": "Use a passkey",
+    "signInPasskey": "Sign in with a passkey",
+    "passkeyFailed": "The passkey didn't work. Try again.",
+    "appTitle": "Authenticator app",
+    "appDescription": "Signing in with your password also asks for a code from an app (1Password, Bitwarden, Google Authenticator…).",
+    "appOn_zero": "On. No recovery codes left: turn the app off and on again for new ones.",
+    "appOn_one": "On. {{count}} recovery code left.",
+    "appOn_other": "On. {{count}} recovery codes left.",
+    "appOff": "The authenticator app no longer signs you in.",
+    "turnOn": "Turn on",
+    "turnOff": "Turn off",
+    "enableTitle": "Add an authenticator app",
+    "enablePassword": "Confirm your password to set it up.",
+    "scanTitle": "Scan with your authenticator app",
+    "scanDescription": "Then enter the 6-digit code it shows.",
+    "qrCode": "QR code for the authenticator app",
+    "manualKey": "Can't scan it? Enter this key instead:",
+    "copyKey": "Copy the key",
+    "codesTitle": "Save your recovery codes",
+    "codesDescription": "Each one signs you in once if you lose the app. Keep them somewhere safe: they are shown only now.",
+    "codesList": "Recovery codes",
+    "copyCodes": "Copy the codes",
+    "savedCodes": "I saved them",
+    "disableTitle": "Turn off the authenticator app?",
+    "disableDescription": "Its codes and your recovery codes stop working.",
+    "useCode": "Use a code instead",
+    "usePassword": "Lost the app? Use your password",
+    "adminTitle": "Admins need a second factor",
+    "adminDescription": "Add a passkey or an authenticator app to use the admin pages.",
+    "stepUpTitle": "Confirm it's you",
+    "stepUpDescription": "Admin actions need your second factor within the last 15 minutes.",
+    "confirm": "Confirm"
+  },
+  "passkeys": {
+    "title": "Passkeys",
+    "description": "Sign in with your fingerprint, face or device PIN instead of a password. A passkey is a second factor too.",
+    "add": "Add a passkey",
+    "unavailable": "Passkeys need kipitid at its address over HTTPS (or at localhost), in a browser that supports them.",
+    "none": "No passkeys yet. A passkey works only at {{host}}, where it was added.",
+    "added": "Added {{when}}",
+    "used": "used {{when}}",
+    "neverUsed": "never used",
+    "renameOf": "Rename {{name}}",
+    "removeOf": "Remove {{name}}",
+    "addTitle": "Add a passkey",
+    "addDescription": "Name it after the device or password manager keeping it, then confirm your password.",
+    "name": "Name",
+    "nameHint": "For example: iPhone, YubiKey, 1Password.",
+    "addedToast": "Passkey {{name}} added.",
+    "renameTitle": "Rename the passkey",
+    "save": "Save",
+    "removeTitle": "Remove the passkey {{name}}?",
+    "removeDescription": "It no longer signs you in. Delete it from the device or password manager keeping it too.",
+    "remove": "Remove",
+    "removed": "Passkey {{name}} removed."
   },
   "sessions": {
     "title": "Where you're signed in",
@@ -140,7 +204,8 @@
     "more": "Show older",
     "linkEmailDescription": "We email them a link to choose a new password, for when they forgot theirs. It works once, for 24 hours.",
     "emailLink": "Email them the link",
-    "linkSent": "Emailed to {{email}}."
+    "linkSent": "Emailed to {{email}}.",
+    "mfa": "2FA"
   },
   "audit": {
     "kinds": {

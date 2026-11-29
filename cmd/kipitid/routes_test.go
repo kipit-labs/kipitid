@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 type access int
@@ -26,6 +27,10 @@ var routeAccess = map[string]access{
 	"POST /api/auth/password/forgot":              public,
 	"POST /api/auth/password/reset":               public,
 	"POST /api/invites/accept":                    public,
+	"POST /api/auth/mfa":                          public,
+	"POST /api/auth/mfa/options":                  public,
+	"POST /api/auth/passkey":                      public,
+	"POST /api/auth/passkey/options":              public,
 	"GET /api/me":                                 member,
 	"PATCH /api/me":                               member,
 	"DELETE /api/me":                              member,
@@ -33,6 +38,16 @@ var routeAccess = map[string]access{
 	"GET /api/me/sessions":                        member,
 	"DELETE /api/me/sessions":                     member,
 	"DELETE /api/me/sessions/{id}":                member,
+	"GET /api/me/mfa":                             member,
+	"POST /api/me/mfa":                            member,
+	"POST /api/me/mfa/options":                    member,
+	"POST /api/me/totp":                           member,
+	"PUT /api/me/totp":                            member,
+	"DELETE /api/me/totp":                         member,
+	"POST /api/me/passkeys/options":               member,
+	"POST /api/me/passkeys":                       member,
+	"PATCH /api/me/passkeys/{id}":                 member,
+	"DELETE /api/me/passkeys/{id}":                member,
 	"GET /api/admin/users":                        admin,
 	"POST /api/admin/users/{id}/password-link":    admin,
 	"PUT /api/admin/users/{id}/ban":               admin,
@@ -84,6 +99,26 @@ func TestRoutesRefuseWhoMayNotCallThem(t *testing.T) {
 			if who != public && r.status == http.StatusUnauthorized {
 				t.Errorf("member signed out: %s", r)
 			}
+		})
+	}
+}
+
+// Every admin route needs a second factor set up, then passed within minutes: an admin's stolen session alone does
+// nothing there.
+func TestAdminRoutesNeedMFA(t *testing.T) {
+	app := newTestApp(t, nil)
+	adm := app.setUp(t)
+	bo := app.join(t, adm, "bo@kipitid.test", "Bo")
+	want(t, "make Bo admin", adm.do("PUT", "/api/admin/users/"+bo.me().ID+"/groups/admin", nil, nil), http.StatusNoContent)
+	app.clock.advance(15 * time.Minute)
+	for route, who := range routeAccess {
+		if who != admin {
+			continue
+		}
+		method, pattern, _ := strings.Cut(route, " ")
+		t.Run(route, func(t *testing.T) {
+			want(t, "no second factor", bo.do(method, path(pattern), "{}", nil), http.StatusForbidden, "mfa_setup_required")
+			want(t, "passed 15 minutes ago", adm.do(method, path(pattern), "{}", nil), http.StatusForbidden, "step_up_required")
 		})
 	}
 }

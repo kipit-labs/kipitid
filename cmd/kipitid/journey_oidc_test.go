@@ -53,10 +53,16 @@ func (a *testApp) browser(t *testing.T) *client {
 	return c
 }
 
-// signIn signs the browser in with a password, as the sign-in page does.
+// signIn signs the browser in with a password, as the sign-in page does, then with a recovery code when the account
+// has an authenticator app (a recovery code, unlike an app code, needs no move of the clock).
 func (c *client) signIn(email string) {
 	c.t.Helper()
-	want(c.t, "sign in", c.do("POST", "/api/auth/login", map[string]string{"email": email, "password": password}, nil), http.StatusOK)
+	r := c.do("POST", "/api/auth/login", map[string]string{"email": email, "password": password}, nil)
+	if codes := c.app.recovery[email]; r.status == http.StatusAccepted && len(codes) > 0 {
+		c.app.recovery[email] = codes[1:]
+		r = c.do("POST", "/api/auth/mfa", map[string]string{"code": codes[0]}, nil)
+	}
+	want(c.t, "sign in", r, http.StatusOK)
 }
 
 type nonceKey struct{}

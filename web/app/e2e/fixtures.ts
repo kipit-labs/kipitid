@@ -1,9 +1,12 @@
+import { readFile } from "node:fs/promises";
 import { test as base, expect, request, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
 export { expect };
 
 export const PASSWORD = "correct horse battery";
 export const ADMIN = "admin@e2e.test";
+/** The admin's signed-in session, made by global-setup.ts. */
+export const ADMIN_STATE = "e2e-data/admin.json";
 
 // Every uncaught error in a page fails the test that caused it. Except one: WebKit reports each request still in
 // flight when a test navigates away (page.goto) as "… due to access control checks", same-origin ones included.
@@ -16,10 +19,7 @@ const rand = () => Math.floor(Math.random() * 254) + 1;
 
 /** A signed-in API session for the admin. */
 export async function adminAPI(baseURL: string | undefined): Promise<APIRequestContext> {
-  const api = await request.newContext({ baseURL, extraHTTPHeaders: { "X-Real-IP": clientIP() } });
-  const res = await api.post("/api/auth/login", { data: { email: ADMIN, password: PASSWORD } });
-  expect(res.ok(), "admin sign-in").toBeTruthy();
-  return api;
+  return request.newContext({ baseURL, storageState: ADMIN_STATE, extraHTTPHeaders: { "X-Real-IP": clientIP() } });
 }
 
 /** An invite link, the way the admin shares it. */
@@ -81,9 +81,11 @@ export const test = base.extend<Fixtures & { errors: string[] }>({
     await use(page);
     await page.context().close();
   },
+  // The admin's session from global-setup.ts: signing in again would need a code from a step no other test used.
   admin: async ({ page }, use) => {
+    const { cookies } = JSON.parse(await readFile(ADMIN_STATE, "utf8"));
+    await page.context().addCookies(cookies);
     await page.goto("/");
-    await signIn(page, ADMIN, PASSWORD);
     await use(page);
   },
 });
@@ -128,10 +130,15 @@ async function join(page: Page, baseURL: string | undefined, first: string): Pro
   return account;
 }
 
-/** Deletes the account a test made, signing in again if the test signed it out; gone already is fine. */
+/** Deletes the account a test made, signing in again if the test signed it out; gone already is fine. A test that
+ * gives the account a second factor ends signed in. */
 async function remove(page: Page, account: Account) {
-  await page.request.post("/api/auth/login", { data: { email: account.email, password: account.password } });
-  const res = await page.request.delete("/api/me", { data: { password: account.password } });
+  const del = () => page.request.delete("/api/me", { data: { password: account.password } });
+  let res = await del();
+  if (res.status() === 401) {
+    await page.request.post("/api/auth/login", { data: { email: account.email, password: account.password } });
+    res = await del();
+  }
   expect([204, 401], `delete ${account.email}`).toContain(res.status());
 }
 
@@ -139,7 +146,7 @@ async function remove(page: Page, account: Account) {
 export async function signIn(page: Page, email: string, password: string) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 
 export const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });

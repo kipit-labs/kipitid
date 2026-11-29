@@ -1,20 +1,31 @@
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Navigate, NavLink, Outlet } from "react-router";
 import { cn } from "cn";
 
 import { isAdmin } from "@/lib/api";
-import { useMe } from "@/lib/auth";
+import { stepUpQuery, useMe } from "@/lib/auth";
 import { PageTitle } from "@/features/layout/Layout";
+
+import { EnrollMFA, StepUp } from "./StepUp";
 
 export { AdminAudit } from "./Audit";
 export { AdminInvites } from "./Invites";
 export { AdminUsers } from "./Users";
 
-/** The admin's pages: people, invites, the audit log. */
+/** The admin's pages: people, invites, the audit log. They need a second factor, passed within the last minutes. */
 export function AdminLayout() {
   const { t } = useTranslation();
   const me = useMe();
+  const stepUp = useQuery(stepUpQuery).data;
   if (!isAdmin(me)) return <Navigate to="/" replace />;
+  if (!me.mfa)
+    return (
+      <>
+        <PageTitle>{t("nav.admin")}</PageTitle>
+        <EnrollMFA />
+      </>
+    );
   const pages = [
     { to: "/admin", label: t("admin.users"), end: true },
     { to: "/admin/invites", label: t("admin.invites"), end: false },
@@ -40,7 +51,7 @@ export function AdminLayout() {
           ))}
         </ul>
       </nav>
-      <Outlet />
+      {stepUp ? <StepUp /> : <Outlet />}
     </>
   );
 }
