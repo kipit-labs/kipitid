@@ -24,9 +24,8 @@ func TestFriendships(t *testing.T) {
 	ctx := context.Background()
 	repos := newFakeRepos()
 	ana, bo := repos.addUser("ana", "Ana"), repos.addUser("bo", "Bo")
-	banned := repos.addUser("cy", "Cy")
-	banned.BannedAt = ptr(t0)
-	repos.users["cy"] = banned
+	repos.addUser("cy", "Cy")
+	repos.ban("cy")
 	s, _ := newTestService(repos)
 
 	for _, c := range []struct {
@@ -89,6 +88,10 @@ func TestUpdateProfile(t *testing.T) {
 	}
 	if _, err := s.UpdateProfile(ctx, "nobody", auth.Profile{}); !errors.Is(err, ErrUnknownUser) {
 		t.Errorf("unknown = %v", err)
+	}
+	repos.ban("ana")
+	if _, err := s.UpdateProfile(ctx, "ana", auth.Profile{Name: ptr("Spam")}); !errors.Is(err, ErrUserBanned) || repos.users["ana"].Name != "Ana B" {
+		t.Errorf("banned = %v, name %q", err, repos.users["ana"].Name)
 	}
 }
 
