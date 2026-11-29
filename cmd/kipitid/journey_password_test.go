@@ -62,7 +62,7 @@ func TestJourneyResetWithoutEmail(t *testing.T) {
 		EmailSent bool
 	}
 	want(t, "link", admin.do("POST", "/api/admin/users/"+id+"/password-link", map[string]bool{}, &link), http.StatusOK)
-	if link.EmailSent || !strings.Contains(link.Link, "/reset-password?token=") {
+	if link.EmailSent || !strings.Contains(link.Link, "/reset-password#token=") {
 		t.Fatalf("link = %+v", link)
 	}
 	token := tokenIn(t, link.Link)
@@ -107,7 +107,7 @@ func TestJourneyResetByEmail(t *testing.T) {
 	// An invite goes by email when asked.
 	var inv struct{ EmailSent bool }
 	want(t, "invite", admin.do("POST", "/api/admin/invites", map[string]any{"email": "bo@kipitid.test", "send": true}, &inv), http.StatusCreated)
-	if !inv.EmailSent || !strings.Contains(app.lastLink(t, "bo@kipitid.test"), "/invite?token=") {
+	if !inv.EmailSent || !strings.Contains(app.lastLink(t, "bo@kipitid.test"), "/invite#token=") {
 		t.Errorf("invite = %+v", inv)
 	}
 

@@ -35,7 +35,7 @@ test("signs up when registration is open", async ({ guest }) => {
 });
 
 test("a used or wrong invite link is refused", async ({ guest }) => {
-  await guest.goto("/invite?token=nope");
+  await guest.goto("/invite#token=nope");
   await guest.getByLabel("Name").fill("Di");
   await guest.getByLabel("Password").fill(PASSWORD);
   await guest.getByRole("button", { name: "Create account" }).click();

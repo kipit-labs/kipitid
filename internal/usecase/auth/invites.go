@@ -36,7 +36,7 @@ func (s *Service) CreateInvite(ctx context.Context, me domain.User, email string
 	if err != nil {
 		return InviteLink{}, err
 	}
-	out := InviteLink{Invite: i, Link: s.opts.AppURL + "/invite?token=" + url.QueryEscape(token)}
+	out := InviteLink{Invite: i, Link: s.opts.AppURL + "/invite#token=" + url.QueryEscape(token)}
 	// Until they pick one, invitees get the language of the admin inviting them.
 	out.EmailSent = send && s.mail(ctx, email, emailsIn(me.Language).invite, out.Link)
 	return out, nil

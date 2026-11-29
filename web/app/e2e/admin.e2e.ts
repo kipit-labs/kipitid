@@ -22,6 +22,7 @@ test("invites someone, who joins; a pending invite can be revoked", async ({ adm
 
   await guest.goto(path(link!));
   await expect(heading(guest, "You're invited")).toBeVisible();
+  await expect(guest).toHaveURL(/\/invite$/);
   await guest.getByLabel("Name").fill("Eve");
   await guest.getByLabel("Password").fill(PASSWORD);
   await guest.getByRole("button", { name: "Create account" }).click();
@@ -100,6 +101,8 @@ test("hands out a password link, which signs out everywhere", async ({ admin, me
 
   await guest.goto(path(link!));
   await expect(heading(guest, "Choose a new password")).toBeVisible();
+  // The token is taken off the address bar once read.
+  await expect(guest).toHaveURL(/\/reset-password$/);
   await guest.getByLabel("New password").fill("a password from the admin");
   await guest.getByRole("button", { name: "Save and sign in" }).click();
   await expect(heading(guest, "Account")).toBeVisible();

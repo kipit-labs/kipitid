@@ -7,13 +7,16 @@ import (
 )
 
 // tokenOf is the token of a link the service handed out.
+// tokenOf is the token of a link, which it carries in the fragment: browsers never send that to a server, so it
+// stays out of access logs and Referer headers.
 func tokenOf(t *testing.T, link string) string {
 	t.Helper()
 	u, err := url.Parse(link)
-	if err != nil || u.Query().Get("token") == "" || !strings.HasPrefix(link, "https://id.example/") {
+	q, _ := url.ParseQuery(u.Fragment)
+	if err != nil || q.Get("token") == "" || u.RawQuery != "" || !strings.HasPrefix(link, "https://id.example/") {
 		t.Fatalf("link %q", link)
 	}
-	return u.Query().Get("token")
+	return q.Get("token")
 }
 
 func TestInvites(t *testing.T) {
@@ -24,7 +27,7 @@ func TestInvites(t *testing.T) {
 	_, err = e.svc.CreateInvite(ctx, admin, "admin@example.com", false)
 	is(t, "taken", err, ErrEmailTaken)
 	inv, err := e.svc.CreateInvite(ctx, admin, " Ana@B.c", true)
-	if err != nil || inv.Email != "ana@b.c" || inv.EmailSent || !strings.Contains(inv.Link, "/invite?token=") {
+	if err != nil || inv.Email != "ana@b.c" || inv.EmailSent || !strings.Contains(inv.Link, "/invite#token=") {
 		t.Fatalf("invite = %+v, %v", inv, err)
 	}
 	if list, _ := e.svc.ListInvites(ctx, admin); len(list) != 1 || list[0].ID != inv.ID {
