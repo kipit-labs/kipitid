@@ -506,8 +506,8 @@ socialhttp.Mount(mux, friends, opts)
   (`Subjects`) to kipitid before its snapshot, which would otherwise drop them; kipitid merges (accepted wins over
   pending, pending both ways is accepted). Friends with someone not linked stay in the app. When the app links an
   existing user to their subject later (its link step), it calls **`Puller.Linked(ctx, userID)`**, which pushes
-  that user's friendships with linked users and pulls; it says how many kipitid merged. One request, so 5000
-  friendships at most.
+  that user's friendships with linked users and pulls; it says how many kipitid merged. More than 5000 friendships
+  go in parts of 5000, each merged on its own: a retry after a failed part merges nothing twice.
 
 #### Testing connected mode
 
