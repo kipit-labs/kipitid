@@ -91,6 +91,9 @@ func sameOrigin(r *http.Request) bool {
 
 func (a *API) sessionToken(r *http.Request) string { return a.cookie(r, sessionCookie) }
 
+// SessionToken is the browser's session cookie, for the OpenID Connect routes outside the API.
+func (a *API) SessionToken(r *http.Request) string { return a.sessionToken(r) }
+
 // cookieName is name with the __Host- prefix over HTTPS: the browser then keeps the cookie to this host, Secure, on
 // every path, so a sibling subdomain can't plant one (a session of the attacker's, or a forged device).
 func (a *API) cookieName(name string) string {

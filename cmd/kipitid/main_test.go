@@ -3,12 +3,17 @@ package main
 import (
 	"bytes"
 	"context"
+	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/kipit-labs/kipitid/internal/config"
+	"github.com/kipit-labs/kipitid/internal/infrastructure/age"
+	"github.com/kipit-labs/kipitid/internal/infrastructure/sqlite"
 )
 
 // Every phase of a request has a deadline: a client sending slowly (slowloris) can't hold a connection, or a
@@ -44,5 +49,52 @@ func TestDeviceKey(t *testing.T) {
 	}
 	if _, err := deviceKey(short); err == nil {
 		t.Error("short key: no error")
+	}
+}
+
+func TestCommands(t *testing.T) {
+	if err := run([]string{"keys", "drop"}); err == nil || !strings.Contains(err.Error(), "usage") {
+		t.Errorf("unknown command: %v", err)
+	}
+	if err := run([]string{"secret-key"}); err != nil {
+		t.Errorf("secret-key: %v", err)
+	}
+	// keys rotate reads the configuration: a broken one stops it.
+	t.Setenv("KIPITID_CLIENTS", "[")
+	if err := run([]string{"keys", "rotate"}); err == nil {
+		t.Error("keys rotate with a broken configuration")
+	}
+	cfg := config.Config{DataDir: t.TempDir(), SecretKey: "not a key"}
+	if err := rotateKey(context.Background(), cfg, io.Discard); err == nil || !strings.Contains(err.Error(), "KIPITID_SECRET_KEY") {
+		t.Errorf("rotate with a bad secret key: %v", err)
+	}
+	cfg.DataDir = filepath.Join(cfg.DataDir, "missing")
+	if err := rotateKey(context.Background(), cfg, io.Discard); err == nil {
+		t.Error("rotate without a database")
+	}
+	var out strings.Builder
+	cfg = config.Config{DataDir: t.TempDir(), SecretKey: secretKey}
+	if err := rotateKey(context.Background(), cfg, &out); err != nil || !strings.Contains(out.String(), "signs from now on") {
+		t.Errorf("rotate: %q, %v", out.String(), err)
+	}
+}
+
+// OpenID Connect doesn't start on a KIPITID_SECRET_KEY that doesn't open its signing key.
+func TestWireRefusesAnotherSecretKey(t *testing.T) {
+	app := newTestApp(t, withClients)
+	cfg := app.cfg
+	withClients(&cfg)
+	cfg.SecretKey = age.NewIdentity()
+	st, err := sqlite.Open(context.Background(), cfg.DBPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, _, err := wire(context.Background(), cfg, st, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err == nil {
+		t.Error("started with another secret key")
+	}
+	cfg.SecretKey = "junk"
+	if _, _, err := wire(context.Background(), cfg, st, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err == nil {
+		t.Error("started with a broken secret key")
 	}
 }

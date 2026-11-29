@@ -54,6 +54,12 @@ linters:
               desc: handlers never touch SQL
             - pkg: modernc.org/sqlite
               desc: handlers never touch SQL
+        # The OpenID Connect protocol is zitadel's, in one place: the rest of the server speaks kipitid.
+        oidc:
+          files: ["$all", "!**/internal/delivery/oidc/**", "!$test"]
+          deny:
+            - pkg: github.com/zitadel/oidc
+              desc: only internal/delivery/oidc imports zitadel's OIDC packages
         # An app importing social pulls in nothing but the standard library.
         social-module:
           list-mode: strict
@@ -87,6 +93,10 @@ linters:
     rules:
       - path: _test\.go
         linters: [noctx, unparam]
+      # The name is op.Client's, not ours to fix.
+      - path: internal/delivery/oidc/models\.go
+        text: RestrictAdditionalIdTokenScopes
+        linters: [revive]
 
 formatters:
   enable:

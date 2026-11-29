@@ -9,10 +9,10 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -30,6 +30,7 @@ const (
 
 type testApp struct {
 	url  string
+	cfg  config.Config
 	mail *fakeMail
 	// wait returns once the emails sent in the background are out.
 	wait func()
@@ -71,16 +72,16 @@ func (a *testApp) lastLink(t *testing.T, to string) string {
 func newTestApp(t *testing.T, set func(*config.Config)) *testApp {
 	t.Helper()
 	ctx := context.Background()
-	st, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "kipitid.db"))
+	cfg := config.Config{SetupToken: setupToken, AppURL: "http://kipitid.test", DataDir: t.TempDir()}
+	st, err := sqlite.Open(ctx, cfg.DBPath())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	cfg := config.Config{SetupToken: setupToken, AppURL: "http://kipitid.test"}
 	if set != nil {
 		set(&cfg)
 	}
-	app := &testApp{mail: &fakeMail{}}
+	app := &testApp{mail: &fakeMail{}, cfg: cfg}
 	var m domain.Mailer
 	if cfg.SMTP != nil {
 		m = app.mail
@@ -100,6 +101,14 @@ func withMail(c *config.Config) {
 	c.SMTP = &config.SMTP{Host: "mail.test", Port: 25, From: "id@kipitid.test"}
 }
 
+// transport sends every request to the test server, whatever its host: kipitid is reached as http://kipitid.test.
+func (a *testApp) transport() http.RoundTripper {
+	addr := strings.TrimPrefix(a.url, "http://")
+	return &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, addr)
+	}}
+}
+
 // client is one browser: it keeps its session cookie.
 type client struct {
 	t    *testing.T
@@ -110,7 +119,8 @@ type client struct {
 
 func (a *testApp) client(t *testing.T) *client {
 	jar, _ := cookiejar.New(nil)
-	return &client{t: t, base: a.url, http: &http.Client{Jar: jar}, ua: "Mozilla/5.0 (X11; Linux x86_64) Firefox/131.0"}
+	// Links to kipitid's own URL (http://kipitid.test) reach the test server too.
+	return &client{t: t, base: a.url, http: &http.Client{Jar: jar, Transport: a.transport()}, ua: "Mozilla/5.0 (X11; Linux x86_64) Firefox/131.0"}
 }
 
 type response struct {

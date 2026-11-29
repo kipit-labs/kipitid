@@ -1,0 +1,81 @@
+package oidc
+
+import (
+	"crypto/rsa"
+	"time"
+
+	jose "github.com/go-jose/go-jose/v4"
+	zoidc "github.com/zitadel/oidc/v3/pkg/oidc"
+	"github.com/zitadel/oidc/v3/pkg/op"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
+	"github.com/kipit-labs/kipitid/internal/usecase/provider"
+)
+
+// client is a configured app as op sees it: confidential, code flow only, no refresh tokens.
+type client struct{ domain.OIDCClient }
+
+var _ op.Client = client{}
+
+func (c client) GetID() string                     { return c.ID }
+func (c client) RedirectURIs() []string            { return c.OIDCClient.RedirectURIs }
+func (c client) PostLogoutRedirectURIs() []string  { return c.OIDCClient.PostLogoutRedirectURIs }
+func (client) ApplicationType() op.ApplicationType { return op.ApplicationTypeWeb }
+func (client) AuthMethod() zoidc.AuthMethod        { return zoidc.AuthMethodBasic }
+func (client) ResponseTypes() []zoidc.ResponseType {
+	return []zoidc.ResponseType{zoidc.ResponseTypeCode}
+}
+func (client) GrantTypes() []zoidc.GrantType       { return []zoidc.GrantType{zoidc.GrantTypeCode} }
+func (client) LoginURL(id string) string           { return loginPath + "?id=" + id }
+func (client) AccessTokenType() op.AccessTokenType { return op.AccessTokenTypeJWT }
+func (client) IDTokenLifetime() time.Duration      { return provider.TokenTTL }
+func (client) DevMode() bool                       { return false }
+func (client) RestrictAdditionalIdTokenScopes() func([]string) []string {
+	return func(s []string) []string { return s }
+}
+func (client) RestrictAdditionalAccessTokenScopes() func([]string) []string {
+	return func(s []string) []string { return s }
+}
+func (client) IsScopeAllowed(string) bool { return false } // the standard scopes only
+// IDTokenUserinfoClaimsAssertion puts the claims in the ID token too: an app needs no userinfo call.
+func (client) IDTokenUserinfoClaimsAssertion() bool { return true }
+func (client) ClockSkew() time.Duration             { return 0 }
+
+// authRequest is a sign-in request as op sees it.
+type authRequest struct{ domain.AuthRequest }
+
+var _ op.AuthRequest = authRequest{}
+
+func (r authRequest) GetID() string                     { return r.ID }
+func (authRequest) GetACR() string                      { return "" }
+func (r authRequest) GetAMR() []string                  { return r.AMR }
+func (r authRequest) GetAudience() []string             { return []string{r.ClientID} }
+func (r authRequest) GetAuthTime() time.Time            { return r.AuthTime }
+func (r authRequest) GetClientID() string               { return r.ClientID }
+func (r authRequest) GetNonce() string                  { return r.Nonce }
+func (r authRequest) GetRedirectURI() string            { return r.RedirectURI }
+func (r authRequest) GetScopes() []string               { return r.Scopes }
+func (r authRequest) GetState() string                  { return r.State }
+func (r authRequest) GetSubject() string                { return r.UserID }
+func (r authRequest) Done() bool                        { return r.UserID != "" }
+func (authRequest) GetResponseMode() zoidc.ResponseMode { return zoidc.ResponseModeQuery }
+func (authRequest) GetResponseType() zoidc.ResponseType { return zoidc.ResponseTypeCode }
+func (r authRequest) GetCodeChallenge() *zoidc.CodeChallenge {
+	return &zoidc.CodeChallenge{Challenge: r.CodeChallenge, Method: zoidc.CodeChallengeMethodS256}
+}
+
+type signingKey struct {
+	id  string
+	key *rsa.PrivateKey
+}
+
+func (k signingKey) SignatureAlgorithm() jose.SignatureAlgorithm { return jose.RS256 }
+func (k signingKey) Key() any                                    { return k.key }
+func (k signingKey) ID() string                                  { return k.id }
+
+type publicKey struct{ provider.PublicKey }
+
+func (k publicKey) ID() string                       { return k.PublicKey.ID }
+func (publicKey) Algorithm() jose.SignatureAlgorithm { return jose.RS256 }
+func (publicKey) Use() string                        { return "sig" }
+func (k publicKey) Key() any                         { return k.PublicKey.Key }
