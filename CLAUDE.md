@@ -6,7 +6,8 @@ configuration and the API: keep it current with every change.
 The repo holds the kipitid server and the Go modules the apps import, each with its own `go.mod` so an app pulls in
 nothing else:
 - The server (root module `github.com/kipit-labs/kipitid`): one Go binary, SQLite, the React app (`web/app/`)
-  embedded. Accounts, sessions, invites, password resets, bans, admins, audit log, OpenID Connect provider.
+  embedded. Accounts, sessions, invites, password resets, bans, admins, passkeys, TOTP, audit log, OpenID Connect
+  provider.
 - `social/`: the friend, visibility, kudos and comment rules (`social`), the contract every storage adapter passes and
   an in-memory store (`socialtest`), the shared `/api/social/*` routes (`socialhttp`).
 - `web/social/`: `@kipit-labs/social`, the React UI on those routes; its JSON types are generated from `social` (tygo),
@@ -39,6 +40,14 @@ nothing else:
 - Every route is behind `protect` (session, CSRF, `no-store`) unless listed in `publicRoutes`; admin checks are in the
   usecase, before any other check, so a member learns nothing.
 - Admins are the `admin` group; `domain.Groups` lists the groups an admin may grant. `<client>:admin` comes with OIDC.
+- Second factors (`usecase/auth/mfa*.go`, `passkeys.go`): every `/api/admin/*` route goes through
+  `Service.AdminAccess` in `protect` (admin, then a second factor, then one passed within `AdminMFAWindow`), and
+  `TestAdminRoutesNeedMFA` holds every admin route to it. A sign-in that finds a second factor returns
+  `*auth.SecondStep`, never a session: a new caller of `Login`/`ResetPassword` handles it (it fails closed). Sessions
+  keep how they signed in (`Session.AMR`, RFC 8176) and when a second factor last passed (`Session.MFAAt`). The
+  WebAuthn library stays in `infrastructure/webauthn` behind `domain.WebAuthn`; `webauthntest.Authenticator` is a
+  software passkey for adapter and journey tests. Time comes from `wire(..., now, ...)`: journeys advance it (TOTP
+  codes work once per 30-second step).
 - UI components come from `@kipit-labs/kipitidy` (imported per file), the social ones from `@kipit-labs/social`.
 - Every UI string goes through react-i18next, in both `web/app/src/locales/en.json` and `fr.json` (French plurals need
   `_many` too); API errors carry a `code` with a translation (`errors.<code>`). Tests enforce both
@@ -91,7 +100,9 @@ Social module:
 - UI tests find elements by role and label, never by CSS class or test id: an element a test cannot find by name is
   an accessibility bug. They wait on state or responses, never on timeouts. Any uncaught page error fails the test
   (`e2e/fixtures.ts`). Each test makes its own accounts, deleted after, from a client IP of its own (`X-Real-IP`), so
-  the per-IP sign-in limiter never mixes tests.
+  the per-IP sign-in limiter never mixes tests. The admin's session (with its second factor) is made once by
+  `e2e/global-setup.ts` and shared; `e2e/totp.ts` computes codes. Passkey tests use Chromium's virtual authenticator
+  (CDP), so they skip on WebKit.
 - Write the test first and watch it fail for the right reason. Table tests.
 - Never weaken, skip or delete a test, add `//nolint`, or lower a coverage floor to get green. If a test is wrong, fix
   it in its own commit and say why in the PR.

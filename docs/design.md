@@ -309,9 +309,13 @@ Plan for:
   minor version behind.
 - **Testing connected mode.** `client/clienttest` ships a fake kipitid (OIDC + changes API) so apps' journeys test
   connected mode without running kipitid; one end-to-end suite in the kipitid repo runs the real binaries together.
-- **An IdP is a target.** Rate limits and lockout on every sign-in path, an audit log, MFA for admins. Admin actions
-  (bans, groups, password links) don't ask for the password again: a stolen admin session can do them all until it
-  ends. Re-authentication for them comes with MFA, in the TOTP part.
+- **An IdP is a target.** Rate limits and lockout on every sign-in path (the second step included), an audit log.
+  Done: admins must have a second factor (passkey or authenticator app) before any admin route answers
+  (`mfa_setup_required`), and admin actions (bans, groups, password links) need it passed within the last 15 minutes
+  (`step_up_required`, then `POST /api/me/mfa`): a stolen admin session is good for minutes, not until it ends. Still
+  open: TOTP secrets are stored in the clear in SQLite (encrypt them with the signing keys' key), and an admin can't
+  reset the second factors of someone who lost them (they disable the app with their password; passkeys alone, they
+  need a recovery path).
 - **Phase 0 renames routes.** Moving friends to `/api/social/*` changes kipitrek's and kipitfit's API, so their route
   and end-to-end tests change with it; or `socialhttp` takes each app's current paths.
 - **kipitfit's friendships table** stores pairs (`user_a < user_b`), kipitrek's requester/addressee: `socialtest`

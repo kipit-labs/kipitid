@@ -14,8 +14,9 @@
 kipitid will be an OpenID Connect provider that holds what the apps of one deployment share: who people are and who
 their friends are. Each app keeps its own data.
 
-**Status: phase 1.** The server runs: accounts, invites, sessions, password resets, bans, admins, an audit log, and
-OpenID Connect for the apps. Passkeys, outside providers and the friends sync come next. See
+**Status: phase 1.** The server runs: accounts, invites, sessions, password resets, bans, admins, passkeys,
+authenticator apps (TOTP) with recovery codes, second factors required of admins, an audit log, and OpenID Connect
+for the apps. Outside providers and the friends sync come next. See
 [docs/design.md](docs/design.md).
 
 ## The server
@@ -45,7 +46,7 @@ The image is `ghcr.io/kipit-labs/kipitid`, distroless, running as a non-root use
 | `KIPITID_ADDR` | `:8080` | listen address |
 | `KIPITID_DATA_DIR` | `/data` | the SQLite database (`kipitid.db`) and the key signing known-device cookies (`device.key`); a local disk, never NFS/SMB |
 | `KIPITID_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
-| `KIPITID_APP_URL` | `http://localhost:<port>` | the public URL, in the links kipitid hands out |
+| `KIPITID_APP_URL` | `http://localhost:<port>` | the public URL, in the links kipitid hands out; its host is the passkeys' relying party ID and its origin the only one they answer: at an IP address, passkeys are off (logged at start). Passkeys are bound to it: changing the host strands them |
 | `KIPITID_SETUP_TOKEN` | random, logged | the token that creates the first admin; one set here is never logged |
 | `KIPITID_REGISTRATION_ENABLED` | `false` | `true` lets anyone sign up; off, only invites let people in |
 | `KIPITID_COOKIE_SECURE` | `true` when `KIPITID_APP_URL` is `https://` | Secure `__Host-` cookies and HSTS |
@@ -82,6 +83,26 @@ about at start.
   reaches a server log or a `Referer`, and the app removes it from the address bar.
 - Sessions end after 30 days, or 7 days unused. Invites stop working once their maker is no longer an admin.
 
+### Second factors
+
+- **Authenticator app (TOTP, RFC 6238):** SHA-1, 6 digits, 30-second steps, one step of drift either way; each code
+  works once. Turning it on takes the password, then a code from the app (scanned from a QR code or typed as a key),
+  and shows 10 recovery codes once (`xxxxx-xxxxx`, only their SHA-256 kept, each working once). Turning it off takes a
+  code (or a recovery code) or the password. New recovery codes: turn the app off and on again.
+- **Passkeys (WebAuthn):** several per account, each named; adding or removing one takes the password. The device
+  must check who holds it (user verification), so a passkey signs in alone (discoverable, no email typed) and also
+  passes as the second step.
+- **Second step:** a right password on an account with a second factor answers `202 {mfa: ["totp"|"passkey"]}` and
+  no session; the sign-in waits 5 minutes for the second factor, in an HttpOnly `kipitid_mfa` cookie (so it is bound
+  to that browser). Wrong codes count against the network like wrong passwords, and 5 in 15 minutes lock the second
+  step of that account (`mfa_locked`). Every enrolment, removal, use of a recovery code, failure and step-up is
+  audited.
+- **Sessions remember how they signed in** (RFC 8176 `amr`): `pwd`, then `otp` (app or recovery code) or `hwk` / `swk`
+  (a passkey kept on one device / synced), and `mfa` once a second factor passed, with the time it last did.
+- **Admins:** the `/api/admin/*` routes answer `403 mfa_setup_required` to an admin without a second factor, and
+  `403 step_up_required` when theirs last passed more than 15 minutes ago: `POST /api/me/mfa` passes it again. The app
+  asks for both on the admin pages; the setup ends there, so the first admin adds a second factor first.
+
 ### API
 
 JSON over `/api`, signed in by the `kipitid_session` cookie (`__Host-kipitid_session` over HTTPS; HttpOnly,
@@ -92,13 +113,17 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | Route | Who | Answer |
 |---|---|---|
 | `GET /api/health` | anyone | 204 |
-| `GET /api/auth/state` | anyone | `{setupRequired, registrationOpen, emailEnabled, user?}` |
+| `GET /api/auth/state` | anyone | `{setupRequired, registrationOpen, emailEnabled, passkeys, mfa?, user?}`: `passkeys` when they work here; `mfa`, the methods a sign-in from this browser waits for |
 | `POST /api/auth/setup` | anyone, once | `{setupToken, email, name, password}` → the admin, signed in |
-| `POST /api/auth/login` | anyone | `{email, password}` → the user, signed in; locks under [sign-in protection](#sign-in-protection) |
+| `POST /api/auth/login` | anyone | `{email, password}` → the user, signed in, or `202 {mfa}`: the [second step](#second-factors); locks under [sign-in protection](#sign-in-protection) |
+| `POST /api/auth/mfa` | the browser on its second step | `{code}` or `{ceremony, credential}` → the user, signed in |
+| `POST /api/auth/mfa/options` | the browser on its second step | `{}` → `{ceremony, options}`: a passkey ceremony for the account's passkeys |
+| `POST /api/auth/passkey/options` | anyone | `{}` → `{ceremony, options}`: a ceremony for any passkey of this site |
+| `POST /api/auth/passkey` | anyone | `{ceremony, credential}` → the user, signed in |
 | `POST /api/auth/register` | anyone, when registration is on | `{email, name, password}` → the user, signed in |
-| `POST /api/auth/logout` | anyone | 204 |
+| `POST /api/auth/logout` | anyone | 204; drops a sign-in waiting for its second step too |
 | `POST /api/auth/password/forgot` | anyone, when email is on | `{email}` → 204, the same whether the account exists or not |
-| `POST /api/auth/password/reset` | anyone with a link | `{token, password}` → the user, signed in, every other session signed out |
+| `POST /api/auth/password/reset` | anyone with a link | `{token, password}` → the user, signed in (or `202 {mfa}`), every other session signed out |
 | `POST /api/invites/accept` | anyone with a link | `{token, name, password}` → the user, signed in |
 | `GET` / `PATCH /api/me` | signed in | the user; `{name?, language?, unit?, visibility?}` |
 | `DELETE /api/me` | signed in | `{password}` → 204; never the last admin |
@@ -106,7 +131,17 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `GET /api/me/sessions` | signed in | `[{id, userAgent, ip, createdAt, lastUsedAt, current}]` |
 | `DELETE /api/me/sessions` | signed in | 204: signs out every other session |
 | `DELETE /api/me/sessions/{id}` | signed in | 204: signs out one, not the current |
-| `GET /api/admin/users` | admin | every user, with groups and ban |
+| `GET /api/me/mfa` | signed in | `{totp, recoveryCodes, passkeys: [{id, name, synced, createdAt, lastUsedAt?}]}` (`recoveryCodes`: how many are left) |
+| `POST /api/me/mfa` | signed in | `{code}` or `{ceremony, credential}` → 204: the step-up admin actions need |
+| `POST /api/me/mfa/options` | signed in | `{}` → `{ceremony, options}` for the step-up |
+| `POST /api/me/totp` | signed in | `{password}` → `{secret, uri}`: the app's key and its `otpauth://` URI, for 10 minutes |
+| `PUT /api/me/totp` | signed in | `{code}` → `{recoveryCodes}`, shown once |
+| `DELETE /api/me/totp` | signed in | `{code}` or `{password}` → 204 |
+| `POST /api/me/passkeys/options` | signed in | `{password}` → `{ceremony, options}` to create a passkey |
+| `POST /api/me/passkeys` | signed in | `{ceremony, name, credential}` → 201, the passkey |
+| `PATCH /api/me/passkeys/{id}` | signed in | `{name}` → 204 |
+| `DELETE /api/me/passkeys/{id}` | signed in | `{password}` → 204 |
+| `GET /api/admin/users` | admin | every user, with groups, ban and `mfa` (has a second factor) |
 | `POST /api/admin/users/{id}/password-link` | admin | `{}` → `{link?, emailSent}`: a link valid 24 h, emailed to the user when email is on (and then not returned); not for admins or banned users |
 | `PUT` / `DELETE /api/admin/users/{id}/ban` | admin | `{reason}` → 204: bans and signs out everywhere / lifts it |
 | `PUT` / `DELETE /api/admin/users/{id}/groups/{group}` | admin | 204: adds to or removes from `admin` |
@@ -114,7 +149,9 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `DELETE /api/admin/invites/{id}` | admin | 204 |
 | `GET /api/admin/audit?before={id}` | admin | 100 security events, newest first |
 
-Admins are the members of the `admin` group, admin of kipitid and every app; groups like `<client>:admin` come with
+Every `admin` route also needs the admin's second factor within 15 minutes ([second factors](#second-factors)).
+Passkey ceremonies starting count against the network (30 in 15 minutes), as the server keeps each in memory until it
+ends. Admins are the members of the `admin` group, admin of kipitid and every app; groups like `<client>:admin` come with
 OpenID Connect.
 
 ## Apps (OpenID Connect)
