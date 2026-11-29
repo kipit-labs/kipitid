@@ -11,6 +11,11 @@ type VisibilityCase struct {
 	Visible  bool
 }
 
+// InFeed is whether the item shows in the viewer's feed: friends' items
+// they share, never the viewer's own. An app whose items have no visibility
+// of their own (they all follow the owner's) also keeps only Item == "".
+func (c VisibilityCase) InFeed() bool { return c.Visible && c.Relation == social.RelationFriends }
+
 // seen is the rule written out by hand, so that CanView and the apps' feed
 // SQL are each checked against it rather than against themselves.
 var seen = map[social.Visibility][]social.Relation{
