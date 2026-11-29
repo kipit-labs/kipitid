@@ -1,5 +1,9 @@
 BIN := bin/kipitid
 VERSION ?= $(shell cat VERSION)
+# The cover targets run with -count=1: on a test cache lookup, go test merges the cached profile into -coverprofile
+# before checking that the entry is still valid (expired, or from older code), so a cached run adds stale or
+# duplicate blocks and the total drifts (#19).
+
 # Only goes up: raise it when coverage does. COVERAGE_FLOOR is the server's, SOCIAL_COVERAGE_FLOOR the social
 # module's, CLIENT_COVERAGE_FLOOR the client module's.
 COVERAGE_FLOOR := 95.0
@@ -49,7 +53,7 @@ test-server: ui-stub
 
 # Every server test with the race detector and coverage of internal/; fails under COVERAGE_FLOOR.
 cover-server: ui-stub
-	CGO_ENABLED=1 go test -race -coverpkg=./internal/... -coverprofile=cover.out ./...
+	CGO_ENABLED=1 go test -race -count=1 -coverpkg=./internal/... -coverprofile=cover.out ./...
 	@go tool cover -func=cover.out | awk -v floor=$(COVERAGE_FLOOR) '/^total:/ { sub("%", "", $$3); print "server coverage " $$3 "% (floor " floor "%)"; if ($$3 + 0 < floor) exit 1 }'
 
 # gofmt, vet, the layer rules and file length (.golangci.yml); oxlint, types and the web tests.
@@ -62,7 +66,7 @@ test-social:
 
 # Every test of the social module with the race detector; fails under SOCIAL_COVERAGE_FLOOR.
 cover-social:
-	cd social && CGO_ENABLED=1 go test -race -coverpkg=./... -coverprofile=cover.out ./...
+	cd social && CGO_ENABLED=1 go test -race -count=1 -coverpkg=./... -coverprofile=cover.out ./...
 	@cd social && go tool cover -func=cover.out | awk -v floor=$(SOCIAL_COVERAGE_FLOOR) '/^total:/ { sub("%", "", $$3); print "social coverage " $$3 "% (floor " floor "%)"; if ($$3 + 0 < floor) exit 1 }'
 
 lint-social:
@@ -73,7 +77,7 @@ test-client:
 
 # Every test of the client module with the race detector; fails under CLIENT_COVERAGE_FLOOR.
 cover-client:
-	cd client && CGO_ENABLED=1 go test -race -coverpkg=./... -coverprofile=cover.out ./...
+	cd client && CGO_ENABLED=1 go test -race -count=1 -coverpkg=./... -coverprofile=cover.out ./...
 	@cd client && go tool cover -func=cover.out | awk -v floor=$(CLIENT_COVERAGE_FLOOR) '/^total:/ { sub("%", "", $$3); print "client coverage " $$3 "% (floor " floor "%)"; if ($$3 + 0 < floor) exit 1 }'
 
 lint-client:
