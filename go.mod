@@ -3,6 +3,7 @@ module github.com/kipit-labs/kipitid
 go 1.26.11
 
 require (
+	filippo.io/age v1.3.2
 	github.com/kipit-labs/kipitid/social v0.1.0
 	github.com/oklog/ulid/v2 v2.1.2
 	github.com/pressly/goose/v3 v3.28.0
@@ -13,6 +14,7 @@ require (
 )
 
 require (
+	filippo.io/hpke v0.4.0 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/jinzhu/inflection v1.0.0 // indirect
