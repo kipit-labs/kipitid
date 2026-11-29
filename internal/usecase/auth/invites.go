@@ -68,6 +68,25 @@ func (s *Service) DeleteInvite(ctx context.Context, me domain.User, id string) e
 	return nil
 }
 
+// PreviewInvite is the email an invite is for, shown on its page before the account is made: only to whoever holds
+// its token, with the same ErrInvalidInvite for an unknown, used, expired or revoked one (AcceptInvite's answer).
+func (s *Service) PreviewInvite(ctx context.Context, token string) (string, error) {
+	i, err := s.repos.GetInvite(ctx, hashToken(token))
+	if errors.Is(err, domain.ErrNotFound) {
+		return "", ErrInvalidInvite
+	} else if err != nil {
+		return "", err
+	}
+	// The invitee's own email: they may as well learn now that it got an account since.
+	if _, err := s.repos.GetUserByEmail(ctx, i.Email); err == nil {
+		return "", ErrEmailTaken
+	} else if !errors.Is(err, domain.ErrNotFound) {
+		return "", err
+	}
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditInviteOpened, Email: i.Email})
+	return i.Email, nil
+}
+
 // AcceptInvite creates the invited account and returns it with a session token.
 func (s *Service) AcceptInvite(ctx context.Context, token, name, password string) (domain.User, string, error) {
 	u, err := s.newUser("", name, password)

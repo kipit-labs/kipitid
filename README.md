@@ -225,6 +225,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/auth/logout` | anyone | 204; drops a sign-in waiting for its second step too |
 | `POST /api/auth/password/forgot` | anyone, when email is on | `{email}` → 204, the same whether the account exists or not |
 | `POST /api/auth/password/reset` | anyone with a link | `{token, password}` → the user, signed in, every other session signed out; with a second factor `202 {mfa}`, and the new password is set (and the sessions signed out) once it passes |
+| `POST /api/invites/preview` | anyone with a link | `{token}` → `{email}`: whom the invite is for, shown before the account is made; `invalid_invite` for any invite it can't accept (unknown, used, expired, revoked), `email_taken` once the email has an account. A wrong token counts as a failed sign-in for the network ([sign-in protection](#sign-in-protection)); each opening is audited (`invite_opened`) |
 | `POST /api/invites/accept` | anyone with a link | `{token, name, password}` → the user, signed in |
 | `POST /api/auth/external/{id}/start` | anyone | `{page}` → `{url}`: the provider's page to send the browser to; back on `page` (a path, `/` by default) once done. When `page` resumes an app's request (`?authRequest=`) wanting a more recent sign-in than the browser's session, the provider is asked again |
 | `POST /api/auth/external/{id}/invite` | anyone with a link | `{token, name}` → `{url}`: accepts the invite with the provider instead of a password |

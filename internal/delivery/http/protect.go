@@ -31,6 +31,7 @@ var publicRoutes = map[string]bool{
 	"POST /api/auth/logout":          true,
 	"POST /api/auth/password/forgot": true,
 	"POST /api/auth/password/reset":  true, // the reset token is the credential
+	"POST /api/invites/preview":      true, // the invite token is the credential
 	"POST /api/invites/accept":       true, // the invite token is the credential
 	"POST /api/auth/mfa":             true, // the pending sign-in's cookie and the second factor are the credentials
 	"POST /api/auth/mfa/options":     true,

@@ -283,6 +283,7 @@
       "invite_created": "Invitation",
       "invite_deleted": "Invitation révoquée",
       "invite_accepted": "Inscription par invitation",
+      "invite_opened": "Invitation ouverte",
       "session_revoked": "Appareil déconnecté",
       "other_sessions_revoked": "Autres appareils déconnectés",
       "token_refused": "Jeton d'app refusé",

@@ -158,6 +158,9 @@ type InviteRepository interface {
 	CreateInvite(ctx context.Context, i Invite) (Invite, error)
 	// ListInvites returns the unused, unexpired invites, newest first.
 	ListInvites(ctx context.Context) ([]Invite, error)
+	// GetInvite returns the invite of tokenHash while AcceptInvite would take it: unused, unexpired, its maker still
+	// an unbanned admin; ErrNotFound otherwise.
+	GetInvite(ctx context.Context, tokenHash string) (Invite, error)
 	// AcceptInvite marks the invite used and creates u with its email, verified when the invite was emailed, in one
 	// transaction, linking ext to it when set; ErrNotFound for unknown, used or expired invites, ErrConflict when the
 	// email has an account or ext is linked.

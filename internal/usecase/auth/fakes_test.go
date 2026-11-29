@@ -285,10 +285,27 @@ func (f *fakeRepos) MarkInviteEmailed(_ context.Context, id string) error {
 	return f.err("MarkInviteEmailed")
 }
 
+// live is whether i can still be accepted: unused, unexpired, its maker an unbanned admin.
+func (f *fakeRepos) live(i domain.Invite) bool {
+	maker := f.users[i.CreatedBy]
+	return i.UsedAt == nil && i.ExpiresAt.After(f.now()) && maker.IsAdmin() && maker.BannedAt == nil
+}
+
+func (f *fakeRepos) GetInvite(_ context.Context, tokenHash string) (domain.Invite, error) {
+	if err := f.err("GetInvite"); err != nil {
+		return domain.Invite{}, err
+	}
+	for _, i := range f.invites {
+		if i.TokenHash == tokenHash && f.live(i) {
+			return i, nil
+		}
+	}
+	return domain.Invite{}, domain.ErrNotFound
+}
+
 func (f *fakeRepos) AcceptInvite(ctx context.Context, tokenHash string, u domain.User, ext *domain.ExternalIdentity) (domain.User, error) {
 	for id, i := range f.invites {
-		if maker := f.users[i.CreatedBy]; i.TokenHash != tokenHash || i.UsedAt != nil || !i.ExpiresAt.After(f.now()) ||
-			!maker.IsAdmin() || maker.BannedAt != nil {
+		if i.TokenHash != tokenHash || !f.live(i) {
 			continue
 		}
 		u.Email, u.Groups = i.Email, nil
