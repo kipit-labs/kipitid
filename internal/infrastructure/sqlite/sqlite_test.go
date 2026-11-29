@@ -1,0 +1,290 @@
+package sqlite
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
+)
+
+var ctx = context.Background()
+
+func newStore(t *testing.T) *Store {
+	t.Helper()
+	s, err := Open(ctx, filepath.Join(t.TempDir(), "kipitid.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	return s
+}
+
+func is(t *testing.T, what string, err, want error) {
+	t.Helper()
+	if !errors.Is(err, want) {
+		t.Fatalf("%s: err = %v, want %v", what, err, want)
+	}
+}
+
+func user(t *testing.T, s *Store, email string, groups ...string) domain.User {
+	t.Helper()
+	u, err := s.CreateUser(ctx, domain.User{Email: email, Name: email, PasswordHash: "h", Groups: groups})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+func TestUsers(t *testing.T) {
+	s := newStore(t)
+	u := user(t, s, "a@b.c", "admin")
+	if u.ID == "" || u.Unit != domain.UnitKg || u.Visibility != "friends" || u.CreatedAt.IsZero() || !u.IsAdmin() {
+		t.Fatalf("created user = %+v", u)
+	}
+	_, err := s.CreateUser(ctx, domain.User{Email: "a@b.c", PasswordHash: "h"})
+	is(t, "duplicate email", err, domain.ErrConflict)
+	u.Name, u.Language, u.Unit, u.Visibility = "Al", "fr", domain.UnitLb, "public"
+	if err := s.UpdateProfile(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdatePassword(ctx, u.ID, "h2"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetUserByEmail(ctx, "a@b.c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "Al" || got.Language != "fr" || got.Unit != domain.UnitLb || got.Visibility != "public" ||
+		got.PasswordHash != "h2" || !got.IsAdmin() || !got.CreatedAt.Equal(u.CreatedAt) {
+		t.Fatalf("read back %+v, want %+v", got, u)
+	}
+	if n, _ := s.CountUsers(ctx); n != 1 {
+		t.Fatalf("CountUsers = %d, want 1", n)
+	}
+	_, err = s.GetUser(ctx, "nope")
+	is(t, "unknown", err, domain.ErrNotFound)
+	is(t, "update unknown", s.UpdateProfile(ctx, domain.User{ID: "nope"}), domain.ErrNotFound)
+	is(t, "password of unknown", s.UpdatePassword(ctx, "nope", "h"), domain.ErrNotFound)
+}
+
+func TestGroupsBansAndList(t *testing.T) {
+	s := newStore(t)
+	bo := user(t, s, "bo@b.c")
+	ana := user(t, s, "ana@b.c")
+	if err := s.SetGroup(ctx, bo.ID, "admin", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetGroup(ctx, bo.ID, "admin", true); err != nil {
+		t.Fatalf("added twice: %v", err)
+	}
+	is(t, "unknown user", s.SetGroup(ctx, "nope", "admin", true), domain.ErrNotFound)
+	at := time.Now()
+	if err := s.SetBan(ctx, ana.ID, &at, "spam"); err != nil {
+		t.Fatal(err)
+	}
+	us, err := s.ListUsers(ctx)
+	if err != nil || len(us) != 2 || us[0].ID != ana.ID || !us[1].IsAdmin() {
+		t.Fatalf("users = %+v, %v", us, err)
+	}
+	if us[0].BannedAt == nil || us[0].BanReason != "spam" || us[0].Groups == nil {
+		t.Errorf("banned = %+v", us[0])
+	}
+	if err := s.SetBan(ctx, ana.ID, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetGroup(ctx, bo.ID, "admin", false); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.GetUser(ctx, ana.ID); got.BannedAt != nil || got.BanReason != "" {
+		t.Errorf("unbanned = %+v", got)
+	}
+	if got, _ := s.GetUser(ctx, bo.ID); got.IsAdmin() {
+		t.Errorf("still admin: %+v", got)
+	}
+	is(t, "ban unknown", s.SetBan(ctx, "nope", nil, ""), domain.ErrNotFound)
+}
+
+// Deleting an account takes its groups, sessions, invites and reset links; the audit log stays.
+func TestDeleteUser(t *testing.T) {
+	s := newStore(t)
+	u := user(t, s, "a@b.c", "admin")
+	_ = s.CreateSession(ctx, domain.Session{ID: "s1", TokenHash: "t1", UserID: u.ID, ExpiresAt: time.Now().Add(time.Hour)})
+	_, _ = s.CreateInvite(ctx, domain.Invite{TokenHash: "i1", Email: "x@b.c", CreatedBy: u.ID, ExpiresAt: time.Now().Add(time.Hour)})
+	_ = s.ReplaceReset(ctx, domain.PasswordReset{TokenHash: "r1", UserID: u.ID, ExpiresAt: time.Now().Add(time.Hour)})
+	_ = s.Record(ctx, domain.AuditEvent{Kind: domain.AuditSignIn, Email: u.Email, At: time.Now()})
+	if err := s.DeleteUser(ctx, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	is(t, "twice", s.DeleteUser(ctx, u.ID), domain.ErrNotFound)
+	for table, n := range map[string]int{"user_groups": 0, "sessions": 0, "invites": 0, "password_resets": 0, "audit_events": 1} {
+		got, err := s.db.NewSelect().Table(table).Count(ctx)
+		if err != nil || got != n {
+			t.Errorf("%s: %d rows, want %d (%v)", table, got, n, err)
+		}
+	}
+	// Its email can sign up again.
+	user(t, s, "a@b.c")
+}
+
+func TestSessions(t *testing.T) {
+	s := newStore(t)
+	u := user(t, s, "a@b.c")
+	t0 := time.Now().Add(-time.Hour)
+	for i, h := range []string{"phone", "laptop", "old"} {
+		exp := time.Now().Add(time.Hour)
+		if h == "old" {
+			exp = time.Now().Add(-time.Minute)
+		}
+		used := t0.Add(time.Duration(i) * time.Minute)
+		if err := s.CreateSession(ctx, domain.Session{ID: h, TokenHash: h + "-hash", UserID: u.ID, UserAgent: "UA", IP: "192.0.2.1",
+			CreatedAt: t0, LastUsedAt: used, ExpiresAt: exp}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.GetSession(ctx, "phone-hash")
+	if err != nil || got.ID != "phone" || got.UserID != u.ID || got.UserAgent != "UA" || got.IP != "192.0.2.1" || !got.CreatedAt.Equal(ts(t0)) {
+		t.Fatalf("session = %+v, %v", got, err)
+	}
+	_, err = s.GetSession(ctx, "old-hash")
+	is(t, "expired", err, domain.ErrNotFound)
+	if err := s.TouchSession(ctx, "phone-hash", time.Now(), "198.51.100.7"); err != nil {
+		t.Fatal(err)
+	}
+	is(t, "touch unknown", s.TouchSession(ctx, "nope", time.Now(), ""), domain.ErrNotFound)
+	list, err := s.ListSessions(ctx, u.ID)
+	if err != nil || len(list) != 2 || list[0].ID != "phone" || list[0].IP != "198.51.100.7" || list[1].ID != "laptop" {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+	is(t, "someone else's", s.DeleteSessionByID(ctx, "other", "phone"), domain.ErrNotFound)
+	if err := s.DeleteSessionByID(ctx, u.ID, "phone"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateSession(ctx, domain.Session{ID: "tablet", TokenHash: "tablet-hash", UserID: u.ID, ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteUserSessions(ctx, u.ID, "tablet-hash"); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := s.ListSessions(ctx, u.ID); len(list) != 1 || list[0].ID != "tablet" {
+		t.Errorf("after deleting the others: %+v", list)
+	}
+	if err := s.DeleteSession(ctx, "tablet-hash"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteExpiredSessions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := s.db.NewSelect().Table("sessions").Count(ctx); n != 0 {
+		t.Errorf("%d sessions left", n)
+	}
+}
+
+func TestInvites(t *testing.T) {
+	s := newStore(t)
+	admin := user(t, s, "admin@b.c", "admin")
+	inv, err := s.CreateInvite(ctx, domain.Invite{TokenHash: "live", Email: "ana@b.c", CreatedBy: admin.ID, ExpiresAt: time.Now().Add(time.Hour)})
+	if err != nil || inv.ID == "" || inv.CreatedAt.IsZero() {
+		t.Fatalf("invite = %+v, %v", inv, err)
+	}
+	_, _ = s.CreateInvite(ctx, domain.Invite{TokenHash: "old", Email: "old@b.c", CreatedBy: admin.ID, ExpiresAt: time.Now().Add(-time.Hour)})
+	later, _ := s.CreateInvite(ctx, domain.Invite{TokenHash: "later", Email: "bo@b.c", CreatedBy: admin.ID, ExpiresAt: time.Now().Add(time.Hour)})
+	if list, _ := s.ListInvites(ctx); len(list) != 2 || list[0].ID != later.ID {
+		t.Fatalf("invites = %+v", list)
+	}
+	ana, err := s.AcceptInvite(ctx, "live", domain.User{Name: "Ana", PasswordHash: "h", Groups: []string{"admin"}})
+	if err != nil || ana.Email != "ana@b.c" || ana.IsAdmin() {
+		t.Fatalf("accepted = %+v, %v", ana, err)
+	}
+	_, err = s.AcceptInvite(ctx, "live", domain.User{Name: "Eve", PasswordHash: "h"})
+	is(t, "twice", err, domain.ErrNotFound)
+	_, err = s.AcceptInvite(ctx, "old", domain.User{PasswordHash: "h"})
+	is(t, "expired", err, domain.ErrNotFound)
+	dup, _ := s.CreateInvite(ctx, domain.Invite{TokenHash: "dup", Email: "ana@b.c", CreatedBy: admin.ID, ExpiresAt: time.Now().Add(time.Hour)})
+	_, err = s.AcceptInvite(ctx, "dup", domain.User{PasswordHash: "h"})
+	is(t, "email taken", err, domain.ErrConflict)
+	if list, _ := s.ListInvites(ctx); len(list) != 2 {
+		t.Errorf("a failed accept used its invite: %+v", list)
+	}
+	if err := s.DeleteInvite(ctx, dup.ID); err != nil {
+		t.Fatal(err)
+	}
+	is(t, "delete twice", s.DeleteInvite(ctx, dup.ID), domain.ErrNotFound)
+}
+
+func TestResets(t *testing.T) {
+	s := newStore(t)
+	u := user(t, s, "a@b.c")
+	_, err := s.GetReset(ctx, u.ID)
+	is(t, "none", err, domain.ErrNotFound)
+	created := time.Now()
+	_ = s.ReplaceReset(ctx, domain.PasswordReset{TokenHash: "first", UserID: u.ID, CreatedAt: created, ExpiresAt: time.Now().Add(time.Hour)})
+	_ = s.ReplaceReset(ctx, domain.PasswordReset{TokenHash: "second", UserID: u.ID, CreatedAt: created, ExpiresAt: time.Now().Add(time.Hour)})
+	if r, err := s.GetReset(ctx, u.ID); err != nil || r.TokenHash != "second" || !r.CreatedAt.Equal(ts(created)) {
+		t.Fatalf("reset = %+v, %v", r, err)
+	}
+	_, err = s.ConsumeReset(ctx, "first")
+	is(t, "replaced", err, domain.ErrNotFound)
+	r, err := s.ConsumeReset(ctx, "second")
+	if err != nil || r.UserID != u.ID {
+		t.Fatalf("consume = %+v, %v", r, err)
+	}
+	_, err = s.ConsumeReset(ctx, "second")
+	is(t, "twice", err, domain.ErrNotFound)
+	_ = s.ReplaceReset(ctx, domain.PasswordReset{TokenHash: "old", UserID: u.ID, CreatedAt: created, ExpiresAt: time.Now().Add(-time.Minute)})
+	_, err = s.ConsumeReset(ctx, "old")
+	is(t, "expired", err, domain.ErrNotFound)
+	_ = s.ReplaceReset(ctx, domain.PasswordReset{TokenHash: "third", UserID: u.ID, CreatedAt: created, ExpiresAt: time.Now().Add(time.Hour)})
+	if err := s.DeleteResets(ctx, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.GetReset(ctx, u.ID)
+	is(t, "deleted", err, domain.ErrNotFound)
+}
+
+func TestAudit(t *testing.T) {
+	s := newStore(t)
+	t0 := time.Now().Add(-time.Hour)
+	at := func(m int) time.Time { return t0.Add(time.Duration(m) * time.Minute) }
+	events := []domain.AuditEvent{
+		{Kind: domain.AuditSignInFailed, Email: "a@b.c", At: at(0)},
+		{Kind: domain.AuditSignInFailed, Email: "a@b.c", At: at(10)},
+		{Kind: domain.AuditSignIn, Email: "a@b.c", At: at(20)},
+		{Kind: domain.AuditSignInFailed, Email: "a@b.c", At: at(30), IP: "192.0.2.1", UserAgent: "UA"},
+		{Kind: domain.AuditSignInFailed, Email: "a@b.c", At: at(40)},
+		{Kind: domain.AuditSignInFailed, Email: "b@b.c", At: at(40)},
+		{Kind: domain.AuditBanned, Email: "b@b.c", Actor: "a@b.c", Detail: "spam", At: at(50)},
+	}
+	for _, e := range events {
+		if err := s.Record(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		email string
+		since time.Time
+		want  int
+	}{
+		{"a@b.c", at(-1), 2}, // back to the sign-in only
+		{"a@b.c", at(35), 1},
+		{"b@b.c", at(-1), 1},
+		{"c@b.c", at(-1), 0},
+	} {
+		if n, err := s.FailedSignIns(ctx, c.email, c.since); err != nil || n != c.want {
+			t.Errorf("FailedSignIns(%s, %v) = %d, %v, want %d", c.email, c.since, n, err, c.want)
+		}
+	}
+	page, err := s.ListAudit(ctx, "", 4)
+	if err != nil || len(page) != 4 || page[0].Kind != domain.AuditBanned || page[0].Detail != "spam" || page[0].Actor != "a@b.c" {
+		t.Fatalf("page = %+v, %v", page, err)
+	}
+	if page[3].IP != "192.0.2.1" || page[3].UserAgent != "UA" || !page[3].At.Equal(ts(at(30))) {
+		t.Errorf("event = %+v", page[3])
+	}
+	rest, _ := s.ListAudit(ctx, page[3].ID, 4)
+	if len(rest) != 3 || rest[2].Kind != domain.AuditSignInFailed {
+		t.Errorf("rest = %+v", rest)
+	}
+}

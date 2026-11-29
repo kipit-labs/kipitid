@@ -1,0 +1,77 @@
+package sqlite
+
+import (
+	"context"
+
+	"github.com/uptrace/bun"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
+	"github.com/kipit-labs/kipitid/internal/ids"
+)
+
+func (s *Store) CreateInvite(ctx context.Context, i domain.Invite) (domain.Invite, error) {
+	row := inviteRow{ID: ids.New(), TokenHash: i.TokenHash, Email: i.Email, CreatedBy: i.CreatedBy, CreatedAt: now(),
+		ExpiresAt: ts(i.ExpiresAt)}
+	if _, err := s.db.NewInsert().Model(&row).Exec(ctx); err != nil {
+		return domain.Invite{}, mapErr(err)
+	}
+	return row.domain(), nil
+}
+
+func (s *Store) ListInvites(ctx context.Context) ([]domain.Invite, error) {
+	var rows []inviteRow
+	err := s.db.NewSelect().Model(&rows).Where("used_at IS NULL AND expires_at > ?", now()).Order("id DESC").Scan(ctx)
+	out := make([]domain.Invite, len(rows))
+	for i, r := range rows {
+		out[i] = r.domain()
+	}
+	return out, mapErr(err)
+}
+
+func (s *Store) AcceptInvite(ctx context.Context, tokenHash string, u domain.User) (domain.User, error) {
+	var created domain.User
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		var i inviteRow
+		res, err := tx.NewUpdate().Model(&i).Set("used_at = ?", now()).
+			Where("token_hash = ? AND used_at IS NULL AND expires_at > ?", tokenHash, now()).Returning("*").Exec(ctx)
+		if err := affected(res, err); err != nil {
+			return err
+		}
+		u.Email, u.Groups = i.Email, nil
+		created, err = createUser(ctx, tx, u)
+		return err
+	})
+	return created, err
+}
+
+func (s *Store) DeleteInvite(ctx context.Context, id string) error {
+	return affected(s.db.NewDelete().Model((*inviteRow)(nil)).Where("id = ?", id).Exec(ctx))
+}
+
+func (s *Store) ReplaceReset(ctx context.Context, r domain.PasswordReset) error {
+	row := resetRow{TokenHash: r.TokenHash, UserID: r.UserID, CreatedAt: ts(r.CreatedAt), ExpiresAt: ts(r.ExpiresAt)}
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if _, err := tx.NewDelete().Model((*resetRow)(nil)).Where("user_id = ?", r.UserID).Exec(ctx); err != nil {
+			return mapErr(err)
+		}
+		_, err := tx.NewInsert().Model(&row).Exec(ctx)
+		return mapErr(err)
+	})
+}
+
+func (s *Store) GetReset(ctx context.Context, userID string) (domain.PasswordReset, error) {
+	var r resetRow
+	err := s.db.NewSelect().Model(&r).Where("user_id = ?", userID).Scan(ctx)
+	return r.domain(), mapErr(err)
+}
+
+func (s *Store) ConsumeReset(ctx context.Context, tokenHash string) (domain.PasswordReset, error) {
+	var r resetRow
+	res, err := s.db.NewDelete().Model(&r).Where("token_hash = ? AND expires_at > ?", tokenHash, now()).Returning("*").Exec(ctx)
+	return r.domain(), affected(res, err)
+}
+
+func (s *Store) DeleteResets(ctx context.Context, userID string) error {
+	_, err := s.db.NewDelete().Model((*resetRow)(nil)).Where("user_id = ?", userID).Exec(ctx)
+	return mapErr(err)
+}
