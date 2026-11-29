@@ -206,7 +206,8 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 		if err := svc.EnsureKey(ctx); err != nil {
 			return nil, nil, err
 		}
-		h, err := oidcdelivery.New(svc, authSvc, oidcdelivery.Options{Issuer: cfg.AppURL, SessionToken: api.SessionToken, Log: log})
+		h, err := oidcdelivery.New(svc, authSvc, oidcdelivery.Options{Issuer: cfg.AppURL, SessionToken: api.SessionToken,
+			SecureCookies: cfg.CookieSecure, Log: log})
 		if err != nil {
 			return nil, nil, err
 		}

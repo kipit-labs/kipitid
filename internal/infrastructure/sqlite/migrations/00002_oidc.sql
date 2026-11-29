@@ -10,6 +10,8 @@ CREATE TABLE oidc_auth_requests (
     scopes         TEXT NOT NULL,
     -- The PKCE S256 challenge.
     code_challenge TEXT NOT NULL,
+    -- A SHA-256 of the random value in a cookie of the browser that made the request: only it completes the request.
+    browser_hash   TEXT NOT NULL,
     -- Who signed in, and when and how (space-separated RFC 8176 methods); NULL until then.
     user_id        TEXT REFERENCES users (id) ON DELETE CASCADE,
     auth_time      TEXT,

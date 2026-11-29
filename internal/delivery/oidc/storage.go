@@ -44,8 +44,9 @@ func (s *storage) CreateAuthRequest(ctx context.Context, r *zoidc.AuthRequest, _
 	if r.ResponseMode != "" && r.ResponseMode != zoidc.ResponseModeQuery {
 		return nil, zoidc.ErrInvalidRequest().WithDescription("only response_mode=query is supported")
 	}
+	browser, _ := ctx.Value(browserKey{}).(string)
 	req, err := s.svc.NewAuthRequest(ctx, domain.AuthRequest{ClientID: r.ClientID, RedirectURI: r.RedirectURI, State: r.State,
-		Nonce: r.Nonce, Scopes: r.Scopes, CodeChallenge: r.CodeChallenge}, string(r.CodeChallengeMethod))
+		Nonce: r.Nonce, Scopes: r.Scopes, CodeChallenge: r.CodeChallenge}, string(r.CodeChallengeMethod), browser)
 	if errors.Is(err, domain.ErrInvalid) {
 		return nil, zoidc.ErrInvalidRequest().WithDescription("%s", err.Error())
 	}
@@ -55,12 +56,10 @@ func (s *storage) CreateAuthRequest(ctx context.Context, r *zoidc.AuthRequest, _
 	return authRequest{req}, nil
 }
 
-func (s *storage) AuthRequestByID(ctx context.Context, id string) (op.AuthRequest, error) {
-	r, err := s.svc.AuthRequest(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	return authRequest{r}, nil
+// AuthRequestByID is for op's authorize callback, which kipitid doesn't route: login completes requests, from the
+// browser that made them.
+func (s *storage) AuthRequestByID(context.Context, string) (op.AuthRequest, error) {
+	return nil, errUnsupported
 }
 
 func (s *storage) AuthRequestByCode(ctx context.Context, code string) (op.AuthRequest, error) {

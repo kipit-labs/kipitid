@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"slices"
 	"strings"
@@ -11,11 +12,15 @@ import (
 	"github.com/kipit-labs/kipitid/internal/ids"
 )
 
-// NewAuthRequest stores an app's request to sign someone in. The protocol library checked the client, the exact
-// redirect URI and the response type; the rules here are kipitid's own: PKCE S256 always.
-func (s *Service) NewAuthRequest(ctx context.Context, r domain.AuthRequest, challengeMethod string) (domain.AuthRequest, error) {
+// NewAuthRequest stores an app's request to sign someone in, from the browser holding the random value browser.
+// The protocol library checked the client, the exact redirect URI and the response type; the rules here are
+// kipitid's own: PKCE S256 always.
+func (s *Service) NewAuthRequest(ctx context.Context, r domain.AuthRequest, challengeMethod, browser string) (domain.AuthRequest, error) {
 	if r.CodeChallenge == "" || challengeMethod != "S256" {
 		return domain.AuthRequest{}, ErrPKCERequired
+	}
+	if browser == "" {
+		return domain.AuthRequest{}, errNoBrowser
 	}
 	if _, err := s.Client(r.ClientID); err != nil {
 		return domain.AuthRequest{}, err
@@ -25,23 +30,25 @@ func (s *Service) NewAuthRequest(ctx context.Context, r domain.AuthRequest, chal
 	if err := s.repos.DeleteAuthRequestsBefore(ctx, now.Add(-AuthRequestTTL)); err != nil {
 		return domain.AuthRequest{}, err
 	}
-	r.ID, r.CreatedAt, r.UserID, r.CodeHash = ids.New(), now, "", ""
+	r.ID, r.CreatedAt, r.UserID, r.CodeHash, r.BrowserHash = ids.New(), now, "", "", hashCode(browser)
 	return r, s.repos.CreateAuthRequest(ctx, r)
 }
 
-// AuthRequest returns a request still waiting for its sign-in or its code.
-func (s *Service) AuthRequest(ctx context.Context, id string) (domain.AuthRequest, error) {
+// AuthRequest returns a request still waiting for its sign-in or its code, to the browser that made it: another
+// one, whose user would sign in to someone else's request, is told it's gone.
+func (s *Service) AuthRequest(ctx context.Context, id, browser string) (domain.AuthRequest, error) {
 	r, err := s.repos.GetAuthRequest(ctx, id)
-	if errors.Is(err, domain.ErrNotFound) || err == nil && s.now().Sub(r.CreatedAt) >= AuthRequestTTL {
+	if errors.Is(err, domain.ErrNotFound) || err == nil && (s.now().Sub(r.CreatedAt) >= AuthRequestTTL || browser == "" ||
+		subtle.ConstantTimeCompare([]byte(r.BrowserHash), []byte(hashCode(browser))) != 1) {
 		return domain.AuthRequest{}, ErrRequestGone
 	}
 	return r, err
 }
 
-// Complete signs u in to the app of request id with their session sess: once per request. The session was
-// authenticated by auth.Authenticate, which turns banned users and ended sessions away.
-func (s *Service) Complete(ctx context.Context, id string, u domain.User, sess domain.Session) (domain.AuthRequest, error) {
-	r, err := s.AuthRequest(ctx, id)
+// Complete signs u in to the app of request id, made by browser, with their session sess: once per request. The
+// session was authenticated by auth.Authenticate, which turns banned users and ended sessions away.
+func (s *Service) Complete(ctx context.Context, id, browser string, u domain.User, sess domain.Session) (domain.AuthRequest, error) {
+	r, err := s.AuthRequest(ctx, id, browser)
 	if err != nil {
 		return domain.AuthRequest{}, err
 	}

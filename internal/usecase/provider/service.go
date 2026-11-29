@@ -47,6 +47,7 @@ var (
 	ErrRequestGone   = fmt.Errorf("%w: this sign-in request is unknown, used or expired", domain.ErrNotFound)
 	ErrCodeInvalid   = errors.New("the code is unknown, used or expired")
 	ErrUserGone      = errors.New("the account is banned or deleted")
+	errNoBrowser     = errors.New("a sign-in request needs its browser's value")
 )
 
 // Service is kipitid's side of signing people in to apps.
