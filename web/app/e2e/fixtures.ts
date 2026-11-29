@@ -149,6 +149,23 @@ export async function signIn(page: Page, email: string, password: string) {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 
+/** Waits for a toast to show and stay put. On a phone it slides up over the bottom of the page: a click there while it
+ * moves can pass Playwright's hit-target check, made once at the first event, and then land on the toast. Once it is
+ * still, a click on what it covers waits for it to go. */
+export async function toast(page: Page, text: string) {
+  const shown = page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem").filter({ hasText: text });
+  await expect(shown).toBeVisible();
+  let last = "";
+  await expect
+    .poll(async () => {
+      const box = JSON.stringify(await shown.boundingBox());
+      const settled = box === last;
+      last = box;
+      return settled;
+    })
+    .toBe(true);
+}
+
 export const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 
 /** A link of the header's or the admin's navigation. */
