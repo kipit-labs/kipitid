@@ -163,6 +163,24 @@ func TestDeleteUser(t *testing.T) {
 	user(t, s, "a@b.c")
 }
 
+// An invite works only while whoever made it is an admin and not banned.
+func TestInviteNeedsAnAdmin(t *testing.T) {
+	s := newStore(t)
+	user(t, s, "zed@b.c", "admin")
+	bo := user(t, s, "bo@b.c", "admin")
+	for _, h := range []string{"one", "two"} {
+		_, _ = s.CreateInvite(ctx, domain.Invite{TokenHash: h, Email: h + "@b.c", CreatedBy: bo.ID, ExpiresAt: time.Now().Add(time.Hour)})
+	}
+	if _, err := s.AcceptInvite(ctx, "one", domain.User{PasswordHash: "h"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetGroup(ctx, bo.ID, "admin", false); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.AcceptInvite(ctx, "two", domain.User{PasswordHash: "h"})
+	is(t, "maker no longer admin", err, domain.ErrNotFound)
+}
+
 func TestSessions(t *testing.T) {
 	s := newStore(t)
 	u := user(t, s, "a@b.c")

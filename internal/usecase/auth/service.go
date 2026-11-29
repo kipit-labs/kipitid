@@ -75,7 +75,9 @@ func NewService(repos Repos, hasher domain.PasswordHasher, mailer domain.Mailer,
 }
 
 const (
+	// SessionTTL is how long a session lasts at most; IdleTTL how long it lasts unused.
 	SessionTTL = 30 * 24 * time.Hour
+	IdleTTL    = 7 * 24 * time.Hour
 	InviteTTL  = 7 * 24 * time.Hour
 	// ResetTTL is how long an emailed reset link lasts; AdminResetTTL one an admin hands out.
 	ResetTTL      = time.Hour
@@ -122,14 +124,15 @@ func (s *Service) InitAuth(ctx context.Context) error {
 	if err != nil || n > 0 {
 		return err
 	}
-	token := s.opts.SetupToken
-	if token == "" {
-		token = randomToken(16)
-	}
 	s.setupMu.Lock()
-	s.setupToken = token
-	s.setupMu.Unlock()
-	s.log.Warn("no admin account yet: open the app and use this setup token", "setup_token", token)
+	defer s.setupMu.Unlock()
+	// One given in the environment stays out of the logs, which more people may read than the server's settings.
+	if s.setupToken = s.opts.SetupToken; s.setupToken != "" {
+		s.log.Warn("no admin account yet: open the app and use the setup token in KIPITID_SETUP_TOKEN")
+		return nil
+	}
+	s.setupToken = randomToken(16)
+	s.log.Warn("no admin account yet: open the app and use this setup token", "setup_token", s.setupToken)
 	return nil
 }
 

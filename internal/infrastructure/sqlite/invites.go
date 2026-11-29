@@ -33,7 +33,10 @@ func (s *Store) AcceptInvite(ctx context.Context, tokenHash string, u domain.Use
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		var i inviteRow
 		res, err := tx.NewUpdate().Model(&i).Set("used_at = ?", now()).
-			Where("token_hash = ? AND used_at IS NULL AND expires_at > ?", tokenHash, now()).Returning("*").Exec(ctx)
+			Where("token_hash = ? AND used_at IS NULL AND expires_at > ?", tokenHash, now()).
+			// Its maker is still an admin, unbanned: an invite is an admin's word.
+			Where(`EXISTS (SELECT 1 FROM users AS c JOIN user_groups AS g ON g.user_id = c.id AND g.name = 'admin'
+				WHERE c.id = invite.created_by AND c.banned_at IS NULL)`).Returning("*").Exec(ctx)
 		if err := affected(res, err); err != nil {
 			return err
 		}
