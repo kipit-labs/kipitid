@@ -67,7 +67,8 @@ func (a *API) logout(w http.ResponseWriter, r *http.Request) {
 	}
 	a.setSessionCookie(w, "", -1)
 	// A sign-in waiting for its second step goes too: "use another account" on that step signs out.
-	if a.cookie(r, mfaCookie) != "" {
+	if pending := a.cookie(r, mfaCookie); pending != "" {
+		a.auth.ForgetSignIn(pending)
 		a.setCookie(w, mfaCookie, "", -1)
 	}
 	w.WriteHeader(http.StatusNoContent)

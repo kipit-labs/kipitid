@@ -463,3 +463,24 @@ func TestSecondStepLockPerNetwork(t *testing.T) {
 		t.Errorf("from a known device: %v", err)
 	}
 }
+
+// A sign-in waiting for its second factor ends with a new password, and when its browser signs out.
+func TestPendingSignInEnds(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	admin := e.admin(t)
+	_, token := e.member(t, admin, "ana@b.c", "Ana")
+	secret, _, sess := e.enroll(t, token)
+	e.clock.advance(30 * time.Second)
+	code := Proof{Code: TOTPCode(secret, e.clock.now())}
+	step := e.secondStep(t, "ana@b.c")
+	ana, _, _ := e.svc.Authenticate(ctx, token)
+	if err := e.svc.ChangePassword(ctx, ana, sess, pw, pw); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := e.svc.FinishSignIn(ctx, step.Token, code)
+	is(t, "after a password change", err, ErrSignInExpired)
+	step = e.secondStep(t, "ana@b.c")
+	e.svc.ForgetSignIn(step.Token)
+	_, _, err = e.svc.FinishSignIn(ctx, step.Token, code)
+	is(t, "signed out", err, ErrSignInExpired)
+}

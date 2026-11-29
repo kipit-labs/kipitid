@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -184,4 +185,19 @@ func TestJourneyPasskeys(t *testing.T) {
 	if !has(evs, "passkey_added", "bo@kipitid.test") || !has(evs, "passkey_removed", "bo@kipitid.test") || !has(evs, "step_up", "bo@kipitid.test") {
 		t.Errorf("audit = %+v", evs)
 	}
+}
+
+// Signing out at the second step ends the sign-in waiting there: its cookie, kept, finishes nothing.
+func TestJourneySignOutAtSecondStep(t *testing.T) {
+	app := newTestApp(t, nil)
+	admin := app.setUp(t)
+	b := app.client(t)
+	wantSecondStep(t, login(b, "admin@kipitid.test"), "totp")
+	u, _ := url.Parse(app.url)
+	kept := b.http.Jar.Cookies(u)
+	want(t, "sign out", b.do("POST", "/api/auth/logout", nil, nil), http.StatusNoContent)
+	b.http.Jar.SetCookies(u, kept)
+	app.clock.advance(step)
+	want(t, "the kept cookie", b.do("POST", "/api/auth/mfa", map[string]string{"code": app.code(admin)}, nil),
+		http.StatusUnauthorized, "sign_in_expired")
 }

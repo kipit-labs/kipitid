@@ -43,6 +43,11 @@ func (s *Service) dropPending(userID string) {
 	s.pending.drop(func(p pendingSignIn) bool { return p.userID == userID })
 }
 
+// ForgetSignIn ends the browser's sign-in waiting for its second factor (token), as it signs out.
+func (s *Service) ForgetSignIn(token string) {
+	s.pending.take(hashToken(token))
+}
+
 // methods are the second factors u can pass.
 func (s *Service) methods(ctx context.Context, u domain.User) []string {
 	out := []string{}
