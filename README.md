@@ -87,7 +87,7 @@ about at start.
 
 - **Authenticator app (TOTP, RFC 6238):** SHA-1, 6 digits, 30-second steps, one step of drift either way; each code
   works once. Turning it on takes the password, then a code from the app (scanned from a QR code or typed as a key),
-  and shows 10 recovery codes once (`xxxxx-xxxxx`, only their SHA-256 kept, each working once). Turning it off takes a
+  and shows 10 recovery codes once (`xxxx-xxxx-xxxx-xxxx`, about 80 bits, only their SHA-256 kept, each working once). Turning it off takes a
   code (or a recovery code) or the password. New recovery codes: turn the app off and on again. The app's secret is
   stored sealed with `KIPITID_SECRET_KEY` (age), so a database backup alone gives no codes away. **Without that key,
   authenticator apps are off** (`totp_needs_key`), and passkeys are the only second factor; with a key that no longer

@@ -51,7 +51,7 @@ export function ProofForm({
           autoFocus
           autoComplete="one-time-code"
           spellCheck={false}
-          maxLength={11}
+          maxLength={19}
           value={code}
           onChange={(e) => setCode(e.target.value)}
           inputClassName="font-mono tracking-widest"
