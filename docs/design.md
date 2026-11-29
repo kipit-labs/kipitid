@@ -253,6 +253,10 @@ the client (needs a kipitid admin API) and sets the env.
    once) while the app checks the old password; kipitrek's and kipitfit's link steps in their own repos.
 4. **Shared friends and profile.** Event log, changes + snapshot API, pokes, the puller, write calls, friendship import.
    Both apps' friend features switch to kipitid when connected.
+   kipitid side done; apps switch next. kipitid keeps friendships (the `social.Repo` on SQLite) and the profile,
+   writes an event per change in its transaction (triggers), serves `/api/v1` (changes, snapshot, writes, import) to
+   client credentials and pokes each app; the `client` module's puller applies it all through the app's interface
+   and `social.Repo`. `user.sessions_revoked` drops all of a person's app sessions: ID tokens carry no `sid` yet.
 5. **External providers in kipitid** (port of kipitiny's SSO, with the link/create policy).
 6. **`kipit-world` template** in kipitiny.
 7. Later: a world feed (apps push activity), notifications in one place, "Connect to kipitid" in kipitiny.
@@ -267,6 +271,9 @@ Spike first:
 - **A restored kipitid.** Restoring an older backup moves `seq` back, and apps holding a newer cursor would miss
   everything until it catches up. Every changes response carries kipitid's `epoch` (new on each restore, setup or event
   log reset); a changed epoch makes the app take a snapshot.
+  Detection (built): `seq` is a time in microseconds, strictly increasing, so a restored kipitid never hands out a
+  seq an app holds; an app's cursor naming no event kept, yet not older than the oldest kept, is one kipitid lost:
+  it answers `410`, starts a new epoch, and every app snapshots.
 - **Snapshots delete too.** Applying a snapshot removes the users and friendships it does not contain, or deleted
   people linger as ghosts.
 
