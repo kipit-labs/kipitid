@@ -302,13 +302,12 @@ the store's sign-out methods for sessions), so there is no change without its ev
 
 **Cursors and epochs.** Each event's `seq` is a time in microseconds, kept strictly increasing. An app starts from a
 snapshot, then asks for the changes after its `cursor` (at once again while `more`), and keeps `epoch` and `cursor`.
-Events are kept 30 days (the newest always); an older cursor is `410`, and the app takes a snapshot again, which
-removes the users and friendships it doesn't hold, or deleted people would linger. The `epoch` is new with the
-database and whenever kipitid finds its log went back: a cursor naming no event kipitid keeps and not older than the
-oldest kept is one kipitid handed out and lost, because it was restored from a backup (seqs being times, a restored
-kipitid never hands out a seq an app already holds). That app hears `410`; every other app sees the new `epoch` on
-its next pull and takes a snapshot too. A restore is thus caught the first time any app with a newer cursor pulls,
-whatever kipitid wrote since.
+Events are kept 30 days (the newest always); an older cursor is `410`, and the app takes a snapshot again. A cursor
+naming no event kipitid keeps is `410` too, for that app alone: no app can make every other app start over. The
+`epoch` is new with the database and whenever the operator says so: after restoring a backup, run
+`kipitid epoch new` (`docker compose exec kipitid /kipitid epoch new`), and every app sees the new `epoch` on its
+next pull and takes a snapshot. Seqs being times, a restored kipitid never hands out a seq an app already holds, so
+an app whose cursor is newer than the restored log hears `410` even before that.
 
 **Pokes.** After each change kipitid POSTs an empty body to the `poke` URL of every app that has one, and once at
 start: the app answers at once and pulls. Each app has a queue of one (a poke says only "pull", so one waiting is as

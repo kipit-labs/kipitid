@@ -272,8 +272,9 @@ Spike first:
   everything until it catches up. Every changes response carries kipitid's `epoch` (new on each restore, setup or event
   log reset); a changed epoch makes the app take a snapshot.
   Detection (built): `seq` is a time in microseconds, strictly increasing, so a restored kipitid never hands out a
-  seq an app holds; an app's cursor naming no event kept, yet not older than the oldest kept, is one kipitid lost:
-  it answers `410`, starts a new epoch, and every app snapshots.
+  seq an app holds; an app's cursor naming no event kept answers `410` to that app alone. A new epoch, which makes
+  every app snapshot, comes only from setup and from the operator's `kipitid epoch new` after a restore: an app
+  must not be able to make all the others start over.
 - **Snapshots delete too.** Applying a snapshot removes the users and friendships it does not contain, or deleted
   people linger as ghosts.
 

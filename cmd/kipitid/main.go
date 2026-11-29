@@ -56,8 +56,29 @@ func run(args []string) error {
 			return err
 		}
 		return rotateKey(context.Background(), cfg, os.Stdout)
+	case "epoch new":
+		cfg, err := config.Load()
+		if err != nil {
+			return err
+		}
+		return newEpoch(context.Background(), cfg, os.Stdout)
 	}
-	return errors.New("usage: kipitid [secret-key | keys rotate]")
+	return errors.New("usage: kipitid [secret-key | keys rotate | epoch new]")
+}
+
+// newEpoch starts a new epoch of the event log: every app takes a snapshot on its next pull. For the operator, after
+// restoring a backup.
+func newEpoch(ctx context.Context, cfg config.Config, out io.Writer) error {
+	st, err := sqlite.Open(ctx, cfg.DBPath())
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	if err := st.NewEpoch(ctx); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, "new epoch started: every app takes a snapshot on its next pull")
+	return err
 }
 
 // rotateKey adds a token signing key, which the running server signs with from its next token.
