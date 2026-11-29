@@ -13,6 +13,10 @@ const random = () => b64url(randomBytes(24));
 /** The app's copy of kipitid's people (name by subject), kept by the sync: a snapshot, then the changes after its
  * cursor, pulled when kipitid pokes. */
 const people = new Map<string, string>();
+/** The sessions kipitid's sync ended: those signed in from an ended kipitid session (its sid), and, by subject, all
+ * of a person's signed in before a time (a ban, a sign-out everywhere, a snapshot). */
+const endedSids = new Set<string>();
+const endedBefore = new Map<string, number>();
 let sync: { epoch: string; cursor: number } | undefined;
 let pulling = Promise.resolve();
 
@@ -26,7 +30,10 @@ async function pull(kipitid: string) {
     if (!res || res.status === 410) {
       const snap = await (await api(kipitid, "/snapshot")).json();
       people.clear();
-      for (const u of snap.users) people.set(u.subject, u.name);
+      for (const u of snap.users) {
+        people.set(u.subject, u.name);
+        if (u.sessionsRevokedAt) endedBefore.set(u.subject, Date.parse(u.sessionsRevokedAt));
+      }
       sync = { epoch: snap.epoch, cursor: snap.cursor };
       continue;
     }
@@ -39,6 +46,8 @@ async function pull(kipitid: string) {
     for (const e of ch.events) {
       if (e.kind === "user.upserted" && e.user) people.set(e.subject, e.user.name);
       if (e.kind === "user.deleted") people.delete(e.subject);
+      if (e.kind === "user.sessions_revoked" && e.sid) endedSids.add(e.sid);
+      else if (e.kind === "user.sessions_revoked" || e.kind === "user.banned") endedBefore.set(e.subject, Date.parse(e.at));
     }
     sync!.cursor = ch.cursor;
     if (!ch.more) return;
@@ -61,8 +70,10 @@ async function handle(kipitid: string, req: IncomingMessage, res: ServerResponse
   switch (url.pathname) {
     case "/": {
       const session = cookies.get("rp_session");
-      if (!session) return page(res, 200, `<h1>Trail</h1><p>Signed out of Trail.</p><a href="/login">Sign in with kipitid</a>`);
-      const { sub, name, email } = JSON.parse(Buffer.from(session, "base64url").toString());
+      const s = session && JSON.parse(Buffer.from(session, "base64url").toString());
+      if (!s || endedSids.has(s.sid) || s.at < (endedBefore.get(s.sub) ?? 0))
+        return page(res, 200, `<h1>Trail</h1><p>Signed out of Trail.</p><a href="/login">Sign in with kipitid</a>`);
+      const { sub, name, email } = s;
       const known = people.get(sub) ?? name;
       return page(res, 200, `<h1>Trail</h1><p>Signed in as ${escape(known)} (${escape(email)})</p><a href="/logout">Sign out</a>`);
     }
@@ -90,7 +101,8 @@ async function handle(kipitid: string, req: IncomingMessage, res: ServerResponse
       const claims = JSON.parse(Buffer.from(idToken.split(".")[1], "base64url").toString());
       if (claims.iss !== kipitid || claims.aud !== RP_CLIENT.id && !claims.aud?.includes?.(RP_CLIENT.id) || claims.nonce !== nonce)
         throw new Error("wrong ID token");
-      const session = b64url(Buffer.from(JSON.stringify({ sub: claims.sub, name: claims.name, email: claims.email, idToken })));
+      const session = b64url(Buffer.from(JSON.stringify({ sub: claims.sub, name: claims.name, email: claims.email, sid: claims.sid,
+        at: Date.now(), idToken })));
       return redirect(res, "/", [`rp_session=${session}; Path=/; HttpOnly`, "rp_flow=; Path=/; Max-Age=0"]);
     }
     case "/api/kipitid/poke": {

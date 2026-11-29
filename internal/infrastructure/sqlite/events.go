@@ -21,33 +21,40 @@ const epochKind = "epoch"
 type eventRow struct {
 	bun.BaseModel `bun:"table:events,alias:e"`
 
-	Seq     int64 `bun:"seq,pk"`
-	Kind    domain.EventKind
-	UserID  string
-	OtherID string
+	Seq       int64 `bun:"seq,pk"`
+	Kind      domain.EventKind
+	UserID    string
+	OtherID   string
+	SessionID string
 }
 
 // appendEvent writes an event in tx, the transaction of the change it records.
-func appendEvent(ctx context.Context, tx bun.IDB, kind domain.EventKind, userID string) error {
-	_, err := tx.NewRaw("INSERT INTO events (seq, kind, user_id) SELECT seq, ?, ? FROM next_seq", kind, userID).Exec(ctx)
+func appendEvent(ctx context.Context, tx bun.IDB, kind domain.EventKind, userID, sessionID string) error {
+	_, err := tx.NewRaw("INSERT INTO events (seq, kind, user_id, session_id) SELECT seq, ?, ?, ? FROM next_seq", kind, userID,
+		sessionID).Exec(ctx)
 	return err
 }
 
-// revoke deletes the sessions q matches (one user's), and writes user.sessions_revoked when it deleted any.
-func (s *Store) revoke(ctx context.Context, q func(bun.IDB) *bun.DeleteQuery) (deleted bool, err error) {
+// revoke deletes the sessions q matches (one user's), and writes user.sessions_revoked when it deleted any: naming the
+// session when q is for one (one), so the apps end only what signed in from it.
+func (s *Store) revoke(ctx context.Context, one bool, q func(bun.IDB) *bun.DeleteQuery) (deleted bool, err error) {
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		var gone []string
-		if err := q(tx).Returning("user_id").Scan(ctx, &gone); err != nil {
+		var gone []sessionRow
+		if err := q(tx).Returning("user_id, id").Scan(ctx, &gone); err != nil {
 			return err
 		}
 		if deleted = len(gone) > 0; !deleted {
 			return nil
 		}
-		if _, err := tx.NewUpdate().Model((*userRow)(nil)).Set("sessions_revoked_at = ?", now()).Where("id = ?", gone[0]).
+		if _, err := tx.NewUpdate().Model((*userRow)(nil)).Set("sessions_revoked_at = ?", now()).Where("id = ?", gone[0].UserID).
 			Exec(ctx); err != nil {
 			return err
 		}
-		return appendEvent(ctx, tx, domain.EventSessionsRevoked, gone[0])
+		sid := ""
+		if one {
+			sid = gone[0].ID
+		}
+		return appendEvent(ctx, tx, domain.EventSessionsRevoked, gone[0].UserID, sid)
 	})
 	return deleted, mapErr(err)
 }
@@ -109,7 +116,8 @@ func (s *Store) Changes(ctx context.Context, after int64, limit int) (domain.Cha
 
 // current is the event with the row it is about as it is now; none once it is gone.
 func (s *Store) current(ctx context.Context, tx bun.Tx, r eventRow) (domain.Event, error) {
-	e := domain.Event{Seq: r.Seq, At: time.UnixMicro(r.Seq).UTC(), Kind: r.Kind, UserID: r.UserID, OtherID: r.OtherID}
+	e := domain.Event{Seq: r.Seq, At: time.UnixMicro(r.Seq).UTC(), Kind: r.Kind, UserID: r.UserID, OtherID: r.OtherID,
+		SessionID: r.SessionID}
 	switch r.Kind {
 	case domain.EventFriendshipUpserted, domain.EventFriendshipDeleted:
 		var f friendshipRow
@@ -179,7 +187,7 @@ func (s *Store) PruneEvents(ctx context.Context, before time.Time) error {
 
 func (s *Store) NewEpoch(ctx context.Context) error {
 	return mapErr(s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := appendEvent(ctx, tx, epochKind, ""); err != nil {
+		if err := appendEvent(ctx, tx, epochKind, "", ""); err != nil {
 			return err
 		}
 		_, err := tx.NewRaw("INSERT INTO epochs (id, started_at) SELECT lower(hex(randomblob(16))), max(seq) FROM events").Exec(ctx)

@@ -41,7 +41,7 @@ func (s *Store) ListSessions(ctx context.Context, userID string) ([]domain.Sessi
 }
 
 func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
-	_, err := s.revoke(ctx, func(db bun.IDB) *bun.DeleteQuery {
+	_, err := s.revoke(ctx, true, func(db bun.IDB) *bun.DeleteQuery {
 		return db.NewDelete().Model((*sessionRow)(nil)).Where("token_hash = ?", tokenHash)
 	})
 	return err
@@ -53,7 +53,7 @@ func (s *Store) ExpireSession(ctx context.Context, tokenHash string) error {
 }
 
 func (s *Store) DeleteSessionByID(ctx context.Context, userID, id string) error {
-	deleted, err := s.revoke(ctx, func(db bun.IDB) *bun.DeleteQuery {
+	deleted, err := s.revoke(ctx, true, func(db bun.IDB) *bun.DeleteQuery {
 		return db.NewDelete().Model((*sessionRow)(nil)).Where("user_id = ? AND id = ?", userID, id)
 	})
 	if err == nil && !deleted {
@@ -63,7 +63,7 @@ func (s *Store) DeleteSessionByID(ctx context.Context, userID, id string) error 
 }
 
 func (s *Store) DeleteUserSessions(ctx context.Context, userID, keepTokenHash string) error {
-	_, err := s.revoke(ctx, func(db bun.IDB) *bun.DeleteQuery {
+	_, err := s.revoke(ctx, false, func(db bun.IDB) *bun.DeleteQuery {
 		return db.NewDelete().Model((*sessionRow)(nil)).Where("user_id = ? AND token_hash != ?", userID, keepTokenHash)
 	})
 	return err

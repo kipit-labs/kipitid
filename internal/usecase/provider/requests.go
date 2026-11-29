@@ -71,11 +71,11 @@ func (s *Service) Complete(ctx context.Context, id, browser string, u domain.Use
 		return domain.AuthRequest{}, ErrSignInAgain
 	}
 	amr := Methods(sess)
-	err = s.repos.CompleteAuthRequest(ctx, id, u.ID, sess.CreatedAt, amr)
+	err = s.repos.CompleteAuthRequest(ctx, id, u.ID, sess.ID, sess.CreatedAt, amr)
 	if errors.Is(err, domain.ErrNotFound) {
 		return domain.AuthRequest{}, ErrRequestGone
 	}
-	r.UserID, r.AuthTime, r.AMR = u.ID, sess.CreatedAt, amr
+	r.UserID, r.SessionID, r.AuthTime, r.AMR = u.ID, sess.ID, sess.CreatedAt, amr
 	return r, err
 }
 

@@ -39,7 +39,7 @@ func (p *Puller) snapshot(ctx context.Context) (Cursor, error) {
 			err = p.people.DeleteUser(ctx, s)
 		default:
 			p.Log.Warn("kipitid's snapshot lacks a user it never deleted: kept, signed out", "subject", s)
-			err = p.people.RevokeSessions(ctx, s, p.c.now())
+			err = p.people.RevokeSessions(ctx, s, "", p.c.now())
 		}
 		if err != nil {
 			return Cursor{}, err
@@ -60,13 +60,13 @@ func (p *Puller) snapshot(ctx context.Context) (Cursor, error) {
 }
 
 // revoke signs u out as the events the snapshot stands for would have: all of a banned user's sessions, and those
-// made before the user's last sign-out everywhere.
+// made before the user's last sign-out. A snapshot doesn't say which kipitid session that ended: all of them.
 func (p *Puller) revoke(ctx context.Context, u User) error {
 	switch {
 	case u.Banned:
-		return p.people.RevokeSessions(ctx, u.Subject, p.c.now())
+		return p.people.RevokeSessions(ctx, u.Subject, "", p.c.now())
 	case u.SessionsRevokedAt != nil:
-		return p.people.RevokeSessions(ctx, u.Subject, *u.SessionsRevokedAt)
+		return p.people.RevokeSessions(ctx, u.Subject, "", *u.SessionsRevokedAt)
 	}
 	return nil
 }

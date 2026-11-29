@@ -31,6 +31,8 @@ type User struct {
 	// AuthTime is when they last signed in at the provider, as SignIn reads it: zero is then. An authorization with
 	// prompt=login signs them in again, now.
 	AuthTime time.Time
+	// SID is their session at the provider, the ID token's sid (Identity.SID); empty leaves it out.
+	SID string
 }
 
 // Provider is the fake. Its one browser session is whoever SignIn last signed in: an authorization then answers
@@ -186,6 +188,9 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 	claims := map[string]any{"iss": p.URL, "sub": g.user.Subject, "aud": p.ClientID, "iat": now.Unix(),
 		"exp": now.Add(10 * time.Minute).Unix(), "nonce": g.nonce, "auth_time": g.authTime.Unix(), "email": g.user.Email,
 		"email_verified": g.user.EmailVerified, "name": g.user.Name, "groups": g.user.Groups}
+	if g.user.SID != "" {
+		claims["sid"] = g.user.SID
+	}
 	if tamper != nil {
 		tamper(claims)
 	}

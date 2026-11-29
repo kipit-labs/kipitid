@@ -97,7 +97,8 @@ func (h *apps) changes(w http.ResponseWriter, r *http.Request) {
 	}
 	out := kipitid.Changes{Epoch: ch.Epoch, Cursor: ch.Cursor, More: ch.More, Events: make([]kipitid.Event, len(ch.Events))}
 	for i, e := range ch.Events {
-		out.Events[i] = kipitid.Event{Seq: e.Seq, At: e.At, Kind: string(e.Kind), Subject: e.UserID, Other: e.OtherID}
+		out.Events[i] = kipitid.Event{Seq: e.Seq, At: e.At, Kind: string(e.Kind), Subject: e.UserID, Other: e.OtherID,
+			SID: e.SessionID}
 		if e.User != nil {
 			u := toUser(*e.User)
 			out.Events[i].User = &u

@@ -128,6 +128,7 @@ func TestJourneySync(t *testing.T) {
 	want(t, "accept", trek.do("POST", "/api/v1/friendships/accept", kipitid.FriendshipRequest{From: boID, To: anaID}, nil), http.StatusNoContent)
 	want(t, "rename", ana.do("PATCH", "/api/me", map[string]string{"name": "Ana B"}, nil), http.StatusOK)
 	want(t, "ban", admin.do("PUT", "/api/admin/users/"+boID+"/ban", map[string]string{"reason": "spam"}, nil), http.StatusNoContent)
+	anaSession := ana.sessionID()
 	want(t, "sign out", ana.do("POST", "/api/auth/logout", nil, nil), http.StatusNoContent)
 	poked(t, poke, "after the changes")
 	es, cursor, _ = changes(t, trek, cursor)
@@ -136,6 +137,10 @@ func TestJourneySync(t *testing.T) {
 	}
 	if !es[0].Friendship.Accepted || es[1].User.Name != "Ana B" || es[2].Subject != boID || es[4].Subject != anaID {
 		t.Errorf("changes = %+v", es)
+	}
+	// A ban ends all of Bo's sessions; Ana's sign-out, the one she signed out of.
+	if es[3].Subject != boID || es[3].SID != "" || es[4].SID != anaSession {
+		t.Errorf("sessions ended: ban %+v, sign-out %+v (session %s)", es[3], es[4], anaSession)
 	}
 
 	// The app changes Ana's profile and unfriends for her: the change comes back as an event, like any other.

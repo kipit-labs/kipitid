@@ -341,6 +341,7 @@ from the clients: with at least one `kipit` client, `/api/v1` is served and disc
 | `kipitid_unit` | `kipit` | `kg` or `lb` |
 | `amr`, `auth_time` | | how and when the user signed in, RFC 8176: `pwd`, `otp` (authenticator app or recovery code), `hwk` / `swk` (a passkey on one device / synced), `mfa` once a second factor passed, `ext` for a [sign-in provider](#sign-in-providers) (not registered in RFC 8176); e.g. `["pwd","otp","mfa"]`, `["hwk","mfa"]`, `["ext"]` |
 | `acr` | | `kipitid:mfa` when `amr` holds `mfa`, `kipitid:external` for a provider's sign-in without it, else `kipitid:password`; `acr_values` in the request is ignored, so an app wanting a second factor checks `acr` (or `amr`) and refuses |
+| `sid` | | the kipitid session that signed in (its id, as in the account's sessions list; not a secret): ID tokens only. Keep it with the app's session: a `user.sessions_revoked` naming it ends that session's sign-ins |
 
 The standard scopes give only standard claims, so any OpenID Connect app can sign in with kipitid.
 
@@ -400,7 +401,8 @@ user is `404 unknown_user`, as a banned one `403 user_banned`; befriending onese
 **What apps learn of people:** `{subject, name, language, unit, visibility, banned, sessionsRevokedAt?}` of everyone in
 the world, never an email (the signed-in user's own comes in their ID token) nor a ban's reason. `sessionsRevokedAt` is
 the user's last `user.sessions_revoked`: a snapshot carries what the events would have, so an app that takes one signs
-out the banned and what was signed in before it, and misses no sign-out.
+out the banned and what was signed in before it, and misses no sign-out. It doesn't say which session ended, so the
+app ends all of that person's sessions made before it.
 
 **Events**, oldest first, each with its time `at` and the row as it is now (`user` or `friendship`; none once it is gone, a later event
 says so). An app ignores a kind it doesn't know.
@@ -410,7 +412,7 @@ says so). An app ignores a kind it doesn't know.
 | `user.upserted` | an account is made (a provider's sign-in included), or its name, language, unit or visibility changes, or its ban is lifted | makes or updates its row for that person, signed in there yet or not |
 | `user.deleted` | an account is deleted | deletes the user and their data. kipitid keeps the subject forever, and a snapshot names it in `deleted`: an app deletes those, never a user only missing from a snapshot (kipitid may be empty or restored from an old backup), whose sessions it ends instead |
 | `user.banned` | an account is banned | ends their sessions |
-| `user.sessions_revoked` | a kipitid session ends on purpose: a sign-out (from kipitid or an app), signing out other sessions, a new password, a first second factor, unlinking a provider | ends their sessions made before `at` (all of that person's: kipitid's ID tokens carry no session id yet) |
+| `user.sessions_revoked` | a kipitid session ends on purpose: a sign-out (from kipitid or an app) or one session signed out from the sessions list, with that session's id in `sid`; signing out other sessions, a new password, a first second factor, unlinking a provider, without one | with `sid`, ends their sessions signed in from that kipitid session (the ID token's `sid`), and those that recorded none; without, all of their sessions made before `at` |
 | `friendship.upserted` | a request, or its acceptance | writes `{requester, addressee, accepted, createdAt, acceptedAt?}` |
 | `friendship.deleted` | unfriended, cancelled, declined, or one side deleted | deletes the pair, either way round |
 
@@ -468,7 +470,8 @@ mux.HandleFunc("GET "+client.CallbackPath, c.Callback)
   `ErrUnavailable`, `ErrExpired` or `ErrRefused` (each a `*client.Error` with a `Code` in `client.Codes` to
   translate), or is what `SignIn` returned. `Identity.EmailVerified` is `false` from kipitid: never link an existing
   account by email.
-- **Signing out everywhere:** the app keeps `Identity.IDToken` with its session. Its sign-out ends that session, then
+- **Signing out:** the app keeps `Identity.IDToken` and `Identity.SID` (the kipitid session, the `sid` claim) with
+  its session. Its sign-out ends that session, then
   sends the browser to `SignOutURL(ctx, idToken)`: kipitid's `end_session_endpoint` with `id_token_hint`, `client_id`
   and `post_logout_redirect_uri` `AppURL + "/"`. It is `""` without an ID token or an endpoint.
 - **At kipitid:** the app's client has `redirectURIs` `[AppURL + "/api/auth/oidc/callback"]` and
@@ -501,8 +504,9 @@ go puller.Run(ctx, func(err error) { log.Warn("kipitid sync", "err", err) })
 
 - **The app implements `client.People`:** `UpsertUser` (a row for every person of the world, signed in there yet or
   not, by `User.Subject`), `DeleteUser` (the user and their data, as the app's own account deletion), `RevokeSessions(ctx,
-  subject, before)` (ends the sessions made before `before`: on `user.banned` and `user.sessions_revoked`, at the
-  event's time, and in a snapshot for a banned user or one with `sessionsRevokedAt`), `UserID` (the app's id of a subject, which its `social.Repo` takes;
+  subject, sid, before)` (ends the sessions made before `before`: on `user.banned` and `user.sessions_revoked`, at the
+  event's time, and in a snapshot for a banned user or one with `sessionsRevokedAt`; with a `sid`, from a sign-out of
+  one kipitid session, only those whose `Identity.SID` was it, and those that kept none), `UserID` (the app's id of a subject, which its `social.Repo` takes;
   `social.ErrNotFound` for none), `Subject` (the reverse: the subject of the app's user, `social.ErrNotFound` for one
   of its own not linked yet), `Subjects` (every subject it has, so a snapshot deletes the ones kipitid names
   deleted), `Cursor` / `SetCursor` (kept in the app's storage). Friendships are written through the app's `social.Repo`,
@@ -568,7 +572,8 @@ socialhttp.Mount(mux, friends, opts)
 `clienttest.NewKipitid(t, id, secret)` is the fake provider (`*clienttest.Provider` embedded: `SignIn`, `URL`…) whose
 discovery names `kipitid_changes_endpoint`, so `IsKipitid` is true, serving `/api/v1` on a world the test sets up:
 `SetUser(client.User)` (`user.upserted`, or `user.banned` when it bans them), `DeleteUser` (their friendships, a
-tombstone in `deleted`, `user.deleted`), `SignOutEverywhere` (`sessionsRevokedAt`, `user.sessions_revoked`),
+tombstone in `deleted`, `user.deleted`), `SignOutEverywhere` (`sessionsRevokedAt`, `user.sessions_revoked`), `SignOut(subject, sid)` (the same, naming
+one kipitid session: give `clienttest.User` that `SID` to sign in with),
 `Befriend(requester, addressee, accepted)`, `NewEpoch` (kipitid restored: the app snapshots), and `User`,
 `Friendships` to check what the app wrote. The writes and the import run `social.Service` over `socialtest.Fake` and
 kipitid's checks (`unknown_user`, `user_banned`, the profile's fields, `import_too_large`). Every change is an event;

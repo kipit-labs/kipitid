@@ -68,7 +68,7 @@ func (f *fakeRepos) GetAuthRequest(_ context.Context, id string) (domain.AuthReq
 	return r, nil
 }
 
-func (f *fakeRepos) CompleteAuthRequest(_ context.Context, id, userID string, at time.Time, amr []string) error {
+func (f *fakeRepos) CompleteAuthRequest(_ context.Context, id, userID, sessionID string, at time.Time, amr []string) error {
 	if err := f.err("CompleteAuthRequest"); err != nil {
 		return err
 	}
@@ -76,7 +76,7 @@ func (f *fakeRepos) CompleteAuthRequest(_ context.Context, id, userID string, at
 	if !ok || r.UserID != "" {
 		return domain.ErrNotFound
 	}
-	r.UserID, r.AuthTime, r.AMR = userID, at, amr
+	r.UserID, r.SessionID, r.AuthTime, r.AMR = userID, sessionID, at, amr
 	f.requests[id] = r
 	return nil
 }

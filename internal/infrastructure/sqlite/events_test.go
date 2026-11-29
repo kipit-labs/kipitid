@@ -104,9 +104,15 @@ func TestEventsRecordChanges(t *testing.T) {
 	must(t, s.DeleteExpiredSessions(ctx))
 	must(t, s.DeleteUserSessions(ctx, ana.ID, ""))
 	must(t, s.DeleteUserSessions(ctx, ana.ID, "")) // none left
+	before := cursor
 	got, cursor = since(t, s, cursor)
 	revoked := seen{domain.EventSessionsRevoked, ana.ID, "", true}
 	expect(t, "sessions", got, revoked, revoked, revoked)
+	// One session's end names it, so the apps end only what signed in from it; the others end them all.
+	if ch, err := s.Changes(ctx, before, 10); err != nil || len(ch.Events) != 3 || ch.Events[0].SessionID != "a" ||
+		ch.Events[1].SessionID != "b" || ch.Events[2].SessionID != "" {
+		t.Errorf("sessions ended: %+v, %v", ch.Events, err)
+	}
 	// The apps revoke what was signed in before it, from a snapshot too.
 	if u, err := s.GetUser(ctx, ana.ID); err != nil || u.SessionsRevokedAt == nil || time.Since(*u.SessionsRevokedAt) > time.Minute {
 		t.Errorf("sessions revoked at = %v, %v", u.SessionsRevokedAt, err)

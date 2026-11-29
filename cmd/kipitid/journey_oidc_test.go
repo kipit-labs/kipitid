@@ -163,7 +163,7 @@ func TestJourneyOIDC(t *testing.T) {
 	idt := tokens.IDTokenClaims
 	if idt.Subject != me.ID || idt.Email != "ana@kipitid.test" || idt.Name != "Ana" || idt.Nonce != f.nonce ||
 		!slices.Equal(idt.AuthenticationMethodsReferences, []string{"pwd"}) || idt.AuthenticationContextClassReference != provider.ACRPassword || idt.AuthTime == 0 ||
-		idt.Claims["email_verified"] != false || idt.Claims["kipitid_unit"] != "kg" {
+		idt.Claims["email_verified"] != false || idt.Claims["kipitid_unit"] != "kg" || idt.SessionID != b.sessionID() {
 		t.Errorf("ID token = %+v", idt)
 	}
 	if groups, _ := idt.Claims["groups"].([]any); groups == nil || len(groups) != 0 {
@@ -188,6 +188,9 @@ func TestJourneyOIDC(t *testing.T) {
 	}
 	if groups, _ := tokens.IDTokenClaims.Claims["groups"].([]any); len(groups) != 1 || groups[0] != "admin" {
 		t.Errorf("admin groups = %#v", tokens.IDTokenClaims.Claims["groups"])
+	}
+	if sid := tokens.IDTokenClaims.SessionID; sid != b2.sessionID() || sid == idt.SessionID {
+		t.Errorf("sid = %q, Ana's %q", sid, idt.SessionID)
 	}
 
 	// Signing out of the app needs its ID token: a bare link signs nobody out.

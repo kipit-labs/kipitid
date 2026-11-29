@@ -109,6 +109,14 @@ func (k *fakeKipitid) raw(kind, subject string) {
 	k.event(kind, subject, "")
 }
 
+// signOut ends sid, one of subject's kipitid sessions: a user.sessions_revoked naming it.
+func (k *fakeKipitid) signOut(subject, sid string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.event(client.EventSessionsRevoked, subject, "")
+	k.events[len(k.events)-1].SID = sid
+}
+
 // restore stands for kipitid restored from a backup: a new epoch, and the world changed without events.
 func (k *fakeKipitid) restore(change func()) {
 	k.mu.Lock()
@@ -305,10 +313,13 @@ func (a *copyApp) DeleteUser(ctx context.Context, subject string) error {
 	return nil
 }
 
-// RevokeSessions keeps subject@before, before as 15:04.
-func (a *copyApp) RevokeSessions(_ context.Context, subject string, before time.Time) error {
+// RevokeSessions keeps subject@before, before as 15:04, or subject/sid@before for one kipitid session's.
+func (a *copyApp) RevokeSessions(_ context.Context, subject, sid string, before time.Time) error {
 	if err := a.fails("RevokeSessions"); err != nil {
 		return err
+	}
+	if sid != "" {
+		subject += "/" + sid
 	}
 	a.revoked = append(a.revoked, subject+"@"+before.Format("15:04"))
 	return nil

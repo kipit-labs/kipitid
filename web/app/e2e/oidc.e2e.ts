@@ -15,6 +15,28 @@ test("an app signs in through kipitid with no consent screen, and signing out of
   await expect(heading(page, "Sign in")).toBeVisible();
 });
 
+test("signing out of kipitid on one device signs that device out of the app, not the others", async ({ page, account, guest }) => {
+  const signedIn = (p: typeof page) => p.getByText(`Signed in as ${account.name} (${account.email})`);
+  await page.goto(RP);
+  await page.getByRole("link", { name: "Sign in with kipitid" }).click();
+  await expect(signedIn(page)).toBeVisible();
+  await guest.goto(RP);
+  await guest.getByRole("link", { name: "Sign in with kipitid" }).click();
+  await signIn(guest, account.email, PASSWORD);
+  await expect(signedIn(guest)).toBeVisible();
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(heading(page, "Sign in")).toBeVisible();
+  // kipitid pokes the app, which pulls the sign-out in the background: reload until it shows.
+  await expect(async () => {
+    await page.goto(RP);
+    await expect(page.getByText("Signed out of Trail.")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await guest.goto(RP);
+  await expect(signedIn(guest)).toBeVisible();
+});
+
 test("an app sends a signed-out person to kipitid's sign-in, and gets them back", async ({ page, account }) => {
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(heading(page, "Sign in")).toBeVisible();

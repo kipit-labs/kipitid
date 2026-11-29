@@ -101,7 +101,8 @@ func TestJourneyClient(t *testing.T) {
 	}
 	me := b.me()
 	ana := fit.last(t)
-	if ana.Subject != me.ID || ana.Email != "ana@kipitid.test" || ana.Name != "Ana" || ana.EmailVerified || ana.Admin {
+	if ana.Subject != me.ID || ana.Email != "ana@kipitid.test" || ana.Name != "Ana" || ana.EmailVerified || ana.Admin ||
+		ana.SID != b.sessionID() {
 		t.Errorf("identity = %+v", ana)
 	}
 

@@ -131,7 +131,8 @@ On the app:
 - `user.upserted` makes or updates a local user row for every person of the world, signed in yet or not, so friendships
   have someone to point to. Rows with no sign-in yet show as "not on kipitrek yet".
 - `user.deleted` deletes the user and their data, as the app's own account deletion does.
-- `user.banned` and `user.sessions_revoked` delete their app sessions.
+- `user.banned` and `user.sessions_revoked` delete their app sessions: a `user.sessions_revoked` with a `sid` (one
+  kipitid session signed out) only those signed in from it.
 - Friendships land in the app's existing table, so feeds and visibility stay plain SQL joins.
 
 ## Writes go to kipitid
@@ -299,7 +300,8 @@ the client (needs a kipitid admin API) and sets the env.
    kipitid keeps friendships (the `social.Repo` on SQLite) and the profile,
    writes an event per change in its transaction (triggers), serves `/api/v1` (changes, snapshot, writes, import) to
    client credentials and pokes each app; the `client` module's puller applies it all through the app's interface
-   and `social.Repo`. `user.sessions_revoked` drops all of a person's app sessions: ID tokens carry no `sid` yet.
+   and `social.Repo`. ID tokens carry the kipitid session as `sid`, the `client` module hands it to the app
+   (`Identity.SID`), and a sign-out of one kipitid session names it in its `user.sessions_revoked` (#28).
 5. **External providers in kipitid** (port of kipitiny's SSO, with the link/create policy). Built: see [Signing in
    through external providers](#signing-in-through-external-providers).
 6. **`kipit-world` template** in kipitiny. Done: kipitid 0.2.0, kipitrek 1.6.0 and kipitfit 0.6.0 on three domains,
@@ -338,11 +340,17 @@ Decided (the avatar, language and registration points stay open):
   would send the same one.
 - **What apps learn of people.** Apps get id, name, avatar and default visibility of everyone in the world, never an
   email except the signed-in user's own, from the ID token.
-- **Signing out is everywhere.** An app's sign-out ends its session and sends the browser to kipitid's
+- **Signing out reaches every app.** An app's sign-out ends its session and sends the browser to kipitid's
   `end_session_endpoint` with its ID token as `id_token_hint`; kipitid ends its session (done) and, with the event log,
   writes `user.sessions_revoked` for that session's sign-ins, so every app drops them on the next pull or poke. Without
   an ID token of a configured app naming the signed-in user nothing ends, so a link, or an API holding an access
   token, can't sign people out; an expired one ends it only once the user confirms.
+  Done: the event names the kipitid session (`sid`, its id, which its ID tokens carry), so the apps drop only what
+  signed in from it, in that browser; a ban, a new password, signing out other sessions and the like name none and
+  drop all of the person's. A snapshot can't say which session ended: it drops all made before the last sign-out.
+  The standard way to do this is OpenID Connect Back-Channel Logout 1.0 (kipitid POSTs a signed logout token naming
+  `sub` and `sid` to each client's `backchannel_logout_uri`). It isn't built: kipit apps already pull the event log.
+  It is the route for generic clients (#7), which don't.
 - **Avatar storage:** kipitid's SQLite (small, resized) or S3 like kipitfit's pictures.
 - **Language and visibility:** a default on kipitid with a per-app override, or kipitid only.
 - **Registration:** may a world be open, or is it always invite-only?
