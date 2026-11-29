@@ -39,7 +39,7 @@ func (s *Store) Failures(ctx context.Context, kind domain.AuditKind, email, net 
 	}
 	q := s.db.NewSelect().Model((*auditRow)(nil)).
 		Where("email = ? AND kind = ? AND at > ?", email, kind, ts(since)).
-		Where("at > COALESCE((SELECT max(at) FROM audit_events WHERE email = ? AND kind IN (?)), '')", email, bun.In(resets))
+		Where("at > COALESCE((SELECT max(at) FROM audit_events WHERE email = ? AND kind IN (?)), '')", email, bun.List(resets))
 	if net != "" {
 		q = q.Where("net = ?", net)
 	}
