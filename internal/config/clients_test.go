@@ -1,0 +1,64 @@
+package config
+
+import (
+	"strings"
+	"testing"
+)
+
+const secret = "0123456789abcdef0123456789abcdef"
+
+func TestClients(t *testing.T) {
+	ok := `[{"id":"kipitrek","secrets":["` + secret + `","` + secret + `x"],"redirectURIs":["https://trek.example.com/cb","http://localhost:5173/cb"],` +
+		`"postLogoutRedirectURIs":["https://trek.example.com/"],"poke":"http://trek:8080/api/kipitid/poke"},` +
+		`{"id":"kipitfit","secrets":["` + secret + `"],"redirectURIs":["http://127.0.0.1/cb"]}]`
+	list, err := clients(ok)
+	if err != nil || len(list) != 2 || list[0].ID != "kipitrek" || len(list[0].Secrets) != 2 || list[0].Poke == "" {
+		t.Fatalf("clients = %+v, %v", list, err)
+	}
+	if list, err := clients(""); err != nil || list != nil {
+		t.Errorf("none = %v, %v", list, err)
+	}
+	client := func(id, secrets, redirects, logout string) string {
+		return `[{"id":"` + id + `","secrets":[` + secrets + `],"redirectURIs":[` + redirects + `],"postLogoutRedirectURIs":[` + logout + `]}]`
+	}
+	s, r := `"`+secret+`"`, `"https://a.example.com/cb"`
+	for name, raw := range map[string]string{
+		"not JSON":              "kipitrek",
+		"an unknown field":      `[{"id":"a","secret":"` + secret + `","redirectURIs":["https://a.example.com/cb"]}]`,
+		"no id":                 client("", s, r, ""),
+		"an id with a colon":    client("trek:admin", s, r, ""),
+		"no secret":             client("a", "", r, ""),
+		"three secrets":         client("a", s+","+s+","+s, r, ""),
+		"a short secret":        client("a", `"short"`, r, ""),
+		"no redirect":           client("a", s, "", ""),
+		"an http redirect":      client("a", s, `"http://a.example.com/cb"`, ""),
+		"a relative redirect":   client("a", s, `"/cb"`, ""),
+		"a fragment":            client("a", s, `"https://a.example.com/cb#x"`, ""),
+		"a custom scheme":       client("a", s, `"trek://cb"`, ""),
+		"an http logout":        client("a", s, r, `"http://a.example.com/"`),
+		"a bad poke":            `[{"id":"a","secrets":[` + s + `],"redirectURIs":[` + r + `],"poke":"trek"}]`,
+		"the same id twice":     strings.TrimSuffix(client("a", s, r, ""), "]") + "," + strings.TrimPrefix(client("a", s, r, ""), "["),
+		"a user in the address": client("a", s, `"https://me@a.example.com/cb"`, ""),
+	} {
+		if _, err := clients(raw); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// OpenID Connect needs the key that seals its signing keys; without clients, neither is needed.
+func TestLoadClients(t *testing.T) {
+	t.Setenv("KIPITID_CLIENTS", `[{"id":"a","secrets":["`+secret+`"],"redirectURIs":["https://a.example.com/cb"]}]`)
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "KIPITID_SECRET_KEY") {
+		t.Errorf("clients without a secret key: %v", err)
+	}
+	t.Setenv("KIPITID_SECRET_KEY", " AGE-SECRET-KEY-1X ")
+	c, err := Load()
+	if err != nil || len(c.Clients) != 1 || c.SecretKey != "AGE-SECRET-KEY-1X" {
+		t.Errorf("config = %+v, %v", c, err)
+	}
+	t.Setenv("KIPITID_CLIENTS", "[")
+	if _, err := Load(); err == nil {
+		t.Error("broken KIPITID_CLIENTS accepted")
+	}
+}
