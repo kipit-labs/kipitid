@@ -37,7 +37,7 @@ func openMailer(cfg config.Config) (domain.Mailer, error) {
 		return nil, nil
 	}
 	return smtp.NewMailer(smtp.Config{Host: cfg.SMTP.Host, Port: cfg.SMTP.Port, Username: cfg.SMTP.Username,
-		Password: cfg.SMTP.Password, From: cfg.SMTP.From})
+		Password: cfg.SMTP.Password, From: cfg.SMTP.From, Insecure: cfg.SMTP.Insecure})
 }
 
 func serve() error {

@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net"
 	"net/mail"
+	"net/netip"
 	"net/smtp"
 	"strconv"
 	"strings"
@@ -26,11 +27,15 @@ type Config struct {
 	Password string
 	// From is the sender address, optionally with a display name.
 	From string
+	// Insecure sends in the clear to a server that offers no STARTTLS. Without it, only a server on this machine may.
+	Insecure bool
 }
 
 type Mailer struct {
 	cfg  Config
 	from *mail.Address
+	// addr is where to connect, Host:Port unless a test points it elsewhere.
+	addr string
 }
 
 func NewMailer(cfg Config) (*Mailer, error) {
@@ -38,12 +43,18 @@ func NewMailer(cfg Config) (*Mailer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("smtp from address: %w", err)
 	}
-	return &Mailer{cfg: cfg, from: from}, nil
+	return &Mailer{cfg: cfg, from: from, addr: net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))}, nil
+}
+
+// local reports whether host is this machine, where nobody sits between kipitid and the mail server.
+func local(host string) bool {
+	a, err := netip.ParseAddr(host)
+	return host == "localhost" || err == nil && a.IsLoopback()
 }
 
 // Send delivers a plain-text email. Port 465 uses implicit TLS; other ports
-// upgrade with STARTTLS when the server offers it. Credentials are never sent
-// over an unencrypted connection, except to localhost.
+// upgrade with STARTTLS, and refuse a server that doesn't offer it unless it is
+// on this machine or Insecure is set.
 func (m *Mailer) Send(ctx context.Context, to, subject, body string) error {
 	rcpt, err := mail.ParseAddress(to)
 	if err != nil {
@@ -70,6 +81,8 @@ func (m *Mailer) Send(ctx context.Context, to, subject, body string) error {
 			if err := c.StartTLS(&tls.Config{ServerName: m.cfg.Host}); err != nil {
 				return fmt.Errorf("starttls: %w", err)
 			}
+		} else if !m.cfg.Insecure && !local(m.cfg.Host) {
+			return fmt.Errorf("%s offers no STARTTLS: refusing to send in the clear (KIPITID_SMTP_INSECURE=true allows it)", m.cfg.Host)
 		}
 	}
 	if m.cfg.Username != "" {
@@ -97,7 +110,7 @@ func (m *Mailer) Send(ctx context.Context, to, subject, body string) error {
 }
 
 func (m *Mailer) dial(ctx context.Context) (*smtp.Client, error) {
-	addr := net.JoinHostPort(m.cfg.Host, strconv.Itoa(m.cfg.Port))
+	addr := m.addr
 	var conn net.Conn
 	var err error
 	if m.cfg.Port == 465 {

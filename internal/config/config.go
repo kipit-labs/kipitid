@@ -44,6 +44,8 @@ type SMTP struct {
 	Password string
 	// From is the sender, optionally with a display name: "kipitid <id@example.com>".
 	From string
+	// Insecure allows a server without STARTTLS that isn't on localhost.
+	Insecure bool
 }
 
 func Load() (Config, error) {
@@ -69,7 +71,8 @@ func Load() (Config, error) {
 			return c, errors.New("KIPITID_SMTP_PORT must be a port number")
 		}
 		c.SMTP = &SMTP{Host: host, Port: port, Username: env("KIPITID_SMTP_USERNAME", ""),
-			Password: env("KIPITID_SMTP_PASSWORD", ""), From: env("KIPITID_SMTP_FROM", "")}
+			Password: env("KIPITID_SMTP_PASSWORD", ""), From: env("KIPITID_SMTP_FROM", ""),
+			Insecure: env("KIPITID_SMTP_INSECURE", "false") == "true"}
 		if c.SMTP.From == "" {
 			return c, errors.New("KIPITID_SMTP_FROM is required with KIPITID_SMTP_HOST")
 		}

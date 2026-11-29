@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"net"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -98,5 +99,37 @@ func TestSendRejectsBadRecipient(t *testing.T) {
 func TestNewMailerRejectsBadFrom(t *testing.T) {
 	if _, err := NewMailer(Config{Host: "h", Port: 25, From: "not an address"}); err == nil {
 		t.Error("expected error")
+	}
+}
+
+// A server that offers no STARTTLS gets nothing in the clear, neither credentials nor mail, unless it runs on this
+// machine or Insecure says so: an attacker on the path would otherwise strip STARTTLS and read reset links.
+func TestSendRequiresTLS(t *testing.T) {
+	for _, insecure := range []bool{false, true} {
+		port, got := fakeServer(t)
+		m, err := NewMailer(Config{Host: "mail.example", Port: port, From: "noreply@kipitid.test", Insecure: insecure})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.addr = net.JoinHostPort("127.0.0.1", strconv.Itoa(port)) // mail.example, served here
+		err = m.Send(context.Background(), "alice@example.com", "s", "b")
+		session := <-got
+		if insecure {
+			if err != nil || !strings.Contains(session, "MAIL FROM") {
+				t.Errorf("insecure: %v\n%s", err, session)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), "STARTTLS") || strings.Contains(session, "MAIL FROM") {
+			t.Errorf("sent in the clear: %v\n%s", err, session)
+		}
+	}
+}
+
+func TestLocal(t *testing.T) {
+	for host, want := range map[string]bool{"localhost": true, "127.0.0.1": true, "::1": true, "mailpit": false, "smtp.example.com": false} {
+		if local(host) != want {
+			t.Errorf("local(%q) = %v", host, !want)
+		}
 	}
 }
