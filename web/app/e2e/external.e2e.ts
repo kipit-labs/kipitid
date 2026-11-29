@@ -57,13 +57,27 @@ test("a provider that creates accounts signs someone new in to an app, from a ve
     await expect(page.getByText(`Signed in as Zoé (${email})`)).toBeVisible();
     await page.goto("/");
     await expect(page.getByRole("list", { name: "Sign-in providers" })).toContainText(idp.name);
+
+    // Without a password, deleting the account asks for a fresh sign-in at the provider first.
+    const remove = async () => {
+      await page.getByRole("button", { name: "Delete my account" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Delete forever" }).click();
+    };
+    await remove();
+    await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Confirm it's you first: sign in again at one of your providers.");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: `Confirm with ${idp.name}` }).click();
+    await atProvider(page, email, { name: "Zoé" });
+    await remove();
+    await expect(page.getByRole("button", { name: `Continue with ${idp.name}` })).toBeVisible();
   } finally {
     await removePasswordless(page, baseURL);
     await idp.remove();
   }
 });
 
-/** Deletes the account signed in on page, which has no password: the admin's password link gives it one first. */
+/** Deletes the account signed in on page, if the test didn't get to: it has no password, so the admin's password
+ * link gives it one first. */
 async function removePasswordless(page: Page, baseURL: string | undefined) {
   const me = await page.request.get("/api/me");
   if (!me.ok()) return;

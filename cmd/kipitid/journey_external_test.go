@@ -80,7 +80,8 @@ func TestJourneyExternalProvider(t *testing.T) {
 		t.Fatal(e)
 	}
 
-	// Her only way in stays.
+	// She has no password: her session alone changes nothing about how she signs in, until she confirms it's her
+	// by signing in again at the provider. Her only way in stays.
 	var ids struct {
 		Password   bool
 		Identities []struct{ ID, Provider string }
@@ -89,8 +90,17 @@ func TestJourneyExternalProvider(t *testing.T) {
 	if ids.Password || len(ids.Identities) != 1 || ids.Identities[0].Provider != "Home" {
 		t.Fatalf("identities %+v", ids)
 	}
-	want(t, "unlink the last way in", zoe.do("DELETE", "/api/me/identities/"+ids.Identities[0].ID, map[string]string{}, nil),
-		http.StatusConflict, "last_sign_in")
+	unlink := func() response {
+		return zoe.do("DELETE", "/api/me/identities/"+ids.Identities[0].ID, map[string]string{"password": ""}, nil)
+	}
+	want(t, "unlink unconfirmed", unlink(), http.StatusForbidden, "confirm_required")
+	want(t, "an authenticator app unconfirmed", zoe.do("POST", "/api/me/totp", map[string]string{"password": ""}, nil),
+		http.StatusForbidden, "confirm_required")
+	if at := zoe.viaProvider("/api/me/confirm", map[string]string{"provider": id}); at.Path != "/" || at.RawQuery != "" {
+		t.Fatalf("confirmed, back to %s", at)
+	}
+	want(t, "unlink the last way in", unlink(), http.StatusConflict, "last_sign_in")
+	want(t, "an authenticator app", zoe.do("POST", "/api/me/totp", map[string]string{"password": ""}, nil), http.StatusOK)
 	want(t, "remove Zoé's provider", admin.do("DELETE", "/api/admin/providers/"+id, nil, nil), http.StatusConflict, "provider_in_use")
 
 	// Ana links it from her account, then signs in with it.

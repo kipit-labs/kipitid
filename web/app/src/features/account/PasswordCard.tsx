@@ -6,6 +6,7 @@ import { Button } from "@kipit-labs/kipitidy/button";
 import { Section } from "@kipit-labs/kipitidy/section";
 
 import { api } from "@/lib/api";
+import { useHasPassword } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { PasswordInput } from "@/features/auth/Shell";
 
@@ -14,6 +15,8 @@ export function PasswordCard() {
   const { t } = useTranslation();
   const [currentPassword, setCurrent] = useState("");
   const [password, setPassword] = useState("");
+  // None yet (an account a provider made): it sets one once confirmed at the provider.
+  const hasPassword = useHasPassword();
   const change = useMutation({
     meta: { error: false },
     mutationFn: api.changePassword,
@@ -32,7 +35,7 @@ export function PasswordCard() {
           change.mutate({ currentPassword, password });
         }}
       >
-        <PasswordInput label={t("account.currentPassword")} value={currentPassword} onChange={setCurrent} />
+        {hasPassword && <PasswordInput label={t("account.currentPassword")} value={currentPassword} onChange={setCurrent} />}
         <PasswordInput isNew label={t("auth.newPassword")} value={password} onChange={setPassword} />
         {change.isError && (
           <p role="alert" className="text-sm text-destructive">

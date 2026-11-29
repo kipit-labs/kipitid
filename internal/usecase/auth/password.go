@@ -12,7 +12,7 @@ import (
 // ChangePassword replaces the signed-in user's password once they give the current one, and signs out their other
 // sessions.
 func (s *Service) ChangePassword(ctx context.Context, me domain.User, current domain.Session, old, password string) error {
-	if err := s.checkCurrentPassword(ctx, me, old); err != nil {
+	if err := s.confirmIdentity(ctx, me, current, old); err != nil {
 		return err
 	}
 	if err := s.setPassword(ctx, me.ID, password, current.TokenHash); err != nil {

@@ -52,6 +52,7 @@ var routeAccess = map[string]access{
 	"POST /api/me/passkeys":                       member,
 	"PATCH /api/me/passkeys/{id}":                 member,
 	"DELETE /api/me/passkeys/{id}":                member,
+	"POST /api/me/confirm":                        member,
 	"GET /api/me/identities":                      member,
 	"POST /api/me/identities":                     member,
 	"DELETE /api/me/identities/{id}":              member,

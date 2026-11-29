@@ -140,7 +140,8 @@ How it holds:
 - The client secret is sealed with `KIPITID_SECRET_KEY`: without the key, adding a provider answers
   `providers_need_key`. Removing a provider leaves its identities, dormant (adding the same issuer again wakes them),
   and is refused when an account would be left with no way to sign in (`provider_in_use`).
-- **Linking** takes the signed-in session, the password (when the account has one) and, when the account has a second
+- **Linking** takes the signed-in session, the password (or, without one, [a confirm](#confirming-without-a-password))
+  and, when the account has a second
   factor, one passed within 15 minutes (`step_up_required`), as changing a second factor does; the session must still
   be signed in when the provider sends the browser back. Unlinking takes the same, and never the last way to sign in
   (`last_sign_in`): an account keeps a password, a passkey or another identity.
@@ -156,7 +157,15 @@ How it holds:
   linked or unlinked, sign-in through a provider (`sign_in`, detail `ext <provider>`) and refusal
   (`external_refused`, detail `<provider>: <code>`) is audited.
 - An account made by a provider has no password: it signs in with the provider. *Forgot your password?* (or an
-  admin's password link) gives it one, which adding a passkey or an authenticator app, or deleting the account, takes.
+  admin's password link) gives it one.
+
+#### Confirming without a password
+
+What takes the password (linking, unlinking, adding a passkey or an authenticator app, setting a password, deleting
+the account) takes, from an account without one, a confirm instead: a fresh sign-in (`prompt=login`, checked
+`auth_time`) at one of the account's own identities, recorded on the session and good for 15 minutes
+(`confirm_required` otherwise). The step-up card offers *Confirm with <provider>*; signing in there as someone else
+is `external_not_yours`. It is audited as `step_up`, detail `ext <provider>`. It never touches the password lock.
 
 ### API
 
@@ -201,6 +210,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `DELETE /api/me/passkeys/{id}` | signed in | `{password}` → 204 |
 | `GET /api/me/identities` | signed in | `{password, identities: [{id, issuer, provider, email, createdAt, lastUsedAt?}]}`: whether the account has a password, and its linked identities |
 | `POST /api/me/identities` | signed in | `{provider, password}` → `{url}`: links the identity the browser signs in with there, back on `/` |
+| `POST /api/me/confirm` | signed in | `{provider}` → `{url}`: a [confirm](#confirming-without-a-password) at the provider, which sends the browser back to `/` |
 | `DELETE /api/me/identities/{id}` | signed in | `{password}` → 204; never the last way to sign in |
 | `GET /api/admin/users` | admin | every user, with groups, ban and `mfa` (has a second factor) |
 | `POST /api/admin/users/{id}/password-link` | admin | `{}` → `{link?, emailSent}`: a link valid 24 h, emailed to the user when email is on (and then not returned); not for admins or banned users |

@@ -123,6 +123,16 @@ func (f *fakeRepos) PasskeyUsed(_ context.Context, id string, credential []byte,
 	return f.err("PasskeyUsed")
 }
 
+func (f *fakeRepos) SetSessionConfirmed(_ context.Context, tokenHash string, at time.Time) error {
+	s, ok := f.sessions[tokenHash]
+	if !ok {
+		return domain.ErrNotFound
+	}
+	s.ConfirmedAt = &at
+	f.sessions[tokenHash] = s
+	return f.err("SetSessionConfirmed")
+}
+
 func (f *fakeRepos) SetSessionMFA(_ context.Context, tokenHash string, amr []string, at time.Time) error {
 	s, ok := f.sessions[tokenHash]
 	if !ok {

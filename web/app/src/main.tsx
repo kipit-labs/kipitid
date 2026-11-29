@@ -20,7 +20,8 @@ import { AdminAudit, AdminInvites, AdminLayout, AdminProviders, AdminUsers } fro
 // sign-in. An admin action asking for a fresh second factor turns the admin pages to asking for one.
 const onError = (err: Error) => {
   if (err instanceof ApiError && err.status === 401) void queryClient.invalidateQueries({ queryKey: ["auth"] });
-  if (err instanceof ApiError && err.code === "step_up_required") queryClient.setQueryData(stepUpQuery.queryKey, true);
+  if (err instanceof ApiError && (err.code === "step_up_required" || err.code === "confirm_required"))
+    queryClient.setQueryData(stepUpQuery.queryKey, true);
 };
 declare module "@tanstack/react-query" {
   interface Register {

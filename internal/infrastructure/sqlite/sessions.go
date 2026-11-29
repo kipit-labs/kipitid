@@ -74,6 +74,11 @@ func (s *Store) DeleteExpiredSessions(ctx context.Context) error {
 	return mapErr(err)
 }
 
+func (s *Store) SetSessionConfirmed(ctx context.Context, tokenHash string, at time.Time) error {
+	return affected(s.db.NewUpdate().Model((*sessionRow)(nil)).Set("confirmed_at = ?", ts(at)).
+		Where("token_hash = ?", tokenHash).Exec(ctx))
+}
+
 func (s *Store) SetSessionMFA(ctx context.Context, tokenHash string, amr []string, at time.Time) error {
 	return affected(s.db.NewUpdate().Model((*sessionRow)(nil)).Set("amr = ?, mfa_at = ?", strings.Join(amr, " "), ts(at)).
 		Where("token_hash = ?", tokenHash).Exec(ctx))

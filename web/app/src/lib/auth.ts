@@ -50,6 +50,14 @@ export function useSignIn<T>(mutationFn: (v: T) => Promise<SignedIn>) {
   });
 }
 
+/** The account's linked identities, and whether it has a password. */
+export const identitiesQuery = { queryKey: ["identities"], queryFn: api.identities } as const;
+
+/** Whether the account has a password to confirm changes with; one without confirms at a provider instead. */
+export function useHasPassword(): boolean {
+  return useQuery(identitiesQuery).data?.password ?? true;
+}
+
 /** The second factors of the signed-in user. */
 export const mfaQuery = { queryKey: ["mfa"], queryFn: api.mfa } as const;
 

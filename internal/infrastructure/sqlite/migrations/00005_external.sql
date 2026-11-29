@@ -27,6 +27,10 @@ CREATE TABLE external_identities (
 
 CREATE INDEX external_identities_user_id ON external_identities (user_id);
 
+-- When an account with no password last confirmed it's them, in this session, by signing in again at a provider.
+ALTER TABLE sessions ADD COLUMN confirmed_at TEXT;
+
 -- +goose Down
+ALTER TABLE sessions DROP COLUMN confirmed_at;
 DROP TABLE external_identities;
 DROP TABLE external_providers;

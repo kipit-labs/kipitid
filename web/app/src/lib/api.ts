@@ -98,7 +98,16 @@ export type ExternalProvider = {
 export type ProviderInput = Omit<ExternalProvider, "id" | "createdAt" | "domains"> & { clientSecret: string; domains: string[] };
 
 /** An identity at a provider linked to the account; provider is its name, or its issuer once removed. */
-export type LinkedIdentity = { id: string; issuer: string; provider: string; email: string; createdAt: string; lastUsedAt?: string };
+export type LinkedIdentity = {
+  id: string;
+  issuer: string;
+  provider: string;
+  /** Its provider's id; none once the provider is removed. */
+  providerId?: string;
+  email: string;
+  createdAt: string;
+  lastUsedAt?: string;
+};
 
 /** password: the account has one, which changes to how it signs in ask for. */
 export type Identities = { password: boolean; identities: LinkedIdentity[] };
@@ -204,6 +213,7 @@ export const api = {
   renamePasskey: (id: string, name: string) => send<void>("PATCH", `/me/passkeys/${encodeURIComponent(id)}`, { name }),
   deletePasskey: (id: string, password: string) => send<void>("DELETE", `/me/passkeys/${encodeURIComponent(id)}`, { password }),
   identities: () => request<Identities>("/me/identities"),
+  confirm: (provider: string) => send<ExternalStart>("POST", "/me/confirm", { provider }),
   link: (provider: string, password: string) => send<ExternalStart>("POST", "/me/identities", { provider, password }),
   unlink: (id: string, password: string) => send<void>("DELETE", `/me/identities/${encodeURIComponent(id)}`, { password }),
   users: () => request<User[]>("/admin/users"),

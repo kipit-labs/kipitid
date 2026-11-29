@@ -8,10 +8,11 @@ import (
 )
 
 // IdentityView is a linked identity as its owner sees it: Provider is its provider's name, or the issuer once the
-// provider is removed.
+// provider is removed (ProviderID then empty).
 type IdentityView struct {
 	domain.ExternalIdentity
-	Provider string `json:"provider"`
+	Provider   string `json:"provider"`
+	ProviderID string `json:"providerId,omitempty"`
 }
 
 // Identities are the ways the account signs in besides passkeys: a password or not, and its linked identities.
@@ -25,34 +26,35 @@ func (s *Service) Identities(ctx context.Context, me domain.User) (Identities, e
 	if err != nil {
 		return Identities{}, err
 	}
-	names := s.providerNames(ctx)
+	of := s.providerOf(ctx)
 	out := Identities{Password: me.PasswordHash != "", Identities: make([]IdentityView, len(is))}
 	for n, i := range is {
-		out.Identities[n] = IdentityView{ExternalIdentity: i, Provider: names(i.Issuer)}
+		p := of(i.Issuer)
+		out.Identities[n] = IdentityView{ExternalIdentity: i, Provider: p.Name, ProviderID: p.ID}
 	}
 	return out, nil
 }
 
-// providerNames names an issuer by its provider, or by itself once removed.
-func (s *Service) providerNames(ctx context.Context) func(issuer string) string {
+// providerOf finds an issuer's provider; once removed, one named by the issuer, with no ID.
+func (s *Service) providerOf(ctx context.Context) func(issuer string) domain.ExternalProvider {
 	ps, err := s.repos.ListProviders(ctx)
 	if err != nil {
 		s.log.Error("list providers", "err", err)
 	}
-	return func(issuer string) string {
+	return func(issuer string) domain.ExternalProvider {
 		for _, p := range ps {
 			if p.Issuer == issuer {
-				return p.Name
+				return p
 			}
 		}
-		return issuer
+		return domain.ExternalProvider{Name: issuer}
 	}
 }
 
 // Unlink removes one of the account's identities, as removing a passkey does: with the password when it has one, and
 // its second factor lately when it has one. Never its last way to sign in.
 func (s *Service) Unlink(ctx context.Context, me domain.User, sess domain.Session, id, password string) error {
-	if err := s.changeFactors(ctx, me, sess, passwordOf(me, password)); err != nil {
+	if err := s.changeFactors(ctx, me, sess, &password); err != nil {
 		return err
 	}
 	i, err := s.repos.UnlinkIdentity(ctx, me.ID, id)
@@ -62,6 +64,6 @@ func (s *Service) Unlink(ctx context.Context, me domain.User, sess domain.Sessio
 	if err != nil {
 		return err
 	}
-	s.record(ctx, domain.AuditEvent{Kind: domain.AuditExternalUnlinked, Email: me.Email, Detail: s.providerNames(ctx)(i.Issuer)})
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditExternalUnlinked, Email: me.Email, Detail: s.providerOf(ctx)(i.Issuer).Name})
 	return nil
 }

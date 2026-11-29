@@ -175,3 +175,22 @@ func TestIdentityNeedsItsProvider(t *testing.T) {
 		t.Errorf("identity stored: %v", err)
 	}
 }
+
+func TestSessionConfirmed(t *testing.T) {
+	s := newStore(t)
+	u := user(t, s, "a@b.c")
+	if err := s.CreateSession(ctx, domain.Session{ID: "a", TokenHash: "a-hash", UserID: u.ID, ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.GetSession(ctx, "a-hash"); got.ConfirmedAt != nil {
+		t.Fatalf("confirmed at first: %+v", got)
+	}
+	at := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	if err := s.SetSessionConfirmed(ctx, "a-hash", at); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.GetSession(ctx, "a-hash"); got.ConfirmedAt == nil || !got.ConfirmedAt.Equal(at) {
+		t.Fatalf("confirmed %+v", got)
+	}
+	is(t, "unknown session", s.SetSessionConfirmed(ctx, "nope", at), domain.ErrNotFound)
+}

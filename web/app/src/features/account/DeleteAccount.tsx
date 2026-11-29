@@ -7,9 +7,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 
 import { api } from "@/lib/api";
+import { useHasPassword } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 
-/** Deletes the account, once the password is typed. */
+/** Deletes the account, once the password is typed (or, with none, once confirmed at a provider). */
 export function DeleteAccount() {
   const { t } = useTranslation();
   return (
@@ -31,6 +32,7 @@ function DeleteForm() {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [password, setPassword] = useState("");
+  const hasPassword = useHasPassword();
   const remove = useMutation({
     meta: { error: false },
     mutationFn: () => api.deleteMe(password),
@@ -47,19 +49,29 @@ function DeleteForm() {
     >
       <DialogHeader>
         <DialogTitle>{t("account.deleteConfirmTitle")}</DialogTitle>
-        <DialogDescription>{t("account.deleteConfirmDescription")}</DialogDescription>
+        <DialogDescription>
+          {t(hasPassword ? "account.deleteConfirmDescription" : "account.deleteConfirmProvider")}
+        </DialogDescription>
       </DialogHeader>
-      <FloatingInput
-        label={t("auth.password")}
-        type="password"
-        autoComplete="current-password"
-        required
-        autoFocus
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        aria-invalid={remove.isError || undefined}
-        description={remove.isError ? errorMessage(remove.error) : undefined}
-      />
+      {hasPassword ? (
+        <FloatingInput
+          label={t("auth.password")}
+          type="password"
+          autoComplete="current-password"
+          required
+          autoFocus
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          aria-invalid={remove.isError || undefined}
+          description={remove.isError ? errorMessage(remove.error) : undefined}
+        />
+      ) : (
+        remove.isError && (
+          <p role="alert" className="text-sm text-destructive">
+            {errorMessage(remove.error)}
+          </p>
+        )
+      )}
       <DialogFooter>
         <Button type="submit" variant="destructive" loading={remove.isPending}>
           {t("account.deleteForever")}

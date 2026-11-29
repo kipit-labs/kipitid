@@ -8,13 +8,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Section } from "@kipit-labs/kipitidy/section";
 
 import { api, type LinkedIdentity, type ProviderButton } from "@/lib/api";
-import { authQuery, useExternalError, useStartExternal } from "@/lib/auth";
+import { authQuery, identitiesQuery, useExternalError, useStartExternal } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { formatRelative } from "@/lib/format";
 
 import { ConfirmPassword } from "./ConfirmPassword";
-
-const identitiesQuery = { queryKey: ["identities"], queryFn: api.identities } as const;
 
 type Open = { action: "link"; provider: ProviderButton } | { action: "unlink"; identity: LinkedIdentity };
 
