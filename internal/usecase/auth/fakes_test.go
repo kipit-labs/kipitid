@@ -21,6 +21,7 @@ type fakeRepos struct {
 	invites  map[string]domain.Invite
 	resets   map[string]domain.PasswordReset
 	audit    []domain.AuditEvent
+	mfa      fakeMFA
 	n        int
 	// fail makes the named method fail, to test storage errors.
 	fail map[string]bool
@@ -30,7 +31,8 @@ var errStorage = errors.New("storage down")
 
 func newFakeRepos(now func() time.Time) *fakeRepos {
 	return &fakeRepos{now: now, users: map[string]domain.User{}, sessions: map[string]domain.Session{},
-		invites: map[string]domain.Invite{}, resets: map[string]domain.PasswordReset{}, fail: map[string]bool{}}
+		invites: map[string]domain.Invite{}, resets: map[string]domain.PasswordReset{}, fail: map[string]bool{},
+		mfa: fakeMFA{passkeys: map[string]domain.Passkey{}, steps: map[string]int64{}, recovery: map[string]map[string]bool{}}}
 }
 
 func (f *fakeRepos) id() string {
@@ -80,7 +82,7 @@ func (f *fakeRepos) GetUser(_ context.Context, id string) (domain.User, error) {
 	if !ok {
 		return domain.User{}, domain.ErrNotFound
 	}
-	return u, nil
+	return f.withMFA(u), nil
 }
 
 func (f *fakeRepos) GetUserByEmail(_ context.Context, email string) (domain.User, error) {
@@ -89,7 +91,7 @@ func (f *fakeRepos) GetUserByEmail(_ context.Context, email string) (domain.User
 	}
 	for _, u := range f.users {
 		if u.Email == email {
-			return u, nil
+			return f.withMFA(u), nil
 		}
 	}
 	return domain.User{}, domain.ErrNotFound
@@ -117,6 +119,9 @@ func (f *fakeRepos) UpdatePassword(_ context.Context, id, hash string) error {
 
 func (f *fakeRepos) ListUsers(context.Context) ([]domain.User, error) {
 	out := slices.Collect(maps.Values(f.users))
+	for i, u := range out {
+		out[i] = f.withMFA(u)
+	}
 	slices.SortFunc(out, func(a, b domain.User) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
 	return out, f.err("ListUsers")
 }

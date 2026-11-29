@@ -135,6 +135,10 @@ func (s *Service) ResetPassword(ctx context.Context, token, password string) (do
 		return domain.User{}, "", err
 	}
 	s.record(ctx, domain.AuditEvent{Kind: domain.AuditPasswordReset, Email: u.Email})
+	// The link proves the email, not the second factor.
+	if u.MFA {
+		return domain.User{}, "", s.secondStep(ctx, u)
+	}
 	session, err := s.newSession(ctx, u.ID)
 	return u, session, err
 }

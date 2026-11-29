@@ -1,0 +1,306 @@
+package auth
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
+)
+
+// RFC 6238's SHA-1 test vectors, to 6 digits.
+func TestTOTPCode(t *testing.T) {
+	secret := totpEncoding.EncodeToString([]byte("12345678901234567890"))
+	for unix, want := range map[int64]string{59: "287082", 1111111109: "081804", 1234567890: "005924", 20000000000: "353130"} {
+		if got := TOTPCode(secret, time.Unix(unix, 0)); got != want {
+			t.Errorf("at %d: %s, want %s", unix, got, want)
+		}
+	}
+	at := time.Unix(1111111109, 0)
+	for _, c := range []struct {
+		code string
+		ok   bool
+	}{{"081804", true}, {" 081 804 ", true}, {TOTPCode(secret, at.Add(-30*time.Second)), true}, {TOTPCode(secret, at.Add(30*time.Second)), true},
+		{TOTPCode(secret, at.Add(time.Minute)), false}, {"81804", false}, {"", false}} {
+		if _, got := totpMatch(secret, c.code, at); got != c.ok {
+			t.Errorf("%q: %v, want %v", c.code, got, c.ok)
+		}
+	}
+	if _, ok := totpMatch("not base32!", "123456", at); ok {
+		t.Error("a broken secret matched")
+	}
+	if u := totpURI("ABC", "ana@b.c"); u != "otpauth://totp/kipitid:ana@b.c?issuer=kipitid&secret=ABC" {
+		t.Errorf("uri = %s", u)
+	}
+}
+
+// enroll turns TOTP on for the account of token and returns its secret, the recovery codes and the session.
+func (e *env) enroll(t *testing.T, token string) (string, []string, domain.Session) {
+	t.Helper()
+	u, sess, err := e.svc.Authenticate(ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	setup, err := e.svc.BeginTOTP(ctx, u, pw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	codes, err := e.svc.EnableTOTP(ctx, u, sess, TOTPCode(setup.Secret, e.clock.now()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, sess, _ = e.svc.Authenticate(ctx, token)
+	return setup.Secret, codes, sess
+}
+
+// secondStep signs in with the password and returns the pending sign-in it asks to finish.
+func (e *env) secondStep(t *testing.T, email string) *SecondStep {
+	t.Helper()
+	_, _, err := e.svc.Login(ctx, email, pw, "")
+	var step *SecondStep
+	if !errors.As(err, &step) || step.Token == "" {
+		t.Fatalf("login: %v", err)
+	}
+	return step
+}
+
+func TestTOTPEnrollAndSignIn(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	admin := e.admin(t)
+	ana, token := e.member(t, admin, "ana@b.c", "Ana")
+	_, err := e.svc.BeginTOTP(ctx, ana, "wrong password")
+	is(t, "wrong password", err, ErrWrongPassword)
+	setup, err := e.svc.BeginTOTP(ctx, ana, pw)
+	if err != nil || len(setup.Secret) != 32 || !strings.HasPrefix(setup.URI, "otpauth://totp/kipitid:ana@b.c?") {
+		t.Fatalf("setup = %+v, %v", setup, err)
+	}
+	_, sess, _ := e.svc.Authenticate(ctx, token)
+	_, err = e.svc.EnableTOTP(ctx, ana, sess, "000000")
+	is(t, "wrong first code", err, ErrWrongCode)
+	codes, err := e.svc.EnableTOTP(ctx, ana, sess, TOTPCode(setup.Secret, e.clock.now()))
+	if err != nil || len(codes) != recoveryCodeCount || len(codes[0]) != 11 {
+		t.Fatalf("codes = %v, %v", codes, err)
+	}
+	// Turning it on is a second factor passed: this session can act as admin, should Ana become one.
+	if u, sess, _ := e.svc.Authenticate(ctx, token); !u.MFA || sess.MFAAt == nil || !slices.Equal(sess.AMR, []string{"pwd", "otp", "mfa"}) {
+		t.Fatalf("after enrolling: %+v %+v", u, sess)
+	}
+	ana, _, _ = e.svc.Authenticate(ctx, token)
+	_, err = e.svc.BeginTOTP(ctx, ana, pw)
+	is(t, "twice", err, ErrTOTPOn)
+
+	step := e.secondStep(t, "ana@b.c")
+	if !slices.Equal(step.Methods, []string{"totp"}) {
+		t.Errorf("methods = %v", step.Methods)
+	}
+	_, _, err = e.svc.FinishSignIn(ctx, step.Token, Proof{Code: TOTPCode(setup.Secret, e.clock.now())})
+	is(t, "the code that turned it on", err, ErrCodeUsed)
+	_, _, err = e.svc.FinishSignIn(ctx, step.Token, Proof{Code: "123"})
+	is(t, "wrong code", err, ErrWrongCode)
+	_, _, err = e.svc.FinishSignIn(ctx, "forged", Proof{Code: TOTPCode(setup.Secret, e.clock.now())})
+	is(t, "another browser", err, ErrSignInExpired)
+	e.clock.advance(30 * time.Second)
+	u, phone, err := e.svc.FinishSignIn(ctx, step.Token, Proof{Code: TOTPCode(setup.Secret, e.clock.now())})
+	if err != nil || u.ID != ana.ID {
+		t.Fatal(err)
+	}
+	if _, sess, _ := e.svc.Authenticate(ctx, phone); !slices.Equal(sess.AMR, []string{"pwd", "otp", "mfa"}) || !sess.MFAAt.Equal(e.clock.now()) {
+		t.Errorf("session = %+v", sess)
+	}
+	_, _, err = e.svc.FinishSignIn(ctx, step.Token, Proof{Code: "anything"})
+	is(t, "the same sign-in twice", err, ErrSignInExpired)
+
+	// A recovery code, as typed from paper, signs in once.
+	step = e.secondStep(t, "ana@b.c")
+	if _, _, err := e.svc.FinishSignIn(ctx, step.Token, Proof{Code: " " + strings.ToUpper(codes[3]) + " "}); err != nil {
+		t.Fatal(err)
+	}
+	step = e.secondStep(t, "ana@b.c")
+	_, _, err = e.svc.FinishSignIn(ctx, step.Token, Proof{Code: codes[3]})
+	is(t, "a used recovery code", err, ErrWrongCode)
+	if st, _ := e.svc.MFAState(ctx, ana); !st.TOTP || st.RecoveryCodes != recoveryCodeCount-1 || st.Passkeys == nil {
+		t.Errorf("state = %+v", st)
+	}
+	for _, k := range []domain.AuditKind{domain.AuditTOTPEnabled, domain.AuditRecoveryCodeUsed, domain.AuditMFAFailed} {
+		if !slices.Contains(e.repos.kinds(), k) {
+			t.Errorf("no %s in %v", k, e.repos.kinds())
+		}
+	}
+	if last := e.repos.audit[len(e.repos.audit)-1]; last.Kind != domain.AuditMFAFailed {
+		t.Errorf("last event = %+v", last)
+	}
+	var signIn domain.AuditEvent
+	for _, ev := range e.repos.audit {
+		if ev.Kind == domain.AuditSignIn {
+			signIn = ev
+		}
+	}
+	if signIn.Detail != "pwd otp mfa" {
+		t.Errorf("sign-in = %+v", signIn)
+	}
+}
+
+// Wrong codes lock the second factor as wrong passwords lock the first; a pending sign-in expires; a ban between the
+// two steps holds.
+func TestSecondStepLimits(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	admin := e.admin(t)
+	_, token := e.member(t, admin, "ana@b.c", "Ana")
+	secret, _, _ := e.enroll(t, token)
+	e.clock.advance(30 * time.Second)
+	step := e.secondStep(t, "ana@b.c")
+	for range maxFailures {
+		_, _, err := e.svc.FinishSignIn(ctx, step.Token, Proof{Code: "000000"})
+		is(t, "wrong", err, ErrWrongCode)
+	}
+	_, _, err := e.svc.FinishSignIn(ctx, step.Token, Proof{Code: TOTPCode(secret, e.clock.now())})
+	is(t, "locked, the right code too", err, ErrMFALocked)
+	e.clock.advance(lockWindow)
+	step = e.secondStep(t, "ana@b.c")
+	e.clock.advance(SecondStepTTL)
+	_, _, err = e.svc.FinishSignIn(ctx, step.Token, Proof{Code: TOTPCode(secret, e.clock.now())})
+	is(t, "expired", err, ErrSignInExpired)
+	if e.svc.PendingMethods(ctx, step.Token) != nil {
+		t.Error("an expired sign-in has methods")
+	}
+
+	step = e.secondStep(t, "ana@b.c")
+	if m := e.svc.PendingMethods(ctx, step.Token); !slices.Equal(m, []string{"totp"}) {
+		t.Errorf("pending methods = %v", m)
+	}
+	e.repos.fail["Failures"] = true
+	_, _, err = e.svc.FinishSignIn(ctx, step.Token, Proof{Code: "1"})
+	is(t, "storage down", err, errStorage)
+	e.repos.fail["Failures"] = false
+
+	ana, _ := e.svc.repos.GetUserByEmail(ctx, "ana@b.c")
+	if err := e.svc.Ban(ctx, admin, ana.ID, "spam"); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = e.svc.FinishSignIn(ctx, step.Token, Proof{Code: TOTPCode(secret, e.clock.now())})
+	is(t, "banned meanwhile", err, ErrBanned)
+}
+
+// A reset link proves the email, not the second factor.
+func TestResetPasswordAsksTheSecondFactor(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	admin := e.admin(t)
+	ana, token := e.member(t, admin, "ana@b.c", "Ana")
+	e.enroll(t, token)
+	link, _, err := e.svc.PasswordLink(ctx, admin, ana.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, session, err := e.svc.ResetPassword(ctx, tokenOf(t, link), "a new password")
+	var step *SecondStep
+	if !errors.As(err, &step) || session != "" {
+		t.Fatalf("reset: %q, %v", session, err)
+	}
+}
+
+func TestDisableTOTP(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	admin := e.admin(t)
+	_, token := e.member(t, admin, "ana@b.c", "Ana")
+	secret, _, _ := e.enroll(t, token)
+	ana, _, _ := e.svc.Authenticate(ctx, token)
+	is(t, "wrong code", e.svc.DisableTOTP(ctx, ana, "", "000000"), ErrWrongCode)
+	is(t, "wrong password", e.svc.DisableTOTP(ctx, ana, "nope", ""), ErrWrongPassword)
+	e.clock.advance(30 * time.Second)
+	if err := e.svc.DisableTOTP(ctx, ana, "", TOTPCode(secret, e.clock.now())); err != nil {
+		t.Fatal(err)
+	}
+	ana, _, _ = e.svc.Authenticate(ctx, token)
+	if ana.MFA || ana.TOTPSecret != "" {
+		t.Fatalf("still on: %+v", ana)
+	}
+	is(t, "off already", e.svc.DisableTOTP(ctx, ana, pw, ""), ErrTOTPOff)
+	if _, _, err := e.svc.Login(ctx, "ana@b.c", pw, ""); err != nil {
+		t.Errorf("the password alone signs in again: %v", err)
+	}
+	e.enroll(t, token)
+	ana, _, _ = e.svc.Authenticate(ctx, token)
+	if err := e.svc.DisableTOTP(ctx, ana, pw, ""); err != nil {
+		t.Errorf("with the password: %v", err)
+	}
+	if !slices.Contains(e.repos.kinds(), domain.AuditTOTPDisabled) {
+		t.Errorf("audit = %v", e.repos.kinds())
+	}
+}
+
+func TestTOTPSetupExpires(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	admin := e.admin(t)
+	ana, token := e.member(t, admin, "ana@b.c", "Ana")
+	_, sess, _ := e.svc.Authenticate(ctx, token)
+	setup, _ := e.svc.BeginTOTP(ctx, ana, pw)
+	e.clock.advance(totpSetupTTL)
+	_, err := e.svc.EnableTOTP(ctx, ana, sess, TOTPCode(setup.Secret, e.clock.now()))
+	is(t, "expired", err, ErrTOTPSetupExpired)
+	setup, _ = e.svc.BeginTOTP(ctx, ana, pw)
+	e.repos.fail["SetTOTP"] = true
+	_, err = e.svc.EnableTOTP(ctx, ana, sess, TOTPCode(setup.Secret, e.clock.now()))
+	is(t, "storage down", err, errStorage)
+}
+
+// Admin actions need a second factor set up, passed by the session within AdminMFAWindow; a step-up passes it again.
+func TestAdminAccessAndStepUp(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	e.admin(t)
+	admin, token, err := e.svc.Login(ctx, "admin@example.com", pw, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ana, _ := e.member(t, admin, "ana@b.c", "Ana")
+	_, sess, _ := e.svc.Authenticate(ctx, token)
+	is(t, "a member", e.svc.AdminAccess(ana, sess), ErrNotAdmin)
+	is(t, "no second factor", e.svc.AdminAccess(admin, sess), ErrMFASetupRequired)
+	secret, _, sess := e.enroll(t, token)
+	admin, _, _ = e.svc.Authenticate(ctx, token)
+	if err := e.svc.AdminAccess(admin, sess); err != nil {
+		t.Fatalf("just enrolled: %v", err)
+	}
+	e.clock.advance(AdminMFAWindow)
+	_, sess, _ = e.svc.Authenticate(ctx, token)
+	is(t, "stale", e.svc.AdminAccess(admin, sess), ErrStepUpRequired)
+	is(t, "a password session", e.svc.AdminAccess(admin, domain.Session{}), ErrStepUpRequired)
+
+	is(t, "wrong code", e.svc.StepUp(ctx, admin, sess, Proof{Code: "000000"}), ErrWrongCode)
+	if err := e.svc.StepUp(ctx, admin, sess, Proof{Code: TOTPCode(secret, e.clock.now())}); err != nil {
+		t.Fatal(err)
+	}
+	_, sess, _ = e.svc.Authenticate(ctx, token)
+	if err := e.svc.AdminAccess(admin, sess); err != nil || !sess.MFAAt.Equal(e.clock.now()) {
+		t.Errorf("after a step-up: %v %+v", err, sess)
+	}
+	if !slices.Contains(e.repos.kinds(), domain.AuditStepUp) {
+		t.Errorf("audit = %v", e.repos.kinds())
+	}
+	_, err = e.svc.StepUpOptions(ctx, admin)
+	is(t, "passkeys off", err, ErrPasskeysOff)
+}
+
+// Ceremonies live in memory, capped: anyone can start a passkey sign-in.
+func TestExpiring(t *testing.T) {
+	c := newClock()
+	m := newExpiring[int](c.now)
+	m.put("a", 1, c.now().Add(time.Minute))
+	if v, ok := m.peek("a"); !ok || v != 1 {
+		t.Fatal("peek")
+	}
+	c.advance(time.Minute)
+	if _, ok := m.peek("a"); ok {
+		t.Error("expired entry peeked")
+	}
+	for i := range maxExpiring + 5 {
+		m.put(strings.Repeat("k", i+1), i, c.now().Add(time.Minute))
+	}
+	if len(m.m) > maxExpiring {
+		t.Errorf("%d entries", len(m.m))
+	}
+	if _, _, ok := m.take(strings.Repeat("k", maxExpiring+5)); !ok {
+		t.Error("the newest entry was evicted")
+	}
+}

@@ -36,14 +36,25 @@ const (
 	// AuditAppSignedOut is a sign-out from an app, which ends the kipitid session; Detail is the client.
 	AuditAppSignedOut AuditKind = "app_signed_out"
 	// AuditKeyRotated is a new token signing key; Detail is its id.
-	AuditKeyRotated AuditKind = "key_rotated"
+	AuditKeyRotated       AuditKind = "key_rotated"
+	AuditTOTPEnabled      AuditKind = "totp_enabled"
+	AuditTOTPDisabled     AuditKind = "totp_disabled"
+	AuditRecoveryCodeUsed AuditKind = "recovery_code_used"
+	AuditPasskeyAdded     AuditKind = "passkey_added"
+	AuditPasskeyRemoved   AuditKind = "passkey_removed"
+	// AuditMFAFailed is a wrong code or a refused passkey as a second factor: at sign-in, step-up or to turn TOTP off.
+	AuditMFAFailed AuditKind = "mfa_failed"
+	// AuditStepUp is a second factor passed again by a signed-in session, as admin actions need one within minutes.
+	AuditStepUp AuditKind = "step_up"
 )
 
 // AuditKinds is every kind, for the test that each has a label.
 var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPasswordChanged, AuditPasswordReset,
 	AuditPasswordLink, AuditBanned, AuditUnbanned, AuditGroupAdded, AuditGroupRemoved, AuditAccountDeleted, AuditLocked,
 	AuditPasswordCheckFailed, AuditRegistered, AuditInviteCreated, AuditInviteDeleted, AuditInviteAccepted,
-	AuditSessionRevoked, AuditOtherSessionsRevoked, AuditTokenRefused, AuditAppSignedOut, AuditKeyRotated}
+	AuditSessionRevoked, AuditOtherSessionsRevoked, AuditTokenRefused, AuditAppSignedOut, AuditKeyRotated,
+	AuditTOTPEnabled, AuditTOTPDisabled, AuditRecoveryCodeUsed, AuditPasskeyAdded, AuditPasskeyRemoved, AuditMFAFailed,
+	AuditStepUp}
 
 // AuditEvent is one security event. Emails are copied in, so the log outlives the accounts.
 type AuditEvent struct {
@@ -57,7 +68,7 @@ type AuditEvent struct {
 	// Net is NetOf(IP), what the sign-in lock counts by.
 	Net       string `json:"-"`
 	UserAgent string `json:"userAgent"`
-	// Detail is the ban reason, or the group.
+	// Detail is the ban reason, the group, a passkey's name, or how a sign-in went (its amr values).
 	Detail string `json:"detail,omitempty"`
 }
 

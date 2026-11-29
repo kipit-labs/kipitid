@@ -25,6 +25,7 @@ type Repos interface {
 	domain.InviteRepository
 	domain.ResetRepository
 	domain.AuditRepository
+	domain.MFARepository
 }
 
 // Options are the hoster's settings.
@@ -37,6 +38,10 @@ type Options struct {
 	Registration bool
 	// DeviceKey signs the device cookies (DeviceToken); a random one when empty, forgotten on restart.
 	DeviceKey []byte
+	// Passkeys runs the WebAuthn ceremonies; nil turns passkeys off (kipitid isn't at a domain name).
+	Passkeys domain.WebAuthn
+	// Now is the clock, time.Now when nil.
+	Now func() time.Time
 }
 
 // Service signs people up and in: the first admin, invites, sessions, passwords, and each user's own settings.
@@ -53,6 +58,11 @@ type Service struct {
 
 	setupMu    sync.Mutex
 	setupToken string
+	// ceremonies are the passkey ceremonies under way, by ID; pending the sign-ins waiting for a second factor, by
+	// their token's hash; totpSetups the TOTP secrets waiting for a first code, by user.
+	ceremonies *expiring[ceremony]
+	pending    *expiring[pendingSignIn]
+	totpSetups *expiring[string]
 	// bg runs what a request starts but doesn't wait for: emails.
 	bg sync.WaitGroup
 }
@@ -67,11 +77,17 @@ func NewService(repos Repos, hasher domain.PasswordHasher, mailer domain.Mailer,
 		opts.DeviceKey = make([]byte, 32)
 		_, _ = rand.Read(opts.DeviceKey)
 	}
-	return &Service{repos: repos, hasher: hasher, mailer: mailer, opts: opts, log: log, now: time.Now,
+	s := &Service{repos: repos, hasher: hasher, mailer: mailer, opts: opts, log: log, now: time.Now,
 		dummyHash: sync.OnceValue(func() string {
 			hash, _ := hasher.Hash("kipitid-dummy-password")
 			return hash
 		})}
+	if opts.Now != nil {
+		s.now = opts.Now
+	}
+	clock := func() time.Time { return s.now() }
+	s.ceremonies, s.pending, s.totpSetups = newExpiring[ceremony](clock), newExpiring[pendingSignIn](clock), newExpiring[string](clock)
+	return s
 }
 
 const (
@@ -110,8 +126,12 @@ type AuthState struct {
 	// RegistrationOpen is whether the sign-up form takes new accounts.
 	RegistrationOpen bool `json:"registrationOpen"`
 	// EmailEnabled is whether the server sends email: without, people ask an admin for reset links.
-	EmailEnabled bool         `json:"emailEnabled"`
-	User         *domain.User `json:"user,omitempty"`
+	EmailEnabled bool `json:"emailEnabled"`
+	// Passkeys is whether passkeys work here (kipitid is at a domain name).
+	Passkeys bool         `json:"passkeys"`
+	User     *domain.User `json:"user,omitempty"`
+	// MFA lists how the sign-in waiting for its second step can finish ("totp", "passkey"), when one is.
+	MFA []string `json:"mfa,omitempty"`
 }
 
 // EmailEnabled reports whether a mail server is set.
@@ -141,7 +161,8 @@ func (s *Service) AuthState(ctx context.Context, sessionToken string) (AuthState
 	if err != nil {
 		return AuthState{}, err
 	}
-	st := AuthState{SetupRequired: n == 0, RegistrationOpen: s.opts.Registration && n > 0, EmailEnabled: s.EmailEnabled()}
+	st := AuthState{SetupRequired: n == 0, RegistrationOpen: s.opts.Registration && n > 0, EmailEnabled: s.EmailEnabled(),
+		Passkeys: s.opts.Passkeys != nil}
 	if n == 0 {
 		return st, nil
 	}
