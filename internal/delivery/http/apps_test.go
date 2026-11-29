@@ -219,6 +219,8 @@ func TestAppsWrites(t *testing.T) {
 	if f, err := st.GetFriendship(context.Background(), ana, bo); err != nil || !f.Accepted || f.RequesterID != bo {
 		t.Errorf("imported = %+v, %v", f, err)
 	}
+	many := `{"friendships":[` + strings.Repeat(`{"requester":"a","addressee":"b"},`, people.MaxImport) + `{"requester":"a","addressee":"b"}]}`
+	want(t, "too many", call(h, "POST", "/api/v1/import/friendships", many), http.StatusBadRequest, "import_too_large")
 	want(t, "unknown route", call(h, "GET", "/api/v1/people", ""), http.StatusNotFound, "not_found")
 }
 

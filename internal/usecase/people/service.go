@@ -19,6 +19,8 @@ type Repos interface {
 	GetUser(ctx context.Context, id string) (domain.User, error)
 	UpdateProfile(ctx context.Context, u domain.User) error
 	domain.EventRepository
+	// Atomic runs fn in one transaction, in which fn calls only the social.Repo methods.
+	Atomic(ctx context.Context, fn func(context.Context) error) error
 }
 
 const (
@@ -30,12 +32,16 @@ const (
 	PokeTimeout = 5 * time.Second
 	// PruneEvery is how often Run prunes the log of the events past Retention.
 	PruneEvery = time.Hour
+	// MaxImport is how many friendships an import takes at most: an app with more sends them in parts.
+	MaxImport = 5000
 )
 
 var (
-	ErrCursorGone  = domain.Coded(domain.ErrGone, "cursor_gone", "kipitid no longer has the events after this cursor: take a snapshot")
-	ErrUnknownUser = domain.Coded(domain.ErrNotFound, "unknown_user", "no such user")
-	ErrUserBanned  = domain.Coded(domain.ErrForbidden, "user_banned", "this user is banned")
+	ErrCursorGone     = domain.Coded(domain.ErrGone, "cursor_gone", "kipitid no longer has the events after this cursor: take a snapshot")
+	ErrUnknownUser    = domain.Coded(domain.ErrNotFound, "unknown_user", "no such user")
+	ErrUserBanned     = domain.Coded(domain.ErrForbidden, "user_banned", "this user is banned")
+	ErrImportTooLarge = domain.Coded(domain.ErrInvalid, "import_too_large",
+		"an import takes 5000 friendships at most: send them in parts")
 )
 
 // Options are what the service needs besides storage.
@@ -125,33 +131,55 @@ func (s *Service) UpdateProfile(ctx context.Context, subject string, p auth.Prof
 	return u, s.repos.UpdateProfile(ctx, u)
 }
 
-// Import merges an app's friendships into kipitid's, and says how many it changed: accepted wins over pending, and a
-// pair pending both ways is accepted. Pairs with someone kipitid doesn't know (yet) are skipped.
+// Import merges an app's friendships into kipitid's, all or none, and says how many it changed: accepted wins over
+// pending, and a pair pending both ways is accepted. Pairs with someone kipitid doesn't know (yet), or banned, are
+// skipped. More than MaxImport is ErrImportTooLarge.
 func (s *Service) Import(ctx context.Context, fs []social.Friendship) (int, error) {
-	merged := 0
+	if len(fs) > MaxImport {
+		return 0, ErrImportTooLarge
+	}
+	ok := map[string]bool{}
+	var merge []social.Friendship
 	for _, f := range fs {
-		changed, err := s.merge(ctx, f)
-		if err != nil {
-			return merged, err
+		if f.RequesterID == f.AddresseeID {
+			continue
 		}
-		if changed {
-			merged++
+		skip := false
+		for _, id := range []string{f.RequesterID, f.AddresseeID} {
+			if _, seen := ok[id]; !seen {
+				_, err := s.acting(ctx, id)
+				if err != nil && !errors.Is(err, ErrUnknownUser) && !errors.Is(err, ErrUserBanned) {
+					return 0, err
+				}
+				ok[id] = err == nil
+			}
+			skip = skip || !ok[id]
 		}
+		if !skip {
+			merge = append(merge, f)
+		}
+	}
+	merged := 0
+	err := s.repos.Atomic(ctx, func(ctx context.Context) error {
+		for _, f := range merge {
+			changed, err := s.merge(ctx, f)
+			if err != nil {
+				return err
+			}
+			if changed {
+				merged++
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
 	}
 	return merged, nil
 }
 
+// merge writes f, both of whose people may act, over the friendship kipitid has.
 func (s *Service) merge(ctx context.Context, f social.Friendship) (bool, error) {
-	if f.RequesterID == f.AddresseeID {
-		return false, nil
-	}
-	for _, id := range []string{f.RequesterID, f.AddresseeID} {
-		if _, _, err := s.repos.GetPerson(ctx, id); errors.Is(err, domain.ErrNotFound) {
-			return false, nil
-		} else if err != nil {
-			return false, err
-		}
-	}
 	now := s.opts.Now().UTC()
 	have, err := s.repos.GetFriendship(ctx, f.RequesterID, f.AddresseeID)
 	switch {

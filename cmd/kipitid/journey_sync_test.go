@@ -124,7 +124,7 @@ func TestJourneySync(t *testing.T) {
 	want(t, "profile", trek.do("PATCH", "/api/v1/users/"+anaID, map[string]string{"unit": "lb"}, nil), http.StatusOK)
 	var imported kipitid.ImportReply
 	want(t, "import", trek.do("POST", "/api/v1/import/friendships", kipitid.ImportRequest{Friendships: []kipitid.Friendship{
-		{Requester: boID, Addressee: anaID}}}, &imported), http.StatusOK)
+		{Requester: admin.me().ID, Addressee: anaID}, {Requester: boID, Addressee: anaID}}}, &imported), http.StatusOK) // Bo is banned: skipped
 	es, cursor, _ = changes(t, trek, cursor)
 	if got := kinds(es); got != "friendship.deleted user.upserted friendship.upserted" || es[1].User.Unit != "lb" || imported.Merged != 1 {
 		t.Fatalf("changes = %s, %+v", got, imported)

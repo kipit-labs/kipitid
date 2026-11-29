@@ -274,7 +274,7 @@ and out, `Cache-Control: no-store`; the types are the `client` module's (`client
 | `POST /api/v1/friendships/accept` | `{from, to}` | 204: `from` accepts `to`'s request; 404 without one |
 | `DELETE /api/v1/friendships` | `{from, to}` | 204: unfriends, cancels or declines; 404 without a friendship |
 | `PATCH /api/v1/users/{subject}` | `{name?, language?, unit?, visibility?}` | the user, under the account page's rules (`invalid_unit`…) |
-| `POST /api/v1/import/friendships` | `{friendships: [{requester, addressee, accepted}]}` | `{merged}`: how many changed |
+| `POST /api/v1/import/friendships` | `{friendships: [{requester, addressee, accepted}]}`, 5000 at most (`400 import_too_large`) | `{merged}`: how many changed, all in one transaction; pairs with an unknown or banned user are skipped |
 
 `from`, `to`, `subject`, `requester` and `addressee` are subjects (the `sub` of the ID token). Acting as an unknown
 user is `404 unknown_user`, as a banned one `403 user_banned`; befriending oneself `400 self_friend`.
