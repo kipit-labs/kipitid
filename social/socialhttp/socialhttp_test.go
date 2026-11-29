@@ -16,16 +16,20 @@ import (
 )
 
 // opts stands in for an app: the session is the X-User header, errors are
-// {code} with the kind's status.
+// {code} with the kind's status, and say which request failed when internal.
 var opts = socialhttp.Options{
 	CurrentUser: func(r *http.Request) (string, bool) {
 		id := r.Header.Get("X-User")
 		return id, id != ""
 	},
-	WriteError: func(w http.ResponseWriter, err error) {
+	WriteError: func(w http.ResponseWriter, r *http.Request, err error) {
 		code, status := "internal", http.StatusInternalServerError
 		var se *social.Error
 		switch {
+		case errors.As(err, &se) && se.Code == social.CodeInvalidBody:
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{"code": se.Code, "error": se.Msg})
+			return
 		case errors.As(err, &se):
 			code, status = se.Code, http.StatusBadRequest
 		case errors.Is(err, social.ErrNotFound):
@@ -34,6 +38,9 @@ var opts = socialhttp.Options{
 			code, status = "unauthorized", http.StatusUnauthorized
 		}
 		w.WriteHeader(status)
+		if status == http.StatusInternalServerError {
+			code += `","at":"` + r.Method + " " + r.URL.Path
+		}
 		_, _ = w.Write([]byte(`{"code":"` + code + `"}` + "\n"))
 	},
 }
@@ -142,11 +149,17 @@ func TestItems(t *testing.T) {
 		{"stranger's kudos", "PUT", hike + "/kudos", w.cy, "", 404, `{"code":"not_found"}` + "\n"},
 		{"signed-out kudos", "PUT", public + "/kudos", "", "", 401, `{"code":"unauthorized"}` + "\n"},
 		{"unknown item", "PUT", "/api/hikes/nothing/kudos", w.ana, "", 404, `{"code":"not_found"}` + "\n"},
-		{"failing item", "GET", "/api/hikes/bomb/comments", w.ana, "", 500, `{"code":"internal"}` + "\n"},
+		{"failing item", "GET", "/api/hikes/bomb/comments", w.ana, "", 500, `{"code":"internal","at":"GET /api/hikes/bomb/comments"}` + "\n"},
+		{"signed-out kudos on nothing", "PUT", "/api/hikes/nothing/kudos", "", "", 401, `{"code":"unauthorized"}` + "\n"},
+		{"signed-out kudos back on nothing", "DELETE", "/api/hikes/nothing/kudos", "", "", 401, `{"code":"unauthorized"}` + "\n"},
+		{"signed-out comment on nothing", "POST", "/api/hikes/nothing/comments", "", `{"body":"hi"}`, 401, `{"code":"unauthorized"}` + "\n"},
+		{"signed-out delete on nothing", "DELETE", "/api/hikes/nothing/comments/1", "", "", 401, `{"code":"unauthorized"}` + "\n"},
+		{"signed-out read of nothing", "GET", "/api/hikes/nothing/comments", "", "", 404, `{"code":"not_found"}` + "\n"},
 		{"kudos", "PUT", public + "/kudos", w.cy, "", 204, ""},
 		{"kudos back", "DELETE", public + "/kudos", w.cy, "", 204, ""},
 		{"blank comment", "POST", public + "/comments", w.cy, `{"body":"  "}`, 400, `{"code":"comment_empty"}` + "\n"},
-		{"unknown field", "POST", public + "/comments", w.cy, `{"text":"hi"}`, 400, `{"code":"invalid_body"}` + "\n"},
+		{"unknown field", "POST", public + "/comments", w.cy, `{"text":"hi"}`, 400,
+			`{"code":"invalid_body","error":"invalid JSON body: json: unknown field \"text\""}` + "\n"},
 		{"comment", "POST", public + "/comments", w.cy, `{"body":" Nice "}`, 201, `~"author":{"id":"` + w.cy + `","name":"Cy"},"body":"Nice"`},
 		{"read signed out", "GET", public + "/comments", "", "", 200, `~"body":"Nice"`},
 		{"read a hidden item's", "GET", hike + "/comments", w.cy, "", 404, `{"code":"not_found"}` + "\n"},
@@ -161,4 +174,21 @@ func TestItems(t *testing.T) {
 		{"delete someone else's", "DELETE", public + "/comments/" + cs[0].ID, w.bo, "", 404, `{"code":"not_found"}` + "\n"},
 		{"owner deletes it", "DELETE", public + "/comments/" + cs[0].ID, w.ana, "", 204, ""},
 	})
+}
+
+// The exported route lists are exactly what Mount and MountItems serve, for
+// apps that register each route behind their own middleware.
+func TestRoutes(t *testing.T) {
+	w := newWorld(t)
+	routes := append(socialhttp.Routes, socialhttp.ItemRoutes("/api/hikes/{id}")...)
+	if len(routes) != 9 {
+		t.Fatalf("%d routes: %v", len(routes), routes)
+	}
+	for _, route := range routes {
+		method, path, _ := strings.Cut(route, " ")
+		path = strings.NewReplacer("{id}", "x", "{commentId}", "y").Replace(path)
+		if _, pattern := w.mux.Handler(httptest.NewRequest(method, path, nil)); pattern != route {
+			t.Errorf("%s is served by %q", route, pattern)
+		}
+	}
 }

@@ -15,72 +15,110 @@ type Options struct {
 	CurrentUser func(r *http.Request) (id string, ok bool)
 	// WriteError answers with the app's error JSON. Errors are social's
 	// (*social.Error and its kinds) or what the app's own code returned.
-	WriteError func(w http.ResponseWriter, err error)
+	WriteError func(w http.ResponseWriter, r *http.Request, err error)
 }
 
 // ItemFunc resolves an app's item by its id; social.ErrNotFound when there
 // is none.
 type ItemFunc func(ctx context.Context, id string) (social.Item, error)
 
-// Mount serves the friend routes under /api/social. Signed out, only a
-// public profile answers.
-func Mount(mux *http.ServeMux, svc *social.Service, o Options) {
-	mux.HandleFunc("GET /api/social/connections", func(w http.ResponseWriter, r *http.Request) {
-		c, err := svc.Connections(r.Context(), o.viewer(r))
-		o.reply(w, http.StatusOK, c, err)
-	})
-	mux.HandleFunc("GET /api/social/people/{id}", func(w http.ResponseWriter, r *http.Request) {
-		p, err := svc.Profile(r.Context(), o.viewer(r), r.PathValue("id"))
-		o.reply(w, http.StatusOK, p, err)
-	})
-	mux.HandleFunc("PUT /api/social/friends/{id}", func(w http.ResponseWriter, r *http.Request) {
-		rel, err := svc.AddFriend(r.Context(), o.viewer(r), r.PathValue("id"))
-		o.reply(w, http.StatusOK, social.RelationReply{Relation: rel}, err)
-	})
-	mux.HandleFunc("DELETE /api/social/friends/{id}", func(w http.ResponseWriter, r *http.Request) {
-		o.noContent(w, svc.RemoveFriend(r.Context(), o.viewer(r), r.PathValue("id")))
-	})
+// Routes are what Mount serves, as "METHOD /path" patterns.
+var Routes = []string{
+	"GET /api/social/connections",
+	"GET /api/social/people/{id}",
+	"PUT /api/social/friends/{id}",
+	"DELETE /api/social/friends/{id}",
 }
 
-// MountItems serves kudos and comments under the app's item route, a
+// ItemRoutes are what MountItems serves under pattern.
+func ItemRoutes(pattern string) []string {
+	return []string{
+		"PUT " + pattern + "/kudos",
+		"DELETE " + pattern + "/kudos",
+		"GET " + pattern + "/comments",
+		"POST " + pattern + "/comments",
+		"DELETE " + pattern + "/comments/{commentId}",
+	}
+}
+
+// Mount serves Routes. Signed out, only a public profile answers.
+func Mount(mux *http.ServeMux, svc *social.Service, o Options) {
+	handlers := map[string]http.HandlerFunc{
+		"GET /api/social/connections": func(w http.ResponseWriter, r *http.Request) {
+			c, err := svc.Connections(r.Context(), o.viewer(r))
+			o.reply(w, r, http.StatusOK, c, err)
+		},
+		"GET /api/social/people/{id}": func(w http.ResponseWriter, r *http.Request) {
+			p, err := svc.Profile(r.Context(), o.viewer(r), r.PathValue("id"))
+			o.reply(w, r, http.StatusOK, p, err)
+		},
+		"PUT /api/social/friends/{id}": func(w http.ResponseWriter, r *http.Request) {
+			rel, err := svc.AddFriend(r.Context(), o.viewer(r), r.PathValue("id"))
+			o.reply(w, r, http.StatusOK, social.RelationReply{Relation: rel}, err)
+		},
+		"DELETE /api/social/friends/{id}": func(w http.ResponseWriter, r *http.Request) {
+			o.noContent(w, r, svc.RemoveFriend(r.Context(), o.viewer(r), r.PathValue("id")))
+		},
+	}
+	for _, route := range Routes {
+		mux.HandleFunc(route, handlers[route])
+	}
+}
+
+// itemHandler answers for a resolved item.
+type itemHandler func(w http.ResponseWriter, r *http.Request, viewer string, it social.Item)
+
+// MountItems serves ItemRoutes(pattern) under the app's item route, a
 // pattern ending in {id} such as /api/hikes/{id}. Signed out, comments of an
 // item that shows can be read.
 func MountItems(mux *http.ServeMux, pattern string, in *social.Interactions, item ItemFunc, o Options) {
-	// handle resolves the item first: an unknown one answers as ItemFunc says.
-	handle := func(route string, f func(w http.ResponseWriter, r *http.Request, viewer string, it social.Item)) {
-		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
-			it, err := item(r.Context(), r.PathValue("id"))
-			if err != nil {
-				o.WriteError(w, err)
+	routes := ItemRoutes(pattern)
+	handlers := map[string]itemHandler{
+		routes[0]: func(w http.ResponseWriter, r *http.Request, viewer string, it social.Item) {
+			o.noContent(w, r, in.SetKudos(r.Context(), viewer, it, true))
+		},
+		routes[1]: func(w http.ResponseWriter, r *http.Request, viewer string, it social.Item) {
+			o.noContent(w, r, in.SetKudos(r.Context(), viewer, it, false))
+		},
+		routes[2]: func(w http.ResponseWriter, r *http.Request, viewer string, it social.Item) {
+			cs, err := in.Comments(r.Context(), viewer, it)
+			o.reply(w, r, http.StatusOK, cs, err)
+		},
+		routes[3]: func(w http.ResponseWriter, r *http.Request, viewer string, it social.Item) {
+			var body social.CommentRequest
+			dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+			dec.DisallowUnknownFields()
+			if err := dec.Decode(&body); err != nil {
+				e := *social.ErrBody
+				e.Msg += ": " + err.Error()
+				o.WriteError(w, r, &e)
 				return
 			}
-			f(w, r, o.viewer(r), it)
+			c, err := in.Comment(r.Context(), viewer, it, body.Body)
+			o.reply(w, r, http.StatusCreated, c, err)
+		},
+		routes[4]: func(w http.ResponseWriter, r *http.Request, viewer string, it social.Item) {
+			o.noContent(w, r, in.DeleteComment(r.Context(), viewer, it, r.PathValue("commentId")))
+		},
+	}
+	for _, route := range routes {
+		f := handlers[route]
+		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
+			viewer := o.viewer(r)
+			// A signed-out write is refused before the item is looked up, so it
+			// tells nothing about which items exist.
+			if viewer == "" && r.Method != http.MethodGet {
+				o.WriteError(w, r, social.ErrUnauthorized)
+				return
+			}
+			it, err := item(r.Context(), r.PathValue("id"))
+			if err != nil {
+				o.WriteError(w, r, err)
+				return
+			}
+			f(w, r, viewer, it)
 		})
 	}
-	handle("PUT "+pattern+"/kudos", func(w http.ResponseWriter, r *http.Request, viewer string, it social.Item) {
-		o.noContent(w, in.SetKudos(r.Context(), viewer, it, true))
-	})
-	handle("DELETE "+pattern+"/kudos", func(w http.ResponseWriter, r *http.Request, viewer string, it social.Item) {
-		o.noContent(w, in.SetKudos(r.Context(), viewer, it, false))
-	})
-	handle("GET "+pattern+"/comments", func(w http.ResponseWriter, r *http.Request, viewer string, it social.Item) {
-		cs, err := in.Comments(r.Context(), viewer, it)
-		o.reply(w, http.StatusOK, cs, err)
-	})
-	handle("POST "+pattern+"/comments", func(w http.ResponseWriter, r *http.Request, viewer string, it social.Item) {
-		var body social.CommentRequest
-		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&body); err != nil {
-			o.WriteError(w, social.ErrBody)
-			return
-		}
-		c, err := in.Comment(r.Context(), viewer, it, body.Body)
-		o.reply(w, http.StatusCreated, c, err)
-	})
-	handle("DELETE "+pattern+"/comments/{commentId}", func(w http.ResponseWriter, r *http.Request, viewer string, it social.Item) {
-		o.noContent(w, in.DeleteComment(r.Context(), viewer, it, r.PathValue("commentId")))
-	})
 }
 
 // viewer is the signed-in user's id, "" when signed out: the services refuse
@@ -93,9 +131,9 @@ func (o Options) viewer(r *http.Request) string {
 	return id
 }
 
-func (o Options) reply(w http.ResponseWriter, status int, v any, err error) {
+func (o Options) reply(w http.ResponseWriter, r *http.Request, status int, v any, err error) {
 	if err != nil {
-		o.WriteError(w, err)
+		o.WriteError(w, r, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -103,9 +141,9 @@ func (o Options) reply(w http.ResponseWriter, status int, v any, err error) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-func (o Options) noContent(w http.ResponseWriter, err error) {
+func (o Options) noContent(w http.ResponseWriter, r *http.Request, err error) {
 	if err != nil {
-		o.WriteError(w, err)
+		o.WriteError(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
