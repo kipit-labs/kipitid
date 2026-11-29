@@ -128,9 +128,12 @@ Inside kipitidy's `TooltipProvider` and with its `Toaster` mounted (errors and c
 `path` is the item's API path, as mounted with `MountItems`: `"/api/hikes/" + hike.id`. To reword a string, add the
 same key to the `social` namespace after the package's bundle.
 
-Development, in `web/social/`: `pnpm kipitidy` (copies the unreleased kipitidy from `../../../kipitidy`, or
-`$KIPITIDY`), `pnpm install`, then `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`. `pnpm types` regenerates
-`src/types.gen.ts` from the Go structs (tygo); CI fails when it is stale (`pnpm types:check`).
+Development, in `web/social/`: `pnpm install`, then `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`.
+`pnpm types` regenerates `src/types.gen.ts` from the Go structs (tygo); CI fails when it is stale (`pnpm types:check`).
+
+Releases: a PR titled `chore(release): social-ui X.Y.Z` bumping `version` in `web/social/package.json`; merging it
+tags `social-ui/vX.Y.Z` (next to the Go module's `social/vX.Y.Z`), publishes to npm and creates the GitHub release
+(`.github/workflows/release-social-ui.yml`).
 
 ## Development
 
