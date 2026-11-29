@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -55,6 +56,14 @@ func (p *fitPeople) UserID(_ context.Context, subject string) (string, error) {
 		return "", social.ErrNotFound
 	}
 	return "fit-" + subject, nil
+}
+
+func (p *fitPeople) Subject(_ context.Context, id string) (string, error) {
+	s, ok := strings.CutPrefix(id, "fit-")
+	if _, known := p.users[s]; !ok || !known {
+		return "", social.ErrNotFound
+	}
+	return s, nil
 }
 
 func (p *fitPeople) Subjects(context.Context) ([]string, error) {
