@@ -25,6 +25,8 @@ for (const [lng, bundle] of Object.entries(socialResources)) i18n.addResourceBun
   signInHref="/login"
   navigate={navigate} // react-router's: links change page without a reload
   onChange={() => qc.invalidateQueries({ queryKey: ["feed"] })} // after each change: refetch what shows it
+  fetcher={(url, init) => api(url, init)} // optional: the app's request function, throwing its own error class
+  displayName={(person) => person.name || t("unnamed")} // optional: the name shown for a person
 >
 ```
 
@@ -34,13 +36,21 @@ Inside kipitidy's `TooltipProvider` and with its `Toaster` mounted (errors and c
 |---|---|
 | `FriendButton` `{person, relation, size?}` | add, accept/decline, cancel, or unfriend after a confirmation |
 | `ConnectionsList` | the viewer's requests, friends and sent requests |
-| `ProfileHeader` `{profile, meta?, actions?}` | avatar, name, friend action, why the posts are hidden |
-| `VisibilityPicker` `{value, onChange, of, legend?, disabled?}` | only me / friends / everyone; saving is the app's |
+| `ProfileHeader` `{profile, meta?, actions?, headingLevel?}` | avatar, name (an `h2` unless `headingLevel` says), friend action, why the posts are hidden |
+| `VisibilityPicker` `{value, onChange, of, legend?, disabled?, describe?}` | only me / friends / everyone, `describe="all"` to describe each option; saving is the app's |
 | `KudosButton` `{path, kudos, kudoed}` | the item's kudos toggle, its owner's too; counts come from the app's item |
-| `CommentsPanel` `{path, ownerId, id?}` | the item's comments and a box to add one (Enter sends) |
+| `CommentsPanel` `{path, ownerId, id?, plain?, className?}` | the item's comments and a box to add one (Enter sends); `plain` drops the card and title for the app's own container, where a `className` height keeps the box below a scrolling thread |
 | `useConnections`, `useProfile(id)`, `useAddFriend`, `useRemoveFriend`, `useKudos(path)`, `useComments(path)`, `usePostComment(path)`, `useDeleteComment(path)` | the hooks behind them; `socialKeys` for invalidating |
 | `ApiError`, `useErrorMessage` | the app's error JSON (`{error, code, params}`) and its message: the `social` catalog's, else the app's `errors.<code>` |
 | `Person`, `Profile`, `Connections`, `Comment`, `Counts`, `Visibility`, `Relation`, `MaxComment` | the JSON, generated from the Go structs |
+
+A friendship change invalidates `socialKeys.all` (`["social"]`): every query of the package, and any of the app's own
+under that prefix (a profile's items under `["social", ...]`), refetches; other queries are the app's to refetch in
+`onChange`. A comment refetches the item's comments; kudos refetch nothing of the package's.
+
+`fetcher` gets the full URL (`apiBase` included); without it, the package fetches with the session cookie and throws
+its `ApiError`. Either way it reads a failed request by its `status`, `code` and `params`, so the app's error class
+works in place of `ApiError`, and its own `retry` and error checks see a single class.
 
 `path` is the item's API path, as mounted with `MountItems`: `"/api/hikes/" + hike.id`. To reword a string, add the
 same key to the `social` namespace after the package's bundle.
