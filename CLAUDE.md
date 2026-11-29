@@ -1,9 +1,12 @@
 # kipitid
 
-Design doc: `docs/design.md` — read before architectural changes. Roadmap in "Phases".
+Design doc: `docs/design.md` — read before architectural changes. Roadmap in "Phases". `README.md` has the
+configuration and the API: keep it current with every change.
 
-The repo will hold the kipitid server (one Go binary, SQLite, the React app embedded; not started) and the Go modules
-the apps import, each with its own `go.mod` so an app pulls in nothing else:
+The repo holds the kipitid server and the Go modules the apps import, each with its own `go.mod` so an app pulls in
+nothing else:
+- The server (root module `github.com/kipit-labs/kipitid`): one Go binary, SQLite, the React app (`web/app/`)
+  embedded. Accounts, sessions, invites, password resets, bans, admins, audit log; OpenID Connect comes next.
 - `social/`: the friend, visibility, kudos and comment rules (`social`), the contract every storage adapter passes and
   an in-memory store (`socialtest`), the shared `/api/social/*` routes (`socialhttp`).
 - `web/social/`: `@kipit-labs/social`, the React UI on those routes; its JSON types are generated from `social` (tygo),
@@ -11,9 +14,30 @@ the apps import, each with its own `go.mod` so an app pulls in nothing else:
   `types:check` scripts pass.
 - `client/`: connecting an app to kipitid (later).
 
-## Rules
-- `social` is standard library only and stays on Go 1.22 (apps must not need a newer toolchain), enforced by depguard in `.golangci.yml`; never `//nolint` it, fix the import. The
-  rules (`social` itself) know nothing of HTTP or test helpers.
+## Server rules
+- Clean architecture, dependencies point inward: `internal/domain` (entities, ports, errors) has no framework imports;
+  `internal/usecase/auth` holds every rule; `internal/infrastructure` the adapters (SQLite with bun, bcrypt, SMTP);
+  `internal/delivery/http` the stdlib `ServeMux` handlers. Wiring only in `cmd/kipitid/main.go` (`wire`). depguard in
+  `.golangci.yml` enforces it: never `//nolint` it, fix the dependency.
+- Interfaces only where the code meets the outside (database, mail, password hashing), declared in `domain`.
+- Schema changes are goose migrations in `internal/infrastructure/sqlite/migrations`, additive; STRICT tables, TEXT
+  ULIDs, UTC times. No destructive migration without asking.
+- Security is the product: tokens (sessions, invites, resets) are stored as SHA-256 only and shown once; a wrong
+  email and a wrong password look the same; every security event (sign-ins, failures, password changes, bans, group
+  changes, deletions) goes to `audit_events`. A new one is an `AuditKind` with a translation.
+- Every route is behind `protect` (session, CSRF, `no-store`) unless listed in `publicRoutes`; admin checks are in the
+  usecase, before any other check, so a member learns nothing.
+- Admins are the `admin` group; `domain.Groups` lists the groups an admin may grant. `<client>:admin` comes with OIDC.
+- UI components come from `@kipit-labs/kipitidy` (imported per file), the social ones from `@kipit-labs/social`.
+- Every UI string goes through react-i18next, in both `web/app/src/locales/en.json` and `fr.json` (French plurals need
+  `_many` too); API errors carry a `code` with a translation (`errors.<code>`). Tests enforce both
+  (`TestErrorCodesTranslated`, `catalogs.test.ts`).
+- Mobile first: the app must work on an iPhone (WebKit).
+
+## Social module rules
+- `social` is standard library only and stays on Go 1.22 (apps must not need a newer toolchain), enforced by depguard
+  in `.golangci.yml`; never `//nolint` it, fix the import. The rules (`social` itself) know nothing of HTTP or test
+  helpers.
 - The rules live in `social`; storage stays in each app (its SQL, migrations, feed query), behind `social.Repo` and
   `social.InteractionRepo`. Adapters return or wrap `social.ErrNotFound` / `social.ErrConflict`.
 - JSON types, their consts and the error codes live in `social/wire.go` and nothing else does: the UI generates its
@@ -24,10 +48,25 @@ the apps import, each with its own `go.mod` so an app pulls in nothing else:
   (hike counts, records…) never comes in.
 - A renamed or removed exported type, route or JSON field is `feat!:`/`fix!:`, and the PR says what each app must
   change. Modules are tagged on their own (`social/v0.1.0`).
-- Files stay under 500 lines (revive); split by concern, not by size. Comments only for the why.
+
+## Both
+- Files stay under 500 lines (revive, oxlint); split by concern, not by size. Comments only for the why.
 
 ## Testing
-A change is done when `make cover` and `make lint` pass, run, not assumed.
+A change is done when `make cover`, `make e2e` and `make lint` pass, run, not assumed (they cover the server and the
+`social` module; `web/social` has its own scripts).
+
+Server, five layers, each one required for what it covers:
+
+| Layer | Where | Covers |
+|---|---|---|
+| Unit | `internal/usecase/auth/*_test.go`, fakes in `fakes_test.go` | the account and admin rules, edge cases, storage failures |
+| Adapter integration | `internal/infrastructure/*/*_test.go` (SQLite in a temp dir, SMTP on a local listener) | SQL, migrations, mail |
+| HTTP contract | `internal/delivery/http/*_test.go`, `cmd/kipitid/routes_test.go` (`routeAccess`) | status codes, error codes, cookies, CSRF, headers, who may call each route |
+| API end to end | `cmd/kipitid/journey*_test.go`: the real `wire()` over HTTP on SQLite, only email faked | user journeys across every layer |
+| UI end to end | `web/app/e2e/*.e2e.ts` (Playwright): the real binary, WebKit at iPhone size and desktop Chromium | user journeys in a browser, phone layout, uncaught page errors |
+
+Social module:
 
 | Layer | Where | Covers |
 |---|---|---|
@@ -36,10 +75,22 @@ A change is done when `make cover` and `make lint` pass, run, not assumed.
 | Feed visibility | `socialtest.VisibilityCases` (checked against `CanView` here, against each app's feed SQL there) | who sees what, in Go and in SQL alike |
 | HTTP contract | `social/socialhttp/*_test.go` (`httptest`) | routes, status, JSON bodies, signed-out access |
 
+- A new route goes into `routeAccess`; a new user-facing flow adds or extends a journey in both end-to-end suites
+  (API, and UI for what users click). A new page is opened by `e2e/pages.e2e.ts`, with data in it.
+- UI tests find elements by role and label, never by CSS class or test id: an element a test cannot find by name is
+  an accessibility bug. They wait on state or responses, never on timeouts. Any uncaught page error fails the test
+  (`e2e/fixtures.ts`). Each test makes its own accounts, deleted after, from a client IP of its own (`X-Real-IP`), so
+  the per-IP sign-in limiter never mixes tests.
 - Write the test first and watch it fail for the right reason. Table tests.
-- Never weaken, skip or delete a test, add `//nolint`, or lower `COVERAGE_FLOOR` to get green.
-- Tests are deterministic: no sleeps, no real network; races are staged by wrapping the fake.
-- `COVERAGE_FLOOR` (Makefile) only goes up: raise it when coverage does.
+- Never weaken, skip or delete a test, add `//nolint`, or lower a coverage floor to get green. If a test is wrong, fix
+  it in its own commit and say why in the PR.
+- Tests are deterministic: no sleeps, no real network; time comes from an injected clock; races are staged by
+  wrapping the fake.
+- `COVERAGE_FLOOR` and `SOCIAL_COVERAGE_FLOOR` (Makefile) only go up: raise them when coverage does.
+- Frontend logic (formatting, parsing) gets vitest tests next to it.
+- A new e2e test runs repeated before it is trusted: `make e2e ARGS="--repeat-each 5"`; `retries: 0`.
 
 ## Commands
-`make test` / `make cover` / `make lint`.
+`make dev-mail` / `make dev-api` / `make dev-web` / `make test` / `make cover` / `make lint` / `make e2e` (Playwright in
+its Docker image; `ARGS=` passes options) / `make build` / `make docker`. Each of test, cover and lint has a `-server`
+and a `-social` half. `go:embed` needs `web/app/dist`: `make ui-stub` makes a placeholder.

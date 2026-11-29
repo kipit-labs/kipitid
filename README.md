@@ -14,7 +14,80 @@
 kipitid will be an OpenID Connect provider that holds what the apps of one deployment share: who people are and who
 their friends are. Each app keeps its own data.
 
-**Status: phase 0.** The shared social rules are here; the server comes next. See [docs/design.md](docs/design.md).
+**Status: phase 1, accounts.** The server runs: accounts, invites, sessions, password resets, bans, admins and an
+audit log. OpenID Connect, passkeys, outside providers and the friends sync come next. See
+[docs/design.md](docs/design.md).
+
+## The server
+
+One Go binary with the React app embedded, on SQLite. Clean architecture: `internal/domain` (entities, ports, errors),
+`internal/usecase/auth` (every rule of accounts and admin), `internal/infrastructure` (SQLite with bun and goose
+migrations, bcrypt, SMTP), `internal/delivery/http` (routes, cookies, CSRF, rate limits), wired in `cmd/kipitid`; the
+app is `web/app/`.
+
+### Quick start
+
+```sh
+docker compose up --build          # kipitid on :8080, Mailpit on :8025 catching its email
+docker compose logs kipitid        # the setup token, to create the admin account
+```
+
+Open http://localhost:8080, create the admin with the setup token, then invite people from Admin › Invites. Without
+Docker: `make dev-mail`, `make dev-api` and `make dev-web` (Vite on :5173, setup token `dev-setup-token`).
+
+The image is `ghcr.io/kipit-labs/kipitid`, distroless, running as a non-root user with its database in `/data`.
+
+### Configuration
+
+| Variable | Default | What |
+|---|---|---|
+| `KIPITID_ADDR` | `:8080` | listen address |
+| `KIPITID_DATA_DIR` | `/data` | the SQLite database (`kipitid.db`); a local disk, never NFS/SMB |
+| `KIPITID_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
+| `KIPITID_APP_URL` | `http://localhost:<port>` | the public URL, in the links kipitid hands out |
+| `KIPITID_SETUP_TOKEN` | random, logged | the token that creates the first admin |
+| `KIPITID_REGISTRATION_ENABLED` | `false` | `true` lets anyone sign up; off, only invites let people in |
+| `KIPITID_COOKIE_SECURE` | `false` | `true` behind HTTPS: Secure session cookie and HSTS |
+| `KIPITID_REAL_IP_HEADER` | | the header a reverse proxy puts the client IP in (`X-Forwarded-For`, `CF-Connecting-IP`…) |
+| `KIPITID_TRUSTED_PROXIES` | | IPs or CIDRs allowed to set that header, comma separated; required with it |
+| `KIPITID_SMTP_HOST` | | the mail server; empty turns email off and admins copy the links by hand |
+| `KIPITID_SMTP_PORT` | `587` | 465 is implicit TLS, others upgrade with STARTTLS when offered |
+| `KIPITID_SMTP_USERNAME`, `KIPITID_SMTP_PASSWORD` | | sent only over TLS |
+| `KIPITID_SMTP_FROM` | | the sender, e.g. `kipitid <id@example.com>`; required with a host |
+
+### API
+
+JSON over `/api`, signed in by the `kipitid_session` cookie (HttpOnly, SameSite=Lax; only its SHA-256 is stored).
+Changes need `Content-Type: application/json` and are refused from another site (`Origin`, `Sec-Fetch-Site`). Errors
+are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `web/app/src/locales`.
+
+| Route | Who | Answer |
+|---|---|---|
+| `GET /api/health` | anyone | 204 |
+| `GET /api/auth/state` | anyone | `{setupRequired, registrationOpen, emailEnabled, user?}` |
+| `POST /api/auth/setup` | anyone, once | `{setupToken, email, name, password}` → the admin, signed in |
+| `POST /api/auth/login` | anyone | `{email, password}` → the user, signed in; 5 failures in 15 min lock the email, 10 an IP |
+| `POST /api/auth/register` | anyone, when registration is on | `{email, name, password}` → the user, signed in |
+| `POST /api/auth/logout` | anyone | 204 |
+| `POST /api/auth/password/forgot` | anyone, when email is on | `{email}` → 204, the same whether the account exists or not |
+| `POST /api/auth/password/reset` | anyone with a link | `{token, password}` → the user, signed in, every other session signed out |
+| `POST /api/invites/accept` | anyone with a link | `{token, name, password}` → the user, signed in |
+| `GET` / `PATCH /api/me` | signed in | the user; `{name?, language?, unit?, visibility?}` |
+| `DELETE /api/me` | signed in | `{password}` → 204; not the last admin |
+| `PUT /api/me/password` | signed in | `{currentPassword, password}` → 204, the other sessions signed out |
+| `GET /api/me/sessions` | signed in | `[{id, userAgent, ip, createdAt, lastUsedAt, current}]` |
+| `DELETE /api/me/sessions` | signed in | 204: signs out every other session |
+| `DELETE /api/me/sessions/{id}` | signed in | 204: signs out one, not the current |
+| `GET /api/admin/users` | admin | every user, with groups and ban |
+| `POST /api/admin/users/{id}/password-link` | admin | `{send}` → `{link, emailSent}`: a link valid 24 h |
+| `PUT` / `DELETE /api/admin/users/{id}/ban` | admin | `{reason}` → 204: bans and signs out everywhere / lifts it |
+| `PUT` / `DELETE /api/admin/users/{id}/groups/{group}` | admin | 204: adds to or removes from `admin` |
+| `GET` / `POST /api/admin/invites` | admin | pending invites / `{email, send}` → the invite with `{link, emailSent}`, valid 7 days |
+| `DELETE /api/admin/invites/{id}` | admin | 204 |
+| `GET /api/admin/audit?before={id}` | admin | 100 security events, newest first |
+
+Admins are the members of the `admin` group, admin of kipitid and every app; groups like `<client>:admin` come with
+OpenID Connect.
 
 ## The `social` module
 
@@ -147,7 +220,9 @@ tags `social-ui/vX.Y.Z` (next to the Go module's `social/vX.Y.Z`), publishes to 
 
 ## Development
 
-`make test`, `make cover` (race detector, coverage floor), `make lint` (golangci-lint, pinned).
+`make test`, `make cover` (race detector, coverage floors), `make lint` (golangci-lint, pinned; oxlint, tsc and vitest
+for the app), `make e2e` (Playwright in Docker), each for the server and the `social` module. `make docker` builds the
+image.
 
 ## License
 
