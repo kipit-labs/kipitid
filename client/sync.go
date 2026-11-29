@@ -36,8 +36,9 @@ type People interface {
 	// DeleteUser deletes the user of subject and their data, as the app's own account deletion does; nil when the
 	// app has no such user.
 	DeleteUser(ctx context.Context, subject string) error
-	// RevokeSessions ends the app's sessions of subject's.
-	RevokeSessions(ctx context.Context, subject string) error
+	// RevokeSessions ends the app's sessions of subject's made before before (all of them: kipitid's ID tokens carry
+	// no session id yet).
+	RevokeSessions(ctx context.Context, subject string, before time.Time) error
 	// UserID is the app's id of subject's user, the one its social.Repo takes; social.ErrNotFound when it has none.
 	UserID(ctx context.Context, subject string) (string, error)
 	// Subjects lists the subject of every user the app has from kipitid, for a snapshot to delete those kipitid no
@@ -146,7 +147,7 @@ func (p *Puller) apply(ctx context.Context, e Event) error {
 	case EventUserDeleted:
 		return p.people.DeleteUser(ctx, e.Subject)
 	case EventUserBanned, EventSessionsRevoked:
-		return p.people.RevokeSessions(ctx, e.Subject)
+		return p.people.RevokeSessions(ctx, e.Subject, e.At)
 	case EventFriendshipUpserted:
 		if e.Friendship != nil {
 			return p.upsertFriendship(ctx, *e.Friendship)

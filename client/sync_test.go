@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -88,11 +89,30 @@ func TestSyncSnapshotThenChanges(t *testing.T) {
 	if e.app.users["ana"].Name != "Ana B" || e.friendship("ana", "bo") != "" || e.friendship("bo", "cy") != "" || e.app.users["cy"].Subject != "" {
 		t.Errorf("after the changes: %+v, ana-bo %q, bo-cy %q", e.app.users, e.friendship("ana", "bo"), e.friendship("bo", "cy"))
 	}
-	if strings.Join(e.app.revoked, " ") != "bo ana" || e.app.cursor.Seq != 13 {
+	// Sessions made before the ban or the sign-out end, at kipitid's time of it.
+	if strings.Join(e.app.revoked, " ") != "bo@08:08 ana@08:09" || e.app.cursor.Seq != 13 {
 		t.Errorf("revoked %v, cursor %+v", e.app.revoked, e.app.cursor)
 	}
 	if n := e.app.setCursors(); n < 6 { // one per page: changes are kept as they come
 		t.Errorf("%d cursors set", n)
+	}
+}
+
+// A snapshot signs out what the events would have: the banned (all their sessions), and the sessions made before a
+// user's last sign-out everywhere. An app that missed the events misses no sign-out.
+func TestSyncSnapshotRevokes(t *testing.T) {
+	e := newSyncEnv(t)
+	client.SetNow(e.c, func() time.Time { return t0.Add(2 * time.Hour) })
+	out := t0.Add(time.Hour)
+	ana, bo := user("ana", "Ana"), user("bo", "Bo")
+	ana.SessionsRevokedAt, bo.Banned = &out, true
+	e.k.setUser(ana)
+	e.k.setUser(bo)
+	e.k.setUser(user("cy", "Cy"))
+	e.sync(t)
+	slices.Sort(e.app.revoked)
+	if got := strings.Join(e.app.revoked, " "); got != "ana@09:00 bo@10:00" {
+		t.Errorf("revoked %s", got)
 	}
 }
 
