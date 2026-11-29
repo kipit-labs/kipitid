@@ -37,4 +37,12 @@ func TestDeviceKey(t *testing.T) {
 	if _, err := deviceKey(filepath.Join(t.TempDir(), "missing", "device.key")); err == nil {
 		t.Error("unwritable dir: no error")
 	}
+	// A truncated or hand-written key would sign device cookies weakly: refuse to start.
+	short := filepath.Join(t.TempDir(), "device.key")
+	if err := os.WriteFile(short, []byte("short"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := deviceKey(short); err == nil {
+		t.Error("short key: no error")
+	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -125,6 +126,9 @@ func deviceKey(path string) ([]byte, error) {
 		key = make([]byte, 32)
 		_, _ = rand.Read(key)
 		err = os.WriteFile(path, key, 0o600)
+	}
+	if err == nil && len(key) != 32 {
+		err = fmt.Errorf("%s: %d bytes, want 32 (delete it to make a new one, which forgets known devices)", path, len(key))
 	}
 	return key, err
 }
