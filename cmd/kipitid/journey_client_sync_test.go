@@ -225,7 +225,7 @@ func TestJourneyClientSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	people.await(t, "unfriended", func() bool { return friends(anaID, boID) == "" })
-	if n, err := c.ImportFriendships(ctx, []kipitid.Friendship{{Requester: boID, Addressee: anaID, Accepted: true}}); err != nil || n != 1 {
+	if n, err := c.ImportFriendships(ctx, kipitid.ImportRequest{Friendships: []kipitid.Friendship{{Requester: boID, Addressee: anaID, Accepted: true}}}); err != nil || n != 1 {
 		t.Fatalf("import = %d, %v", n, err)
 	}
 	people.await(t, "imported", func() bool { return friends(anaID, boID) == "friends" })

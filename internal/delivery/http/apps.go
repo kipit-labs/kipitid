@@ -191,7 +191,8 @@ func (h *apps) importFriendships(w http.ResponseWriter, r *http.Request) {
 	for i, f := range b.Friendships {
 		fs[i] = social.Friendship{RequesterID: f.Requester, AddresseeID: f.Addressee, Accepted: f.Accepted}
 	}
-	n, err := h.people.Import(r.Context(), fs)
+	client, _, _ := r.BasicAuth() // checked by ServeHTTP
+	n, err := h.people.Import(r.Context(), client, fs, b.Done, b.Linked)
 	if err != nil {
 		h.fail(w, err)
 		return

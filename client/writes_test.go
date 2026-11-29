@@ -27,7 +27,8 @@ func TestWrites(t *testing.T) {
 	if u, err := e.c.UpdateProfile(ctx, "ana", client.ProfileRequest{Name: &name}); err != nil || u.Name != "Ana B" || u.Subject != "ana" {
 		t.Errorf("UpdateProfile = %+v, %v", u, err)
 	}
-	if n, err := e.c.ImportFriendships(ctx, []client.Friendship{{Requester: "ana", Addressee: "bo"}}); err != nil || n != 2 {
+	if n, err := e.c.ImportFriendships(ctx, client.ImportRequest{Friendships: []client.Friendship{{Requester: "ana", Addressee: "bo"}},
+		Done: []string{"ana"}, Linked: "ana"}); err != nil || n != 2 {
 		t.Errorf("ImportFriendships = %d, %v", n, err)
 	}
 	for subject, want := range map[string]error{"self": social.ErrSelfFriend, "taken": social.ErrConflict} {
@@ -45,7 +46,7 @@ func TestWrites(t *testing.T) {
 		`DELETE /api/v1/friendships {"from":"ana","to":"bo"}`,
 		`POST /api/v1/friendships/accept {"from":"ana","to":"bo"}`,
 		`PATCH /api/v1/users/ana {"name":"Ana B"}`,
-		`POST /api/v1/import/friendships {"friendships":[{"requester":"ana","addressee":"bo","accepted":false}]}`,
+		`POST /api/v1/import/friendships {"friendships":[{"requester":"ana","addressee":"bo","accepted":false}],"done":["ana"],"linked":"ana"}`,
 	}
 	if got := strings.Join(e.k.writes[:5], "\n"); got != strings.Join(want, "\n") {
 		t.Errorf("writes:\n%s\nwant\n%s", got, strings.Join(want, "\n"))

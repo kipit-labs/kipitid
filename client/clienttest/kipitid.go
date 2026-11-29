@@ -57,13 +57,15 @@ type Kipitid struct {
 	repo       world
 	svc        *social.Service
 	acceptedAt map[[2]string]time.Time
+	// imported are the users whose friendships the app imported (ImportRequest.Done).
+	imported map[string]bool
 }
 
 // NewKipitid serves a fake kipitid with one app, clientID and clientSecret, until the test ends.
 func NewKipitid(t testing.TB, clientID, clientSecret string) *Kipitid {
 	t.Helper()
 	k := &Kipitid{Provider: New(t, clientID, clientSecret), epoch: 1, users: map[string]client.User{},
-		acceptedAt: map[[2]string]time.Time{}}
+		acceptedAt: map[[2]string]time.Time{}, imported: map[string]bool{}}
 	k.repo = world{Fake: socialtest.NewFake(), k: k}
 	k.svc = social.NewService(k.repo, k.now)
 	k.mu.Lock()
@@ -115,6 +117,7 @@ func (k *Kipitid) DeleteUser(subject string) {
 		_ = k.repo.DeleteFriendship(context.Background(), subject, c.Person.ID)
 	}
 	delete(k.users, subject)
+	delete(k.imported, subject)
 	k.deleted = append(k.deleted, subject)
 	k.event(client.EventUserDeleted, subject, "")
 }
@@ -377,7 +380,8 @@ func applyProfile(u client.User, p client.ProfileRequest) (client.User, error) {
 }
 
 // importFriendships merges as kipitid does: accepted wins over pending, a pair pending both ways is accepted, pairs
-// with someone unknown or banned are skipped.
+// with someone unknown or banned are skipped, and so are pairs both of whose users the app imported already, unless
+// one of them is the user just linked. It records the users of done.
 func (k *Kipitid) importFriendships(w http.ResponseWriter, r *http.Request) {
 	var b client.ImportRequest
 	if !k.decode(w, r, &b, nil) {
@@ -389,7 +393,8 @@ func (k *Kipitid) importFriendships(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, now, merged := r.Context(), k.now(), 0
 	for _, f := range b.Friendships {
-		if f.Requester == f.Addressee || k.acting(f.Requester) != nil || k.acting(f.Addressee) != nil {
+		if f.Requester == f.Addressee || k.acting(f.Requester) != nil || k.acting(f.Addressee) != nil ||
+			k.imported[f.Requester] && k.imported[f.Addressee] && b.Linked != f.Requester && b.Linked != f.Addressee {
 			continue
 		}
 		// socialtest's store fails only on what was just checked: its errors can't happen here.
@@ -406,6 +411,11 @@ func (k *Kipitid) importFriendships(w http.ResponseWriter, r *http.Request) {
 			_ = k.repo.AcceptFriendship(ctx, have.RequesterID, have.AddresseeID, now)
 		}
 		merged++
+	}
+	for _, s := range b.Done {
+		if k.acting(s) == nil {
+			k.imported[s] = true
+		}
 	}
 	writeJSON(w, http.StatusOK, client.ImportReply{Merged: merged})
 }

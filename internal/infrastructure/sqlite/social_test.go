@@ -51,3 +51,25 @@ func TestAtomic(t *testing.T) {
 		t.Errorf("committed = %+v, %v", got, err)
 	}
 }
+
+// The users whose friendships an app imported are kept by app, in the import's transaction, until they are deleted.
+func TestFriendshipImports(t *testing.T) {
+	s := newStore(t)
+	ana, bo, cy := user(t, s, "ana@b.c"), user(t, s, "bo@b.c"), user(t, s, "cy@b.c")
+	must(t, s.MarkImported(ctx, "fit", []string{ana.ID}))
+	must(t, s.MarkImported(ctx, "fit", []string{ana.ID, bo.ID})) // ana again: kept once
+	must(t, s.MarkImported(ctx, "trek", []string{bo.ID}))
+	if err := s.Atomic(ctx, func(ctx context.Context) error {
+		must(t, s.MarkImported(ctx, "trek", []string{cy.ID}))
+		return errors.New("boom")
+	}); err == nil {
+		t.Fatal("no error")
+	}
+	must(t, s.DeleteUser(ctx, bo.ID))
+	for client, want := range map[string][]string{"fit": {ana.ID}, "trek": nil, "none": nil} {
+		got, err := s.ImportedUsers(ctx, client)
+		if err != nil || len(got) != len(want) || len(want) == 1 && !got[want[0]] {
+			t.Errorf("%s: %v, %v; want %v", client, got, err, want)
+		}
+	}
+}

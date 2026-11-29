@@ -106,3 +106,27 @@ func (s *Store) idb(ctx context.Context) bun.IDB {
 	}
 	return s.db
 }
+
+// ImportedUsers are the users whose friendships the app clientID imported already.
+func (s *Store) ImportedUsers(ctx context.Context, clientID string) (map[string]bool, error) {
+	var ids []string
+	err := s.idb(ctx).NewSelect().Table("friendship_imports").Column("user_id").Where("client_id = ?", clientID).
+		Scan(ctx, &ids)
+	out := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, mapErr(err)
+}
+
+// MarkImported records that the app clientID imported the friendships of users ids; one recorded already stays.
+func (s *Store) MarkImported(ctx context.Context, clientID string, ids []string) error {
+	for _, id := range ids {
+		_, err := s.idb(ctx).NewRaw("INSERT INTO friendship_imports (client_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
+			clientID, id).Exec(ctx)
+		if err != nil {
+			return mapErr(err)
+		}
+	}
+	return nil
+}
