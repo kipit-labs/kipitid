@@ -347,13 +347,17 @@ func (fakeHasher) Compare(hash, password string) error {
 
 type sentMail struct{ to, subject, body string }
 
-// fakeMailer records the emails; failing makes Send fail.
+// fakeMailer records the emails; failing makes Send fail, block makes it wait until closed.
 type fakeMailer struct {
 	sent    []sentMail
 	failing bool
+	block   chan struct{}
 }
 
 func (m *fakeMailer) Send(_ context.Context, to, subject, body string) error {
+	if m.block != nil {
+		<-m.block
+	}
 	if m.failing {
 		return errors.New("smtp down")
 	}

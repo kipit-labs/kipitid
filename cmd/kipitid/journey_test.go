@@ -31,6 +31,8 @@ const (
 type testApp struct {
 	url  string
 	mail *fakeMail
+	// wait returns once the emails sent in the background are out.
+	wait func()
 }
 
 type mail struct{ to, subject, body string }
@@ -53,6 +55,7 @@ var linkRe = regexp.MustCompile(`http://kipitid\.test/\S+`)
 // lastLink is the link in the last email sent to to.
 func (a *testApp) lastLink(t *testing.T, to string) string {
 	t.Helper()
+	a.wait()
 	a.mail.mu.Lock()
 	defer a.mail.mu.Unlock()
 	for i := len(a.mail.sent) - 1; i >= 0; i-- {
@@ -82,10 +85,11 @@ func newTestApp(t *testing.T, set func(*config.Config)) *testApp {
 	if cfg.SMTP != nil {
 		m = app.mail
 	}
-	h, err := wire(ctx, cfg, st, m, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h, svc, err := wire(ctx, cfg, st, m, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
+	app.wait = svc.Wait
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	app.url = srv.URL

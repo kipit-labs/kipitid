@@ -73,7 +73,7 @@ func serve() error {
 	if mailer == nil {
 		log.Info("email off: no KIPITID_SMTP_HOST, admins copy reset and invite links by hand")
 	}
-	handler, err := wire(ctx, cfg, st, mailer, log)
+	handler, authSvc, err := wire(ctx, cfg, st, mailer, log)
 	if err != nil {
 		return err
 	}
@@ -99,19 +99,21 @@ func serve() error {
 	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	return srv.Shutdown(shutdown)
+	err = srv.Shutdown(shutdown)
+	authSvc.Wait() // the emails still being sent
+	return err
 }
 
 // wire builds kipitid on an open store: the use cases, the API and the web app behind the real-IP and
-// security-header middleware. mailer is nil when email is off.
-func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domain.Mailer, log *slog.Logger) (http.Handler, error) {
+// security-header middleware, and the auth service to Wait for at shutdown. mailer is nil when email is off.
+func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domain.Mailer, log *slog.Logger) (http.Handler, *auth.Service, error) {
 	authSvc := auth.NewService(st, security.NewBcryptHasher(0), mailer,
 		auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled}, log)
 	if err := authSvc.InitAuth(ctx); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/api/", httpdelivery.New(authSvc, cfg, log))
 	mux.Handle("/", app.Handler())
-	return httpdelivery.RealIP(cfg.RealIPHeader, cfg.TrustedProxies)(httpdelivery.SecureHeaders(mux, cfg.CookieSecure)), nil
+	return httpdelivery.RealIP(cfg.RealIPHeader, cfg.TrustedProxies)(httpdelivery.SecureHeaders(mux, cfg.CookieSecure)), authSvc, nil
 }

@@ -92,11 +92,12 @@ func TestJourneyResetByEmail(t *testing.T) {
 	anon := app.client(t)
 	want(t, "unknown", anon.do("POST", "/api/auth/password/forgot", map[string]string{"email": "nobody@kipitid.test"}, nil), http.StatusNoContent)
 	want(t, "forgot", anon.do("POST", "/api/auth/password/forgot", map[string]string{"email": "Ana@kipitid.test"}, nil), http.StatusNoContent)
+	app.wait() // sent in the background
 	if len(app.mail.sent) != 1 || app.mail.sent[0].subject != "Réinitialisez votre mot de passe" {
 		t.Fatalf("sent = %+v", app.mail.sent)
 	}
 	want(t, "again", anon.do("POST", "/api/auth/password/forgot", map[string]string{"email": "ana@kipitid.test"}, nil), http.StatusNoContent)
-	if len(app.mail.sent) != 1 {
+	if app.wait(); len(app.mail.sent) != 1 {
 		t.Errorf("sent twice within a minute")
 	}
 	token := tokenIn(t, app.lastLink(t, "ana@kipitid.test"))

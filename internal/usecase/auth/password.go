@@ -22,9 +22,9 @@ func (s *Service) ChangePassword(ctx context.Context, me domain.User, current do
 	return nil
 }
 
-// RequestPasswordReset emails a reset link to the account, if there is one. Unknown and banned emails succeed
-// silently, so the form tells nothing of who has an account. Without a mail server it fails with ErrEmailDisabled:
-// an admin hands out the link instead.
+// RequestPasswordReset emails a reset link to the account, if there is one. It answers at once and does the rest in
+// the background, so neither the time it takes nor a mail server down tells who has an account; unknown and banned
+// emails get nothing. Without a mail server it fails with ErrEmailDisabled: an admin hands out the link instead.
 func (s *Service) RequestPasswordReset(ctx context.Context, email string) error {
 	if s.mailer == nil {
 		return ErrEmailDisabled
@@ -33,6 +33,16 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email string) error 
 	if err != nil {
 		return err
 	}
+	ctx = context.WithoutCancel(ctx)
+	s.bg.Go(func() {
+		if err := s.sendReset(ctx, email); err != nil {
+			s.log.Error("password reset email", "err", err)
+		}
+	})
+	return nil
+}
+
+func (s *Service) sendReset(ctx context.Context, email string) error {
 	u, err := s.repos.GetUserByEmail(ctx, email)
 	if errors.Is(err, domain.ErrNotFound) {
 		return nil
@@ -54,7 +64,7 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email string) error 
 	subject, body := emailsIn(u.Language).passwordReset.render(link)
 	if err := s.mailer.Send(ctx, u.Email, subject, body); err != nil {
 		// An undelivered link must not hold the cooldown.
-		_ = s.repos.DeleteResets(context.WithoutCancel(ctx), u.ID)
+		_ = s.repos.DeleteResets(ctx, u.ID)
 		return err
 	}
 	return nil

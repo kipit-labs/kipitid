@@ -25,10 +25,16 @@ import (
 
 const pw = "correct horse"
 
-// mails records what the API sends instead of reaching a mail server.
-type mails struct{ sent []string }
+// mails records what the API sends instead of reaching a mail server; failing makes it fail.
+type mails struct {
+	sent    []string
+	failing bool
+}
 
 func (m *mails) Send(_ context.Context, to, subject, body string) error {
+	if m.failing {
+		return errors.New("smtp down")
+	}
 	m.sent = append(m.sent, to+"\n"+subject+"\n"+body)
 	return nil
 }
@@ -309,6 +315,18 @@ func TestForgotLimiter(t *testing.T) {
 	}
 	off := newAPI(t, config.Config{}, nil)
 	want(t, "email off", do(off, req{method: "POST", path: "/api/auth/password/forgot", body: `{"email":"admin@b.c"}`}), http.StatusBadRequest, "email_disabled")
+}
+
+// A mail server down answers the same as an unknown email: a 500 would tell which emails have an account.
+func TestForgotMailServerDown(t *testing.T) {
+	a := newAPI(t, config.Config{}, &mails{failing: true})
+	setUp(t, a)
+	for _, email := range []string{"admin@b.c", "nobody@b.c"} {
+		if w := do(a, req{method: "POST", path: "/api/auth/password/forgot", body: `{"email":"` + email + `"}`}); w.Code != http.StatusNoContent {
+			t.Errorf("%s: %d %s", email, w.Code, w.Body)
+		}
+	}
+	a.auth.Wait()
 }
 
 // TestErrorCodesTranslated checks every error code the API can answer with has a message in each web catalog, and
