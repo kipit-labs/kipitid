@@ -1,0 +1,235 @@
+package people
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
+	"github.com/kipit-labs/kipitid/internal/usecase/auth"
+	"github.com/kipit-labs/kipitid/social"
+)
+
+func newTestService(repos *fakeRepos, clients ...domain.OIDCClient) (*Service, *fakePoker) {
+	p := &fakePoker{pokes: make(chan string, 10)}
+	return NewService(repos, Options{Clients: clients, Poker: p, Now: func() time.Time { return t0 }, Log: discard,
+		PokeTimeout: 10 * time.Millisecond}), p
+}
+
+func ptr[T any](v T) *T { return &v }
+
+// An app acts as one of its users: friend requests follow social's rules, and nobody acts as an unknown or banned user.
+func TestFriendships(t *testing.T) {
+	ctx := context.Background()
+	repos := newFakeRepos()
+	ana, bo := repos.addUser("ana", "Ana"), repos.addUser("bo", "Bo")
+	banned := repos.addUser("cy", "Cy")
+	banned.BannedAt = ptr(t0)
+	repos.users["cy"] = banned
+	s, _ := newTestService(repos)
+
+	for _, c := range []struct {
+		name     string
+		from, to string
+		want     error
+	}{
+		{"unknown", "nobody", bo.ID, ErrUnknownUser},
+		{"banned", "cy", bo.ID, ErrUserBanned},
+		{"self", ana.ID, ana.ID, social.ErrSelfFriend},
+		{"to nobody", ana.ID, "nobody", domain.ErrNotFound},
+	} {
+		if _, err := s.AddFriend(ctx, c.from, c.to); !errors.Is(err, c.want) {
+			t.Errorf("%s: AddFriend = %v, want %v", c.name, err, c.want)
+		}
+	}
+	if err := s.AcceptFriend(ctx, bo.ID, ana.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("accept with no request = %v", err)
+	}
+	if rel, err := s.AddFriend(ctx, ana.ID, bo.ID); err != nil || rel != social.RelationOutgoing {
+		t.Fatalf("request = %q, %v", rel, err)
+	}
+	if err := s.AcceptFriend(ctx, ana.ID, bo.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("accepting one's own request = %v", err)
+	}
+	if err := s.AcceptFriend(ctx, bo.ID, ana.ID); err != nil {
+		t.Fatal(err)
+	}
+	if f, _ := repos.GetFriendship(ctx, ana.ID, bo.ID); !f.Accepted {
+		t.Errorf("not accepted: %+v", f)
+	}
+	if err := s.RemoveFriend(ctx, "cy", ana.ID); !errors.Is(err, ErrUserBanned) {
+		t.Errorf("remove as banned = %v", err)
+	}
+	if err := s.RemoveFriend(ctx, bo.ID, ana.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AcceptFriend(ctx, "nobody", ana.ID); !errors.Is(err, ErrUnknownUser) {
+		t.Errorf("accept as nobody = %v", err)
+	}
+	repos.fail = errStorage
+	if _, err := s.AddFriend(ctx, ana.ID, bo.ID); !errors.Is(err, errStorage) {
+		t.Errorf("storage failing = %v", err)
+	}
+}
+
+// The profile follows the account page's rules.
+func TestUpdateProfile(t *testing.T) {
+	ctx := context.Background()
+	repos := newFakeRepos()
+	repos.addUser("ana", "Ana")
+	s, _ := newTestService(repos)
+	u, err := s.UpdateProfile(ctx, "ana", auth.Profile{Name: ptr(" Ana B "), Language: ptr("fr"), Unit: ptr(domain.UnitLb),
+		Visibility: ptr(social.VisibilityPublic)})
+	if err != nil || u.Name != "Ana B" || repos.users["ana"].Language != "fr" || repos.users["ana"].Unit != domain.UnitLb {
+		t.Fatalf("profile = %+v, %v", u, err)
+	}
+	if _, err := s.UpdateProfile(ctx, "ana", auth.Profile{Visibility: ptr(social.Visibility("everyone"))}); !errors.Is(err, auth.ErrInvalidVisibility) {
+		t.Errorf("bad visibility = %v", err)
+	}
+	if _, err := s.UpdateProfile(ctx, "nobody", auth.Profile{}); !errors.Is(err, ErrUnknownUser) {
+		t.Errorf("unknown = %v", err)
+	}
+}
+
+// Importing an app's friendships merges them: accepted wins over pending, a pair pending both ways is accepted, and
+// pairs with someone kipitid doesn't know are skipped.
+func TestImport(t *testing.T) {
+	ctx := context.Background()
+	repos := newFakeRepos()
+	for _, id := range []string{"ana", "bo", "cy", "di", "ed", "flo"} {
+		repos.addUser(id, id)
+	}
+	s, _ := newTestService(repos)
+	for _, f := range []social.Friendship{
+		{RequesterID: "ana", AddresseeID: "bo"},                 // pending at kipitid, accepted in the app
+		{RequesterID: "cy", AddresseeID: "di"},                  // pending at kipitid, the other way in the app
+		{RequesterID: "ed", AddresseeID: "flo", Accepted: true}, // accepted at kipitid, pending in the app
+	} {
+		if err := repos.CreateFriendship(ctx, social.Friendship{RequesterID: f.RequesterID, AddresseeID: f.AddresseeID, CreatedAt: t0}); err != nil {
+			t.Fatal(err)
+		}
+		if f.Accepted {
+			_ = repos.AcceptFriendship(ctx, f.RequesterID, f.AddresseeID, t0)
+		}
+	}
+	n, err := s.Import(ctx, []social.Friendship{
+		{RequesterID: "ana", AddresseeID: "bo", Accepted: true},
+		{RequesterID: "di", AddresseeID: "cy"},
+		{RequesterID: "flo", AddresseeID: "ed"},
+		{RequesterID: "ana", AddresseeID: "cy"},                  // new, pending
+		{RequesterID: "bo", AddresseeID: "di", Accepted: true},   // new, accepted
+		{RequesterID: "ana", AddresseeID: "nobody"},              // unknown
+		{RequesterID: "ana", AddresseeID: "ana", Accepted: true}, // self
+		{RequesterID: "cy", AddresseeID: "ana"},                  // the other way round of one just imported: both ways
+	})
+	if err != nil || n != 5 {
+		t.Fatalf("Import = %d, %v", n, err)
+	}
+	for _, c := range []struct {
+		a, b      string
+		requester string
+		accepted  bool
+	}{
+		{"ana", "bo", "ana", true}, {"cy", "di", "cy", true}, {"ed", "flo", "ed", true},
+		{"ana", "cy", "ana", true}, {"bo", "di", "bo", true},
+	} {
+		f, err := repos.GetFriendship(ctx, c.a, c.b)
+		if err != nil || f.RequesterID != c.requester || f.Accepted != c.accepted {
+			t.Errorf("%s-%s = %+v, %v", c.a, c.b, f, err)
+		}
+	}
+	repos.fail = errStorage
+	if _, err := s.Import(ctx, []social.Friendship{{RequesterID: "ana", AddresseeID: "bo"}}); !errors.Is(err, errStorage) {
+		t.Errorf("storage failing = %v", err)
+	}
+}
+
+// A cursor kipitid no longer has is gone; one it never had shows the log went back (a restore), which starts a new
+// epoch so every app takes a snapshot. Events older than 30 days are pruned on the way.
+func TestChanges(t *testing.T) {
+	ctx := context.Background()
+	repos := newFakeRepos()
+	s, _ := newTestService(repos)
+	if ch, err := s.Changes(ctx, 7); err != nil || ch.Cursor != 7 || !repos.pruned.Equal(t0.Add(-Retention)) {
+		t.Fatalf("changes = %+v, %v; pruned before %v", ch, err, repos.pruned)
+	}
+	repos.changesErr = domain.ErrCursorPruned
+	if _, err := s.Changes(ctx, 7); !errors.Is(err, ErrCursorGone) || repos.epochs != 0 {
+		t.Errorf("pruned cursor = %v, %d new epochs", err, repos.epochs)
+	}
+	repos.changesErr = domain.ErrCursorUnknown
+	if _, err := s.Changes(ctx, 7); !errors.Is(err, ErrCursorGone) || repos.epochs != 1 {
+		t.Errorf("unknown cursor = %v, %d new epochs", err, repos.epochs)
+	}
+	if snap, err := s.Snapshot(ctx); err != nil || snap.Epoch != "e" {
+		t.Errorf("snapshot = %+v, %v", snap, err)
+	}
+	repos.fail = errStorage
+	if _, err := s.Changes(ctx, 7); !errors.Is(err, errStorage) {
+		t.Errorf("storage failing = %v", err)
+	}
+	if _, err := s.Snapshot(ctx); !errors.Is(err, errStorage) {
+		t.Errorf("snapshot, storage failing = %v", err)
+	}
+}
+
+// Every app with a poke URL is poked at start and after each change, not after a request that changed nothing; an
+// app that doesn't answer is given up on at the deadline and holds no one else up.
+func TestPokes(t *testing.T) {
+	repos := newFakeRepos()
+	s, p := newTestService(repos, domain.OIDCClient{ID: "trek", Poke: "http://trek/poke"}, domain.OIDCClient{ID: "quiet"},
+		domain.OIDCClient{ID: "stuck", Poke: "http://stuck/poke"})
+	p.stall = "http://stuck/poke"
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		s.RunPokes(ctx)
+		close(done)
+	}()
+	poked := map[string]int{}
+	await := func(what string, url string, n int) {
+		t.Helper()
+		for poked[url] < n {
+			select {
+			case u := <-p.pokes:
+				poked[u]++
+			case <-time.After(5 * time.Second):
+				t.Fatalf("%s: pokes %v, want %d of %s", what, poked, n, url)
+			}
+		}
+	}
+	await("at start", "http://trek/poke", 1)
+	await("at start", "http://stuck/poke", 1)
+	s.Kick() // nothing changed
+	repos.write()
+	s.Kick()
+	await("after a change", "http://trek/poke", 2)
+	// The stuck app's first poke ran out: it is poked again.
+	await("after a change", "http://stuck/poke", 2)
+	cancel()
+	<-done
+	if len(poked) != 2 {
+		t.Errorf("pokes %v", poked)
+	}
+}
+
+// A log the poker can't read is logged, and pokes resume once it can.
+func TestPokesSurviveStorageFailures(t *testing.T) {
+	repos := newFakeRepos()
+	repos.fail = errStorage
+	s, p := newTestService(repos, domain.OIDCClient{ID: "trek", Poke: "http://trek/poke"})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go s.RunPokes(ctx)
+	s.Kick()
+	repos.mu.Lock()
+	repos.fail = nil
+	repos.mu.Unlock()
+	s.Kick()
+	select {
+	case <-p.pokes:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no poke once the log reads again")
+	}
+}

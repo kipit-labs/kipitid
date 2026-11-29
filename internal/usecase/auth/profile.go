@@ -19,6 +19,15 @@ type Profile struct {
 }
 
 func (s *Service) UpdateMe(ctx context.Context, me domain.User, p Profile) (domain.User, error) {
+	me, err := p.Apply(me)
+	if err != nil {
+		return domain.User{}, err
+	}
+	return me, s.repos.UpdateProfile(ctx, me)
+}
+
+// Apply returns me with the change made, or the first field it refuses.
+func (p Profile) Apply(me domain.User) (domain.User, error) {
 	if p.Name != nil {
 		me.Name = strings.TrimSpace(*p.Name)
 		if utf8.RuneCountInString(me.Name) > maxNameLength {
@@ -43,7 +52,7 @@ func (s *Service) UpdateMe(ctx context.Context, me domain.User, p Profile) (doma
 		}
 		me.Visibility = *p.Visibility
 	}
-	return me, s.repos.UpdateProfile(ctx, me)
+	return me, nil
 }
 
 // DeleteMe deletes me's account once me gives the password. The last admin can't go: the others would have no one to

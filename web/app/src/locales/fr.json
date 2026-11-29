@@ -248,6 +248,10 @@
     }
   },
   "errors": {
+    "cursor_gone": "kipitid n'a plus ces changements : l'application en prend un instantané.",
+    "unknown_user": "Utilisateur inconnu.",
+    "user_banned": "Cet utilisateur est banni.",
+    "invalid_client": "Les identifiants de cette application sont refusés.",
     "generic": "Une erreur est survenue",
     "network": "Serveur injoignable. Vérifiez votre connexion.",
     "signed_out": "Connectez-vous d'abord.",

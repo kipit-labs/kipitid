@@ -1,0 +1,116 @@
+package people
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
+	"github.com/kipit-labs/kipitid/social"
+	"github.com/kipit-labs/kipitid/social/socialtest"
+)
+
+// fakeRepos keeps people and friendships in socialtest's fake, accounts beside it, and an event log that answers
+// what the test set.
+type fakeRepos struct {
+	*socialtest.Fake
+	mu     sync.Mutex
+	users  map[string]domain.User
+	seq    int64
+	epochs int
+	// changesErr is what Changes answers, once; pruned the last PruneEvents bound.
+	changesErr error
+	pruned     time.Time
+	fail       error
+}
+
+func newFakeRepos() *fakeRepos {
+	return &fakeRepos{Fake: socialtest.NewFake(), users: map[string]domain.User{}}
+}
+
+func (f *fakeRepos) addUser(id, name string) domain.User {
+	u := domain.User{ID: id, Name: name, Email: id + "@kipitid.test", Unit: domain.UnitKg, Visibility: "friends"}
+	f.users[id] = u
+	f.AddPersonWithID(id, name, u.Visibility)
+	return u
+}
+
+func (f *fakeRepos) GetUser(_ context.Context, id string) (domain.User, error) {
+	u, ok := f.users[id]
+	if !ok {
+		return domain.User{}, domain.ErrNotFound
+	}
+	return u, f.fail
+}
+
+func (f *fakeRepos) GetPerson(ctx context.Context, id string) (social.Person, social.Visibility, error) {
+	if f.fail != nil {
+		return social.Person{}, "", f.fail
+	}
+	return f.Fake.GetPerson(ctx, id)
+}
+
+func (f *fakeRepos) UpdateProfile(_ context.Context, u domain.User) error {
+	if f.fail != nil {
+		return f.fail
+	}
+	f.users[u.ID] = u
+	return nil
+}
+
+func (f *fakeRepos) Changes(_ context.Context, after int64, _ int) (domain.Changes, error) {
+	err := f.changesErr
+	f.changesErr = nil
+	return domain.Changes{Epoch: "e", Cursor: after}, err
+}
+
+func (f *fakeRepos) Snapshot(context.Context) (domain.Snapshot, error) {
+	return domain.Snapshot{Epoch: "e", Cursor: f.seq}, f.fail
+}
+
+func (f *fakeRepos) LatestSeq(context.Context) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.seq, f.fail
+}
+
+// write stands for a change: the log moves on.
+func (f *fakeRepos) write() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.seq++
+}
+
+func (f *fakeRepos) PruneEvents(_ context.Context, before time.Time) error {
+	f.pruned = before
+	return f.fail
+}
+
+func (f *fakeRepos) NewEpoch(context.Context) error {
+	f.epochs++
+	return f.fail
+}
+
+// fakePoker sends each poke's URL on pokes as it starts; a URL in stall then waits for the poke's deadline.
+type fakePoker struct {
+	pokes chan string
+	stall string
+}
+
+func (p *fakePoker) Poke(ctx context.Context, url string) error {
+	p.pokes <- url
+	if url == p.stall {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	return nil
+}
+
+var errStorage = errors.New("disk on fire")
+
+var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
+
+var t0 = time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)

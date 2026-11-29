@@ -17,7 +17,8 @@ import (
 
 // Codes the API itself answers with, next to domain.Codes; each needs a translation under errors.<code> in
 // web/app/src/locales.
-var apiCodes = []string{"cross_origin", "too_many_attempts", "invalid_body", "not_found", "conflict", "invalid", "internal"}
+var apiCodes = []string{"cross_origin", "too_many_attempts", "invalid_body", "not_found", "conflict", "invalid", "internal",
+	"invalid_client"}
 
 type API struct {
 	auth *auth.Service
@@ -117,6 +118,8 @@ func status(kind error) int {
 		return http.StatusNotFound
 	case errors.Is(kind, domain.ErrLimited):
 		return http.StatusTooManyRequests
+	case errors.Is(kind, domain.ErrGone):
+		return http.StatusGone
 	default:
 		return http.StatusBadRequest
 	}

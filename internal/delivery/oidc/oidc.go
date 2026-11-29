@@ -115,7 +115,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // discovery is op's, saying what kipitid does and no more: the code flow, PKCE S256, the issuer in the
-// authorization response (RFC 9207).
+// authorization response (RFC 9207); and kipitid_changes_endpoint, the apps' sync, by which an app tells kipitid from
+// another provider.
 func (h *handler) discovery(w http.ResponseWriter, r *http.Request) {
 	c := op.CreateDiscoveryConfig(op.ContextWithIssuer(r.Context(), h.opts.Issuer), h.op, h.storage)
 	c.ResponseTypesSupported = []string{string(zoidc.ResponseTypeCode)}
@@ -128,6 +129,7 @@ func (h *handler) discovery(w http.ResponseWriter, r *http.Request) {
 	var doc map[string]any
 	_ = json.Unmarshal(raw, &doc)
 	doc["authorization_response_iss_parameter_supported"] = true
+	doc["kipitid_changes_endpoint"] = h.opts.Issuer + "/api/v1/changes"
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(doc)
 }

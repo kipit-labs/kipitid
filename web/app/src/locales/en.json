@@ -247,6 +247,10 @@
     }
   },
   "errors": {
+    "cursor_gone": "kipitid no longer has these changes: the app takes a snapshot.",
+    "unknown_user": "No such user.",
+    "user_banned": "This user is banned.",
+    "invalid_client": "This app's credentials are refused.",
     "generic": "Something went wrong",
     "network": "Can't reach the server. Check your connection.",
     "signed_out": "Sign in first.",

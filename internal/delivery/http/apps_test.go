@@ -1,0 +1,182 @@
+package http
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	kipitid "github.com/kipit-labs/kipitid/client"
+	"github.com/kipit-labs/kipitid/internal/config"
+	"github.com/kipit-labs/kipitid/internal/domain"
+	"github.com/kipit-labs/kipitid/internal/infrastructure/security"
+	"github.com/kipit-labs/kipitid/internal/infrastructure/sqlite"
+	"github.com/kipit-labs/kipitid/internal/usecase/auth"
+	"github.com/kipit-labs/kipitid/internal/usecase/people"
+)
+
+const appSecret = "trek-secret-0123456789abcdef0123456789"
+
+// newApps serves the apps' API on a fresh database, for one app "trek", and the store to make people in.
+func newApps(t *testing.T) (http.Handler, *sqlite.Store) {
+	t.Helper()
+	st, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "kipitid.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	a := New(auth.NewService(st, security.NewBcryptHasher(4), nil, auth.Options{}, log), config.Config{}, log)
+	svc := people.NewService(st, people.Options{Now: time.Now, Log: log})
+	check := func(id, secret string) error {
+		if id != "trek" || secret != appSecret {
+			return domain.ErrUnauthorized
+		}
+		return nil
+	}
+	return a.Apps(svc, check), st
+}
+
+func call(h http.Handler, method, path, body string, auth ...string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	if body != "" {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	if len(auth) == 0 {
+		auth = []string{"trek", appSecret}
+	}
+	if auth[0] != "" {
+		r.SetBasicAuth(auth[0], auth[1])
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func newPerson(t *testing.T, st *sqlite.Store, name string) string {
+	t.Helper()
+	u, err := st.CreateUser(context.Background(), domain.User{Email: strings.ToLower(name) + "@b.c", Name: name, PasswordHash: "h"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.ID
+}
+
+// Only an app with its secret is answered, and wrong secrets count against the address like wrong passwords (no
+// credentials at all guess nothing).
+func TestAppsNeedTheirSecret(t *testing.T) {
+	h, _ := newApps(t)
+	for range 20 {
+		want(t, "no credentials", call(h, "GET", "/api/v1/snapshot", "", ""), http.StatusUnauthorized, "invalid_client")
+	}
+	for range 10 {
+		want(t, "a wrong secret", call(h, "GET", "/api/v1/snapshot", "", "trek", "guess"), http.StatusUnauthorized, "invalid_client")
+	}
+	want(t, "the right one, too late", call(h, "GET", "/api/v1/snapshot", ""), http.StatusTooManyRequests, "too_many_attempts")
+}
+
+// The changes and the snapshot are full rows, never an email; a cursor kipitid no longer has is 410.
+func TestAppsChangesAndSnapshot(t *testing.T) {
+	h, st := newApps(t)
+	w := call(h, "GET", "/api/v1/snapshot", "")
+	var snap kipitid.Snapshot
+	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || json.Unmarshal(w.Body.Bytes(), &snap) != nil ||
+		snap.Epoch == "" || len(snap.Users) != 0 || snap.Users == nil || snap.Friendships == nil {
+		t.Fatalf("empty snapshot: %d %s %v", w.Code, w.Body, w.Header())
+	}
+	ana := newPerson(t, st, "Ana")
+	bo := newPerson(t, st, "Bo")
+	want(t, "request", call(h, "POST", "/api/v1/friendships", `{"from":"`+ana+`","to":"`+bo+`"}`), http.StatusOK, "")
+
+	w = call(h, "GET", "/api/v1/changes?after="+itoa(snap.Cursor), "")
+	var ch kipitid.Changes
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &ch) != nil || ch.Epoch != snap.Epoch || len(ch.Events) != 3 || ch.More {
+		t.Fatalf("changes: %d %s", w.Code, w.Body)
+	}
+	if strings.Contains(w.Body.String(), "@") {
+		t.Errorf("an email in the changes: %s", w.Body)
+	}
+	if e := ch.Events[0]; e.Kind != kipitid.EventUserUpserted || e.Subject != ana || e.User == nil || e.User.Name != "Ana" ||
+		e.User.Unit != "kg" || e.User.Visibility != "friends" {
+		t.Errorf("first event = %+v", e)
+	}
+	if e := ch.Events[2]; e.Kind != kipitid.EventFriendshipUpserted || e.Friendship == nil || e.Friendship.Requester != ana ||
+		e.Friendship.Addressee != bo || e.Friendship.Accepted || e.Friendship.CreatedAt.IsZero() {
+		t.Errorf("friendship event = %+v", e)
+	}
+	w = call(h, "GET", "/api/v1/snapshot", "")
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "@") || json.Unmarshal(w.Body.Bytes(), &snap) != nil ||
+		len(snap.Users) != 2 || len(snap.Friendships) != 1 || snap.Cursor != ch.Cursor {
+		t.Errorf("snapshot: %d %s", w.Code, w.Body)
+	}
+	want(t, "a cursor from the future", call(h, "GET", "/api/v1/changes?after="+itoa(ch.Cursor+1), ""), http.StatusGone, "cursor_gone")
+	for _, after := range []string{"", "x", "-1"} {
+		want(t, "after="+after, call(h, "GET", "/api/v1/changes?after="+after, ""), http.StatusBadRequest, "invalid")
+	}
+}
+
+// The writes act as the user the app names, under social's rules and the account page's.
+func TestAppsWrites(t *testing.T) {
+	h, st := newApps(t)
+	ana, bo := newPerson(t, st, "Ana"), newPerson(t, st, "Bo")
+	pair := func(from, to string) string { return `{"from":"` + from + `","to":"` + to + `"}` }
+	w := call(h, "POST", "/api/v1/friendships", pair(ana, bo))
+	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"relation":"outgoing"}` {
+		t.Fatalf("request: %d %s", w.Code, w.Body)
+	}
+	want(t, "self", call(h, "POST", "/api/v1/friendships", pair(ana, ana)), http.StatusBadRequest, "self_friend")
+	want(t, "as nobody", call(h, "POST", "/api/v1/friendships", pair("nobody", ana)), http.StatusNotFound, "unknown_user")
+	want(t, "not JSON", call(h, "POST", "/api/v1/friendships", "from=x"), http.StatusBadRequest, "invalid_body")
+	want(t, "accept one's own", call(h, "POST", "/api/v1/friendships/accept", pair(ana, bo)), http.StatusNotFound, "not_found")
+	want(t, "accept", call(h, "POST", "/api/v1/friendships/accept", pair(bo, ana)), http.StatusNoContent, "")
+	want(t, "unfriend", call(h, "DELETE", "/api/v1/friendships", pair(bo, ana)), http.StatusNoContent, "")
+	want(t, "unfriend again", call(h, "DELETE", "/api/v1/friendships", pair(bo, ana)), http.StatusNotFound, "not_found")
+
+	w = call(h, "PATCH", "/api/v1/users/"+ana, `{"name":"Ana B","language":"fr","unit":"lb","visibility":"public"}`)
+	var u kipitid.User
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &u) != nil || u != (kipitid.User{Subject: ana, Name: "Ana B",
+		Language: "fr", Unit: "lb", Visibility: "public"}) || strings.Contains(w.Body.String(), "@") {
+		t.Errorf("profile: %d %s", w.Code, w.Body)
+	}
+	want(t, "bad unit", call(h, "PATCH", "/api/v1/users/"+ana, `{"unit":"stone"}`), http.StatusBadRequest, "invalid_unit")
+	want(t, "nobody's", call(h, "PATCH", "/api/v1/users/nobody", `{"name":"X"}`), http.StatusNotFound, "unknown_user")
+
+	w = call(h, "POST", "/api/v1/import/friendships", `{"friendships":[{"requester":"`+bo+`","addressee":"`+ana+`","accepted":true},
+		{"requester":"`+ana+`","addressee":"nobody"}]}`)
+	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"merged":1}` {
+		t.Errorf("import: %d %s", w.Code, w.Body)
+	}
+	if f, err := st.GetFriendship(context.Background(), ana, bo); err != nil || !f.Accepted || f.RequesterID != bo {
+		t.Errorf("imported = %+v, %v", f, err)
+	}
+	want(t, "unknown route", call(h, "GET", "/api/v1/people", ""), http.StatusNotFound, "not_found")
+}
+
+func itoa(n int64) string { b, _ := json.Marshal(n); return string(b) }
+
+// After every request that may have changed something, the poker is kicked: a GET of the API or the app changes
+// nothing, a sign-out through OpenID Connect (a GET too) may.
+func TestKickAfterWrites(t *testing.T) {
+	kicks := 0
+	h := KickAfterWrites(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}), func() { kicks++ })
+	for _, c := range []struct {
+		method, path string
+		kick         bool
+	}{
+		{"GET", "/api/me", false}, {"HEAD", "/", false}, {"GET", "/assets/x.js", false},
+		{"POST", "/api/auth/logout", true}, {"PATCH", "/api/me", true}, {"DELETE", "/api/v1/friendships", true},
+		{"GET", "/oidc/end_session", true},
+	} {
+		kicks = 0
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(c.method, c.path, nil))
+		if (kicks == 1) != c.kick {
+			t.Errorf("%s %s: %d kicks", c.method, c.path, kicks)
+		}
+	}
+}
