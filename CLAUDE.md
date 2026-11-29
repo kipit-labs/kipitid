@@ -26,7 +26,8 @@ nothing else:
   rules (clients, PKCE S256, single-use codes, claims by scope, key rotation) are in `internal/usecase/provider`, the
   session checks in `auth.Authenticate`. Standard scopes give standard claims only; kipit-specific claims go behind
   the `kipit` scope, groups behind `groups`, so any OIDC app can be a client. Signing keys are sealed with
-  `domain.Encryption` (age, `KIPITID_SECRET_KEY`). How a user signed in (`amr`) comes from `provider.Methods(session)`.
+  `domain.Encryption` (age, `KIPITID_SECRET_KEY`). How a user signed in (`amr`) comes from `provider.Methods(session)`, which reads `Session.AMR`; `acr` is
+  `provider.ACR(amr)`. TOTP secrets are sealed with the same key (`auth.Options.Secrets`): none, no authenticator apps.
   An OIDC route goes into `routeAccess` too, and a flow change into `journey_oidc_test.go` and `e2e/oidc.e2e.ts`.
 - Interfaces only where the code meets the outside (database, mail, password hashing, encryption), declared in `domain`.
 - Schema changes are goose migrations in `internal/infrastructure/sqlite/migrations`, additive; STRICT tables, TEXT

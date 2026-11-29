@@ -300,8 +300,9 @@ Plan for:
   flag: `ui_locales` is ignored; a replayed code doesn't revoke the tokens of its first exchange (they last 10
   minutes); no `form_post`; access tokens are typed `JWT`, not RFC 9068's `at+jwt` (op signs every JWT so), so APIs
   tell them from ID tokens by `client_id` and the missing `nonce`/`azp`.
-- **`amr`.** Every sign-in says `pwd`; the MFA part records methods on the session and `provider.Methods` returns
-  them.
+- **`amr` and `acr`** (done). Sessions record how they signed in; `provider.Methods` puts it in `amr`, and `acr` is
+  `kipitid:mfa` or `kipitid:password` from it. `acr_values` isn't honoured: an app that needs a second factor checks
+  the claim.
 - **The sign-in page resumes an app's request** only from the sign-in form: signing up or accepting an invite
   started from an app ends on kipitid's account page, and the person goes back to the app (already signed in, it
   returns at once).
@@ -312,10 +313,10 @@ Plan for:
 - **An IdP is a target.** Rate limits and lockout on every sign-in path (the second step included), an audit log.
   Done: admins must have a second factor (passkey or authenticator app) before any admin route answers
   (`mfa_setup_required`), and admin actions (bans, groups, password links) need it passed within the last 15 minutes
-  (`step_up_required`, then `POST /api/me/mfa`): a stolen admin session is good for minutes, not until it ends. Still
-  open: TOTP secrets are stored in the clear in SQLite (encrypt them with the signing keys' key), and an admin can't
-  reset the second factors of someone who lost them (they disable the app with their password; passkeys alone, they
-  need a recovery path).
+  (`step_up_required`, then `POST /api/me/mfa`): a stolen admin session is good for minutes, not until it ends. TOTP
+  secrets are sealed with `KIPITID_SECRET_KEY`, as the signing keys (no key, no authenticator apps). Still open: an
+  admin can't reset the second factors of someone who lost them (they disable the app with their password; passkeys
+  alone, they need a recovery path).
 - **Phase 0 renames routes.** Moving friends to `/api/social/*` changes kipitrek's and kipitfit's API, so their route
   and end-to-end tests change with it; or `socialhttp` takes each app's current paths.
 - **kipitfit's friendships table** stores pairs (`user_a < user_b`), kipitrek's requester/addressee: `socialtest`

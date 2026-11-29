@@ -58,7 +58,7 @@ The image is `ghcr.io/kipit-labs/kipitid`, distroless, running as a non-root use
 | `KIPITID_SMTP_USERNAME`, `KIPITID_SMTP_PASSWORD` | | sent only over TLS, or to localhost |
 | `KIPITID_SMTP_FROM` | | the sender, e.g. `kipitid <id@example.com>`; required with a host |
 | `KIPITID_CLIENTS` | | the apps signing in through kipitid, JSON (see [Apps](#apps-openid-connect)); empty turns OpenID Connect off |
-| `KIPITID_SECRET_KEY` | | an age secret key (`AGE-SECRET-KEY-1…`) sealing the token signing keys in the database; required with clients |
+| `KIPITID_SECRET_KEY` | | an age secret key (`AGE-SECRET-KEY-1…`) sealing the token signing keys and the authenticator apps' secrets in the database; required with clients, and for authenticator apps (without it only passkeys are second factors). Keep it: a lost key strands both |
 
 Behind a reverse proxy, set `KIPITID_REAL_IP_HEADER` and `KIPITID_TRUSTED_PROXIES` to the proxy's own addresses
 (the narrowest range that holds them): without them every client counts as the proxy's IP in the sign-in limits,
@@ -88,7 +88,10 @@ about at start.
 - **Authenticator app (TOTP, RFC 6238):** SHA-1, 6 digits, 30-second steps, one step of drift either way; each code
   works once. Turning it on takes the password, then a code from the app (scanned from a QR code or typed as a key),
   and shows 10 recovery codes once (`xxxxx-xxxxx`, only their SHA-256 kept, each working once). Turning it off takes a
-  code (or a recovery code) or the password. New recovery codes: turn the app off and on again.
+  code (or a recovery code) or the password. New recovery codes: turn the app off and on again. The app's secret is
+  stored sealed with `KIPITID_SECRET_KEY` (age), so a database backup alone gives no codes away. **Without that key,
+  authenticator apps are off** (`totp_needs_key`), and passkeys are the only second factor; with a key that no longer
+  opens a secret (lost or changed), its codes stop working (logged) while recovery codes still sign in.
 - **Passkeys (WebAuthn):** several per account, each named; adding or removing one takes the password. The device
   must check who holds it (user verification), so a passkey signs in alone (discoverable, no email typed) and also
   passes as the second step.
@@ -190,7 +193,7 @@ The app's side (kipitrek, kipitfit): issuer `https://id.example.com`, client id 
 - **Flow:** `response_type=code` only, with PKCE `S256` (required), `state` and `nonce`; the secret goes as HTTP Basic or
   in the form. No implicit or hybrid flow, no `response_mode` but `query`. The authorization response carries `iss`
   (RFC 9207). Codes work once, for a minute; a code tried with a wrong secret or verifier is spent. `prompt=login` and
-  `max_age` are honoured (a signed-in user signs in again), and `prompt=none` answers `login_required` instead of
+  `max_age` are honoured (a signed-in user signs in again, through the second step when the account has one), and `prompt=none` answers `login_required` instead of
   showing a page. Only `grant_type=authorization_code` is served.
 - **Sign-in:** a signed-out browser goes to kipitid's sign-in page, then back to the app; a signed-in one goes straight
   back. Apps are first-party: no consent screen. A banned user, or a session that ended, never completes a sign-in,
@@ -219,7 +222,8 @@ The app's side (kipitrek, kipitfit): issuer `https://id.example.com`, client id 
 | `name`, `locale` | `profile` | `locale` is `en` or `fr`, absent until picked |
 | `groups` | `groups` | `admin` (admin everywhere) and the app's own `<client>:…` groups, never another app's |
 | `kipitid_unit` | `kipit` | `kg` or `lb` |
-| `amr`, `auth_time` | | how and when the user signed in (`pwd` for now) |
+| `amr`, `auth_time` | | how and when the user signed in, RFC 8176: `pwd`, `otp` (authenticator app or recovery code), `hwk` / `swk` (a passkey on one device / synced), `mfa` once a second factor passed; e.g. `["pwd","otp","mfa"]`, `["hwk","mfa"]` |
+| `acr` | | `kipitid:mfa` when `amr` holds `mfa`, else `kipitid:password`; `acr_values` in the request is ignored, so an app wanting a second factor checks `acr` (or `amr`) and refuses |
 
 The standard scopes give only standard claims, so any OpenID Connect app can sign in with kipitid.
 
