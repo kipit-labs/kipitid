@@ -79,7 +79,7 @@ Standard scopes give standard claims; `groups` and the kipit-only `kipitid_unit`
 scopes, so a non-kipit app can be a client with the standard ones; an app sees `admin` and its own `<client>:…`
 groups only. A sign-in request is bound to the browser that started it (a cookie, hashed with the request), so its
 link is worthless elsewhere; `prompt=login`, `max_age` and `prompt=none` are honoured. Each address has a budget of
-sign-in requests and of refused token requests, and the waiting requests are capped. The client JSON takes new fields additively
+sign-in requests and of token requests with a wrong client secret, and the waiting requests are capped. The client JSON takes new fields additively
 (unknown ones are refused, so each is added on purpose): a later `firstParty` flag (consent for the others), public
 clients, refresh tokens.
 

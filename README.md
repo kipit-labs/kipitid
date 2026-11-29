@@ -217,8 +217,9 @@ The app's side (kipitrek, kipitfit): issuer `https://id.example.com`, client id 
   that is an ID token of a configured app (its `azp`) naming the signed-in user, nothing is signed out: a link, or an
   API holding an access token, can't sign people out. With an expired ID token, kipitid asks the user first
   (`/sign-out`).
-- **Limits:** an address makes 60 sign-in requests per 10 minutes, and 30 refused token requests per 10 minutes (then
-  `429`); past 10,000 sign-in requests waiting, apps hear `temporarily_unavailable`. `state` and `nonce` take up to
+- **Limits:** an address makes 60 sign-in requests per 10 minutes, and 30 token requests with a wrong client
+  secret per 10 minutes (then `429`: a code refused to an app that gave its secret doesn't count, or anyone could
+  block its sign-ins with bogus codes); past 10,000 sign-in requests waiting, apps hear `temporarily_unavailable`. `state` and `nonce` take up to
   512 bytes, bodies 64 KB.
 - **Audit:** refused token requests of configured apps (`token_refused`), sign-outs from an app (`app_signed_out`),
   key rotations.

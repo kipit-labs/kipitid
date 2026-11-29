@@ -101,6 +101,29 @@ func TestJourneyOIDCTokenRefusals(t *testing.T) {
 	}
 }
 
+// An app that proved itself with its secret isn't stopped by codes refused for it: someone who makes the app redeem
+// bogus codes (a forged sign-in cookie) can't use up the app's address's budget and block its real sign-ins.
+func TestJourneyOIDCTokenBadCodes(t *testing.T) {
+	app := newTestApp(t, withClients)
+	admin := app.setUp(t)
+	app.join(t, admin, "ana@kipitid.test", "Ana")
+	party := app.app(t, appSecret)
+	b := app.browser(t)
+	for i := range 60 { // twice the 30 refusals an address gets
+		form := url.Values{"grant_type": {"authorization_code"}, "code": {"bogus"}, "client_id": {"trek"}, "client_secret": {appSecret},
+			"redirect_uri": {callback}, "code_verifier": {"v"}}
+		if status := b.postToken(form); status != http.StatusBadRequest {
+			t.Fatalf("bogus code %d: %d", i, status)
+		}
+	}
+	f := newFlow("real")
+	id := authorize(t, b, party, f).Query().Get("authRequest")
+	b.signIn("ana@kipitid.test")
+	if _, refused := exchange(t, party, code(t, b.follow(issuer+"/oidc/login?id="+id), f), f); refused != "" {
+		t.Fatalf("real sign-in after bogus codes: %s", refused)
+	}
+}
+
 // signed is a JWT of claims signed with kipitid's current key, as kipitid would sign it.
 func (a *testApp) signed(t *testing.T, claims map[string]any) string {
 	t.Helper()
