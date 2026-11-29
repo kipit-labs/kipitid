@@ -134,28 +134,34 @@ func (h *handler) discovery(w http.ResponseWriter, r *http.Request) {
 
 // login is where op sends the browser for request id: signed in, the request completes and the browser goes back
 // to the app with its code, in this same response, so only the browser that signed in ever holds the code.
-// Signed out, it goes to the web app's sign-in, which comes back here.
+// Signed out, or signed in too long ago for the app (prompt=login, max_age), it goes to the web app's sign-in, which
+// comes back here; unless the app said prompt=none, which it hears as login_required.
 func (h *handler) login(w http.ResponseWriter, r *http.Request) {
 	ctx, id, browser := r.Context(), r.URL.Query().Get("id"), h.browser(r)
-	if _, err := h.storage.svc.AuthRequest(ctx, id, browser); err != nil {
+	req, err := h.storage.svc.AuthRequest(ctx, id, browser)
+	if err != nil {
 		h.fail(w, err)
 		return
 	}
+	r = r.WithContext(op.ContextWithIssuer(ctx, h.opts.Issuer))
 	u, sess, err := h.storage.auth.Authenticate(ctx, h.opts.SessionToken(r))
-	if errors.Is(err, auth.ErrSignedOut) {
+	signedOut := errors.Is(err, auth.ErrSignedOut)
+	done := req
+	if err == nil {
+		done, err = h.storage.svc.Complete(ctx, id, browser, u, sess)
+	}
+	switch {
+	case (signedOut || errors.Is(err, provider.ErrSignInAgain)) && req.PromptNone:
+		op.AuthRequestError(w, r, authRequest{req}, zoidc.ErrLoginRequired(), h.op)
+	case signedOut:
 		http.Redirect(w, r, signInPath+url.QueryEscape(id), http.StatusFound)
-		return
-	}
-	if err != nil {
+	case errors.Is(err, provider.ErrSignInAgain): // the web app shows its sign-in to the signed in too
+		http.Redirect(w, r, signInPath+url.QueryEscape(id)+"&login=1", http.StatusFound)
+	case err != nil:
 		h.fail(w, err)
-		return
+	default:
+		op.AuthResponse(authRequest{done}, h.op, w, r)
 	}
-	req, err := h.storage.svc.Complete(ctx, id, browser, u, sess)
-	if err != nil {
-		h.fail(w, err)
-		return
-	}
-	op.AuthResponse(authRequest{req}, h.op, w, r.WithContext(op.ContextWithIssuer(ctx, h.opts.Issuer)))
 }
 
 func (h *handler) fail(w http.ResponseWriter, err error) {

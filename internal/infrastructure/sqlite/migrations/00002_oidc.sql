@@ -12,6 +12,9 @@ CREATE TABLE oidc_auth_requests (
     code_challenge TEXT NOT NULL,
     -- A SHA-256 of the random value in a cookie of the browser that made the request: only it completes the request.
     browser_hash   TEXT NOT NULL,
+    -- prompt=none, and max_age in seconds (0 for prompt=login; NULL when the app set none).
+    prompt_none    INTEGER NOT NULL DEFAULT 0,
+    max_age        INTEGER,
     -- Who signed in, and when and how (space-separated RFC 8176 methods); NULL until then.
     user_id        TEXT REFERENCES users (id) ON DELETE CASCADE,
     auth_time      TEXT,

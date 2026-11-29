@@ -49,3 +49,10 @@ test("an app's sign-out with an old ID token asks first", async ({ page, account
   await page.goto("/");
   await expect(heading(page, "Sign in")).toBeVisible();
 });
+
+test("an app asking for a fresh sign-in gets kipitid's sign-in, signed in or not", async ({ page, account }) => {
+  await page.goto(`${RP}/login?prompt=login`);
+  await expect(heading(page, "Sign in")).toBeVisible();
+  await signIn(page, account.email, PASSWORD);
+  await expect(page.getByText(`Signed in as ${account.name} (${account.email})`)).toBeVisible();
+});

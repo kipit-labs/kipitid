@@ -32,6 +32,8 @@ async function handle(kipitid: string, req: IncomingMessage, res: ServerResponse
       const challenge = b64url(createHash("sha256").update(verifier).digest());
       const q = new URLSearchParams({ client_id: RP_CLIENT.id, redirect_uri: `${RP}/callback`, response_type: "code",
         scope: "openid profile email", state, nonce, code_challenge: challenge, code_challenge_method: "S256" });
+      const prompt = url.searchParams.get("prompt");
+      if (prompt) q.set("prompt", prompt);
       return redirect(res, `${kipitid}/oidc/authorize?${q}`, [`rp_flow=${state}.${nonce}.${verifier}; Path=/; HttpOnly`]);
     }
     case "/callback": {

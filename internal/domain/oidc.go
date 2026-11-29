@@ -32,6 +32,10 @@ type AuthRequest struct {
 	// BrowserHash is the SHA-256 of the random value in a cookie of the browser that made the request: only that
 	// browser completes it.
 	BrowserHash string
+	// PromptNone is prompt=none: the app wants no kipitid page shown, only a code or login_required.
+	PromptNone bool
+	// MaxAge is how long ago the user may have signed in (max_age; 0 for prompt=login), nil for any time.
+	MaxAge *time.Duration
 	// UserID is who signed in, "" until then; AuthTime when, AMR how (RFC 8176 values).
 	UserID   string
 	AuthTime time.Time

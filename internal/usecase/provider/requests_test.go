@@ -172,6 +172,37 @@ func TestExchangeCodeRefused(t *testing.T) {
 	}
 }
 
+// A session signed in too long ago for the app (prompt=login, max_age) completes nothing: the user signs in again.
+func TestCompleteFreshness(t *testing.T) {
+	hour, zero := time.Hour, time.Duration(0)
+	for name, c := range map[string]struct {
+		maxAge  *time.Duration
+		signIn  time.Duration // when the session signed in, from the request
+		refused bool
+	}{
+		"no max_age":                     {nil, -24 * time.Hour, false},
+		"within max_age":                 {&hour, -30 * time.Minute, false},
+		"past max_age":                   {&hour, -2 * time.Hour, true},
+		"prompt=login, signed in before": {&zero, -time.Second, true},
+		"prompt=login, signed in for it": {&zero, time.Second, false},
+		"past max_age, signed in for it": {&hour, 0, false},
+	} {
+		s, repos, clk := newService(t)
+		r, err := s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "trek", CodeChallenge: challenge, MaxAge: c.maxAge}, "S256", browser)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sess := domain.Session{CreatedAt: clk.t.Add(c.signIn)}
+		clk.t = clk.t.Add(2 * time.Second)
+		_, err = s.Complete(ctx, r.ID, browser, repos.users["u1"], sess)
+		if c.refused {
+			isErr(t, name, err, ErrSignInAgain)
+		} else if err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 // Only the browser that made a request completes it: another one's user would be signed in to someone else's
 // request.
 func TestRequestBoundToBrowser(t *testing.T) {
