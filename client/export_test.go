@@ -14,3 +14,6 @@ func HeldLinks(c *Client) int {
 
 // SetMaxLinks replaces how many sign-ins the client holds at most.
 func SetMaxLinks(c *Client, n int) { c.maxLinks = n }
+
+// SetAfter replaces the timer Run waits on between pokes.
+func SetAfter(p *Puller, after func(time.Duration) <-chan time.Time) { p.after = after }
