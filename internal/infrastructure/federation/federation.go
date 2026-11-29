@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"sync"
@@ -38,10 +39,16 @@ type provider struct {
 
 var _ domain.Federation = (*Federation)(nil)
 
-// New reaches providers with hc; nil is a client with a timeout.
+// New reaches providers with hc; nil is a client with a timeout that follows redirects on the same scheme and host
+// only, so an admin's issuer can't bounce kipitid's requests to another (internal) address.
 func New(hc *http.Client) *Federation {
 	if hc == nil {
-		hc = &http.Client{Timeout: timeout}
+		hc = &http.Client{Timeout: timeout, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if from := via[0].URL; req.URL.Scheme != from.Scheme || req.URL.Host != from.Host || len(via) >= 10 {
+				return fmt.Errorf("redirect from %s to %s refused", from, req.URL)
+			}
+			return nil
+		}}
 	}
 	return &Federation{http: hc, providers: map[string]*provider{}}
 }
@@ -70,16 +77,41 @@ func (f *Federation) discover(ctx context.Context, issuer string) (*provider, er
 		return nil, fmt.Errorf("%w: %w", domain.ErrProviderDown, err)
 	}
 	var meta struct {
-		IssParam bool `json:"authorization_response_iss_parameter_supported"`
+		IssParam bool   `json:"authorization_response_iss_parameter_supported"`
+		Keys     string `json:"jwks_uri"`
 	}
 	if err := op.Claims(&meta); err != nil {
 		return nil, fmt.Errorf("%w: %w", domain.ErrProviderDown, err)
+	}
+	for _, e := range []string{op.Endpoint().AuthURL, op.Endpoint().TokenURL, meta.Keys} {
+		if !reachable(issuer, e) {
+			return nil, fmt.Errorf("%w: endpoint %q is neither HTTPS nor on the loopback with the issuer", domain.ErrProviderDown, e)
+		}
 	}
 	p := &provider{oidc: op, issParam: meta.IssParam}
 	f.mu.Lock()
 	f.providers[issuer] = p
 	f.mu.Unlock()
 	return p, nil
+}
+
+// reachable is whether kipitid may send people or requests to endpoint, of issuer's discovery: over HTTPS, or on the
+// loopback when the issuer is (a provider on the same machine, or a test).
+func reachable(issuer, endpoint string) bool {
+	e, err := url.Parse(endpoint)
+	if err != nil || e.Host == "" {
+		return false
+	}
+	if e.Scheme == "https" {
+		return true
+	}
+	i, err := url.Parse(issuer)
+	return err == nil && e.Scheme == "http" && loopback(i.Hostname()) && loopback(e.Hostname())
+}
+
+func loopback(host string) bool {
+	ip := net.ParseIP(host)
+	return host == "localhost" || ip != nil && ip.IsLoopback()
 }
 
 func oauth(p domain.ExternalProvider, op *provider, secret, redirectURL string) *oauth2.Config {

@@ -2,9 +2,12 @@ package federation
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -161,5 +164,49 @@ func TestEmailVerified(t *testing.T) {
 		if err != nil || c.EmailVerified != want {
 			t.Errorf("email_verified %v: %+v, %v", v, c, err)
 		}
+	}
+}
+
+// An admin's issuer is fetched from the server: its discovery may not send kipitid elsewhere, by a redirect to
+// another host or by endpoints off HTTPS (or off the loopback, for a loopback issuer).
+func TestDiscoveryStaysPut(t *testing.T) {
+	var issuer string
+	meta := func(w http.ResponseWriter, extra map[string]string) {
+		m := map[string]any{"issuer": issuer, "authorization_endpoint": issuer + "/authorize", "token_endpoint": issuer + "/token",
+			"jwks_uri": issuer + "/keys", "response_types_supported": []string{"code"}, "subject_types_supported": []string{"public"},
+			"id_token_signing_alg_values_supported": []string{"RS256"}}
+		for k, v := range extra {
+			m[k] = v
+		}
+		_ = json.NewEncoder(w).Encode(m)
+	}
+	// Another host (an internal service, say) answering for the issuer: followed, it would pass go-oidc's checks.
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { meta(w, nil) }))
+	t.Cleanup(other.Close)
+	for _, tc := range []struct {
+		name string
+		meta map[string]string
+	}{
+		{"a well-behaved one", nil},
+		{"an authorization endpoint not over HTTP", map[string]string{"authorization_endpoint": "javascript:alert(1)"}},
+		{"a token endpoint off HTTPS", map[string]string{"token_endpoint": "http://metadata.internal/token"}},
+		{"keys from a file", map[string]string{"jwks_uri": "file:///etc/passwd"}},
+		{"a redirect to another host", map[string]string{"redirect": strings.Replace(other.URL, "127.0.0.1", "localhost", 1)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if to := tc.meta["redirect"]; to != "" {
+					http.Redirect(w, r, to+r.URL.Path, http.StatusFound)
+					return
+				}
+				meta(w, tc.meta)
+			}))
+			t.Cleanup(srv.Close)
+			issuer = srv.URL
+			err := New(nil).Discover(ctx, srv.URL)
+			if ok := tc.meta == nil; ok != (err == nil) || err != nil && !errors.Is(err, domain.ErrProviderDown) {
+				t.Errorf("err = %v", err)
+			}
+		})
 	}
 }
