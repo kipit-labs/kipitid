@@ -145,6 +145,8 @@ type client struct {
 	// used is the last code of totp it passed.
 	used string
 	app  *testApp
+	// clientID and secret, when set, are an app's credentials it sends (HTTP Basic).
+	clientID, secret string
 }
 
 func (a *testApp) client(t *testing.T) *client {
@@ -191,6 +193,9 @@ func (c *client) do(method, path string, body, out any) response {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("User-Agent", c.ua)
+	if c.clientID != "" {
+		req.SetBasicAuth(c.clientID, c.secret)
+	}
 	res, err := c.http.Do(req)
 	if err != nil {
 		c.t.Fatal(err)

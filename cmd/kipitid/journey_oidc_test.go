@@ -351,7 +351,7 @@ func TestJourneyOIDCKeys(t *testing.T) {
 	for k, v := range map[string]any{"issuer": issuer, "authorization_endpoint": issuer + "/oidc/authorize",
 		"token_endpoint": issuer + "/oidc/token", "userinfo_endpoint": issuer + "/oidc/userinfo",
 		"end_session_endpoint": issuer + "/oidc/end_session", "jwks_uri": issuer + "/oidc/keys",
-		"authorization_response_iss_parameter_supported": true} {
+		"authorization_response_iss_parameter_supported": true, "kipitid_changes_endpoint": issuer + "/api/v1/changes"} {
 		if doc[k] != v {
 			t.Errorf("discovery %s = %v, want %v", k, doc[k], v)
 		}

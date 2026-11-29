@@ -21,11 +21,13 @@ import (
 	oidcdelivery "github.com/kipit-labs/kipitid/internal/delivery/oidc"
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/age"
+	"github.com/kipit-labs/kipitid/internal/infrastructure/poke"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/security"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/smtp"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/sqlite"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/webauthn"
 	"github.com/kipit-labs/kipitid/internal/usecase/auth"
+	"github.com/kipit-labs/kipitid/internal/usecase/people"
 	"github.com/kipit-labs/kipitid/internal/usecase/provider"
 	"github.com/kipit-labs/kipitid/web/app"
 )
@@ -212,6 +214,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 	mux := http.NewServeMux()
 	mux.Handle("/api/", api)
 	mux.Handle("/", app.Handler())
+	var handler http.Handler = mux
 	if len(cfg.Clients) == 0 {
 		log.Info("OpenID Connect off: no KIPITID_CLIENTS")
 	} else {
@@ -230,6 +233,11 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 		mux.Handle("/oidc/", h)
 		mux.Handle("GET /.well-known/openid-configuration", h)
 		log.Info("OpenID Connect on", "issuer", cfg.AppURL, "clients", len(cfg.Clients))
+
+		ppl := people.NewService(st, people.Options{Clients: cfg.Clients, Poker: poke.New(), Now: now, Log: log})
+		mux.Handle("/api/v1/", api.Apps(ppl, svc.CheckSecret))
+		go ppl.RunPokes(ctx)
+		handler = httpdelivery.KickAfterWrites(mux, ppl.Kick)
 	}
-	return httpdelivery.RealIP(cfg.RealIPHeader, cfg.TrustedProxies, log)(httpdelivery.SecureHeaders(mux, cfg.CookieSecure)), authSvc, nil
+	return httpdelivery.RealIP(cfg.RealIPHeader, cfg.TrustedProxies, log)(httpdelivery.SecureHeaders(handler, cfg.CookieSecure)), authSvc, nil
 }

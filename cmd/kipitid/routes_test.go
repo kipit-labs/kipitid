@@ -13,6 +13,7 @@ const (
 	public access = iota
 	member        // any signed-in user
 	admin
+	appOnly // an app, with its client credentials; a session is no use
 )
 
 // routeAccess is every API and OpenID Connect route and who may call it. The OpenID Connect ones are public to
@@ -68,10 +69,17 @@ var routeAccess = map[string]access{
 	"GET /oidc/end_session":                       public,
 	"POST /oidc/end_session":                      public,
 	"GET /oidc/keys":                              public,
+	"GET /api/v1/changes":                         appOnly,
+	"GET /api/v1/snapshot":                        appOnly,
+	"POST /api/v1/friendships":                    appOnly,
+	"POST /api/v1/friendships/accept":             appOnly,
+	"DELETE /api/v1/friendships":                  appOnly,
+	"PATCH /api/v1/users/{subject}":               appOnly,
+	"POST /api/v1/import/friendships":             appOnly,
 }
 
 func path(pattern string) string {
-	return strings.NewReplacer("{id}", "01JDZ0000000000000000000ZZ", "{group}", "admin").Replace(pattern)
+	return strings.NewReplacer("{id}", "01JDZ0000000000000000000ZZ", "{group}", "admin", "{subject}", "01JDZ0000000000000000000ZZ").Replace(pattern)
 }
 
 // Signed out, only public routes answer; members are refused admin routes.
@@ -82,9 +90,11 @@ func TestRoutesRefuseWhoMayNotCallThem(t *testing.T) {
 	anon := app.client(t)
 	for route, who := range routeAccess {
 		method, pattern, _ := strings.Cut(route, " ")
-		switch route {
-		case "POST /api/auth/logout", "DELETE /api/me/sessions":
+		switch {
+		case route == "POST /api/auth/logout", route == "DELETE /api/me/sessions":
 			continue // would end the sessions the other checks use
+		case who == appOnly:
+			continue // TestAppRoutesNeedTheirSecret, away from this test's failed attempts
 		}
 		t.Run(route, func(t *testing.T) {
 			r := anon.do(method, path(pattern), "{}", nil)
@@ -98,6 +108,27 @@ func TestRoutesRefuseWhoMayNotCallThem(t *testing.T) {
 			}
 			if who != public && r.status == http.StatusUnauthorized {
 				t.Errorf("member signed out: %s", r)
+			}
+		})
+	}
+}
+
+// The apps' routes answer only an app's client credentials: a session, even an admin's, is no use.
+func TestAppRoutesNeedTheirSecret(t *testing.T) {
+	app := newTestApp(t, withClients)
+	adm := app.setUp(t)
+	mem := app.join(t, adm, "member@kipitid.test", "Member")
+	for route, who := range routeAccess {
+		if who != appOnly {
+			continue
+		}
+		method, pattern, _ := strings.Cut(route, " ")
+		t.Run(route, func(t *testing.T) {
+			for _, c := range []*client{app.client(t), mem, adm} {
+				want(t, "without the app's secret", c.do(method, path(pattern), "{}", nil), http.StatusUnauthorized, "invalid_client")
+			}
+			if r := app.trek(t).do(method, path(pattern)+"?after=0", "{}", nil); r.status == http.StatusUnauthorized {
+				t.Errorf("the app: %d %s", r.status, r)
 			}
 		})
 	}

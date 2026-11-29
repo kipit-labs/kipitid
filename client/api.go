@@ -1,0 +1,100 @@
+package client
+
+import (
+	"time"
+
+	"github.com/kipit-labs/kipitid/social"
+)
+
+// The JSON of kipitid's API for apps, under /api/v1 with the app's client credentials. kipitid's server encodes these
+// same types.
+
+// The kinds of Event. An app ignores a kind it doesn't know: a newer kipitid may send more.
+const (
+	EventUserUpserted       = "user.upserted"
+	EventUserDeleted        = "user.deleted"
+	EventUserBanned         = "user.banned"
+	EventSessionsRevoked    = "user.sessions_revoked"
+	EventFriendshipUpserted = "friendship.upserted"
+	EventFriendshipDeleted  = "friendship.deleted"
+)
+
+// User is a person of the world as every app sees them: never an email (the signed-in person's own comes in their
+// ID token).
+type User struct {
+	// Subject is the user's sub, the key the app keeps them by.
+	Subject string `json:"subject"`
+	Name    string `json:"name"`
+	// Language is "en", "fr", or "" until picked.
+	Language   string            `json:"language"`
+	Unit       string            `json:"unit"`
+	Visibility social.Visibility `json:"visibility"`
+}
+
+// Friendship is a friend request from Requester to Addressee (subjects), accepted or pending.
+type Friendship struct {
+	Requester string `json:"requester"`
+	Addressee string `json:"addressee"`
+	Accepted  bool   `json:"accepted"`
+	// CreatedAt and AcceptedAt come from kipitid; an import leaves them out.
+	CreatedAt  time.Time  `json:"createdAt,omitzero"`
+	AcceptedAt *time.Time `json:"acceptedAt,omitempty"`
+}
+
+// Event is a change, with the row as it is now: User for the user kinds, Friendship for the friendship ones, none
+// once it is gone (a later event says so). Subject is the user, or the friendship's requester; Other its addressee.
+type Event struct {
+	Seq        int64       `json:"seq"`
+	Kind       string      `json:"kind"`
+	Subject    string      `json:"subject"`
+	Other      string      `json:"other,omitempty"`
+	User       *User       `json:"user,omitempty"`
+	Friendship *Friendship `json:"friendship,omitempty"`
+}
+
+// Changes answers GET /api/v1/changes?after=<cursor>: the events after it, oldest first. Ask after Cursor next, at
+// once while More. A different Epoch than the app's means kipitid's log started over: take a snapshot.
+type Changes struct {
+	Epoch  string  `json:"epoch"`
+	Cursor int64   `json:"cursor"`
+	More   bool    `json:"more"`
+	Events []Event `json:"events"`
+}
+
+// Snapshot answers GET /api/v1/snapshot: every user and friendship, as of Cursor.
+type Snapshot struct {
+	Epoch       string       `json:"epoch"`
+	Cursor      int64        `json:"cursor"`
+	Users       []User       `json:"users"`
+	Friendships []Friendship `json:"friendships"`
+}
+
+// FriendshipRequest is the body of the friendship writes: From is who acts, To the other person (subjects).
+type FriendshipRequest struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+// ProfileRequest is the body of PATCH /api/v1/users/{subject}; nil fields stay.
+type ProfileRequest struct {
+	Name       *string            `json:"name,omitempty"`
+	Language   *string            `json:"language,omitempty"`
+	Unit       *string            `json:"unit,omitempty"`
+	Visibility *social.Visibility `json:"visibility,omitempty"`
+}
+
+// ImportRequest is the body of POST /api/v1/import/friendships: the app's friendships between linked users.
+type ImportRequest struct {
+	Friendships []Friendship `json:"friendships"`
+}
+
+// ImportReply says how many friendships the import changed at kipitid.
+type ImportReply struct {
+	Merged int `json:"merged"`
+}
+
+// APIError is kipitid's error body; Code is stable, social's codes (self_friend) among them.
+type APIError struct {
+	Error string `json:"error"`
+	Code  string `json:"code"`
+}
