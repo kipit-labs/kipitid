@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -34,6 +35,8 @@ const (
 	keysPath       = "/oidc/keys"
 	// signInPath is the web app's sign-in, which comes back to loginPath once signed in.
 	signInPath = "/?authRequest="
+	// confirmSignOutPath is the web app's page asking whether to sign out, which comes back to endSessionPath.
+	confirmSignOutPath = "/sign-out"
 	// maxBody caps a request's body: a token request's form is well under 1 KB.
 	maxBody = 64 << 10
 	// authorizeLimit is how many sign-in requests an address makes in authorizeWindow: a person signs in to a few apps.
@@ -245,9 +248,46 @@ func (h *handler) cookieName() string {
 	return browserCookie
 }
 
-// endSession is op's end_session endpoint, with the browser's session token at hand for the storage.
+type confirmedKey struct{}
+
+type queryKey struct{}
+
+// endSession is op's end_session endpoint, with the browser's session token and the request at hand for the
+// storage. The web app's confirmation posts the request back with confirm=1, from kipitid's own page only, and gets
+// where to go in JSON: a form posted to another site's page would be blocked by form-action 'self'.
 func (h *handler) endSession(w http.ResponseWriter, r *http.Request) {
-	h.op.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), sessionKey{}, h.opts.SessionToken(r))))
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "unreadable form", http.StatusBadRequest)
+		return
+	}
+	form := maps.Clone(r.Form)
+	form.Del("confirm")
+	ctx := context.WithValue(context.WithValue(r.Context(), sessionKey{}, h.opts.SessionToken(r)), queryKey{}, form.Encode())
+	if r.Method == http.MethodPost && r.PostForm.Get("confirm") == "1" {
+		if origin, err := url.Parse(r.Header.Get("Origin")); err != nil || origin.Host != r.Host {
+			http.Error(w, "confirm from kipitid's own page", http.StatusForbidden)
+			return
+		}
+		h.op.ServeHTTP(&jsonRedirect{ResponseWriter: w}, r.WithContext(context.WithValue(ctx, confirmedKey{}, true)))
+		return
+	}
+	h.op.ServeHTTP(w, r.WithContext(ctx))
+}
+
+// jsonRedirect turns op's redirect into {"redirect": location}, for a script to follow.
+type jsonRedirect struct{ http.ResponseWriter }
+
+func (w *jsonRedirect) WriteHeader(code int) {
+	if code != http.StatusFound {
+		w.ResponseWriter.WriteHeader(code)
+		return
+	}
+	h := w.Header()
+	loc := h.Get("Location")
+	h.Del("Location")
+	h.Set("Content-Type", "application/json")
+	w.ResponseWriter.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w.ResponseWriter).Encode(map[string]string{"redirect": loc})
 }
 
 // recorder keeps the status and the start of an error body.

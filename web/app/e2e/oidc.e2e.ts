@@ -27,3 +27,25 @@ test("an app sends a signed-out person to kipitid's sign-in, and gets them back"
   await signIn(page, account.email, PASSWORD);
   await expect(page.getByText(`Signed in as ${account.name} (${account.email})`)).toBeVisible();
 });
+
+test("an app's sign-out with an old ID token asks first", async ({ page, account }) => {
+  await page.goto(RP);
+  await page.getByRole("link", { name: "Sign in with kipitid" }).click();
+  await expect(page.getByText(`Signed in as ${account.name} (${account.email})`)).toBeVisible();
+  // kipitid sends an expired ID token here; the page asks the same of a fresh one.
+  const session = (await page.context().cookies(RP)).find((c) => c.name === "rp_session")!.value;
+  const { idToken } = JSON.parse(Buffer.from(session, "base64url").toString());
+  const signOut = `/sign-out?${new URLSearchParams({ id_token_hint: idToken, post_logout_redirect_uri: `${RP}/` })}`;
+
+  await page.goto(signOut);
+  await expect(heading(page, "Sign out of kipitid?")).toBeVisible();
+  await page.getByRole("button", { name: "Stay signed in" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
+
+  await page.goto(signOut);
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(trail(page)).toBeVisible();
+  await page.goto("/");
+  await expect(heading(page, "Sign in")).toBeVisible();
+});

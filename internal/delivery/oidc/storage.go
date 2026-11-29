@@ -124,9 +124,11 @@ func (s *storage) userinfo(ctx context.Context, info *zoidc.UserInfo, subject st
 	return nil
 }
 
-// TerminateSessionFromRequest ends the browser's kipitid session when the app's ID token hint names its user:
-// signing out of an app signs out of kipitid (and so, later, of every app). Without a matching hint, nothing ends,
-// so a link from anywhere can't sign people out.
+// TerminateSessionFromRequest ends the browser's kipitid session when the hint is an ID token kipitid gave a
+// configured app (its azp) for the browser's user: signing out of an app signs out of kipitid (and so, later, of
+// every app). Without one, nothing ends, so a link from anywhere, or an API holding an access token, can't sign
+// people out. An expired ID token, which may have leaked since, needs the user's yes: the browser goes to the web
+// app's confirmation, which comes back confirmed.
 func (s *storage) TerminateSessionFromRequest(ctx context.Context, r *op.EndSessionRequest) (string, error) {
 	token, _ := ctx.Value(sessionKey{}).(string)
 	u, _, err := s.auth.Authenticate(ctx, token)
@@ -134,13 +136,23 @@ func (s *storage) TerminateSessionFromRequest(ctx context.Context, r *op.EndSess
 	case errors.Is(err, auth.ErrSignedOut):
 	case err != nil:
 		return "", err
-	case r.UserID == u.ID:
+	case r.IDTokenHintClaims == nil || r.UserID != u.ID:
+	case !s.known(r.IDTokenHintClaims.AuthorizedParty):
+	case !r.IDTokenHintClaims.GetExpiration().After(time.Now()) && ctx.Value(confirmedKey{}) == nil:
+		query, _ := ctx.Value(queryKey{}).(string)
+		return confirmSignOutPath + "?" + query, nil
+	default:
 		if err := s.auth.Logout(ctx, token); err != nil {
 			return "", err
 		}
 		s.svc.SignedOut(ctx, u, r.ClientID)
 	}
 	return r.RedirectURI, nil
+}
+
+func (s *storage) known(clientID string) bool {
+	_, err := s.svc.Client(clientID)
+	return err == nil
 }
 
 func (s *storage) TerminateSession(context.Context, string, string) error { return errUnsupported }

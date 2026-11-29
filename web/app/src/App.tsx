@@ -10,6 +10,7 @@ import { authQuery, signedOutPaths } from "@/lib/auth";
 
 import { AcceptInvite, Login, Register, Setup } from "./features/auth/Auth";
 import { ForgotPassword, ResetPassword } from "./features/auth/Password";
+import { SignOut } from "./features/auth/SignOut";
 import { Layout } from "./features/layout/Layout";
 
 /** Shows the sign-in screen the auth state calls for, else the app. */
@@ -43,5 +44,6 @@ export function App() {
     return <Login />;
   }
   if (signedOutPaths.includes(pathname)) return <Navigate to="/" replace />;
+  if (pathname === "/sign-out") return <SignOut />;
   return <Layout />;
 }
