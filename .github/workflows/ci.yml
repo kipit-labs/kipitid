@@ -1,5 +1,5 @@
 # Runs on every pull request; merges to main are already checked there. The server jobs come first, then the
-# social module's (social/, web/social/).
+# social module's (social/, web/social/) and the client module's (client/).
 name: ci
 
 on:
@@ -128,18 +128,39 @@ jobs:
       - run: make cover-social
 
   floor:
-    name: social module on its go.mod version
+    name: ${{ matrix.module }} module on its go.mod version
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        module: [social, client]
     steps:
       - uses: actions/checkout@v5
 
       - uses: actions/setup-go@v6
         with:
-          go-version-file: social/go.mod
-          cache-dependency-path: social/go.mod
+          go-version-file: ${{ matrix.module }}/go.mod
+          cache-dependency-path: ${{ matrix.module }}/go.mod
 
       # Apps adopting the module must not need a newer Go than go.mod says.
-      - run: cd social && go vet ./... && go test ./...
+      - run: cd ${{ matrix.module }} && go vet ./... && go test ./...
+
+  client:
+    name: client module
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # The linter needs a current Go; the floor job checks go.mod's.
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26.x"
+          cache-dependency-path: client/go.sum
+
+      # gofmt, vet, the import rules and file length (.golangci.yml).
+      - run: make lint-client
+
+      # Every test with the race detector, under the coverage floor.
+      - run: make cover-client
 
   social-ui:
     name: social UI
