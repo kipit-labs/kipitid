@@ -90,7 +90,7 @@ async function removePasswordless(page: Page, baseURL: string | undefined) {
   expect((await page.request.delete("/api/me", { data: { password: PASSWORD } })).status()).toBe(204);
 }
 
-test("an admin adds a provider, shown on the sign-in page, and removes it", async ({ admin, guest }) => {
+test("an admin adds a provider, shown on the sign-in page, turns its sign-in off and on, and removes it", async ({ admin, guest }) => {
   const name = `IdP ${crypto.randomUUID().slice(0, 6)}`;
   await admin.goto("/admin");
   await navLink(admin, "Providers").click();
@@ -106,6 +106,18 @@ test("an admin adds a provider, shown on the sign-in page, and removes it", asyn
   await expect(admin.getByRole("list", { name: "Sign-in providers" })).toContainText("Creates accounts for idp.test, example.com");
 
   await guest.goto("/");
+  await expect(guest.getByRole("button", { name: `Continue with ${name}` })).toBeVisible();
+
+  const signIn = admin.getByRole("switch", { name: `Sign-in through ${name}` });
+  await signIn.click();
+  await expect(signIn).not.toBeChecked();
+  await expect(admin.getByRole("list", { name: "Sign-in providers" })).toContainText("Sign-in off: links stay");
+  await guest.reload();
+  await expect(heading(guest, "Sign in")).toBeVisible();
+  await expect(guest.getByRole("button", { name: `Continue with ${name}` })).toBeHidden();
+  await signIn.click();
+  await expect(signIn).toBeChecked();
+  await guest.reload();
   await expect(guest.getByRole("button", { name: `Continue with ${name}` })).toBeVisible();
 
   await admin.getByRole("button", { name: `Remove ${name}` }).click();

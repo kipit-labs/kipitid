@@ -8,7 +8,7 @@ import (
 )
 
 // IdentityView is a linked identity as its owner sees it: Provider is its provider's name, or the issuer once the
-// provider is removed (ProviderID then empty).
+// provider is removed. ProviderID is the provider to confirm at: none once removed, or with sign-in off.
 type IdentityView struct {
 	domain.ExternalIdentity
 	Provider   string `json:"provider"`
@@ -30,7 +30,10 @@ func (s *Service) Identities(ctx context.Context, me domain.User) (Identities, e
 	out := Identities{Password: me.PasswordHash != "", Identities: make([]IdentityView, len(is))}
 	for n, i := range is {
 		p := of(i.Issuer)
-		out.Identities[n] = IdentityView{ExternalIdentity: i, Provider: p.Name, ProviderID: p.ID}
+		out.Identities[n] = IdentityView{ExternalIdentity: i, Provider: p.Name}
+		if !p.SignInOff { // only a provider signing in can confirm
+			out.Identities[n].ProviderID = p.ID
+		}
 	}
 	return out, nil
 }
@@ -52,7 +55,8 @@ func (s *Service) providerOf(ctx context.Context) func(issuer string) domain.Ext
 }
 
 // Unlink removes one of the account's identities, as removing a passkey does: with the password when it has one, and
-// its second factor lately when it has one. Never its last way to sign in.
+// its second factor lately when it has one. Never its last way to sign in. The account's other sessions end, so
+// whoever was in through the identity is out.
 func (s *Service) Unlink(ctx context.Context, me domain.User, sess domain.Session, id, password string) error {
 	if err := s.changeFactors(ctx, me, sess, &password); err != nil {
 		return err
@@ -62,6 +66,9 @@ func (s *Service) Unlink(ctx context.Context, me domain.User, sess domain.Sessio
 		return ErrLastSignIn
 	}
 	if err != nil {
+		return err
+	}
+	if err := s.repos.DeleteUserSessions(ctx, me.ID, sess.TokenHash); err != nil {
 		return err
 	}
 	s.record(ctx, domain.AuditEvent{Kind: domain.AuditExternalUnlinked, Email: me.Email, Detail: s.providerOf(ctx)(i.Issuer).Name})

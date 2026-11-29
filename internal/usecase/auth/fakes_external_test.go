@@ -67,6 +67,19 @@ func (f *fakeRepos) GetProvider(_ context.Context, id string) (domain.ExternalPr
 	return p, nil
 }
 
+func (f *fakeRepos) SetProviderSignIn(_ context.Context, id string, off bool) (domain.ExternalProvider, error) {
+	if err := f.err("SetProviderSignIn"); err != nil {
+		return domain.ExternalProvider{}, err
+	}
+	p, ok := f.ext.providers[id]
+	if !ok {
+		return domain.ExternalProvider{}, domain.ErrNotFound
+	}
+	p.SignInOff = off
+	f.ext.providers[id] = p
+	return p, nil
+}
+
 // signsIn is whether userID has a way in besides identity skipID and provider skipProvider, as the store checks it.
 func (f *fakeRepos) signsIn(userID, skipID, skipProvider string) bool {
 	if f.users[userID].PasswordHash != "" || f.hasPasskey(userID) {

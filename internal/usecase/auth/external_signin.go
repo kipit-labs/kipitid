@@ -141,6 +141,9 @@ func (s *Service) startExternal(ctx context.Context, f externalFlow) (ExternalSt
 	if err != nil {
 		return ExternalStart{}, err
 	}
+	if p.SignInOff {
+		return ExternalStart{}, ErrProviderSignInOff
+	}
 	state := randomToken(24)
 	f.flow = domain.ExternalFlow{State: state, Nonce: randomToken(24), Verifier: randomToken(48),
 		RedirectURL: s.opts.AppURL + ExternalCallbackPath, Fresh: f.flow.Fresh}
@@ -176,6 +179,9 @@ func (s *Service) FinishExternal(ctx context.Context, cookieState string, respon
 	}
 	if err != nil {
 		return done, err
+	}
+	if p.SignInOff { // turned off meanwhile
+		return done, s.refused(ctx, p.Name, "", ErrProviderSignInOff)
 	}
 	c, err := s.claims(ctx, p, f, response)
 	switch {

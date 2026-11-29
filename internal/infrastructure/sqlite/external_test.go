@@ -194,3 +194,23 @@ func TestSessionConfirmed(t *testing.T) {
 	}
 	is(t, "unknown session", s.SetSessionConfirmed(ctx, "nope", at), domain.ErrNotFound)
 }
+
+func TestProviderSignInOff(t *testing.T) {
+	s := newStore(t)
+	p := provider(t, s, "https://a.test")
+	if p.SignInOff {
+		t.Fatal("off from the start")
+	}
+	got, err := s.SetProviderSignIn(ctx, p.ID, true)
+	if err != nil || !got.SignInOff || got.Name != p.Name {
+		t.Fatalf("off: %+v, %v", got, err)
+	}
+	if got, _ := s.GetProvider(ctx, p.ID); !got.SignInOff {
+		t.Errorf("stored %+v", got)
+	}
+	if got, _ := s.SetProviderSignIn(ctx, p.ID, false); got.SignInOff {
+		t.Errorf("on: %+v", got)
+	}
+	_, err = s.SetProviderSignIn(ctx, "nope", true)
+	is(t, "unknown", err, domain.ErrNotFound)
+}

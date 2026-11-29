@@ -9,6 +9,7 @@ import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 import { Loading } from "@kipit-labs/kipitidy/loading";
 import { Section } from "@kipit-labs/kipitidy/section";
 import { Segmented, SegmentedItem } from "@kipit-labs/kipitidy/segmented";
+import { Switch } from "@kipit-labs/kipitidy/switch";
 
 import { api, type ExternalPolicy, type ExternalProvider } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
@@ -38,6 +39,12 @@ export function AdminProviders() {
       setF(empty);
       void changed();
     },
+  });
+  // Off, for a provider that can't be trusted for now: no one signs in through it, and its links stay.
+  const signIn = useMutation({
+    meta: { error: t("admin.saveFailed") },
+    mutationFn: ({ p, on }: { p: ExternalProvider; on: boolean }) => api.setProviderSignIn(p.id, on),
+    onSettled: () => void changed(),
   });
   const remove = useMutation({
     meta: { error: t("admin.saveFailed") },
@@ -109,6 +116,7 @@ export function AdminProviders() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{p.name}</p>
                   <p className="truncate text-xs text-muted-foreground">{p.issuer}</p>
+                  {p.signInOff && <p className="text-xs font-medium text-destructive">{t("admin.signInOff")}</p>}
                   <p className="text-xs text-muted-foreground">
                     {p.policy === "link"
                       ? t("admin.policyLink")
@@ -117,6 +125,12 @@ export function AdminProviders() {
                         : t("admin.policyCreate")}
                   </p>
                 </div>
+                <Switch
+                  aria-label={t("admin.signInThrough", { name: p.name })}
+                  checked={!p.signInOff}
+                  disabled={signIn.isPending}
+                  onCheckedChange={(on) => signIn.mutate({ p, on })}
+                />
                 <ConfirmDialog
                   trigger={
                     <Button size="sm" variant="ghost" aria-label={t("admin.removeProviderOf", { name: p.name })}>

@@ -26,12 +26,13 @@ type providerRow struct {
 	Policy       domain.ExternalPolicy
 	// Domains is space-separated.
 	Domains   string
+	SignInOff bool `bun:"sign_in_off"`
 	CreatedAt time.Time
 }
 
 func (r providerRow) domain() domain.ExternalProvider {
 	return domain.ExternalProvider{ID: r.ID, Name: r.Name, Issuer: r.Issuer, ClientID: r.ClientID, ClientSecret: r.ClientSecret,
-		Policy: r.Policy, Domains: strings.Fields(r.Domains), CreatedAt: r.CreatedAt}
+		Policy: r.Policy, Domains: strings.Fields(r.Domains), SignInOff: r.SignInOff, CreatedAt: r.CreatedAt}
 }
 
 type identityRow struct {
@@ -78,6 +79,12 @@ func (s *Store) GetProvider(ctx context.Context, id string) (domain.ExternalProv
 	var r providerRow
 	err := s.db.NewSelect().Model(&r).Where("id = ?", id).Scan(ctx)
 	return r.domain(), mapErr(err)
+}
+
+func (s *Store) SetProviderSignIn(ctx context.Context, id string, off bool) (domain.ExternalProvider, error) {
+	var r providerRow
+	res, err := s.db.NewUpdate().Model(&r).Set("sign_in_off = ?", off).Where("id = ?", id).Returning("*").Exec(ctx)
+	return r.domain(), affected(res, err)
 }
 
 // signsIn holds when account %[1]s still has a way in besides identity %[2]s and provider %[3]s (SQL expressions): a
