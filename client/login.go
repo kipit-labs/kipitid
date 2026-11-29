@@ -28,7 +28,8 @@ type flow struct {
 	Next string `json:"r"`
 }
 
-// Start sends the browser to the provider to sign in; ?next= is the app's page to come back to.
+// Start sends the browser to the provider to sign in; ?next= is the app's page to come back to, and ?prompt=login
+// asks for a fresh sign-in even when the provider has a session (Identity.AuthTime then says when).
 func (c *Client) Start(w http.ResponseWriter, r *http.Request) {
 	p, err := c.provider(r.Context())
 	if err != nil {
@@ -38,7 +39,11 @@ func (c *Client) Start(w http.ResponseWriter, r *http.Request) {
 	f := flow{State: random(), Nonce: random(), Verifier: oauth2.GenerateVerifier(), Next: localPath(r.URL.Query().Get("next"))}
 	raw, _ := json.Marshal(f)
 	c.setCookie(w, base64.RawURLEncoding.EncodeToString(raw), int(flowTTL.Seconds()))
-	http.Redirect(w, r, c.oauth(p).AuthCodeURL(f.State, oauth2.S256ChallengeOption(f.Verifier), oidc.Nonce(f.Nonce)), http.StatusFound)
+	opts := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(f.Verifier), oidc.Nonce(f.Nonce)}
+	if r.URL.Query().Get("prompt") == "login" {
+		opts = append(opts, oauth2.SetAuthURLParam("prompt", "login"))
+	}
+	http.Redirect(w, r, c.oauth(p).AuthCodeURL(f.State, opts...), http.StatusFound)
 }
 
 // Callback is where the provider sends the browser back: it checks the response, redeems the code, verifies the
@@ -94,12 +99,17 @@ func (c *Client) finish(r *http.Request, f flow, ok bool) (Identity, error) {
 		EmailVerified bool     `json:"email_verified"`
 		Name          string   `json:"name"`
 		Groups        []string `json:"groups"`
+		AuthTime      int64    `json:"auth_time"`
 	}
 	if err := idt.Claims(&claims); err != nil {
 		return Identity{}, refused("ID token claims: %v", err)
 	}
-	return Identity{Subject: idt.Subject, Email: claims.Email, EmailVerified: claims.EmailVerified, Name: claims.Name,
-		Admin: admin(claims.Groups, c.cfg.ClientID), IDToken: raw}, nil
+	id := Identity{Subject: idt.Subject, Email: claims.Email, EmailVerified: claims.EmailVerified, Name: claims.Name,
+		Admin: admin(claims.Groups, c.cfg.ClientID), IDToken: raw}
+	if claims.AuthTime > 0 {
+		id.AuthTime = time.Unix(claims.AuthTime, 0)
+	}
+	return id, nil
 }
 
 func (c *Client) setCookie(w http.ResponseWriter, value string, maxAge int) {
