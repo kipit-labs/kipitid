@@ -93,6 +93,9 @@ func TestGroupsBansAndList(t *testing.T) {
 	if us[0].BannedAt == nil || us[0].BanReason != "spam" || us[0].Groups == nil {
 		t.Errorf("banned = %+v", us[0])
 	}
+	if us[0].LastSignInAt != nil {
+		t.Errorf("never signed in: %v", us[0].LastSignInAt)
+	}
 	if err := s.SetBan(ctx, ana.ID, nil, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -184,6 +187,35 @@ func TestInviteNeedsAnAdmin(t *testing.T) {
 	is(t, "maker no longer admin", err, domain.ErrNotFound)
 	_, err = s.GetInvite(ctx, "two")
 	is(t, "get, maker no longer admin", err, domain.ErrNotFound)
+}
+
+// The users list says when each account last signed in, from the audit log: only the events that sign it in count.
+func TestLastSignIn(t *testing.T) {
+	s := newStore(t)
+	ana, bo := user(t, s, "ana@b.c"), user(t, s, "bo@b.c")
+	t0 := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
+	for i, e := range []domain.AuditEvent{
+		{Kind: domain.AuditInviteAccepted, Email: "ana@b.c"},
+		{Kind: domain.AuditSignIn, Email: "ana@b.c"},
+		{Kind: domain.AuditSignInFailed, Email: "ana@b.c"},
+		{Kind: domain.AuditPasswordChanged, Email: "ana@b.c"},
+		{Kind: domain.AuditSignInFailed, Email: "bo@b.c"},
+	} {
+		e.At = t0.Add(time.Duration(i) * time.Minute)
+		if err := s.Record(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	us, err := s.ListUsers(ctx)
+	if err != nil || len(us) != 2 || us[0].ID != ana.ID || us[1].ID != bo.ID {
+		t.Fatalf("users = %+v, %v", us, err)
+	}
+	if at := us[0].LastSignInAt; at == nil || !at.Equal(t0.Add(time.Minute)) {
+		t.Errorf("ana signed in at %v, want %v", at, t0.Add(time.Minute))
+	}
+	if us[1].LastSignInAt != nil {
+		t.Errorf("bo never signed in: %v", us[1].LastSignInAt)
+	}
 }
 
 func TestSessions(t *testing.T) {

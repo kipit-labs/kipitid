@@ -30,6 +30,7 @@ type userRow struct {
 	CreatedAt         time.Time
 	TOTPSecret        string     `bun:"totp_secret"`
 	MFA               bool       `bun:"mfa,scanonly"`
+	LastSignInAt      *time.Time `bun:"last_sign_in_at,scanonly"`
 	Groups            []groupRow `bun:"rel:has-many,join:id=user_id"`
 }
 
@@ -53,7 +54,8 @@ func (r userRow) domain() domain.User {
 	}
 	return domain.User{ID: r.ID, Email: r.Email, EmailVerifiedAt: r.EmailVerifiedAt, Name: r.Name, PasswordHash: r.PasswordHash, Groups: groups,
 		Language: r.Language, Unit: r.Unit, Visibility: r.Visibility, BannedAt: r.BannedAt, BanReason: r.BanReason,
-		SessionsRevokedAt: r.SessionsRevokedAt, CreatedAt: r.CreatedAt, TOTPSecret: r.TOTPSecret, MFA: r.MFA}
+		SessionsRevokedAt: r.SessionsRevokedAt, CreatedAt: r.CreatedAt, TOTPSecret: r.TOTPSecret, MFA: r.MFA,
+		LastSignInAt: r.LastSignInAt}
 }
 
 type sessionRow struct {

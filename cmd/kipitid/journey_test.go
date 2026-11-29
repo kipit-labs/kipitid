@@ -280,7 +280,7 @@ func (a *testApp) join(t *testing.T, admin *client, email, name string) *client 
 type user struct {
 	ID, Email, Name, Language, Unit, Visibility, BanReason string
 	Groups                                                 []string
-	BannedAt                                               *string
+	BannedAt, LastSignInAt                                 *string
 	MFA                                                    bool
 }
 
