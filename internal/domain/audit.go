@@ -87,11 +87,22 @@ type AuditEvent struct {
 	Detail string `json:"detail,omitempty"`
 }
 
+// AuditFilter narrows the audit log; a zero field matches every event.
+type AuditFilter struct {
+	Kinds []AuditKind
+	// Email and Actor match whatever their case; Net is NetOf an IP, so an IPv6 /64 is one source.
+	Email, Actor, Net string
+	// From and To bound At, both included.
+	From, To time.Time
+	// Q is text in the email, actor, detail, IP or user agent.
+	Q string
+}
+
 // AuditRepository keeps the security events.
 type AuditRepository interface {
 	Record(ctx context.Context, e AuditEvent) error
-	// ListAudit returns the newest events, at most limit, older than before (an event ID, "" for the newest).
-	ListAudit(ctx context.Context, before string, limit int) ([]AuditEvent, error)
+	// ListAudit returns the newest events f matches, at most limit, older than before (an event ID, "" for the newest).
+	ListAudit(ctx context.Context, f AuditFilter, before string, limit int) ([]AuditEvent, error)
 	// Failures counts email's events of kind since since, from net only unless net is "", back to its last sign-in,
 	// password reset or password change (back to its last sign-in only for AuditMFAFailed: a new password doesn't
 	// clear wrong codes).

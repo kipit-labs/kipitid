@@ -21,9 +21,11 @@ type fakeRepos struct {
 	invites  map[string]domain.Invite
 	resets   map[string]domain.PasswordReset
 	audit    []domain.AuditEvent
-	mfa      fakeMFA
-	ext      fakeExternal
-	n        int
+	// filter is the last one ListAudit was asked for.
+	filter domain.AuditFilter
+	mfa    fakeMFA
+	ext    fakeExternal
+	n      int
 	// fail makes the named method fail, to test storage errors.
 	fail map[string]bool
 }
@@ -353,7 +355,12 @@ func (f *fakeRepos) Record(_ context.Context, e domain.AuditEvent) error {
 	return nil
 }
 
-func (f *fakeRepos) ListAudit(_ context.Context, before string, limit int) ([]domain.AuditEvent, error) {
+// ListAudit keeps filter for the test to check, and leaves its matching to the SQLite store's tests.
+func (f *fakeRepos) ListAudit(_ context.Context, filter domain.AuditFilter, before string, limit int) ([]domain.AuditEvent, error) {
+	f.filter = filter
+	if err := f.err("ListAudit"); err != nil {
+		return nil, err
+	}
 	var out []domain.AuditEvent
 	for _, e := range slices.Backward(f.audit) {
 		if (before == "" || e.ID < before) && len(out) < limit {

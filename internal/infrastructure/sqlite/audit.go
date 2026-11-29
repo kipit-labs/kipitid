@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -18,11 +19,39 @@ func (s *Store) Record(ctx context.Context, e domain.AuditEvent) error {
 	return mapErr(err)
 }
 
-func (s *Store) ListAudit(ctx context.Context, before string, limit int) ([]domain.AuditEvent, error) {
+// likeEscape makes text match itself in a LIKE pattern with ESCAPE '\'.
+var likeEscape = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
+
+func (s *Store) ListAudit(ctx context.Context, f domain.AuditFilter, before string, limit int) ([]domain.AuditEvent, error) {
 	var rows []auditRow
 	q := s.db.NewSelect().Model(&rows).Order("id DESC").Limit(limit)
 	if before != "" {
 		q = q.Where("id < ?", before)
+	}
+	if len(f.Kinds) > 0 {
+		q = q.Where("kind IN (?)", bun.List(f.Kinds))
+	}
+	if f.Email != "" {
+		q = q.Where("email = ? COLLATE NOCASE", f.Email)
+	}
+	if f.Actor != "" {
+		q = q.Where("actor = ? COLLATE NOCASE", f.Actor)
+	}
+	if f.Net != "" {
+		q = q.Where("net = ?", f.Net)
+	}
+	if !f.From.IsZero() {
+		q = q.Where("at >= ?", ts(f.From))
+	}
+	if !f.To.IsZero() {
+		q = q.Where("at <= ?", ts(f.To))
+	}
+	if f.Q != "" {
+		// shortcut: LIKE '%…%' reads every row the other filters leave, a full scan that grows with the log; move to
+		// FTS5, or keep the log for a set time, when it gets big.
+		like := "%" + likeEscape.Replace(f.Q) + "%"
+		q = q.Where(`(email LIKE ?0 ESCAPE '\' OR actor LIKE ?0 ESCAPE '\' OR detail LIKE ?0 ESCAPE '\' OR ip LIKE ?0 ESCAPE '\'
+			OR user_agent LIKE ?0 ESCAPE '\')`, like)
 	}
 	err := q.Scan(ctx)
 	out := make([]domain.AuditEvent, len(rows))

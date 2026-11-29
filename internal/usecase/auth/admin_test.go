@@ -162,26 +162,6 @@ func TestGroupsAndUsers(t *testing.T) {
 	}
 }
 
-func TestAudit(t *testing.T) {
-	e := newEnv(t, false, Options{})
-	admin := e.admin(t)
-	ana, _ := e.member(t, admin, "ana@b.c", "Ana")
-	_, err := e.svc.Audit(ctx, ana, "")
-	is(t, "member", err, ErrNotAdmin)
-	for range AuditPage + 5 {
-		_, _, _ = e.svc.Login(ctx, "x@b.c", "wrong password", "")
-		e.clock.advance(lockWindow)
-	}
-	page, err := e.svc.Audit(ctx, admin, "")
-	if err != nil || len(page) != AuditPage || page[0].Kind != domain.AuditSignInFailed {
-		t.Fatalf("page = %d, %v", len(page), err)
-	}
-	rest, _ := e.svc.Audit(ctx, admin, page[len(page)-1].ID)
-	if len(rest) != 8 || rest[7].Kind != domain.AuditSetup { // 5 failures, Ana's invite made and accepted, setup
-		t.Errorf("rest = %+v", rest)
-	}
-}
-
 // Every change to who is in is logged: sign-ups, invites made, revoked and accepted, devices signed out.
 func TestAuditedEvents(t *testing.T) {
 	e := newEnv(t, false, Options{Registration: true})

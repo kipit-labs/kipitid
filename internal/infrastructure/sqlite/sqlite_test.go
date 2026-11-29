@@ -352,14 +352,14 @@ func TestAudit(t *testing.T) {
 			t.Errorf("Failures(%s, %s, %q, %v) = %d, %v, want %d", c.kind, c.email, c.net, c.since, n, err, c.want)
 		}
 	}
-	page, err := s.ListAudit(ctx, "", 5)
+	page, err := s.ListAudit(ctx, domain.AuditFilter{}, "", 5)
 	if err != nil || len(page) != 5 || page[0].Kind != domain.AuditBanned || page[0].Detail != "spam" || page[0].Actor != "a@b.c" {
 		t.Fatalf("page = %+v, %v", page, err)
 	}
 	if page[4].IP != "192.0.2.1" || page[4].UserAgent != "UA" || !page[4].At.Equal(ts(at(30))) {
 		t.Errorf("event = %+v", page[4])
 	}
-	rest, _ := s.ListAudit(ctx, page[4].ID, 5)
+	rest, _ := s.ListAudit(ctx, domain.AuditFilter{}, page[4].ID, 5)
 	if len(rest) != 3 || rest[2].Kind != domain.AuditSignInFailed {
 		t.Errorf("rest = %+v", rest)
 	}

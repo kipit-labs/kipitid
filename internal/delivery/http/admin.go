@@ -2,6 +2,8 @@ package http
 
 import (
 	"net/http"
+
+	"github.com/kipit-labs/kipitid/internal/usecase/auth"
 )
 
 func (a *API) users(w http.ResponseWriter, r *http.Request) {
@@ -64,8 +66,11 @@ func (a *API) deleteInvite(w http.ResponseWriter, r *http.Request) {
 	noContent(a, w, a.auth.DeleteInvite(r.Context(), user(r), r.PathValue("id")))
 }
 
-// audit is a page of the security events, newest first; ?before= an event ID continues it.
+// audit is a page of the security events, newest first, filtered by the query (see auth.AuditQuery); ?before= an
+// event ID continues it.
 func (a *API) audit(w http.ResponseWriter, r *http.Request) {
-	evs, err := a.auth.Audit(r.Context(), user(r), r.URL.Query().Get("before"))
+	q := r.URL.Query()
+	evs, err := a.auth.Audit(r.Context(), user(r), auth.AuditQuery{Kinds: q.Get("kind"), Email: q.Get("email"), Actor: q.Get("actor"),
+		IP: q.Get("ip"), From: q.Get("from"), To: q.Get("to"), Q: q.Get("q"), Before: q.Get("before")})
 	reply(a, w, http.StatusOK, evs, err)
 }
