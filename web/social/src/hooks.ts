@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { request } from "./api.js";
-import { useSocial } from "./context.js";
+import { useRequest, useSocial } from "./context.js";
 import type { Comment, Connections, Profile, RelationReply } from "./types.gen.js";
 
 // Everything under one prefix: a friendship change can alter any of it.
@@ -18,18 +17,20 @@ const meta = { error: false } as const;
 /** The viewer's friends and pending requests. */
 export function useConnections() {
   const { apiBase } = useSocial();
+  const request = useRequest();
   return useQuery({
     queryKey: socialKeys.connections(),
-    queryFn: () => request<Connections>(`${apiBase}/connections`),
+    queryFn: () => request<Connections>(`${apiBase}/connections`, {}),
   });
 }
 
 /** A person as the viewer sees them; idle while id is undefined. */
 export function useProfile(id: string | undefined) {
   const { apiBase } = useSocial();
+  const request = useRequest();
   return useQuery({
     queryKey: socialKeys.profile(id ?? ""),
-    queryFn: () => request<Profile>(`${apiBase}/people/${encodeURIComponent(id!)}`),
+    queryFn: () => request<Profile>(`${apiBase}/people/${encodeURIComponent(id!)}`, {}),
     enabled: !!id,
   });
 }
@@ -49,11 +50,13 @@ function useFriendMutation<T>(fn: (url: string) => Promise<T>) {
 
 /** Sends a friend request, or accepts theirs; resolves to the new relation. */
 export function useAddFriend() {
+  const request = useRequest();
   return useFriendMutation((url) => request<RelationReply>(url, { method: "PUT" }).then((r) => r.relation));
 }
 
 /** Unfriends, cancels a sent request or declines a received one. */
 export function useRemoveFriend() {
+  const request = useRequest();
   return useFriendMutation((url) => request<void>(url, { method: "DELETE" }));
 }
 
@@ -72,21 +75,25 @@ function useItemMutation<V, T>(path: string, type: "kudos" | "comment", fn: (v: 
 
 /** Gives (true) or takes back (false) the viewer's kudos on the item at path, e.g. "/api/hikes/42". */
 export function useKudos(path: string) {
+  const request = useRequest();
   return useItemMutation(path, "kudos", (on: boolean) => request<void>(`${path}/kudos`, { method: on ? "PUT" : "DELETE" }));
 }
 
 /** The comments on the item at path, oldest first. */
 export function useComments(path: string) {
-  return useQuery({ queryKey: socialKeys.comments(path), queryFn: () => request<Comment[]>(`${path}/comments`) });
+  const request = useRequest();
+  return useQuery({ queryKey: socialKeys.comments(path), queryFn: () => request<Comment[]>(`${path}/comments`, {}) });
 }
 
 export function usePostComment(path: string) {
+  const request = useRequest();
   return useItemMutation(path, "comment", (body: string) =>
     request<Comment>(`${path}/comments`, { method: "POST", body: JSON.stringify({ body }) }),
   );
 }
 
 export function useDeleteComment(path: string) {
+  const request = useRequest();
   return useItemMutation(path, "comment", (commentId: string) =>
     request<void>(`${path}/comments/${encodeURIComponent(commentId)}`, { method: "DELETE" }),
   );

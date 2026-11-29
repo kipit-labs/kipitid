@@ -24,6 +24,13 @@ describe("ConnectionsList", () => {
     expect(navigate).toHaveBeenCalledWith("/u/bo");
   });
 
+  it("names people with the app's displayName", async () => {
+    mockApi({ "GET /api/social/connections": { json: { friends: [{ id: "cy", name: "" }], incoming: [], outgoing: [] } } });
+    renderSocial(<ConnectionsList />, { displayName: (p) => p.name || "Unnamed hiker" });
+    const friends = await screen.findByRole("list", { name: "1 friend" });
+    expect(within(friends).getByRole("link", { name: /Unnamed hiker/ })).toHaveAttribute("href", "/u/cy");
+  });
+
   it("says when there are no friends, and hides empty request lists", async () => {
     mockApi({ "GET /api/social/connections": { json: { friends: [], incoming: [], outgoing: [] } } });
     renderSocial(<ConnectionsList />, {}, "fr");
