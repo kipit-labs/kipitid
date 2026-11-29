@@ -1,0 +1,9 @@
+.git
+**/node_modules
+web/app/dist
+web/app/e2e-data
+web/app/test-results
+web/app/playwright-report
+bin
+data
+.env
