@@ -252,6 +252,32 @@ func TestLoginLimiterSurvivesSuccess(t *testing.T) {
 		http.StatusTooManyRequests, "too_many_attempts")
 }
 
+// Sign-in gives the browser a device cookie, which lets it through the lock that failures from many networks put on
+// an email: the owner isn't locked out of their own browser.
+func TestDeviceCookie(t *testing.T) {
+	a := newAPI(t, config.Config{}, nil)
+	w := do(a, req{method: "POST", path: "/api/auth/setup", body: `{"setupToken":"setup","email":"admin@b.c","password":"` + pw + `"}`})
+	var device *http.Cookie
+	for _, c := range w.Result().Cookies() {
+		if c.Name == deviceCookie {
+			device = c
+		}
+	}
+	if device == nil || !device.HttpOnly || device.SameSite != http.SameSiteLaxMode || device.MaxAge != int(auth.DeviceTTL.Seconds()) {
+		t.Fatalf("device cookie = %+v", device)
+	}
+	for i := range 20 {
+		w := do(a, req{method: "POST", path: "/api/auth/login", remote: fmt.Sprintf("203.0.113.%d:1234", i+1),
+			body: `{"email":"admin@b.c","password":"wrong password"}`})
+		want(t, fmt.Sprint("failure ", i), w, http.StatusUnauthorized, "invalid_credentials")
+	}
+	ok := `{"email":"admin@b.c","password":"` + pw + `"}`
+	want(t, "another browser", do(a, req{method: "POST", path: "/api/auth/login", body: ok}), http.StatusTooManyRequests, "account_locked")
+	if w := do(a, req{method: "POST", path: "/api/auth/login", body: ok, header: map[string]string{"Cookie": device.Name + "=" + device.Value}}); w.Code != http.StatusOK {
+		t.Errorf("known device: %d %s", w.Code, w.Body)
+	}
+}
+
 // An IPv6 subscriber holds a whole /64: its addresses share one count.
 func TestLoginLimiterIPv6Network(t *testing.T) {
 	a := newAPI(t, config.Config{}, nil)

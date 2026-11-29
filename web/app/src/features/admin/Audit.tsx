@@ -4,9 +4,12 @@ import { Button } from "@kipit-labs/kipitidy/button";
 import { Loading } from "@kipit-labs/kipitidy/loading";
 import { Section } from "@kipit-labs/kipitidy/section";
 
-import { api, type AuditEvent } from "@/lib/api";
+import { api, type AuditEvent, type AuditKind } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { describeUserAgent } from "@/features/account/userAgent";
+
+/** Events shown in red: failures, locks, bans. */
+const alarming = new Set<AuditKind>(["sign_in_failed", "password_check_failed", "locked", "banned"]);
 
 /** The server's page size: a shorter page is the last. */
 const PAGE = 100;
@@ -30,7 +33,7 @@ export function AdminAudit() {
           {events.map((e) => (
             <li key={e.id} className="py-2 first:pt-0 last:pb-0">
               <p className="text-sm">
-                <span className={e.kind === "sign_in_failed" || e.kind === "banned" ? "font-medium text-destructive" : "font-medium"}>
+                <span className={alarming.has(e.kind) ? "font-medium text-destructive" : "font-medium"}>
                   {t(`audit.kinds.${e.kind}`)}
                 </span>{" "}
                 {e.email}

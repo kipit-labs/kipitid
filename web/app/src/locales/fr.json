@@ -1,7 +1,16 @@
 {
-  "common": { "cancel": "Annuler", "retry": "Réessayer" },
-  "nav": { "label": "Pages", "account": "Compte", "admin": "Admin" },
-  "time": { "justNow": "à l'instant" },
+  "common": {
+    "cancel": "Annuler",
+    "retry": "Réessayer"
+  },
+  "nav": {
+    "label": "Pages",
+    "account": "Compte",
+    "admin": "Admin"
+  },
+  "time": {
+    "justNow": "à l'instant"
+  },
   "auth": {
     "name": "Nom",
     "email": "E-mail",
@@ -139,7 +148,9 @@
       "unbanned": "Bannissement levé",
       "group_added": "Ajouté au groupe",
       "group_removed": "Retiré du groupe",
-      "account_deleted": "Compte supprimé"
+      "account_deleted": "Compte supprimé",
+      "locked": "Bloqué",
+      "password_check_failed": "Mot de passe actuel faux"
     }
   },
   "errors": {

@@ -252,9 +252,10 @@ func TestAudit(t *testing.T) {
 		{Kind: domain.AuditSignInFailed, Email: "a@b.c", At: at(0)},
 		{Kind: domain.AuditSignInFailed, Email: "a@b.c", At: at(10)},
 		{Kind: domain.AuditSignIn, Email: "a@b.c", At: at(20)},
-		{Kind: domain.AuditSignInFailed, Email: "a@b.c", At: at(30), IP: "192.0.2.1", UserAgent: "UA"},
-		{Kind: domain.AuditSignInFailed, Email: "a@b.c", At: at(40)},
+		{Kind: domain.AuditSignInFailed, Email: "a@b.c", At: at(30), IP: "192.0.2.1", Net: "192.0.2.1", UserAgent: "UA"},
+		{Kind: domain.AuditSignInFailed, Email: "a@b.c", At: at(40), IP: "2001:db8::1", Net: "2001:db8::/64"},
 		{Kind: domain.AuditSignInFailed, Email: "b@b.c", At: at(40)},
+		{Kind: domain.AuditPasswordCheckFailed, Email: "a@b.c", At: at(45)},
 		{Kind: domain.AuditBanned, Email: "b@b.c", Actor: "a@b.c", Detail: "spam", At: at(50)},
 	}
 	for _, e := range events {
@@ -263,27 +264,32 @@ func TestAudit(t *testing.T) {
 		}
 	}
 	for _, c := range []struct {
-		email string
-		since time.Time
-		want  int
+		kind       domain.AuditKind
+		email, net string
+		since      time.Time
+		want       int
 	}{
-		{"a@b.c", at(-1), 2}, // back to the sign-in only
-		{"a@b.c", at(35), 1},
-		{"b@b.c", at(-1), 1},
-		{"c@b.c", at(-1), 0},
+		{domain.AuditSignInFailed, "a@b.c", "", at(-1), 2}, // back to the sign-in only
+		{domain.AuditSignInFailed, "a@b.c", "", at(35), 1},
+		{domain.AuditSignInFailed, "a@b.c", "192.0.2.1", at(-1), 1},
+		{domain.AuditSignInFailed, "a@b.c", "2001:db8::/64", at(-1), 1},
+		{domain.AuditSignInFailed, "a@b.c", "198.51.100.1", at(-1), 0},
+		{domain.AuditPasswordCheckFailed, "a@b.c", "", at(-1), 1},
+		{domain.AuditSignInFailed, "b@b.c", "", at(-1), 1},
+		{domain.AuditSignInFailed, "c@b.c", "", at(-1), 0},
 	} {
-		if n, err := s.FailedSignIns(ctx, c.email, c.since); err != nil || n != c.want {
-			t.Errorf("FailedSignIns(%s, %v) = %d, %v, want %d", c.email, c.since, n, err, c.want)
+		if n, err := s.Failures(ctx, c.kind, c.email, c.net, c.since); err != nil || n != c.want {
+			t.Errorf("Failures(%s, %s, %q, %v) = %d, %v, want %d", c.kind, c.email, c.net, c.since, n, err, c.want)
 		}
 	}
-	page, err := s.ListAudit(ctx, "", 4)
-	if err != nil || len(page) != 4 || page[0].Kind != domain.AuditBanned || page[0].Detail != "spam" || page[0].Actor != "a@b.c" {
+	page, err := s.ListAudit(ctx, "", 5)
+	if err != nil || len(page) != 5 || page[0].Kind != domain.AuditBanned || page[0].Detail != "spam" || page[0].Actor != "a@b.c" {
 		t.Fatalf("page = %+v, %v", page, err)
 	}
-	if page[3].IP != "192.0.2.1" || page[3].UserAgent != "UA" || !page[3].At.Equal(ts(at(30))) {
-		t.Errorf("event = %+v", page[3])
+	if page[4].IP != "192.0.2.1" || page[4].UserAgent != "UA" || !page[4].At.Equal(ts(at(30))) {
+		t.Errorf("event = %+v", page[4])
 	}
-	rest, _ := s.ListAudit(ctx, page[3].ID, 4)
+	rest, _ := s.ListAudit(ctx, page[4].ID, 5)
 	if len(rest) != 3 || rest[2].Kind != domain.AuditSignInFailed {
 		t.Errorf("rest = %+v", rest)
 	}

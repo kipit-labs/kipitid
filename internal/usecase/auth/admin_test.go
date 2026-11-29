@@ -78,12 +78,12 @@ func TestBan(t *testing.T) {
 	}
 	_, _, err := e.svc.Authenticate(ctx, token)
 	is(t, "signed out", err, ErrSignedOut)
-	_, _, err = e.svc.Login(ctx, "ana@b.c", pw)
+	_, _, err = e.svc.Login(ctx, "ana@b.c", pw, "")
 	var ce *domain.Error
 	if !errors.As(err, &ce) || ce.Code != "banned" || ce.Params["reason"] != "spam" {
 		t.Fatalf("banned sign-in: %v", err)
 	}
-	_, _, err = e.svc.Login(ctx, "ana@b.c", "wrong password")
+	_, _, err = e.svc.Login(ctx, "ana@b.c", "wrong password", "")
 	is(t, "the reason needs the password", err, ErrWrongCredentials)
 	is(t, "make a banned user admin", e.svc.SetGroup(ctx, admin, ana.ID, domain.GroupAdmin, true), ErrBannedUser)
 	if err := e.svc.Unban(ctx, ana, ana.ID); !errors.Is(err, ErrNotAdmin) {
@@ -92,7 +92,7 @@ func TestBan(t *testing.T) {
 	if err := e.svc.Unban(ctx, admin, ana.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := e.svc.Login(ctx, "ana@b.c", pw); err != nil {
+	if _, _, err := e.svc.Login(ctx, "ana@b.c", pw, ""); err != nil {
 		t.Errorf("after unban: %v", err)
 	}
 	is(t, "unban unknown", e.svc.Unban(ctx, admin, "nope"), domain.ErrNotFound)
@@ -149,7 +149,7 @@ func TestAudit(t *testing.T) {
 	_, err := e.svc.Audit(ctx, ana, "")
 	is(t, "member", err, ErrNotAdmin)
 	for range AuditPage + 5 {
-		_, _, _ = e.svc.Login(ctx, "x@b.c", "wrong password")
+		_, _, _ = e.svc.Login(ctx, "x@b.c", "wrong password", "")
 		e.clock.advance(lockWindow)
 	}
 	page, err := e.svc.Audit(ctx, admin, "")

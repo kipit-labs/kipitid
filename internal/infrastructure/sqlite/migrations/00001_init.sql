@@ -62,6 +62,8 @@ CREATE TABLE audit_events (
     email      TEXT NOT NULL DEFAULT '',
     actor      TEXT NOT NULL DEFAULT '',
     ip         TEXT NOT NULL DEFAULT '',
+    -- The IP, or an IPv6 address's /64: the sign-in lock counts by email and net.
+    net        TEXT NOT NULL DEFAULT '',
     user_agent TEXT NOT NULL DEFAULT '',
     detail     TEXT NOT NULL DEFAULT ''
 ) STRICT;

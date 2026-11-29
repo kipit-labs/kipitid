@@ -310,18 +310,18 @@ func (f *fakeRepos) ListAudit(_ context.Context, before string, limit int) ([]do
 	return out, nil
 }
 
-func (f *fakeRepos) FailedSignIns(_ context.Context, email string, since time.Time) (int, error) {
+func (f *fakeRepos) Failures(_ context.Context, kind domain.AuditKind, email, net string, since time.Time) (int, error) {
 	n := 0
 	for _, e := range f.audit {
 		switch {
 		case e.Email != email:
 		case e.Kind == domain.AuditSignIn || e.Kind == domain.AuditPasswordReset || e.Kind == domain.AuditPasswordChanged:
 			n = 0
-		case e.Kind == domain.AuditSignInFailed && e.At.After(since):
+		case e.Kind == kind && e.At.After(since) && (net == "" || e.Net == net):
 			n++
 		}
 	}
-	return n, f.err("FailedSignIns")
+	return n, f.err("Failures")
 }
 
 // kinds lists the audit kinds recorded, oldest first.

@@ -3,6 +3,7 @@ package http
 import (
 	"net/http"
 
+	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/usecase/auth"
 )
 
@@ -22,7 +23,7 @@ func (a *API) setup(w http.ResponseWriter, r *http.Request) {
 		credentials
 		SetupToken string `json:"setupToken"`
 	}
-	a.limited(w, r, &b, func() (any, string, error) {
+	a.limited(w, r, &b, func() (domain.User, string, error) {
 		return a.auth.Setup(r.Context(), b.SetupToken, b.Email, b.Name, b.Password)
 	}, http.StatusCreated)
 }
@@ -32,14 +33,14 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 		Email    string `json:"email"`
 		Password string `json:"password"`
 	}
-	a.limited(w, r, &b, func() (any, string, error) {
-		return a.auth.Login(r.Context(), b.Email, b.Password)
+	a.limited(w, r, &b, func() (domain.User, string, error) {
+		return a.auth.Login(r.Context(), b.Email, b.Password, cookie(r, deviceCookie))
 	}, http.StatusOK)
 }
 
 func (a *API) register(w http.ResponseWriter, r *http.Request) {
 	var b credentials
-	a.limited(w, r, &b, func() (any, string, error) {
+	a.limited(w, r, &b, func() (domain.User, string, error) {
 		return a.auth.Register(r.Context(), b.Email, b.Name, b.Password)
 	}, http.StatusCreated)
 }
@@ -50,7 +51,7 @@ func (a *API) acceptInvite(w http.ResponseWriter, r *http.Request) {
 		Name     string `json:"name"`
 		Password string `json:"password"`
 	}
-	a.limited(w, r, &b, func() (any, string, error) {
+	a.limited(w, r, &b, func() (domain.User, string, error) {
 		return a.auth.AcceptInvite(r.Context(), b.Token, b.Name, b.Password)
 	}, http.StatusCreated)
 }
@@ -85,7 +86,7 @@ func (a *API) resetPassword(w http.ResponseWriter, r *http.Request) {
 		Token    string `json:"token"`
 		Password string `json:"password"`
 	}
-	a.limited(w, r, &b, func() (any, string, error) {
+	a.limited(w, r, &b, func() (domain.User, string, error) {
 		return a.auth.ResetPassword(r.Context(), b.Token, b.Password)
 	}, http.StatusOK)
 }

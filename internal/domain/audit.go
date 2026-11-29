@@ -21,11 +21,16 @@ const (
 	AuditGroupAdded      AuditKind = "group_added"
 	AuditGroupRemoved    AuditKind = "group_removed"
 	AuditAccountDeleted  AuditKind = "account_deleted"
+	// AuditLocked is a sign-in or password check refused by a lock, the right password or not.
+	AuditLocked AuditKind = "locked"
+	// AuditPasswordCheckFailed is a wrong current password, to change the password or delete the account.
+	AuditPasswordCheckFailed AuditKind = "password_check_failed"
 )
 
 // AuditKinds is every kind, for the test that each has a label.
 var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPasswordChanged, AuditPasswordReset,
-	AuditPasswordLink, AuditBanned, AuditUnbanned, AuditGroupAdded, AuditGroupRemoved, AuditAccountDeleted}
+	AuditPasswordLink, AuditBanned, AuditUnbanned, AuditGroupAdded, AuditGroupRemoved, AuditAccountDeleted, AuditLocked,
+	AuditPasswordCheckFailed}
 
 // AuditEvent is one security event. Emails are copied in, so the log outlives the accounts.
 type AuditEvent struct {
@@ -33,9 +38,11 @@ type AuditEvent struct {
 	At   time.Time `json:"at"`
 	Kind AuditKind `json:"kind"`
 	// Email is whose account it is about (as typed, for a failed sign-in); Actor the admin's who did it, if not them.
-	Email     string `json:"email"`
-	Actor     string `json:"actor,omitempty"`
-	IP        string `json:"ip"`
+	Email string `json:"email"`
+	Actor string `json:"actor,omitempty"`
+	IP    string `json:"ip"`
+	// Net is NetOf(IP), what the sign-in lock counts by.
+	Net       string `json:"-"`
 	UserAgent string `json:"userAgent"`
 	// Detail is the ban reason, or the group.
 	Detail string `json:"detail,omitempty"`
@@ -46,8 +53,9 @@ type AuditRepository interface {
 	Record(ctx context.Context, e AuditEvent) error
 	// ListAudit returns the newest events, at most limit, older than before (an event ID, "" for the newest).
 	ListAudit(ctx context.Context, before string, limit int) ([]AuditEvent, error)
-	// FailedSignIns counts the failed sign-ins on email since since, back to its last sign-in or password reset.
-	FailedSignIns(ctx context.Context, email string, since time.Time) (int, error)
+	// Failures counts email's events of kind since since, from net only unless net is "", back to its last sign-in,
+	// password reset or password change.
+	Failures(ctx context.Context, kind AuditKind, email, net string, since time.Time) (int, error)
 }
 
 // NetOf is the network failures from ip count against: an IPv4 address itself, or an IPv6 address's /64, which one

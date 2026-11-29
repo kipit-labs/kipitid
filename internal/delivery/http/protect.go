@@ -11,7 +11,11 @@ import (
 	"github.com/kipit-labs/kipitid/internal/usecase/auth"
 )
 
-const sessionCookie = "kipitid_session"
+const (
+	sessionCookie = "kipitid_session"
+	// deviceCookie marks a browser its user signed in on (auth.DeviceToken); it outlives sign-out.
+	deviceCookie = "kipitid_device"
+)
 
 // publicRoutes are reachable without a session.
 var publicRoutes = map[string]bool{
@@ -85,8 +89,10 @@ func sameOrigin(r *http.Request) bool {
 	return err == nil && u.Host == r.Host
 }
 
-func sessionToken(r *http.Request) string {
-	c, err := r.Cookie(sessionCookie)
+func sessionToken(r *http.Request) string { return cookie(r, sessionCookie) }
+
+func cookie(r *http.Request, name string) string {
+	c, err := r.Cookie(name)
 	if err != nil {
 		return ""
 	}
@@ -96,9 +102,13 @@ func sessionToken(r *http.Request) string {
 // setSessionCookie is HttpOnly (scripts never see it), Secure behind HTTPS, and SameSite=Lax: sent when an app
 // sends the browser here, never on another site's requests.
 func (a *API) setSessionCookie(w http.ResponseWriter, token string, maxAge int) {
+	a.setCookie(w, sessionCookie, token, maxAge)
+}
+
+func (a *API) setCookie(w http.ResponseWriter, name, value string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookie,
-		Value:    token,
+		Name:     name,
+		Value:    value,
 		Path:     "/",
 		MaxAge:   maxAge,
 		HttpOnly: true,
@@ -107,9 +117,9 @@ func (a *API) setSessionCookie(w http.ResponseWriter, token string, maxAge int) 
 	})
 }
 
-// limited runs a credential check under the per-IP failure limiter: check returns the session token to set, and
-// its failures count against the IP.
-func (a *API) limited(w http.ResponseWriter, r *http.Request, body any, check func() (any, string, error), status int) {
+// limited runs a credential check under the per-IP failure limiter: check returns the user signed in and the session
+// token to set, and its failures count against the IP. The browser becomes one of the user's known devices.
+func (a *API) limited(w http.ResponseWriter, r *http.Request, body any, check func() (domain.User, string, error), status int) {
 	ip := clientNet(r)
 	if !a.limiter.allow(r.Context(), ip) {
 		tooMany(w)
@@ -126,6 +136,7 @@ func (a *API) limited(w http.ResponseWriter, r *http.Request, body any, check fu
 	}
 	a.limiter.pass(r.Context(), ip)
 	a.setSessionCookie(w, token, int(auth.SessionTTL.Seconds()))
+	a.setCookie(w, deviceCookie, a.auth.DeviceToken(v.ID), int(auth.DeviceTTL.Seconds()))
 	writeJSON(w, status, v)
 }
 
