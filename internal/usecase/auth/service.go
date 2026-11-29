@@ -65,6 +65,9 @@ type Service struct {
 	ceremonies *expiring[ceremony]
 	pending    *expiring[pendingSignIn]
 	totpSetups *expiring[string]
+	// verifying counts the second-factor checks under way, by user ID (verify).
+	verifyMu  sync.Mutex
+	verifying map[string]int
 	// bg runs what a request starts but doesn't wait for: emails.
 	bg sync.WaitGroup
 }
@@ -89,6 +92,7 @@ func NewService(repos Repos, hasher domain.PasswordHasher, mailer domain.Mailer,
 	}
 	clock := func() time.Time { return s.now() }
 	s.ceremonies, s.pending, s.totpSetups = newExpiring[ceremony](clock), newExpiring[pendingSignIn](clock), newExpiring[string](clock)
+	s.verifying = map[string]int{}
 	return s
 }
 
