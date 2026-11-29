@@ -1,7 +1,16 @@
 {
-  "common": { "cancel": "Cancel", "retry": "Try again" },
-  "nav": { "label": "Pages", "account": "Account", "admin": "Admin" },
-  "time": { "justNow": "just now" },
+  "common": {
+    "cancel": "Cancel",
+    "retry": "Try again"
+  },
+  "nav": {
+    "label": "Pages",
+    "account": "Account",
+    "admin": "Admin"
+  },
+  "time": {
+    "justNow": "just now"
+  },
   "auth": {
     "name": "Name",
     "email": "Email",
@@ -139,7 +148,9 @@
       "unbanned": "Ban lifted",
       "group_added": "Added to group",
       "group_removed": "Removed from group",
-      "account_deleted": "Account deleted"
+      "account_deleted": "Account deleted",
+      "locked": "Locked out",
+      "password_check_failed": "Wrong current password"
     }
   },
   "errors": {

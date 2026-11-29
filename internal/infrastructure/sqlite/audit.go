@@ -10,7 +10,7 @@ import (
 
 // shortcut: events are kept forever; prune old ones (keeping the lockout window) if the table grows too big.
 func (s *Store) Record(ctx context.Context, e domain.AuditEvent) error {
-	row := auditRow{ID: ids.New(), At: ts(e.At), Kind: e.Kind, Email: e.Email, Actor: e.Actor, IP: e.IP,
+	row := auditRow{ID: ids.New(), At: ts(e.At), Kind: e.Kind, Email: e.Email, Actor: e.Actor, IP: e.IP, Net: e.Net,
 		UserAgent: e.UserAgent, Detail: e.Detail}
 	_, err := s.db.NewInsert().Model(&row).Exec(ctx)
 	return mapErr(err)
@@ -30,11 +30,14 @@ func (s *Store) ListAudit(ctx context.Context, before string, limit int) ([]doma
 	return out, mapErr(err)
 }
 
-func (s *Store) FailedSignIns(ctx context.Context, email string, since time.Time) (int, error) {
-	n, err := s.db.NewSelect().Model((*auditRow)(nil)).
-		Where("email = ? AND kind = ? AND at > ?", email, domain.AuditSignInFailed, ts(since)).
+func (s *Store) Failures(ctx context.Context, kind domain.AuditKind, email, net string, since time.Time) (int, error) {
+	q := s.db.NewSelect().Model((*auditRow)(nil)).
+		Where("email = ? AND kind = ? AND at > ?", email, kind, ts(since)).
 		Where("at > COALESCE((SELECT max(at) FROM audit_events WHERE email = ? AND kind IN (?, ?, ?)), '')",
-			email, domain.AuditSignIn, domain.AuditPasswordReset, domain.AuditPasswordChanged).
-		Count(ctx)
+			email, domain.AuditSignIn, domain.AuditPasswordReset, domain.AuditPasswordChanged)
+	if net != "" {
+		q = q.Where("net = ?", net)
+	}
+	n, err := q.Count(ctx)
 	return n, mapErr(err)
 }

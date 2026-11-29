@@ -35,6 +35,8 @@ type Options struct {
 	AppURL string
 	// Registration lets anyone sign up once the admin exists, else only invites do.
 	Registration bool
+	// DeviceKey signs the device cookies (DeviceToken); a random one when empty, so devices are forgotten on restart.
+	DeviceKey []byte
 }
 
 // Service signs people up and in: the first admin, invites, sessions, passwords, and each user's own settings.
@@ -56,6 +58,10 @@ type Service struct {
 // NewService builds the service; mailer is nil when no mail server is set.
 func NewService(repos Repos, hasher domain.PasswordHasher, mailer domain.Mailer, opts Options, log *slog.Logger) *Service {
 	opts.AppURL = strings.TrimRight(opts.AppURL, "/")
+	if len(opts.DeviceKey) == 0 {
+		opts.DeviceKey = make([]byte, 32)
+		_, _ = rand.Read(opts.DeviceKey)
+	}
 	return &Service{repos: repos, hasher: hasher, mailer: mailer, opts: opts, log: log, now: time.Now,
 		dummyHash: sync.OnceValue(func() string {
 			hash, _ := hasher.Hash("kipitid-dummy-password")
@@ -71,15 +77,25 @@ const (
 	AdminResetTTL = 24 * time.Hour
 	// resetCooldown is the least time between two reset emails to one account, so the form can't flood an inbox.
 	resetCooldown = time.Minute
-	// maxFailures wrong passwords within lockWindow lock the account until the window has passed.
+	// maxFailures wrong passwords within lockWindow lock an email from one network (domain.NetOf), and the current
+	// password checks of an account, until the window has passed.
 	maxFailures = 5
 	lockWindow  = 15 * time.Minute
+	// emailFailures wrong passwords within emailWindow, from anywhere, lock an email for every browser but the known
+	// devices of its account (DeviceToken): spraying from many networks slows down, and the owner still gets in.
+	emailFailures = 20
+	emailWindow   = time.Hour
+	// DeviceTTL is how long a browser stays known after a sign-in.
+	DeviceTTL = 180 * 24 * time.Hour
 	// touchInterval is how stale a session's last use gets before a request records it again.
 	touchInterval      = 5 * time.Minute
 	minPasswordLength  = 10
 	maxPasswordBytes   = 72 // bcrypt ignores the rest: refuse rather than truncate
 	maxNameLength      = 80
 	maxUserAgentLength = 512
+	// maxEmailBytes is the longest address SMTP allows; maxDetailBytes holds the longest ban reason.
+	maxEmailBytes  = 254
+	maxDetailBytes = 4 * maxBanReason
 )
 
 type AuthState struct {
@@ -233,7 +249,9 @@ func checkPassword(p string) error {
 // action already happened.
 func (s *Service) record(ctx context.Context, e domain.AuditEvent) {
 	c := domain.ClientFrom(ctx)
-	e.At, e.IP, e.UserAgent = s.now(), c.IP, truncate(c.UserAgent, maxUserAgentLength)
+	e.At, e.IP, e.Net, e.UserAgent = s.now(), truncate(c.IP, 64), truncate(domain.NetOf(c.IP), 64), truncate(c.UserAgent, maxUserAgentLength)
+	// The log is kept: nothing in it grows with what a request sends.
+	e.Email, e.Actor, e.Detail = truncate(e.Email, maxEmailBytes), truncate(e.Actor, maxEmailBytes), truncate(e.Detail, maxDetailBytes)
 	if err := s.repos.Record(context.WithoutCancel(ctx), e); err != nil {
 		s.log.Error("audit", "kind", e.Kind, "err", err)
 	}
@@ -242,6 +260,9 @@ func (s *Service) record(ctx context.Context, e domain.AuditEvent) {
 // normalizeEmail lowercases a bare address ("a@b.c"), refusing anything else.
 func normalizeEmail(email string) (string, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
+	if len(email) > maxEmailBytes {
+		return "", ErrInvalidEmail
+	}
 	if a, err := mail.ParseAddress(email); err != nil || a.Address != email {
 		return "", ErrInvalidEmail
 	}

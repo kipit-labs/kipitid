@@ -2,34 +2,45 @@ package auth
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/ids"
 )
 
-// Login checks an email and password and returns the user and a new session token. After maxFailures wrong
-// passwords within lockWindow the account is locked, whoever asks and from wherever, until the window has passed or
-// the password is reset.
-func (s *Service) Login(ctx context.Context, email, password string) (domain.User, string, error) {
-	email = strings.ToLower(strings.TrimSpace(email))
-	// Counted by email, known or not, so the lock tells nothing of who has an account.
-	n, err := s.repos.FailedSignIns(ctx, email, s.now().Add(-lockWindow))
+// Login checks an email and password and returns the user and a new session token. device is the browser's device
+// cookie (DeviceToken), "" for none. Two locks, counted by email whether it has an account or not, so they tell
+// nothing of who has one: maxFailures wrong passwords from one network lock the email there; emailFailures from
+// anywhere lock it for every browser but the account's known devices. Neither lets anyone lock the owner out of the
+// browsers they use.
+func (s *Service) Login(ctx context.Context, email, password, device string) (domain.User, string, error) {
+	email, err := normalizeEmail(email)
 	if err != nil {
+		return domain.User{}, "", ErrWrongCredentials
+	}
+	net := domain.NetOf(domain.ClientFrom(ctx).IP)
+	if err := s.lock(ctx, domain.AuditSignInFailed, email, net, maxFailures, lockWindow); err != nil {
 		return domain.User{}, "", err
 	}
-	if n >= maxFailures {
-		return domain.User{}, "", ErrLocked
-	}
 	u, err := s.repos.GetUserByEmail(ctx, email)
-	if errors.Is(err, domain.ErrNotFound) {
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return domain.User{}, "", err
+	}
+	if u.ID == "" || !s.knownDevice(device, u.ID) {
+		if err := s.lock(ctx, domain.AuditSignInFailed, email, "", emailFailures, emailWindow); err != nil {
+			return domain.User{}, "", err
+		}
+	}
+	if u.ID == "" {
 		_ = s.hasher.Compare(s.dummyHash(), password)
 		s.record(ctx, domain.AuditEvent{Kind: domain.AuditSignInFailed, Email: email})
 		return domain.User{}, "", ErrWrongCredentials
-	}
-	if err != nil {
-		return domain.User{}, "", err
 	}
 	if s.hasher.Compare(u.PasswordHash, password) != nil {
 		s.record(ctx, domain.AuditEvent{Kind: domain.AuditSignInFailed, Email: email})
@@ -46,6 +57,51 @@ func (s *Service) Login(ctx context.Context, email, password string) (domain.Use
 	}
 	s.record(ctx, domain.AuditEvent{Kind: domain.AuditSignIn, Email: email})
 	return u, token, nil
+}
+
+// lock refuses, and logs, when email has limit failures of kind within window (from net, or anywhere for "").
+func (s *Service) lock(ctx context.Context, kind domain.AuditKind, email, net string, limit int, window time.Duration) error {
+	n, err := s.repos.Failures(ctx, kind, email, net, s.now().Add(-window))
+	if err != nil {
+		return err
+	}
+	if n < limit {
+		return nil
+	}
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditLocked, Email: email})
+	return ErrLocked
+}
+
+// checkCurrentPassword checks the signed-in user's current password, before a change only they may make. Wrong ones are
+// counted on the account, so a stolen session can't guess it.
+func (s *Service) checkCurrentPassword(ctx context.Context, me domain.User, password string) error {
+	if err := s.lock(ctx, domain.AuditPasswordCheckFailed, me.Email, "", maxFailures, lockWindow); err != nil {
+		return err
+	}
+	if s.hasher.Compare(me.PasswordHash, password) != nil {
+		s.record(ctx, domain.AuditEvent{Kind: domain.AuditPasswordCheckFailed, Email: me.Email})
+		return ErrWrongPassword
+	}
+	return nil
+}
+
+// DeviceToken is the device cookie of a browser user userID signed in on: it lets the right password through the
+// per-email lock from that browser, for DeviceTTL. Signed, so it holds no secret and can't be made for another user.
+func (s *Service) DeviceToken(userID string) string {
+	exp := strconv.FormatInt(s.now().Add(DeviceTTL).Unix(), 10)
+	return exp + "." + s.deviceMAC(userID, exp)
+}
+
+func (s *Service) knownDevice(token, userID string) bool {
+	exp, mac, ok := strings.Cut(token, ".")
+	t, err := strconv.ParseInt(exp, 10, 64)
+	return ok && err == nil && s.now().Unix() < t && hmac.Equal([]byte(mac), []byte(s.deviceMAC(userID, exp)))
+}
+
+func (s *Service) deviceMAC(userID, exp string) string {
+	m := hmac.New(sha256.New, s.opts.DeviceKey)
+	m.Write([]byte(userID + "|" + exp))
+	return base64.RawURLEncoding.EncodeToString(m.Sum(nil))
 }
 
 // Authenticate returns the user a session token belongs to, and the session.

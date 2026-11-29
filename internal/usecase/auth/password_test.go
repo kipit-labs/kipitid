@@ -11,8 +11,8 @@ import (
 func TestChangePassword(t *testing.T) {
 	e := newEnv(t, false, Options{})
 	admin := e.admin(t)
-	_, other, _ := e.svc.Login(ctx, "admin@example.com", pw)
-	_, token, _ := e.svc.Login(ctx, "admin@example.com", pw)
+	_, other, _ := e.svc.Login(ctx, "admin@example.com", pw, "")
+	_, token, _ := e.svc.Login(ctx, "admin@example.com", pw, "")
 	_, here, _ := e.svc.Authenticate(ctx, token)
 	is(t, "wrong current", e.svc.ChangePassword(ctx, admin, here, "nope", "new password!"), ErrWrongPassword)
 	is(t, "short", e.svc.ChangePassword(ctx, admin, here, pw, "short"), errPasswordShort)
@@ -24,9 +24,9 @@ func TestChangePassword(t *testing.T) {
 	}
 	_, _, err := e.svc.Authenticate(ctx, other)
 	is(t, "other session", err, ErrSignedOut)
-	_, _, err = e.svc.Login(ctx, "admin@example.com", pw)
+	_, _, err = e.svc.Login(ctx, "admin@example.com", pw, "")
 	is(t, "old password", err, ErrWrongCredentials)
-	if _, _, err := e.svc.Login(ctx, "admin@example.com", "new password!"); err != nil {
+	if _, _, err := e.svc.Login(ctx, "admin@example.com", "new password!", ""); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -42,7 +42,7 @@ func TestRequestPasswordReset(t *testing.T) {
 	if err := e.svc.RequestPasswordReset(ctx, "nobody@example.com"); err != nil || len(e.mailer.sent) != 0 {
 		t.Fatalf("unknown email: %v, sent %v", err, e.mailer.sent)
 	}
-	_, other, _ := e.svc.Login(ctx, "admin@example.com", pw)
+	_, other, _ := e.svc.Login(ctx, "admin@example.com", pw, "")
 	if err := e.svc.RequestPasswordReset(ctx, "Admin@example.com"); err != nil || len(e.mailer.sent) != 1 {
 		t.Fatalf("reset: %v, sent %v", err, e.mailer.sent)
 	}
@@ -94,9 +94,9 @@ func TestResetUnlocks(t *testing.T) {
 	admin := e.admin(t)
 	ana, _ := e.member(t, admin, "ana@b.c", "Ana")
 	for range maxFailures {
-		_, _, _ = e.svc.Login(ctx, "ana@b.c", "wrong password")
+		_, _, _ = e.svc.Login(ctx, "ana@b.c", "wrong password", "")
 	}
-	_, _, err := e.svc.Login(ctx, "ana@b.c", pw)
+	_, _, err := e.svc.Login(ctx, "ana@b.c", pw, "")
 	is(t, "locked", err, ErrLocked)
 	link, emailed, err := e.svc.PasswordLink(ctx, admin, ana.ID, true)
 	if err != nil || emailed {
@@ -105,7 +105,7 @@ func TestResetUnlocks(t *testing.T) {
 	if _, _, err := e.svc.ResetPassword(ctx, tokenOf(t, link), "new password!"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := e.svc.Login(ctx, "ana@b.c", "new password!"); err != nil {
+	if _, _, err := e.svc.Login(ctx, "ana@b.c", "new password!", ""); err != nil {
 		t.Errorf("still locked after a reset: %v", err)
 	}
 }
@@ -162,4 +162,26 @@ func linkIn(body string) string {
 		}
 	}
 	return ""
+}
+
+// Wrong current passwords lock the account's password checks: a stolen session can't guess its way to changing the
+// password or deleting the account.
+func TestCurrentPasswordLock(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	admin := e.admin(t)
+	_, token, _ := e.svc.Login(ctx, "admin@example.com", pw, "")
+	_, here, _ := e.svc.Authenticate(ctx, token)
+	for i := range maxFailures {
+		if i%2 == 0 {
+			is(t, "wrong", e.svc.ChangePassword(ctx, admin, here, "guess guess", "new password!"), ErrWrongPassword)
+		} else {
+			is(t, "wrong", e.svc.DeleteMe(ctx, admin, "guess guess"), ErrWrongPassword)
+		}
+	}
+	is(t, "change, locked", e.svc.ChangePassword(ctx, admin, here, pw, "new password!"), ErrLocked)
+	is(t, "delete, locked", e.svc.DeleteMe(ctx, admin, pw), ErrLocked)
+	e.clock.advance(lockWindow)
+	if err := e.svc.ChangePassword(ctx, admin, here, pw, "new password!"); err != nil {
+		t.Errorf("after the window: %v", err)
+	}
 }

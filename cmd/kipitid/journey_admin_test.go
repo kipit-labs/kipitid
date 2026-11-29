@@ -63,7 +63,7 @@ func TestJourneyBan(t *testing.T) {
 }
 
 // The admin makes Bo admin: he then invites people himself; admins can't change their own groups, so one remains.
-// Wrong passwords show in the log, and five lock the account.
+// Wrong passwords show in the log, and five lock the account from that network; the refusal shows too.
 func TestJourneyAdminsAndLockout(t *testing.T) {
 	app := newTestApp(t, nil)
 	admin := app.setUp(t)
@@ -88,7 +88,8 @@ func TestJourneyAdminsAndLockout(t *testing.T) {
 	want(t, "locked", app.client(t).do("POST", "/api/auth/login", map[string]string{"email": "cy@kipitid.test", "password": password}, nil),
 		http.StatusTooManyRequests, "account_locked")
 	evs := audit(t, admin)
-	if !has(evs, "group_added", "bo@kipitid.test") || !has(evs, "group_removed", "bo@kipitid.test") || evs[0].Kind != "sign_in_failed" || evs[0].IP != "127.0.0.1" {
+	if !has(evs, "group_added", "bo@kipitid.test") || !has(evs, "group_removed", "bo@kipitid.test") || evs[0].Kind != "locked" ||
+		evs[1].Kind != "sign_in_failed" || evs[1].IP != "127.0.0.1" {
 		t.Errorf("audit = %+v", evs)
 	}
 }

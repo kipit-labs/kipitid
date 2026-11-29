@@ -107,6 +107,7 @@ type auditRow struct {
 	Email     string
 	Actor     string
 	IP        string `bun:"ip"`
+	Net       string
 	UserAgent string
 	Detail    string
 }

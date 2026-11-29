@@ -3,11 +3,14 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
@@ -148,11 +151,11 @@ func TestRegister(t *testing.T) {
 func TestLogin(t *testing.T) {
 	e := newEnv(t, false, Options{})
 	e.admin(t)
-	_, _, err := e.svc.Login(ctx, "admin@example.com", "wrong password")
+	_, _, err := e.svc.Login(ctx, "admin@example.com", "wrong password", "")
 	is(t, "bad password", err, ErrWrongCredentials)
-	_, _, err = e.svc.Login(ctx, "nobody@example.com", pw)
+	_, _, err = e.svc.Login(ctx, "nobody@example.com", pw, "")
 	is(t, "unknown user", err, ErrWrongCredentials)
-	u, token, err := e.svc.Login(ctx, " ADMIN@example.com", pw)
+	u, token, err := e.svc.Login(ctx, " ADMIN@example.com", pw, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,39 +185,93 @@ func TestLogin(t *testing.T) {
 	}
 }
 
-// Five wrong passwords lock the account for anyone, the right password included, until the window passes; unknown
-// emails lock the same, so the lock tells nothing. A sign-in starts the count again.
+// Five wrong passwords lock an email from that network only: anyone can type someone's email, so a lock for everyone
+// would let anyone lock anyone out. Unknown emails lock the same, so the lock tells nothing; refusals are logged.
 func TestLockout(t *testing.T) {
 	e := newEnv(t, false, Options{})
 	e.admin(t)
+	attacker := domain.WithClient(context.Background(), domain.Client{IP: "2001:db8:1:2::9"})
+	nextDoor := domain.WithClient(context.Background(), domain.Client{IP: "2001:db8:1:2::77"}) // the same /64
 	for _, email := range []string{"admin@example.com", "nobody@example.com"} {
 		for range maxFailures {
-			_, _, err := e.svc.Login(ctx, email, "wrong password")
+			_, _, err := e.svc.Login(attacker, email, "wrong password", "")
 			is(t, "failure", err, ErrWrongCredentials)
 			e.clock.advance(time.Minute)
 		}
-		_, _, err := e.svc.Login(ctx, email, pw)
-		is(t, email+" locked", err, ErrLocked)
+		_, _, err := e.svc.Login(nextDoor, email, pw, "")
+		is(t, email+" locked from that network", err, ErrLocked)
 	}
-	// The admin's failures were at minutes 0 to 4; it is minute 10.
-	e.clock.advance(4 * time.Minute)
-	_, _, err := e.svc.Login(ctx, "admin@example.com", pw)
+	if n := slices.Index(e.repos.kinds(), domain.AuditLocked); n < 0 {
+		t.Errorf("refusal not logged: %v", e.repos.kinds())
+	}
+	// nobody's failures were at minutes 5 to 9; it is minute 10.
+	e.clock.advance(9 * time.Minute)
+	_, _, err := e.svc.Login(attacker, "nobody@example.com", pw, "")
 	is(t, "still locked: five failures in the last 15 minutes", err, ErrLocked)
 	e.clock.advance(2 * time.Minute)
-	if _, _, err := e.svc.Login(ctx, "admin@example.com", pw); err != nil {
-		t.Fatalf("after the window: %v", err)
+	_, _, err = e.svc.Login(attacker, "nobody@example.com", pw, "")
+	is(t, "after the window", err, ErrWrongCredentials)
+
+	// The owner, elsewhere, still signs in; then the count starts again.
+	if _, _, err := e.svc.Login(ctx, "admin@example.com", pw, ""); err != nil {
+		t.Fatalf("locked out from another network: %v", err)
 	}
-	_, _, err = e.svc.Login(ctx, "admin@example.com", "wrong password")
-	is(t, "count starts again", err, ErrWrongCredentials)
-	if _, _, err := e.svc.Login(ctx, "admin@example.com", pw); err != nil {
-		t.Fatalf("one failure after a sign-in: %v", err)
+	if _, _, err := e.svc.Login(attacker, "admin@example.com", pw, ""); err != nil {
+		t.Fatalf("a sign-in starts the count again: %v", err)
+	}
+}
+
+// Wrong passwords from many networks lock an email for browsers it never signed in on; the owner's own browser, known
+// by the device cookie a sign-in gave it, still gets in with the right password.
+func TestLockoutKnownDevice(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	admin := e.admin(t)
+	ana, _ := e.member(t, admin, "ana@b.c", "Ana")
+	device := e.svc.DeviceToken(admin.ID)
+	for i := range emailFailures {
+		from := domain.WithClient(context.Background(), domain.Client{IP: fmt.Sprintf("203.0.113.%d", i+1)})
+		_, _, err := e.svc.Login(from, "admin@example.com", "wrong password", "")
+		is(t, "failure", err, ErrWrongCredentials)
+	}
+	for name, d := range map[string]string{"no device": "", "someone else's": e.svc.DeviceToken(ana.ID),
+		"forged": device[:len(device)-2] + "xx", "garbage": "x.y"} {
+		_, _, err := e.svc.Login(ctx, "admin@example.com", pw, d)
+		is(t, name, err, ErrLocked)
+	}
+	if _, _, err := e.svc.Login(ctx, "admin@example.com", pw, device); err != nil {
+		t.Fatalf("known device: %v", err)
+	}
+	e.clock.advance(DeviceTTL)
+	if e.svc.knownDevice(device, admin.ID) {
+		t.Error("device known past DeviceTTL")
+	}
+}
+
+// An email is checked before it is counted or logged: a 1 MiB one is a wrong one, never stored.
+func TestLoginEmailCapped(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	e.admin(t)
+	for _, email := range []string{strings.Repeat("a", 1<<20) + "@b.c", strings.Repeat("a", 251) + "@b.c", "not an email"} {
+		_, _, err := e.svc.Login(ctx, email, pw, "")
+		is(t, "invalid email", err, ErrWrongCredentials)
+	}
+	_, err := normalizeEmail(strings.Repeat("a", 250) + "@b.c")
+	if err != nil {
+		t.Errorf("254 bytes refused: %v", err)
+	}
+	huge := strings.Repeat("é", 1<<16)
+	e.svc.record(ctx, domain.AuditEvent{Kind: domain.AuditBanned, Email: huge, Actor: huge, Detail: huge})
+	for _, ev := range e.repos.audit {
+		if len(ev.Email) > maxEmailBytes || len(ev.Actor) > maxEmailBytes || len(ev.Detail) > maxDetailBytes || !utf8.ValidString(ev.Detail) {
+			t.Errorf("stored %d/%d/%d bytes", len(ev.Email), len(ev.Actor), len(ev.Detail))
+		}
 	}
 }
 
 func TestAuthenticateTouches(t *testing.T) {
 	e := newEnv(t, false, Options{})
 	e.admin(t)
-	_, token, _ := e.svc.Login(ctx, "admin@example.com", pw)
+	_, token, _ := e.svc.Login(ctx, "admin@example.com", pw, "")
 	_, before, _ := e.svc.Authenticate(ctx, token)
 	e.clock.advance(time.Minute)
 	moved := domain.WithClient(context.Background(), domain.Client{IP: "198.51.100.7"})
@@ -234,9 +291,9 @@ func TestAuthenticateTouches(t *testing.T) {
 func TestSessions(t *testing.T) {
 	e := newEnv(t, false, Options{})
 	admin := e.admin(t)
-	_, phone, _ := e.svc.Login(ctx, "admin@example.com", pw)
+	_, phone, _ := e.svc.Login(ctx, "admin@example.com", pw, "")
 	e.clock.advance(time.Minute)
-	_, laptop, _ := e.svc.Login(ctx, "admin@example.com", pw)
+	_, laptop, _ := e.svc.Login(ctx, "admin@example.com", pw, "")
 	_, here, _ := e.svc.Authenticate(ctx, laptop)
 	list, err := e.svc.Sessions(ctx, admin, here)
 	if err != nil || len(list) != 3 || !list[0].Current || list[1].Current {
@@ -261,17 +318,17 @@ func TestSessions(t *testing.T) {
 func TestStorageErrors(t *testing.T) {
 	e := newEnv(t, false, Options{})
 	e.admin(t)
-	e.repos.fail["FailedSignIns"] = true
-	_, _, err := e.svc.Login(ctx, "admin@example.com", pw)
+	e.repos.fail["Failures"] = true
+	_, _, err := e.svc.Login(ctx, "admin@example.com", pw, "")
 	is(t, "lock count", err, errStorage)
 	e.repos.fail = map[string]bool{"GetUserByEmail": true}
-	_, _, err = e.svc.Login(ctx, "admin@example.com", pw)
+	_, _, err = e.svc.Login(ctx, "admin@example.com", pw, "")
 	is(t, "user", err, errStorage)
 	e.repos.fail = map[string]bool{"CountUsers": true}
 	_, err = e.svc.AuthState(ctx, "")
 	is(t, "state", err, errStorage)
 	e.repos.fail = map[string]bool{"Record": true, "TouchSession": true}
-	_, token, err := e.svc.Login(ctx, "admin@example.com", pw)
+	_, token, err := e.svc.Login(ctx, "admin@example.com", pw, "")
 	if err != nil {
 		t.Fatalf("a failed audit write fails the sign-in: %v", err)
 	}
