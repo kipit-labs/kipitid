@@ -132,7 +132,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (domain.User, 
 		return domain.User{}, domain.Session{}, ErrSignedOut
 	}
 	if s.now().Sub(sess.LastUsedAt) >= IdleTTL {
-		_ = s.repos.DeleteSession(ctx, sess.TokenHash)
+		_ = s.repos.ExpireSession(ctx, sess.TokenHash)
 		return domain.User{}, domain.Session{}, ErrSignedOut
 	}
 	if now := s.now(); now.Sub(sess.LastUsedAt) >= touchInterval {

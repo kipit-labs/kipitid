@@ -1,0 +1,81 @@
+package domain
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/kipit-labs/kipitid/social"
+)
+
+// EventKind names a change the apps copy: to people, or to friendships.
+type EventKind string
+
+const (
+	EventUserUpserted       EventKind = "user.upserted"
+	EventUserDeleted        EventKind = "user.deleted"
+	EventUserBanned         EventKind = "user.banned"
+	EventSessionsRevoked    EventKind = "user.sessions_revoked"
+	EventFriendshipUpserted EventKind = "friendship.upserted"
+	EventFriendshipDeleted  EventKind = "friendship.deleted"
+)
+
+// Friendship is a friendship as kipitid keeps it: social's, with when it was accepted (nil while pending).
+type Friendship struct {
+	social.Friendship
+	AcceptedAt *time.Time
+}
+
+// Event is one change of the event log, with the current row it is about: User for the user kinds (nil once the
+// user is gone), Friendship for the friendship ones (nil once it is gone). UserID is the user, or the friendship's
+// requester; OtherID its addressee.
+type Event struct {
+	Seq        int64
+	Kind       EventKind
+	UserID     string
+	OtherID    string
+	User       *User
+	Friendship *Friendship
+}
+
+// Changes is a page of the event log after a cursor. Cursor is the seq to ask after next; More, whether more follow.
+type Changes struct {
+	Epoch  string
+	Cursor int64
+	More   bool
+	Events []Event
+}
+
+// Snapshot is every user and friendship, as of Cursor in Epoch.
+type Snapshot struct {
+	Epoch       string
+	Cursor      int64
+	Users       []User
+	Friendships []Friendship
+}
+
+// Kinds of cursor EventRepository.Changes refuses: older than the log kept (pruned), or naming an event kipitid
+// never kept (the log went back: a restore).
+var (
+	ErrCursorPruned  = fmt.Errorf("%w: the cursor is older than the events kept", ErrGone)
+	ErrCursorUnknown = fmt.Errorf("%w: the cursor names no event kipitid kept", ErrGone)
+)
+
+// EventRepository is the event log. Its events are written by the same transaction as the change they record.
+type EventRepository interface {
+	// Changes returns up to limit events after the cursor, an event's seq or a snapshot's cursor; ErrCursorPruned
+	// or ErrCursorUnknown when the cursor names no event kept.
+	Changes(ctx context.Context, after int64, limit int) (Changes, error)
+	Snapshot(ctx context.Context) (Snapshot, error)
+	// LatestSeq is the newest event's seq.
+	LatestSeq(ctx context.Context) (int64, error)
+	// PruneEvents deletes the events written before t, the newest aside.
+	PruneEvents(ctx context.Context, before time.Time) error
+	// NewEpoch starts a new epoch of the log: apps holding the old one take a snapshot.
+	NewEpoch(ctx context.Context) error
+}
+
+// Poker tells an app that people changed: an empty POST to its poke URL.
+type Poker interface {
+	Poke(ctx context.Context, url string) error
+}

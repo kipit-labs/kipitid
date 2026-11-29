@@ -1,0 +1,213 @@
+package sqlite
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
+	"github.com/kipit-labs/kipitid/social"
+)
+
+type seen struct {
+	kind        domain.EventKind
+	user, other string
+	row         bool // the event came with its current row
+}
+
+// since returns the events after cursor, all pages, and the cursor to ask after next.
+func since(t *testing.T, s *Store, cursor int64) ([]seen, int64) {
+	t.Helper()
+	var out []seen
+	for {
+		ch, err := s.Changes(ctx, cursor, 2)
+		if err != nil {
+			t.Fatalf("Changes(%d): %v", cursor, err)
+		}
+		for _, e := range ch.Events {
+			if e.Seq <= cursor {
+				t.Fatalf("event %d after cursor %d", e.Seq, cursor)
+			}
+			out = append(out, seen{e.Kind, e.UserID, e.OtherID, e.User != nil || e.Friendship != nil})
+		}
+		cursor = ch.Cursor
+		if !ch.More {
+			return out, cursor
+		}
+	}
+}
+
+func latest(t *testing.T, s *Store) int64 {
+	t.Helper()
+	seq, err := s.LatestSeq(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return seq
+}
+
+func expect(t *testing.T, what string, got []seen, want ...seen) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("%s: events %+v, want %+v", what, got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("%s: event %d = %+v, want %+v", what, i, got[i], want[i])
+		}
+	}
+}
+
+// Every change the apps copy writes its event in the same statement: people, bans, friendships, sign-outs. What they
+// don't see (passwords, an unchanged profile, sessions running out) writes none.
+func TestEventsRecordChanges(t *testing.T) {
+	s := newStore(t)
+	cursor := latest(t, s)
+	ana := user(t, s, "ana@b.c")
+	bo := user(t, s, "bo@b.c")
+	user(t, s, "admin@b.c", "admin")
+	_, err := s.CreateUser(ctx, domain.User{Email: "ana@b.c", PasswordHash: "h"})
+	is(t, "duplicate email", err, domain.ErrConflict)
+	got, cursor := since(t, s, cursor)
+	if len(got) != 3 || got[0] != (seen{domain.EventUserUpserted, ana.ID, "", true}) || got[1].user != bo.ID {
+		t.Fatalf("created: %+v", got)
+	}
+
+	ana.Name = "Ana B"
+	must(t, s.UpdateProfile(ctx, ana))
+	must(t, s.UpdateProfile(ctx, ana)) // unchanged
+	must(t, s.UpdatePassword(ctx, ana.ID, "h2"))
+	now := time.Now()
+	must(t, s.SetBan(ctx, bo.ID, &now, "spam"))
+	must(t, s.SetBan(ctx, bo.ID, nil, ""))
+	got, cursor = since(t, s, cursor)
+	expect(t, "profile and ban", got, seen{domain.EventUserUpserted, ana.ID, "", true}, seen{domain.EventUserBanned, bo.ID, "", true},
+		seen{domain.EventUserUpserted, bo.ID, "", true})
+
+	must(t, s.CreateFriendship(ctx, social.Friendship{RequesterID: ana.ID, AddresseeID: bo.ID, CreatedAt: now}))
+	is(t, "the pair again", s.CreateFriendship(ctx, social.Friendship{RequesterID: bo.ID, AddresseeID: ana.ID, CreatedAt: now}), social.ErrConflict)
+	must(t, s.AcceptFriendship(ctx, ana.ID, bo.ID, now))
+	got, cursor = since(t, s, cursor)
+	expect(t, "friendship", got, seen{domain.EventFriendshipUpserted, ana.ID, bo.ID, true}, seen{domain.EventFriendshipUpserted, ana.ID, bo.ID, true})
+
+	for _, h := range []string{"a", "b", "c", "d", "old"} {
+		exp := time.Now().Add(time.Hour)
+		if h == "old" {
+			exp = time.Now().Add(-time.Minute)
+		}
+		must(t, s.CreateSession(ctx, domain.Session{ID: h, TokenHash: h, UserID: ana.ID, ExpiresAt: exp}))
+	}
+	must(t, s.DeleteSession(ctx, "a"))
+	must(t, s.DeleteSession(ctx, "a")) // gone already
+	must(t, s.DeleteSessionByID(ctx, ana.ID, "b"))
+	must(t, s.ExpireSession(ctx, "c"))
+	must(t, s.DeleteExpiredSessions(ctx))
+	must(t, s.DeleteUserSessions(ctx, ana.ID, ""))
+	must(t, s.DeleteUserSessions(ctx, ana.ID, "")) // none left
+	got, cursor = since(t, s, cursor)
+	revoked := seen{domain.EventSessionsRevoked, ana.ID, "", true}
+	expect(t, "sessions", got, revoked, revoked, revoked)
+
+	must(t, s.DeleteUser(ctx, bo.ID))
+	got, _ = since(t, s, cursor)
+	// The friendship goes with Bo; the deleted come without a row.
+	expect(t, "deleted", got, seen{domain.EventFriendshipDeleted, ana.ID, bo.ID, false}, seen{domain.EventUserDeleted, bo.ID, "", false})
+}
+
+// Each event comes with the row as it is now, not as it was: an app catching up writes the latest once.
+func TestChangesCarryCurrentRows(t *testing.T) {
+	s := newStore(t)
+	cursor := latest(t, s)
+	ana := user(t, s, "ana@b.c")
+	bo := user(t, s, "bo@b.c")
+	ana.Name, ana.Language, ana.Unit, ana.Visibility = "Ana B", "fr", domain.UnitLb, social.VisibilityPublic
+	must(t, s.UpdateProfile(ctx, ana))
+	at := time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC)
+	must(t, s.CreateFriendship(ctx, social.Friendship{RequesterID: bo.ID, AddresseeID: ana.ID, CreatedAt: at}))
+	must(t, s.AcceptFriendship(ctx, bo.ID, ana.ID, at.Add(time.Hour)))
+	ch, err := s.Changes(ctx, cursor, 100)
+	if err != nil || len(ch.Events) != 5 || ch.More || ch.Epoch == "" || ch.Cursor != ch.Events[4].Seq {
+		t.Fatalf("changes = %+v, %v", ch, err)
+	}
+	if u := ch.Events[0].User; u == nil || u.Name != "Ana B" || u.Language != "fr" || u.Unit != domain.UnitLb || u.Visibility != social.VisibilityPublic {
+		t.Errorf("first event's user = %+v", u)
+	}
+	f := ch.Events[3].Friendship
+	if f == nil || f.RequesterID != bo.ID || f.AddresseeID != ana.ID || !f.Accepted || !f.CreatedAt.Equal(at) ||
+		f.AcceptedAt == nil || !f.AcceptedAt.Equal(at.Add(time.Hour)) {
+		t.Errorf("friendship = %+v", f)
+	}
+	if again, err := s.Changes(ctx, ch.Cursor, 100); err != nil || len(again.Events) != 0 || again.Cursor != ch.Cursor {
+		t.Errorf("nothing new = %+v, %v", again, err)
+	}
+}
+
+// A cursor kipitid no longer has is refused: older than the events kept, or one it never kept (a restore). Pruning
+// keeps the newest event, so the last cursor handed out still works; a new epoch too.
+func TestCursorsAndEpochs(t *testing.T) {
+	s := newStore(t)
+	ana := user(t, s, "ana@b.c")
+	first := latest(t, s)
+	user(t, s, "bo@b.c")
+	last := latest(t, s)
+	_, err := s.Changes(ctx, last+1, 10)
+	is(t, "a cursor from the future", err, domain.ErrCursorUnknown)
+
+	must(t, s.PruneEvents(ctx, time.Now().Add(time.Hour)))
+	_, err = s.Changes(ctx, first, 10)
+	is(t, "a pruned cursor", err, domain.ErrCursorPruned)
+	if !errors.Is(err, domain.ErrGone) {
+		t.Errorf("pruned isn't gone: %v", err)
+	}
+	if ch, err := s.Changes(ctx, last, 10); err != nil || len(ch.Events) != 0 {
+		t.Fatalf("the newest is kept: %+v, %v", ch, err)
+	}
+
+	snap, err := s.Snapshot(ctx)
+	if err != nil || snap.Cursor != last || len(snap.Users) != 2 || snap.Users[0].ID != ana.ID || len(snap.Friendships) != 0 {
+		t.Fatalf("snapshot = %+v, %v", snap, err)
+	}
+	must(t, s.NewEpoch(ctx))
+	again, err := s.Snapshot(ctx)
+	if err != nil || again.Epoch == snap.Epoch || again.Cursor <= last {
+		t.Fatalf("new epoch: %+v (was %+v), %v", again, snap, err)
+	}
+	if ch, err := s.Changes(ctx, last, 10); err != nil || len(ch.Events) != 0 || ch.Cursor != again.Cursor || ch.Epoch != again.Epoch {
+		t.Errorf("the epoch's own event isn't sent, the cursor moves past it: %+v, %v", ch, err)
+	}
+	if ch, err := s.Changes(ctx, again.Cursor, 10); err != nil || len(ch.Events) != 0 {
+		t.Errorf("after the new epoch's snapshot: %+v, %v", ch, err)
+	}
+}
+
+func TestSnapshotFriendships(t *testing.T) {
+	s := newStore(t)
+	ana, bo, cy := user(t, s, "ana@b.c"), user(t, s, "bo@b.c"), user(t, s, "cy@b.c")
+	at := time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC)
+	must(t, s.CreateFriendship(ctx, social.Friendship{RequesterID: ana.ID, AddresseeID: bo.ID, CreatedAt: at}))
+	must(t, s.CreateFriendship(ctx, social.Friendship{RequesterID: cy.ID, AddresseeID: ana.ID, CreatedAt: at}))
+	must(t, s.AcceptFriendship(ctx, cy.ID, ana.ID, at))
+	snap, err := s.Snapshot(ctx)
+	if err != nil || len(snap.Users) != 3 || len(snap.Friendships) != 2 {
+		t.Fatalf("snapshot = %+v, %v", snap, err)
+	}
+	accepted := 0
+	for _, f := range snap.Friendships {
+		if f.Accepted {
+			accepted++
+			if f.RequesterID != cy.ID || f.AcceptedAt == nil {
+				t.Errorf("accepted = %+v", f)
+			}
+		}
+	}
+	if accepted != 1 {
+		t.Errorf("friendships = %+v", snap.Friendships)
+	}
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}

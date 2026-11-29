@@ -3,16 +3,21 @@ package domain
 import (
 	"errors"
 	"fmt"
+
+	"github.com/kipit-labs/kipitid/social"
 )
 
-// Kinds of failure; the API answers each with its own HTTP status.
+// Kinds of failure; the API answers each with its own HTTP status. The ones social has are social's, so the
+// friendships store and the social rules need no mapping.
 var (
-	ErrNotFound     = errors.New("not found")
-	ErrConflict     = errors.New("conflict")
-	ErrUnauthorized = errors.New("unauthorized")
+	ErrNotFound     = social.ErrNotFound
+	ErrConflict     = social.ErrConflict
+	ErrUnauthorized = social.ErrUnauthorized
 	ErrForbidden    = errors.New("forbidden")
-	ErrInvalid      = errors.New("invalid input")
+	ErrInvalid      = social.ErrInvalid
 	ErrLimited      = errors.New("too many attempts")
+	// ErrGone is something that was there and no longer is: an app's sync cursor past what kipitid keeps.
+	ErrGone = errors.New("gone")
 )
 
 // Error is a failure the user can act on. Code names it for the web app,
