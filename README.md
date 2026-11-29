@@ -263,7 +263,7 @@ go-oidc and `golang.org/x/oauth2`, nothing else.
 
 | Package | What |
 |---|---|
-| `client` | `New(Config, App)`; `Start` and `Callback`, the handlers of the code flow on `StartPath` (`/api/auth/oidc/start`) and `CallbackPath` (`/api/auth/oidc/callback`); `SignOutURL` |
+| `client` | `New(Config, App)`; `Start` and `Callback`, the handlers of the code flow on `StartPath` (`/api/auth/oidc/start`) and `CallbackPath` (`/api/auth/oidc/callback`); `SignOutURL`; `HoldLink`, `PendingLink`, `ClaimLink`, `DropLink` for linking an existing account |
 | `clienttest` | `New(t, id, secret)`: a fake provider on `httptest` (code flow, PKCE, RS256 ID tokens, sign-out), for an app's journeys |
 
 ```go
@@ -295,6 +295,14 @@ mux.HandleFunc("GET "+client.CallbackPath, c.Callback)
   are, so an app without passwords can require a recent one (kipitfit's account deletion).
 - An admin's groups reach the app only from a sign-in with a second factor (kipitid's rule): `Identity.Admin` is
   false for an admin signed in with a password alone.
+- **Linking an existing account:** a first sign-in whose email is an account the app made before kipitid must not
+  be linked by that email (it isn't verified). The app holds the sign-in instead, `HoldLink(w, r, id)`, and shows its
+  link step on `LinkPath` (`/api/auth/oidc/link`), which asks for that account's password. The held sign-in lives in
+  the app's memory for 5 minutes, found by a `kipitid_link` cookie of that browser (`__Host-kipitid_link` with secure
+  cookies; HttpOnly, Lax): `PendingLink(r)` reads it (the email to show), `ClaimLink(r)` hands it to one request at a
+  time, whose `release(true)` ends it (linked) or `release(false)` gives it back (a wrong password), and `DropLink`
+  ends it (the person chose not to link). The password check, its limits and the link itself are the app's. Held in
+  memory: one replica of the app.
 - Telling kipitid from another provider (its `kipitid_changes_endpoint`) comes with the friends sync.
 
 ## The `social` module

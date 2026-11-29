@@ -249,6 +249,8 @@ the client (needs a kipitid admin API) and sets the env.
    provider, with a journey against the real `wire()`; kipitfit's side in its own repo. The iOS PWA spike is still to
    run.
 3. **kipitrek signs in with kipitid**, with linking of existing accounts.
+   In progress: the `client` module holds the sign-in to link (`HoldLink`, `ClaimLink`: 5 minutes, one browser, used
+   once) while the app checks the old password; kipitrek's and kipitfit's link steps in their own repos.
 4. **Shared friends and profile.** Event log, changes + snapshot API, pokes, the puller, write calls, friendship import.
    Both apps' friend features switch to kipitid when connected.
 5. **External providers in kipitid** (port of kipitiny's SSO, with the link/create policy).
