@@ -31,29 +31,30 @@ export function ProofForm({
   submit: string;
 }) {
   const { t } = useTranslation();
-  const [code, setCode] = useState("");
+  const [value, setValue] = useState("");
   const passkey = useMutation({ meta: { error: false }, mutationFn: async () => passkeyProof(await options()), onSuccess: onProof });
   const message = error != null ? errorMessage(error) : passkeyError(passkey.error);
+  const code = methods.includes("totp") || methods.includes("recovery");
   return (
     <form
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
-        onProof({ code });
-        setCode("");
+        onProof({ code: value });
+        setValue("");
       }}
     >
-      {methods.includes("totp") && (
+      {code && (
         <FloatingInput
           label={t("mfa.code")}
-          description={t("mfa.codeHint")}
+          description={t(methods.includes("totp") ? "mfa.codeHint" : "mfa.recoveryHint")}
           required
           autoFocus
           autoComplete="one-time-code"
           spellCheck={false}
           maxLength={19}
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
           inputClassName="font-mono tracking-widest"
         />
       )}
@@ -62,7 +63,7 @@ export function ProofForm({
           {message}
         </p>
       )}
-      {methods.includes("totp") && (
+      {code && (
         <Button type="submit" size="lg" className="h-11 w-full rounded-xl" loading={pending}>
           {submit}
         </Button>
@@ -87,7 +88,7 @@ export function SecondStep({ methods }: { methods: Method[] }) {
   return (
     <Shell
       title={t("mfa.title")}
-      subtitle={t(methods.includes("totp") ? "mfa.subtitle" : "mfa.subtitlePasskey")}
+      subtitle={t(methods.includes("totp") ? "mfa.subtitle" : methods.includes("recovery") ? "mfa.subtitleRecovery" : "mfa.subtitlePasskey")}
       footer={
         <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={() => cancel.mutate()}>
           {t("mfa.otherAccount")}

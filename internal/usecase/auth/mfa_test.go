@@ -97,7 +97,7 @@ func TestTOTPEnrollAndSignIn(t *testing.T) {
 	is(t, "twice", err, ErrTOTPOn)
 
 	step := e.secondStep(t, "ana@b.c")
-	if !slices.Equal(step.Methods, []string{"totp"}) {
+	if !slices.Equal(step.Methods, []string{"totp", "recovery"}) {
 		t.Errorf("methods = %v", step.Methods)
 	}
 	_, _, err = e.svc.FinishSignIn(ctx, step.Token, Proof{Code: TOTPCode(setup.Secret, e.clock.now())})
@@ -172,7 +172,7 @@ func TestSecondStepLimits(t *testing.T) {
 	}
 
 	step = e.secondStep(t, "ana@b.c")
-	if m := e.svc.PendingMethods(ctx, step.Token); !slices.Equal(m, []string{"totp"}) {
+	if m := e.svc.PendingMethods(ctx, step.Token); !slices.Equal(m, []string{"totp", "recovery"}) {
 		t.Errorf("pending methods = %v", m)
 	}
 	e.repos.fail["Failures"] = true
@@ -483,4 +483,22 @@ func TestPendingSignInEnds(t *testing.T) {
 	e.svc.ForgetSignIn(step.Token)
 	_, _, err = e.svc.FinishSignIn(ctx, step.Token, code)
 	is(t, "signed out", err, ErrSignInExpired)
+}
+
+// The second step offers what can finish it: recovery codes while some are left, even when the app's codes can't be
+// checked; with nothing left that works, the sign-in says so rather than wait for nothing.
+func TestSecondStepMethods(t *testing.T) {
+	e := newEnv(t, false, Options{Passkeys: &fakeWebAuthn{}})
+	admin := e.admin(t)
+	_, token := e.member(t, admin, "ana@b.c", "Ana")
+	e.enroll(t, token)
+	e.svc.opts.Secrets = nil
+	if step := e.secondStep(t, "ana@b.c"); !slices.Equal(step.Methods, []string{"recovery"}) {
+		t.Errorf("without the key: %v", step.Methods)
+	}
+	_, token = e.member(t, admin, "bo@b.c", "Bo")
+	e.addPasskey(t, token, "k1", "Phone")
+	e.svc.opts.Passkeys = nil
+	_, _, err := e.svc.Login(ctx, "bo@b.c", pw, "")
+	is(t, "a passkey alone, passkeys off", err, ErrNoSecondFactor)
 }

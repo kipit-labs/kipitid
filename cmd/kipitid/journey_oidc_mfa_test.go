@@ -47,7 +47,7 @@ func TestJourneyOIDCSecondFactor(t *testing.T) {
 	if at.Query().Get("login") != "1" || id == "" {
 		t.Fatalf("prompt=login: sent to %s", at)
 	}
-	wantSecondStep(t, login(b, "admin@kipitid.test"), "totp")
+	wantSecondStep(t, login(b, "admin@kipitid.test"), "totp", "recovery")
 	if again := b.follow(issuer + "/oidc/login?id=" + id); again.Path == "/callback" {
 		t.Fatalf("a code after the password alone: %s", again)
 	}

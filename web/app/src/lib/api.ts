@@ -58,7 +58,7 @@ export type User = {
 export const isAdmin = (u: Pick<User, "groups">) => u.groups.includes("admin");
 
 /** A second factor a sign-in may ask for. */
-export type Method = "totp" | "passkey";
+export type Method = "totp" | "recovery" | "passkey";
 
 /** A right password on an account with a second factor: the sign-in waits for one of methods. */
 export type SecondStep = { mfa: Method[] };

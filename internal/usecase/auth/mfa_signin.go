@@ -11,9 +11,13 @@ import (
 // ErrSignInExpired is a second step that waited too long, or whose browser never had a first.
 var ErrSignInExpired = domain.Coded(domain.ErrUnauthorized, "sign_in_expired", "the sign-in expired: enter your password again")
 
+// ErrNoSecondFactor is a right password on an account none of whose second factors works on this server now: its
+// passkeys alone, and passkeys off.
+var ErrNoSecondFactor = domain.Coded(domain.ErrForbidden, "mfa_unavailable", "none of your second factors works on this server now: ask your admin")
+
 // SecondStep is how a right password answers for an account with a second factor: no session yet. Token names the
 // sign-in waiting for its second factor, for the browser alone to keep (a cookie, never the page); Methods are what
-// can finish it ("totp", "passkey"). Callers that don't know it see an error, and sign nobody in.
+// can finish it ("totp", "recovery", "passkey"). Callers that don't know it see an error, and sign nobody in.
 type SecondStep struct {
 	Token   string
 	Methods []string
@@ -33,9 +37,13 @@ type pendingSignIn struct {
 // replaces any other waiting for u, so a password can't fill the memory with them.
 func (s *Service) secondStep(ctx context.Context, u domain.User, resetHash string) error {
 	s.dropPending(u.ID)
+	methods := s.methods(ctx, u)
+	if len(methods) == 0 {
+		return ErrNoSecondFactor
+	}
 	token := randomToken(32)
 	s.pending.put(hashToken(token), pendingSignIn{userID: u.ID, amr: []string{amrPassword}, resetHash: resetHash}, s.now().Add(SecondStepTTL))
-	return &SecondStep{Token: token, Methods: s.methods(ctx, u)}
+	return &SecondStep{Token: token, Methods: methods}
 }
 
 // dropPending forgets the sign-ins of userID waiting for their second factor.
@@ -48,11 +56,15 @@ func (s *Service) ForgetSignIn(token string) {
 	s.pending.take(hashToken(token))
 }
 
-// methods are the second factors u can pass.
+// methods are the second factors u can pass: the app's codes when the server can check them, recovery codes while
+// some are left, passkeys when they are on.
 func (s *Service) methods(ctx context.Context, u domain.User) []string {
 	out := []string{}
-	if u.TOTPSecret != "" {
+	if u.TOTPSecret != "" && s.opts.Secrets != nil {
 		out = append(out, "totp")
+	}
+	if n, err := s.repos.CountRecoveryCodes(ctx, u.ID); err == nil && n > 0 {
+		out = append(out, "recovery")
 	}
 	if ps, err := s.repos.ListPasskeys(ctx, u.ID); err == nil && len(ps) > 0 && s.opts.Passkeys != nil {
 		out = append(out, "passkey")
