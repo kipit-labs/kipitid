@@ -42,7 +42,7 @@ const (
 	// authorizeLimit is how many sign-in requests an address makes in authorizeWindow: a person signs in to a few apps.
 	authorizeLimit  = 60
 	authorizeWindow = 10 * time.Minute
-	// tokenLimit is how many refused token requests an address makes in tokenWindow: a working app makes none.
+	// tokenLimit is how many failed client authentications an address makes in tokenWindow: a working app makes none.
 	tokenLimit  = 30
 	tokenWindow = 10 * time.Minute
 )
@@ -174,7 +174,9 @@ func (h *handler) fail(w http.ResponseWriter, err error) {
 }
 
 // token is op's token endpoint, under the per-IP failure limiter, with every refusal of an app's request in the
-// audit log: a wrong secret, code or verifier is either a broken app or someone trying.
+// audit log: a wrong secret, code or verifier is either a broken app or someone trying. Only a failed client
+// authentication counts against the address: an app that proved itself with its secret redeems the codes browsers
+// bring it, and bogus ones made to block its address mustn't stop its real sign-ins.
 func (h *handler) token(w http.ResponseWriter, r *http.Request) {
 	if !h.tokens.Allow(r) {
 		oauthError(w, http.StatusTooManyRequests, "invalid_request", "too many refused requests from this address, try again later")
@@ -196,14 +198,18 @@ func (h *handler) token(w http.ResponseWriter, r *http.Request) {
 		h.tokens.Pass(r)
 		return
 	}
-	h.tokens.Fail(r)
 	var e struct{ Error string }
 	_ = json.Unmarshal(rec.body.Bytes(), &e)
-	id, _, ok := r.BasicAuth()
-	if ok {
-		id, _ = url.QueryUnescape(id) // RFC 6749 form-encodes the basic credentials
+	id, secret, ok := r.BasicAuth()
+	if ok { // RFC 6749 form-encodes the basic credentials
+		id, _ = url.QueryUnescape(id)
+		secret, _ = url.QueryUnescape(secret)
 	} else {
-		id = r.PostForm.Get("client_id")
+		id, secret = r.PostForm.Get("client_id"), r.PostForm.Get("client_secret")
+	}
+	// op checks the code before the secret, so its error doesn't say whether the app proved itself.
+	if h.storage.svc.CheckSecret(id, secret) != nil {
+		h.tokens.Fail(r)
 	}
 	if _, err := h.storage.svc.Client(id); err == nil { // made-up ids would fill the log with anything
 		h.storage.svc.TokenRefused(r.Context(), id, e.Error)
