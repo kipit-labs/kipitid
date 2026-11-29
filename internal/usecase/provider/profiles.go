@@ -50,12 +50,10 @@ func (s *Service) CheckApp(id, secret string) error {
 }
 
 // World reports whether a kipit app is among the clients: the kipit parts (/api/v1, the changes endpoint, the kipit
-// scope) are on only then.
-func (s *Service) World() bool {
-	for _, c := range s.clients {
-		if ProfileOf(c).API {
-			return true
-		}
-	}
-	return false
+// scope, unit and visibility on the account page) are on only then.
+func World(clients []domain.OIDCClient) bool {
+	return slices.ContainsFunc(clients, func(c domain.OIDCClient) bool { return ProfileOf(c).API })
 }
+
+// World is World of the service's clients.
+func (s *Service) World() bool { return s.world }

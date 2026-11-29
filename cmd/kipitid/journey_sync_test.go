@@ -173,7 +173,7 @@ func TestJourneySync(t *testing.T) {
 
 // An app that isn't a kipit app signs people in and nothing more. In a kipit world, /api/v1 refuses its secret, so it
 // can neither read the world nor act as anyone, and the kipit scope gives it nothing. On a plain kipitid, with no
-// kipit app, there is no /api/v1 and discovery names no changes endpoint.
+// kipit app, there is no /api/v1, discovery names no changes endpoint and the account page has no unit or visibility.
 func TestJourneyOIDCClientRefused(t *testing.T) {
 	app := newTestApp(t, func(c *config.Config) { withClients(c); withGrafana(c) })
 	admin := app.setUp(t)
@@ -217,8 +217,19 @@ func TestJourneyOIDCClientRefused(t *testing.T) {
 		t.Errorf("userinfo = %+v, %v", info, err)
 	}
 
+	// The account page follows: unit and visibility only in a world.
+	var state struct{ World bool }
+	ana.do("GET", "/api/auth/state", nil, &state)
+	if !state.World {
+		t.Error("a world's state says world: false")
+	}
+
 	plain := newTestApp(t, withGrafana)
-	plain.setUp(t)
+	plainAdmin := plain.setUp(t)
+	plainAdmin.do("GET", "/api/auth/state", nil, &state)
+	if state.World {
+		t.Error("a plain kipitid's state says world: true")
+	}
 	var doc map[string]any
 	want(t, "discovery", plain.browser(t).do("GET", "/.well-known/openid-configuration", nil, &doc), http.StatusOK)
 	if _, ok := doc["kipitid_changes_endpoint"]; ok || fmt.Sprint(doc["scopes_supported"]) != "[openid profile email groups]" {

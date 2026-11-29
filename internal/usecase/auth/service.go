@@ -50,6 +50,8 @@ type Options struct {
 	Secrets domain.Encryption
 	// Federation signs people in at external providers.
 	Federation domain.Federation
+	// World is whether a kipit app is among the clients: only then do unit and default visibility mean something.
+	World bool
 }
 
 // Service signs people up and in: the first admin, invites, sessions, passwords, and each user's own settings.
@@ -143,8 +145,10 @@ type AuthState struct {
 	// EmailEnabled is whether the server sends email: without, people ask an admin for reset links.
 	EmailEnabled bool `json:"emailEnabled"`
 	// Passkeys is whether passkeys work here (kipitid is at a domain name).
-	Passkeys bool         `json:"passkeys"`
-	User     *domain.User `json:"user,omitempty"`
+	Passkeys bool `json:"passkeys"`
+	// World is whether kipit apps share this kipitid: the account page shows unit and visibility only then.
+	World bool         `json:"world"`
+	User  *domain.User `json:"user,omitempty"`
 	// MFA lists how the sign-in waiting for its second step can finish ("totp", "passkey"), when one is.
 	MFA []string `json:"mfa,omitempty"`
 	// Providers are the external providers to sign in with.
@@ -179,7 +183,7 @@ func (s *Service) AuthState(ctx context.Context, sessionToken string) (AuthState
 		return AuthState{}, err
 	}
 	st := AuthState{SetupRequired: n == 0, RegistrationOpen: s.opts.Registration && n > 0, EmailEnabled: s.EmailEnabled(),
-		Passkeys: s.opts.Passkeys != nil}
+		Passkeys: s.opts.Passkeys != nil, World: s.opts.World}
 	if n == 0 {
 		return st, nil
 	}

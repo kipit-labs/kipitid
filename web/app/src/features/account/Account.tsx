@@ -12,7 +12,7 @@ import { Segmented, SegmentedItem } from "@kipit-labs/kipitidy/segmented";
 
 import { currentLanguage, isLanguage, setLanguage } from "@/i18n";
 import { api, type User } from "@/lib/api";
-import { mfaQuery, stepUpQuery, useMe, useSetMe } from "@/lib/auth";
+import { authQuery, mfaQuery, stepUpQuery, useMe, useSetMe } from "@/lib/auth";
 
 import { PageTitle } from "@/features/layout/Layout";
 import { DeleteAccount } from "./DeleteAccount";
@@ -67,6 +67,7 @@ export function SecondFactors() {
 function Profile({ me }: { me: User }) {
   const { t } = useTranslation();
   const setMe = useSetMe();
+  const world = useQuery(authQuery).data?.world;
   const [name, setName] = useState(me.name);
   const update = useMutation({
     meta: { error: t("account.saveFailed") },
@@ -101,13 +102,17 @@ function Profile({ me }: { me: User }) {
           <SegmentedItem value="fr">Français</SegmentedItem>
         </Segmented>
       </Setting>
-      <Setting label={t("account.unit")} hint={t("account.unitHint")}>
-        <Segmented value={me.unit} onValueChange={(v) => v && update.mutate({ unit: v as User["unit"] })}>
-          <SegmentedItem value="kg">kg</SegmentedItem>
-          <SegmentedItem value="lb">lb</SegmentedItem>
-        </Segmented>
-      </Setting>
-      <VisibilityPicker legend={t("account.visibility")} of="profile" value={me.visibility} onChange={(visibility) => update.mutate({ visibility })} />
+      {world && (
+        <>
+          <Setting label={t("account.unit")} hint={t("account.unitHint")}>
+            <Segmented value={me.unit} onValueChange={(v) => v && update.mutate({ unit: v as User["unit"] })}>
+              <SegmentedItem value="kg">kg</SegmentedItem>
+              <SegmentedItem value="lb">lb</SegmentedItem>
+            </Segmented>
+          </Setting>
+          <VisibilityPicker legend={t("account.visibility")} of="profile" value={me.visibility} onChange={(visibility) => update.mutate({ visibility })} />
+        </>
+      )}
     </Section>
   );
 }

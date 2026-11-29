@@ -213,7 +213,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | Route | Who | Answer |
 |---|---|---|
 | `GET /api/health` | anyone | 204 |
-| `GET /api/auth/state` | anyone | `{setupRequired, registrationOpen, emailEnabled, passkeys, mfa?, providers?, user?}`: `passkeys` when they work here; `mfa`, the methods a sign-in from this browser waits for; `providers`, `[{id, name}]` to sign in with |
+| `GET /api/auth/state` | anyone | `{setupRequired, registrationOpen, emailEnabled, passkeys, world, mfa?, providers?, user?}`: `passkeys` when they work here; `world` when a `kipit` client is configured (the account page shows unit and visibility only then); `mfa`, the methods a sign-in from this browser waits for; `providers`, `[{id, name}]` to sign in with |
 | `POST /api/auth/setup` | anyone, once | `{setupToken, email, name, password}` → the admin, signed in |
 | `POST /api/auth/login` | anyone | `{email, password}` → the user, signed in, or `202 {mfa}`: the [second step](#second-factors); locks under [sign-in protection](#sign-in-protection) |
 | `POST /api/auth/mfa` | the browser on its second step | `{code}` or `{ceremony, credential}` → the user, signed in |

@@ -34,6 +34,23 @@ test("edits the profile, kept across reloads", async ({ page, account }) => {
   await expect(heading(page, "Account")).toBeVisible();
 });
 
+// The test server is a kipit world (it has a kipit app); a plain kipitid's state, which journey_sync_test.go checks on
+// the real server, is the same answer with world off.
+test("shows unit and visibility only in a kipit world", async ({ page, account }) => {
+  await expect(page.getByRole("group", { name: "Weights" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Only me" })).toBeVisible();
+
+  await page.route("/api/auth/state", async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), world: false } });
+  });
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue(account.name);
+  await expect(page.getByRole("group", { name: "Language" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Weights" })).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: "Only me" })).toHaveCount(0);
+});
+
 test("changes the password and signs in with the new one", async ({ page, account }) => {
   await page.getByLabel("Current password").fill("not the password");
   await page.getByLabel("New password").fill("a brand new password");
