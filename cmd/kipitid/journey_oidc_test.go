@@ -61,10 +61,16 @@ func (c *client) signIn(email string) {
 
 type nonceKey struct{}
 
-// app is the relying party: trek, with secret.
-func (a *testApp) app(t *testing.T, secret string) rp.RelyingParty {
+// allScopes is what a kipit app asks for; an app of any other kind asks for the standard ones only.
+var allScopes = []string{"openid", "profile", "email", "groups", "kipit"}
+
+// app is the relying party: trek, with secret, asking for scopes (allScopes when none).
+func (a *testApp) app(t *testing.T, secret string, scopes ...string) rp.RelyingParty {
 	t.Helper()
-	party, err := rp.NewRelyingPartyOIDC(context.Background(), issuer, "trek", secret, callback, []string{"openid", "profile", "email"},
+	if scopes == nil {
+		scopes = allScopes
+	}
+	party, err := rp.NewRelyingPartyOIDC(context.Background(), issuer, "trek", secret, callback, scopes,
 		rp.WithHTTPClient(&http.Client{Transport: a.transport()}),
 		rp.WithVerifierOpts(rp.WithNonce(func(ctx context.Context) string { n, _ := ctx.Value(nonceKey{}).(string); return n })))
 	if err != nil {
@@ -283,6 +289,42 @@ func TestJourneyOIDCRefused(t *testing.T) {
 	// The client library tries the secret in the header, then in the body: some refusals come twice.
 	if refused["trek: invalid_client"] != 1 || refused["trek: invalid_grant"] < 4 {
 		t.Errorf("refusals in the audit log = %v", refused)
+	}
+}
+
+// An app asking for the standard scopes only, as any OIDC app would, learns nothing kipit-specific: no unit,
+// no groups.
+func TestJourneyOIDCStandardScopes(t *testing.T) {
+	app := newTestApp(t, withClients)
+	app.setUp(t)
+	b := app.browser(t)
+	b.signIn("admin@kipitid.test")
+	party := app.app(t, appSecret, "openid", "profile", "email")
+	f := newFlow("standard")
+	tokens, e := exchange(t, party, code(t, authorize(t, b, party, f), f), f)
+	if e != "" {
+		t.Fatal(e)
+	}
+	info, err := rp.Userinfo[*oidc.UserInfo](context.Background(), tokens.AccessToken, "Bearer", tokens.IDTokenClaims.Subject, party)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for what, claims := range map[string]map[string]any{"ID token": tokens.IDTokenClaims.Claims, "userinfo": info.Claims} {
+		for _, k := range []string{"kipitid_unit", "groups"} {
+			if _, ok := claims[k]; ok {
+				t.Errorf("%s has %s without its scope: %v", what, k, claims)
+			}
+		}
+	}
+	if tokens.IDTokenClaims.Name != "Admin" || info.Email != "admin@kipitid.test" {
+		t.Errorf("standard claims lost: %+v, %+v", tokens.IDTokenClaims, info)
+	}
+	var doc struct {
+		ScopesSupported []string `json:"scopes_supported"`
+	}
+	b.do("GET", "/.well-known/openid-configuration", nil, &doc)
+	if !slices.Equal(doc.ScopesSupported, allScopes) {
+		t.Errorf("scopes_supported = %v", doc.ScopesSupported)
 	}
 }
 

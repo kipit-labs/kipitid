@@ -56,7 +56,8 @@ func New(svc *provider.Service, authSvc *auth.Service, opts Options) (http.Handl
 	var key [32]byte
 	_, _ = rand.Read(key[:]) // encrypts the codes, which live a minute: a restart may forget it
 	config := &op.Config{CryptoKey: key, DefaultLogoutRedirectURI: opts.Issuer + "/", CodeMethodS256: true,
-		AuthMethodPost: true, SupportedScopes: []string{zoidc.ScopeOpenID, zoidc.ScopeProfile, zoidc.ScopeEmail},
+		AuthMethodPost: true, SupportedScopes: []string{zoidc.ScopeOpenID, zoidc.ScopeProfile, zoidc.ScopeEmail,
+			provider.ScopeGroups, provider.ScopeKipit},
 		SupportedClaims: []string{"sub", "aud", "exp", "iat", "iss", "auth_time", "nonce", "amr", "azp", "at_hash", "c_hash",
 			"name", "locale", "email", "email_verified", "groups", "kipitid_unit"}}
 	options := []op.Option{

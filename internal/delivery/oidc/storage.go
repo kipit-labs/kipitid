@@ -98,7 +98,9 @@ func (s *storage) userinfo(ctx context.Context, info *zoidc.UserInfo, subject st
 		return err
 	}
 	info.Subject = c.Subject
-	info.AppendClaims("groups", c.Groups)
+	if c.Groups != nil {
+		info.AppendClaims("groups", c.Groups)
+	}
 	if c.Email != "" {
 		info.Email = c.Email
 		info.AppendClaims("email_verified", c.EmailVerified) // false is said, not left out: apps must not trust it

@@ -161,17 +161,21 @@ func TestCompleteRefused(t *testing.T) {
 	}
 }
 
-// What an app learns follows the scopes; groups always come, and a banned or deleted user gives nothing.
+// What an app learns follows the scopes: the standard ones alone give nothing kipit-specific.
 func TestClaims(t *testing.T) {
 	s, repos, _ := newService(t)
+	groups := []string{"admin", "trek:admin"}
 	for name, c := range map[string]struct {
 		scopes []string
 		want   Claims
 	}{
-		"openid": {[]string{"openid"}, Claims{Subject: "u1", Groups: []string{"admin", "trek:admin"}}},
-		"email":  {[]string{"openid", "email"}, Claims{Subject: "u1", Email: "ana@b.c", Groups: []string{"admin", "trek:admin"}}},
-		"profile": {[]string{"openid", "profile"}, Claims{Subject: "u1", Name: "Ana", Locale: "fr", Unit: "lb",
-			Groups: []string{"admin", "trek:admin"}}},
+		"openid":  {[]string{"openid"}, Claims{Subject: "u1"}},
+		"email":   {[]string{"openid", "email"}, Claims{Subject: "u1", Email: "ana@b.c"}},
+		"profile": {[]string{"openid", "profile"}, Claims{Subject: "u1", Name: "Ana", Locale: "fr"}},
+		"groups":  {[]string{"openid", "groups"}, Claims{Subject: "u1", Groups: groups}},
+		"kipit":   {[]string{"openid", "kipit"}, Claims{Subject: "u1", Unit: "lb"}},
+		"all": {[]string{"openid", "email", "profile", "groups", "kipit"}, Claims{Subject: "u1", Email: "ana@b.c", Name: "Ana",
+			Locale: "fr", Groups: groups, Unit: "lb"}},
 	} {
 		got, err := s.Claims(ctx, "u1", c.scopes)
 		if err != nil || got.Subject != c.want.Subject || got.Email != c.want.Email || got.EmailVerified || got.Name != c.want.Name ||

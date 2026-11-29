@@ -36,7 +36,12 @@ func (client) RestrictAdditionalIdTokenScopes() func([]string) []string {
 func (client) RestrictAdditionalAccessTokenScopes() func([]string) []string {
 	return func(s []string) []string { return s }
 }
-func (client) IsScopeAllowed(string) bool { return false } // the standard scopes only
+
+// IsScopeAllowed lets kipitid's own scopes through, next to the standard ones op always keeps.
+func (client) IsScopeAllowed(scope string) bool {
+	return scope == provider.ScopeGroups || scope == provider.ScopeKipit
+}
+
 // IDTokenUserinfoClaimsAssertion puts the claims in the ID token too: an app needs no userinfo call.
 func (client) IDTokenUserinfoClaimsAssertion() bool { return true }
 func (client) ClockSkew() time.Duration             { return 0 }
