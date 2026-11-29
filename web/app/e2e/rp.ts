@@ -10,8 +10,44 @@ export const RP_CLIENT = { id: "e2e-trail", secret: "e2e-trail-secret-0123456789
 const b64url = (b: Buffer) => b.toString("base64url");
 const random = () => b64url(randomBytes(24));
 
+/** The app's copy of kipitid's people (name by subject), kept by the sync: a snapshot, then the changes after its
+ * cursor, pulled when kipitid pokes. */
+const people = new Map<string, string>();
+let sync: { epoch: string; cursor: number } | undefined;
+let pulling = Promise.resolve();
+
+async function api(kipitid: string, path: string) {
+  return fetch(`${kipitid}/api/v1${path}`, { headers: { Authorization: `Basic ${btoa(`${RP_CLIENT.id}:${RP_CLIENT.secret}`)}` } });
+}
+
+async function pull(kipitid: string) {
+  for (;;) {
+    const res = sync && (await api(kipitid, `/changes?after=${sync.cursor}`));
+    if (!res || res.status === 410) {
+      const snap = await (await api(kipitid, "/snapshot")).json();
+      people.clear();
+      for (const u of snap.users) people.set(u.subject, u.name);
+      sync = { epoch: snap.epoch, cursor: snap.cursor };
+      continue;
+    }
+    if (!res.ok) throw new Error(`changes: ${res.status}`);
+    const ch = await res.json();
+    if (ch.epoch !== sync!.epoch) {
+      sync = undefined;
+      continue;
+    }
+    for (const e of ch.events) {
+      if (e.kind === "user.upserted" && e.user) people.set(e.subject, e.user.name);
+      if (e.kind === "user.deleted") people.delete(e.subject);
+    }
+    sync!.cursor = ch.cursor;
+    if (!ch.more) return;
+  }
+}
+
 /** A tiny app signing in through kipitid, as kipitrek will: the code flow with PKCE, state and nonce, the issuer
- * checked in the response, and its own session in a cookie. The ID token's signature is the Go journey's to check. */
+ * checked in the response, and its own session in a cookie; the people it shows by kipitid's sync. The ID token's
+ * signature is the Go journey's to check. */
 export function startRP(kipitid: string): Promise<Server> {
   const server = createServer((req, res) => {
     handle(kipitid, req, res).catch((e: Error) => page(res, 500, `<h1>Trail</h1><p>Error: ${escape(e.message)}</p>`));
@@ -26,8 +62,9 @@ async function handle(kipitid: string, req: IncomingMessage, res: ServerResponse
     case "/": {
       const session = cookies.get("rp_session");
       if (!session) return page(res, 200, `<h1>Trail</h1><p>Signed out of Trail.</p><a href="/login">Sign in with kipitid</a>`);
-      const { name, email } = JSON.parse(Buffer.from(session, "base64url").toString());
-      return page(res, 200, `<h1>Trail</h1><p>Signed in as ${escape(name)} (${escape(email)})</p><a href="/logout">Sign out</a>`);
+      const { sub, name, email } = JSON.parse(Buffer.from(session, "base64url").toString());
+      const known = people.get(sub) ?? name;
+      return page(res, 200, `<h1>Trail</h1><p>Signed in as ${escape(known)} (${escape(email)})</p><a href="/logout">Sign out</a>`);
     }
     case "/login": {
       const [state, nonce, verifier] = [random(), random(), random()];
@@ -53,8 +90,14 @@ async function handle(kipitid: string, req: IncomingMessage, res: ServerResponse
       const claims = JSON.parse(Buffer.from(idToken.split(".")[1], "base64url").toString());
       if (claims.iss !== kipitid || claims.aud !== RP_CLIENT.id && !claims.aud?.includes?.(RP_CLIENT.id) || claims.nonce !== nonce)
         throw new Error("wrong ID token");
-      const session = b64url(Buffer.from(JSON.stringify({ name: claims.name, email: claims.email, idToken })));
+      const session = b64url(Buffer.from(JSON.stringify({ sub: claims.sub, name: claims.name, email: claims.email, idToken })));
       return redirect(res, "/", [`rp_session=${session}; Path=/; HttpOnly`, "rp_flow=; Path=/; Max-Age=0"]);
+    }
+    case "/api/kipitid/poke": {
+      if (req.method !== "POST") break;
+      pulling = pulling.then(() => pull(kipitid)).catch((e: Error) => console.error("trail sync:", e.message));
+      res.writeHead(202);
+      return res.end();
     }
     case "/logout": {
       const session = cookies.get("rp_session");

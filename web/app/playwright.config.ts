@@ -42,7 +42,7 @@ export default defineConfig({
       KIPITID_SMTP_HOST: "",
       // The app e2e/rp.ts serves, signing in through kipitid; the secret key is for these tests only.
       KIPITID_CLIENTS: JSON.stringify([{ id: RP_CLIENT.id, secrets: [RP_CLIENT.secret], redirectURIs: [`${RP}/callback`],
-        postLogoutRedirectURIs: [`${RP}/`] }]),
+        postLogoutRedirectURIs: [`${RP}/`], poke: `${RP}/api/kipitid/poke` }]),
       KIPITID_SECRET_KEY: "AGE-SECRET-KEY-1DS9GU848SK2K0Q34SV3975MSWNHNQ7CMD9VTN9ADDTDDARF4DE7QTL5D9R",
     },
   },
