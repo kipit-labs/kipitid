@@ -3,30 +3,8 @@ package social
 import (
 	"context"
 	"strings"
-	"time"
 	"unicode/utf8"
 )
-
-// Comment is a message left on an item.
-type Comment struct {
-	ID        string    `json:"id"`
-	ItemID    string    `json:"-"`
-	Author    Person    `json:"author"`
-	Body      string    `json:"body"`
-	CreatedAt time.Time `json:"createdAt"`
-}
-
-// Counts sums up the kudos and comments on an item for one viewer.
-type Counts struct {
-	Kudos    int  `json:"kudos"`
-	Comments int  `json:"comments"`
-	Kudoed   bool `json:"kudoed"` // the viewer gave kudos
-}
-
-// CommentRequest is the body of a new comment.
-type CommentRequest struct {
-	Body string `json:"body"`
-}
 
 // Interactions are kudos and comments on items, for whoever may see them;
 // anyone else finds nothing.
