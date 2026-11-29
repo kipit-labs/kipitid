@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -75,14 +76,46 @@ func TestLogin(t *testing.T) {
 		t.Errorf("unknown request: %d %s", w.Code, w.Body)
 	}
 	r, err := svc.NewAuthRequest(context.Background(), domain.AuthRequest{ClientID: "trek", RedirectURI: trek.RedirectURIs[0],
-		Scopes: []string{"openid"}, CodeChallenge: "c"}, "S256")
+		Scopes: []string{"openid"}, CodeChallenge: "c"}, "S256", "b1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Signed out (or banned: auth.Authenticate says the same), to the sign-in page, which comes back.
-	w := get(h, "/oidc/login?id="+r.ID, nil)
+	w := get(h, "/oidc/login?id="+r.ID, map[string]string{"Cookie": browserCookie + "=b1"})
 	if w.Code != http.StatusFound || w.Header().Get("Location") != "/?authRequest="+r.ID {
 		t.Errorf("signed out: %d %v", w.Code, w.Header())
+	}
+	for name, cookie := range map[string]string{"no cookie": "", "another browser's": browserCookie + "=b2"} {
+		if w := get(h, "/oidc/login?id="+r.ID, map[string]string{"Cookie": cookie}); w.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d %v", name, w.Code, w.Header())
+		}
+	}
+}
+
+// authorize names the browser in a cookie of its own, HttpOnly and lasting as long as a request; the browser's
+// other tabs keep theirs.
+func TestBrowserCookie(t *testing.T) {
+	h, _ := newHandler(t, "")
+	authorize := "/oidc/authorize?client_id=trek&response_type=code&scope=openid&state=s&redirect_uri=" +
+		url.QueryEscape(trek.RedirectURIs[0]) + "&code_challenge_method=S256&code_challenge=" + strings.Repeat("c", 43)
+	w := get(h, authorize, nil)
+	cookies := w.Result().Cookies()
+	if w.Code != http.StatusFound || len(cookies) != 1 {
+		t.Fatalf("authorize: %d %v", w.Code, w.Header())
+	}
+	c := cookies[0]
+	if c.Name != browserCookie || len(c.Value) != 43 || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.Path != "/" ||
+		c.MaxAge != int(provider.AuthRequestTTL.Seconds()) {
+		t.Errorf("cookie = %+v", c)
+	}
+	if again := get(h, authorize, map[string]string{"Cookie": c.Name + "=" + c.Value}).Result().Cookies(); again[0].Value != c.Value {
+		t.Errorf("another tab changed the value: %s, then %s", c.Value, again[0].Value)
+	}
+	if again := get(h, authorize, map[string]string{"Cookie": c.Name + "=short"}).Result().Cookies(); len(again[0].Value) != 43 {
+		t.Errorf("a planted short value kept: %s", again[0].Value)
+	}
+	if name := (&handler{opts: Options{SecureCookies: true}}).cookieName(); name != "__Host-"+browserCookie {
+		t.Errorf("over HTTPS, the cookie is %s", name)
 	}
 }
 

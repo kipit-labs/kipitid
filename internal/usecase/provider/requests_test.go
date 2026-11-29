@@ -11,10 +11,13 @@ import (
 
 var ctx = context.Background()
 
+// browser is the value in the cookie of the browser making the requests.
+const browser = "browser-0123456789abcdef0123456789abcdef012"
+
 func newRequest(t *testing.T, s *Service) domain.AuthRequest {
 	t.Helper()
 	r, err := s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "trek", RedirectURI: trek.RedirectURIs[0],
-		Scopes: []string{"openid", "email", "profile"}, CodeChallenge: "challenge", Nonce: "n", State: "s"}, "S256")
+		Scopes: []string{"openid", "email", "profile"}, CodeChallenge: "challenge", Nonce: "n", State: "s"}, "S256", browser)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,10 +57,10 @@ func TestNewAuthRequest(t *testing.T) {
 		"a missing method": {"challenge", ""},
 		"no challenge":     {"", "S256"},
 	} {
-		_, err := s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "trek", CodeChallenge: m.challenge}, m.method)
+		_, err := s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "trek", CodeChallenge: m.challenge}, m.method, browser)
 		isErr(t, name, err, ErrPKCERequired)
 	}
-	_, err := s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "fit", CodeChallenge: "c"}, "S256")
+	_, err := s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "fit", CodeChallenge: "c"}, "S256", browser)
 	isErr(t, "unknown client", err, ErrUnknownClient)
 
 	// Abandoned requests go as new ones come.
@@ -68,7 +71,7 @@ func TestNewAuthRequest(t *testing.T) {
 	}
 	for _, method := range []string{"DeleteAuthRequestsBefore", "CreateAuthRequest"} {
 		repos.fail[method] = true
-		_, err = s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "trek", CodeChallenge: "c"}, "S256")
+		_, err = s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "trek", CodeChallenge: "c"}, "S256", browser)
 		isErr(t, method+" failing", err, errStorage)
 		repos.fail[method] = false
 	}
@@ -81,11 +84,11 @@ func TestCodeFlow(t *testing.T) {
 	sess := domain.Session{ID: "s1", CreatedAt: c.t.Add(-time.Hour)}
 	isErr(t, "code before sign-in", s.SaveCode(ctx, r.ID, "code"), ErrRequestGone)
 
-	done, err := s.Complete(ctx, r.ID, repos.users["u1"], sess)
+	done, err := s.Complete(ctx, r.ID, browser, repos.users["u1"], sess)
 	if err != nil || done.UserID != "u1" || !done.AuthTime.Equal(sess.CreatedAt) || !slices.Equal(done.AMR, []string{"pwd"}) {
 		t.Fatalf("completed = %+v, %v", done, err)
 	}
-	_, err = s.Complete(ctx, r.ID, repos.users["u1"], sess)
+	_, err = s.Complete(ctx, r.ID, browser, repos.users["u1"], sess)
 	isErr(t, "complete twice", err, ErrRequestGone)
 	if err := s.SaveCode(ctx, r.ID, "code"); err != nil {
 		t.Fatal(err)
@@ -120,7 +123,7 @@ func TestExchangeCodeRefused(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, repos, clk := newService(t)
 			r := newRequest(t, s)
-			if _, err := s.Complete(ctx, r.ID, repos.users["u1"], domain.Session{CreatedAt: clk.t}); err != nil {
+			if _, err := s.Complete(ctx, r.ID, browser, repos.users["u1"], domain.Session{CreatedAt: clk.t}); err != nil {
 				t.Fatal(err)
 			}
 			if err := s.SaveCode(ctx, r.ID, "code"); err != nil {
@@ -133,25 +136,46 @@ func TestExchangeCodeRefused(t *testing.T) {
 	}
 }
 
+// Only the browser that made a request completes it: another one's user would be signed in to someone else's
+// request.
+func TestRequestBoundToBrowser(t *testing.T) {
+	s, repos, _ := newService(t)
+	r := newRequest(t, s)
+	for name, other := range map[string]string{"another browser": "browser-other", "no cookie": ""} {
+		_, err := s.AuthRequest(ctx, r.ID, other)
+		isErr(t, name, err, ErrRequestGone)
+		_, err = s.Complete(ctx, r.ID, other, repos.users["u1"], domain.Session{})
+		isErr(t, name, err, ErrRequestGone)
+	}
+	if repos.requests[r.ID].BrowserHash == browser {
+		t.Error("the browser's value is stored as is")
+	}
+	_, err := s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "trek", CodeChallenge: "c"}, "S256", "")
+	isErr(t, "a request without its browser", err, errNoBrowser)
+	if _, err := s.Complete(ctx, r.ID, browser, repos.users["u1"], domain.Session{}); err != nil {
+		t.Errorf("its own browser: %v", err)
+	}
+}
+
 func TestCompleteRefused(t *testing.T) {
 	s, repos, c := newService(t)
 	r := newRequest(t, s)
 	banned := c.t
 	u := repos.users["u1"]
 	u.BannedAt = &banned
-	_, err := s.Complete(ctx, r.ID, u, domain.Session{})
+	_, err := s.Complete(ctx, r.ID, browser, u, domain.Session{})
 	isErr(t, "banned", err, ErrUserGone)
-	_, err = s.Complete(ctx, "nope", repos.users["u1"], domain.Session{})
+	_, err = s.Complete(ctx, "nope", browser, repos.users["u1"], domain.Session{})
 	isErr(t, "unknown request", err, ErrRequestGone)
 
 	c.t = c.t.Add(AuthRequestTTL)
-	_, err = s.Complete(ctx, r.ID, repos.users["u1"], domain.Session{})
+	_, err = s.Complete(ctx, r.ID, browser, repos.users["u1"], domain.Session{})
 	isErr(t, "expired request", err, ErrRequestGone)
-	_, err = s.AuthRequest(ctx, r.ID)
+	_, err = s.AuthRequest(ctx, r.ID, browser)
 	isErr(t, "expired request", err, ErrRequestGone)
 
 	repos.fail["GetAuthRequest"] = true
-	_, err = s.Complete(ctx, r.ID, repos.users["u1"], domain.Session{})
+	_, err = s.Complete(ctx, r.ID, browser, repos.users["u1"], domain.Session{})
 	isErr(t, "storage failing", err, errStorage)
 	repos.fail["GetAuthRequest"] = false
 	repos.fail["SaveAuthCode"] = true

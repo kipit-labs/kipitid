@@ -29,6 +29,9 @@ type AuthRequest struct {
 	Scopes      []string
 	// CodeChallenge is the PKCE S256 challenge, required.
 	CodeChallenge string
+	// BrowserHash is the SHA-256 of the random value in a cookie of the browser that made the request: only that
+	// browser completes it.
+	BrowserHash string
 	// UserID is who signed in, "" until then; AuthTime when, AMR how (RFC 8176 values).
 	UserID   string
 	AuthTime time.Time

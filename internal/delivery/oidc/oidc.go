@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -39,7 +40,9 @@ type Options struct {
 	Issuer string
 	// SessionToken reads the browser's kipitid session cookie.
 	SessionToken func(*http.Request) string
-	Log          *slog.Logger
+	// SecureCookies marks the browser cookie Secure, with the __Host- prefix (KIPITID_COOKIE_SECURE).
+	SecureCookies bool
+	Log           *slog.Logger
 }
 
 type handler struct {
@@ -75,7 +78,7 @@ func New(svc *provider.Service, authSvc *auth.Service, opts Options) (http.Handl
 	}
 	h := &handler{op: p, storage: st, opts: opts, mux: http.NewServeMux()}
 	h.mux.HandleFunc("GET /.well-known/openid-configuration", h.discovery)
-	h.mux.Handle(authorizePath, withIss(p, opts.Issuer))
+	h.mux.Handle(authorizePath, withIss(http.HandlerFunc(h.authorize), opts.Issuer))
 	h.mux.Handle("GET "+loginPath, withIss(http.HandlerFunc(h.login), opts.Issuer))
 	h.mux.HandleFunc("POST "+tokenPath, h.token)
 	h.mux.Handle(userinfoPath, p)
@@ -116,8 +119,8 @@ func (h *handler) discovery(w http.ResponseWriter, r *http.Request) {
 // to the app with its code, in this same response, so only the browser that signed in ever holds the code.
 // Signed out, it goes to the web app's sign-in, which comes back here.
 func (h *handler) login(w http.ResponseWriter, r *http.Request) {
-	ctx, id := r.Context(), r.URL.Query().Get("id")
-	if _, err := h.storage.svc.AuthRequest(ctx, id); err != nil {
+	ctx, id, browser := r.Context(), r.URL.Query().Get("id"), h.browser(r)
+	if _, err := h.storage.svc.AuthRequest(ctx, id, browser); err != nil {
 		h.fail(w, err)
 		return
 	}
@@ -130,7 +133,7 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
-	req, err := h.storage.svc.Complete(ctx, id, u, sess)
+	req, err := h.storage.svc.Complete(ctx, id, browser, u, sess)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -168,6 +171,41 @@ func (h *handler) token(w http.ResponseWriter, r *http.Request) {
 }
 
 type sessionKey struct{}
+
+type browserKey struct{}
+
+// browserCookie holds a random value naming the browser, so a sign-in request is completed only by the browser
+// that made it: someone else's, opening its link, would sign its user in to the attacker's request.
+const browserCookie = "kipitid_oidc"
+
+// authorize is op's authorize endpoint, with the browser's value at hand for the storage, set in its cookie first.
+func (h *handler) authorize(w http.ResponseWriter, r *http.Request) {
+	browser := h.browser(r)
+	if len(browser) != 43 { // other tabs' requests keep the value they were made with
+		var b [32]byte
+		_, _ = rand.Read(b[:])
+		browser = base64.RawURLEncoding.EncodeToString(b[:])
+	}
+	http.SetCookie(w, &http.Cookie{Name: h.cookieName(), Value: browser, Path: "/", MaxAge: int(provider.AuthRequestTTL.Seconds()),
+		HttpOnly: true, Secure: h.opts.SecureCookies, SameSite: http.SameSiteLaxMode})
+	h.op.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), browserKey{}, browser)))
+}
+
+func (h *handler) browser(r *http.Request) string {
+	c, err := r.Cookie(h.cookieName())
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+
+// cookieName has the __Host- prefix over HTTPS, as the session's: a sibling subdomain can't plant it.
+func (h *handler) cookieName() string {
+	if h.opts.SecureCookies {
+		return "__Host-" + browserCookie
+	}
+	return browserCookie
+}
 
 // endSession is op's end_session endpoint, with the browser's session token at hand for the storage.
 func (h *handler) endSession(w http.ResponseWriter, r *http.Request) {
