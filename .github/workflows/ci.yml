@@ -53,14 +53,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # shortcut: PersonAvatar and PersonRow are not released yet; drop this, the kipitidy build and `pnpm kipitidy`
-      # once @kipit-labs/social depends on the published kipitidy.
-      - uses: actions/checkout@v5
-        with:
-          repository: kipit-labs/kipitidy
-          ref: feat/person-avatar
-          path: kipitidy
-
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: web/social/package.json
@@ -69,23 +61,13 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-          cache-dependency-path: |
-            web/social/pnpm-lock.yaml
-            kipitidy/pnpm-lock.yaml
+          cache-dependency-path: web/social/pnpm-lock.yaml
 
       # tygo runs in the social module.
       - uses: actions/setup-go@v6
         with:
           go-version: "1.26.x"
           cache-dependency-path: social/go.mod
-
-      - name: build kipitidy
-        working-directory: kipitidy
-        run: pnpm install --frozen-lockfile && pnpm build
-
-      - run: pnpm kipitidy
-        env:
-          KIPITIDY: ${{ github.workspace }}/kipitidy
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
