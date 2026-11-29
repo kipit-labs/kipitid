@@ -39,6 +39,9 @@ const (
 	// authorizeLimit is how many sign-in requests an address makes in authorizeWindow: a person signs in to a few apps.
 	authorizeLimit  = 60
 	authorizeWindow = 10 * time.Minute
+	// tokenLimit is how many refused token requests an address makes in tokenWindow: a working app makes none.
+	tokenLimit  = 30
+	tokenWindow = 10 * time.Minute
 )
 
 // Options are what the provider needs from the rest of kipitid.
@@ -58,6 +61,7 @@ type handler struct {
 	opts       Options
 	mux        *http.ServeMux
 	authorizes httpdelivery.Limiter
+	tokens     httpdelivery.Limiter
 }
 
 // New serves discovery at /.well-known/openid-configuration and the protocol under /oidc/.
@@ -85,7 +89,7 @@ func New(svc *provider.Service, authSvc *auth.Service, opts Options) (http.Handl
 		return nil, err
 	}
 	h := &handler{op: p, storage: st, opts: opts, mux: http.NewServeMux(),
-		authorizes: httpdelivery.NewLimiter(authorizeLimit, authorizeWindow)}
+		authorizes: httpdelivery.NewLimiter(authorizeLimit, authorizeWindow), tokens: httpdelivery.NewLimiter(tokenLimit, tokenWindow)}
 	h.mux.HandleFunc("GET /.well-known/openid-configuration", h.discovery)
 	h.mux.Handle(authorizePath, withIss(http.HandlerFunc(h.authorize), opts.Issuer))
 	h.mux.Handle("GET "+loginPath, withIss(http.HandlerFunc(h.login), opts.Issuer))
@@ -160,20 +164,25 @@ func (h *handler) fail(w http.ResponseWriter, err error) {
 	http.Error(w, "internal error", http.StatusInternalServerError)
 }
 
-// token is op's token endpoint, with every refusal in the audit log: a wrong secret, code or verifier is either a
-// broken app or someone trying.
+// token is op's token endpoint, under the per-IP failure limiter, with every refusal of an app's request in the
+// audit log: a wrong secret, code or verifier is either a broken app or someone trying.
 func (h *handler) token(w http.ResponseWriter, r *http.Request) {
+	if !h.tokens.Allow(r) {
+		tokenError(w, http.StatusTooManyRequests, "too many refused requests from this address, try again later")
+		return
+	}
 	if err := r.ParseForm(); err != nil { // op reads the same form
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		_, _ = w.Write([]byte(`{"error":"invalid_request","error_description":"unreadable form"}`))
+		h.tokens.Fail(r)
+		tokenError(w, http.StatusBadRequest, "unreadable form")
 		return
 	}
 	rec := &recorder{ResponseWriter: w}
 	h.op.ServeHTTP(rec, r)
 	if rec.status < 400 {
+		h.tokens.Pass(r)
 		return
 	}
+	h.tokens.Fail(r)
 	var e struct{ Error string }
 	_ = json.Unmarshal(rec.body.Bytes(), &e)
 	id, _, ok := r.BasicAuth()
@@ -182,7 +191,15 @@ func (h *handler) token(w http.ResponseWriter, r *http.Request) {
 	} else {
 		id = r.PostForm.Get("client_id")
 	}
-	h.storage.svc.TokenRefused(r.Context(), id, e.Error)
+	if _, err := h.storage.svc.Client(id); err == nil { // made-up ids would fill the log with anything
+		h.storage.svc.TokenRefused(r.Context(), id, e.Error)
+	}
+}
+
+func tokenError(w http.ResponseWriter, status int, description string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid_request", "error_description": description})
 }
 
 type sessionKey struct{}
