@@ -9,7 +9,7 @@ import { formatDateTime } from "@/lib/format";
 import { describeUserAgent } from "@/features/account/userAgent";
 
 /** Events shown in red: failures, locks, bans. */
-const alarming = new Set<AuditKind>(["sign_in_failed", "password_check_failed", "locked", "banned"]);
+const alarming = new Set<AuditKind>(["sign_in_failed", "password_check_failed", "locked", "banned", "mfa_failed"]);
 
 /** The server's page size: a shorter page is the last. */
 const PAGE = 100;

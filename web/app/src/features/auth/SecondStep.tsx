@@ -1,0 +1,130 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { KeyRound } from "lucide-react";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Button } from "@kipit-labs/kipitidy/button";
+import { CardContent } from "@kipit-labs/kipitidy/card";
+import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
+
+import { api, type Ceremony, type Method, type Proof } from "@/lib/api";
+import { useSignIn } from "@/lib/auth";
+import { errorMessage } from "@/lib/errors";
+import { passkeyError, passkeyProof, passkeysSupported, type RequestOptions } from "@/lib/webauthn";
+
+import { Shell } from "./Shell";
+
+/** Asks for a second factor: a code from the authenticator app (or a recovery code), or a passkey. */
+export function ProofForm({
+  methods,
+  options,
+  onProof,
+  pending,
+  error,
+  submit,
+}: {
+  methods: Method[];
+  /** Starts the passkey ceremony. */
+  options: () => Promise<Ceremony<RequestOptions>>;
+  onProof: (p: Proof) => void;
+  pending: boolean;
+  error: unknown;
+  submit: string;
+}) {
+  const { t } = useTranslation();
+  const [code, setCode] = useState("");
+  const passkey = useMutation({ meta: { error: false }, mutationFn: async () => passkeyProof(await options()), onSuccess: onProof });
+  const message = error != null ? errorMessage(error) : passkeyError(passkey.error);
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onProof({ code });
+        setCode("");
+      }}
+    >
+      {methods.includes("totp") && (
+        <FloatingInput
+          label={t("mfa.code")}
+          description={t("mfa.codeHint")}
+          required
+          autoFocus
+          autoComplete="one-time-code"
+          spellCheck={false}
+          maxLength={11}
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          inputClassName="font-mono tracking-widest"
+        />
+      )}
+      {message && (
+        <p role="alert" className="text-sm text-destructive">
+          {message}
+        </p>
+      )}
+      {methods.includes("totp") && (
+        <Button type="submit" size="lg" className="h-11 w-full rounded-xl" loading={pending}>
+          {submit}
+        </Button>
+      )}
+      {methods.includes("passkey") && passkeysSupported() && (
+        <Button type="button" variant="outline" size="lg" className="h-11 w-full rounded-xl" loading={passkey.isPending} onClick={() => passkey.mutate()}>
+          <KeyRound data-icon="inline-start" />
+          {t("mfa.usePasskey")}
+        </Button>
+      )}
+    </form>
+  );
+}
+
+/** The sign-in's second step, after a right password on an account with a second factor. */
+export function SecondStep({ methods }: { methods: Method[] }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const finish = useSignIn(api.finishSignIn);
+  // Signing out drops the waiting sign-in too.
+  const cancel = useMutation({ mutationFn: api.logout, onSuccess: () => qc.resetQueries() });
+  return (
+    <Shell
+      title={t("mfa.title")}
+      subtitle={t(methods.includes("totp") ? "mfa.subtitle" : "mfa.subtitlePasskey")}
+      footer={
+        <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={() => cancel.mutate()}>
+          {t("mfa.otherAccount")}
+        </button>
+      }
+    >
+      <CardContent>
+        <ProofForm
+          methods={methods}
+          options={api.secondStepOptions}
+          onProof={(p) => finish.mutate(p)}
+          pending={finish.isPending}
+          error={finish.error}
+          submit={t("auth.loginSubmit")}
+        />
+      </CardContent>
+    </Shell>
+  );
+}
+
+/** Signs in with a passkey alone, the browser offering the ones it holds for this site. */
+export function PasskeySignIn() {
+  const { t } = useTranslation();
+  const signIn = useSignIn(async () => api.passkeySignIn(await passkeyProof(await api.passkeySignInOptions())));
+  if (!passkeysSupported()) return null;
+  const message = passkeyError(signIn.error);
+  return (
+    <CardContent className="space-y-2">
+      <Button variant="outline" size="lg" className="h-11 w-full rounded-xl" loading={signIn.isPending} onClick={() => signIn.mutate(undefined)}>
+        <KeyRound data-icon="inline-start" />
+        {t("mfa.signInPasskey")}
+      </Button>
+      {message && (
+        <p role="alert" className="text-sm text-destructive">
+          {message}
+        </p>
+      )}
+    </CardContent>
+  );
+}

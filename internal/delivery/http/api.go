@@ -23,14 +23,17 @@ type API struct {
 	auth *auth.Service
 	cfg  config.Config
 	log  *slog.Logger
-	// limiter counts failed credential checks per IP; resets counts every reset email asked for.
-	limiter *failLimiter
-	resets  *failLimiter
-	handler http.Handler
+	// limiter counts failed credential checks per IP; resets counts every reset email asked for; ceremonies every
+	// passkey ceremony started, which the server keeps in memory until it ends.
+	limiter    *failLimiter
+	resets     *failLimiter
+	ceremonies *failLimiter
+	handler    http.Handler
 }
 
 func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
-	a := &API{auth: authSvc, cfg: cfg, log: log, limiter: newFailLimiter(10, 15*time.Minute), resets: newFailLimiter(5, 15*time.Minute)}
+	a := &API{auth: authSvc, cfg: cfg, log: log, limiter: newFailLimiter(10, 15*time.Minute), resets: newFailLimiter(5, 15*time.Minute),
+		ceremonies: newFailLimiter(30, 15*time.Minute)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("GET /api/auth/state", a.authState)
@@ -48,6 +51,20 @@ func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
 	mux.HandleFunc("GET /api/me/sessions", a.sessions)
 	mux.HandleFunc("DELETE /api/me/sessions", a.revokeOtherSessions)
 	mux.HandleFunc("DELETE /api/me/sessions/{id}", a.revokeSession)
+	mux.HandleFunc("POST /api/auth/mfa", a.finishSignIn)
+	mux.HandleFunc("POST /api/auth/mfa/options", a.secondStepOptions)
+	mux.HandleFunc("POST /api/auth/passkey", a.passkeySignIn)
+	mux.HandleFunc("POST /api/auth/passkey/options", a.passkeySignInOptions)
+	mux.HandleFunc("GET /api/me/mfa", a.mfaState)
+	mux.HandleFunc("POST /api/me/mfa", a.stepUp)
+	mux.HandleFunc("POST /api/me/mfa/options", a.stepUpOptions)
+	mux.HandleFunc("POST /api/me/totp", a.beginTOTP)
+	mux.HandleFunc("PUT /api/me/totp", a.enableTOTP)
+	mux.HandleFunc("DELETE /api/me/totp", a.disableTOTP)
+	mux.HandleFunc("POST /api/me/passkeys/options", a.passkeyOptions)
+	mux.HandleFunc("POST /api/me/passkeys", a.addPasskey)
+	mux.HandleFunc("PATCH /api/me/passkeys/{id}", a.renamePasskey)
+	mux.HandleFunc("DELETE /api/me/passkeys/{id}", a.deletePasskey)
 	mux.HandleFunc("GET /api/admin/users", a.users)
 	mux.HandleFunc("POST /api/admin/users/{id}/password-link", a.passwordLink)
 	mux.HandleFunc("PUT /api/admin/users/{id}/ban", a.ban)

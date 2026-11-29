@@ -62,7 +62,8 @@ func TestJourneyBan(t *testing.T) {
 	want(t, "member reads the log", bo.do("GET", "/api/admin/audit", nil, nil), http.StatusForbidden, "admin_only")
 }
 
-// The admin makes Bo admin: he then invites people himself; admins can't change their own groups, so one remains.
+// The admin makes Bo admin: once he set up a second factor, he invites people himself; admins can't change their own
+// groups, so one remains.
 // Wrong passwords show in the log, and five lock the account from that network; the refusal shows too.
 func TestJourneyAdminsAndLockout(t *testing.T) {
 	app := newTestApp(t, nil)
@@ -75,6 +76,9 @@ func TestJourneyAdminsAndLockout(t *testing.T) {
 	if me := bo.me(); len(me.Groups) != 1 || me.Groups[0] != "admin" {
 		t.Fatalf("Bo = %+v", me)
 	}
+	// Admins need a second factor: Bo is sent to set one up before anything else.
+	want(t, "Bo without a second factor", bo.do("GET", "/api/admin/users", nil, nil), http.StatusForbidden, "mfa_setup_required")
+	app.enroll(t, bo)
 	app.join(t, bo, "cy@kipitid.test", "Cy")
 	want(t, "an admin's password link", bo.do("POST", "/api/admin/users/"+admin.me().ID+"/password-link", map[string]bool{}, nil),
 		http.StatusConflict, "admin_user")

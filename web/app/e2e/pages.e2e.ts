@@ -27,7 +27,7 @@ test("opens every admin page", async ({ admin, baseURL }) => {
   await admin.getByRole("alertdialog").getByRole("button", { name: "Revoke" }).click();
   await expect(admin.getByText("Invite revoked.")).toBeVisible();
   await navLink(admin, "Audit log").click();
-  await expect(admin.getByRole("list", { name: "Audit log" })).toContainText("Signed in admin@e2e.test");
+  await expect(admin.getByRole("list", { name: "Audit log" })).toContainText(`Invite revoked ${email}`);
 });
 
 test("a member is sent away from the admin pages", async ({ page, account }) => {

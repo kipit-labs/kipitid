@@ -10,6 +10,7 @@ import { authQuery, signedOutPaths, signInAgain } from "@/lib/auth";
 
 import { AcceptInvite, Login, Register, Setup } from "./features/auth/Auth";
 import { ForgotPassword, ResetPassword } from "./features/auth/Password";
+import { SecondStep } from "./features/auth/SecondStep";
 import { SignOut } from "./features/auth/SignOut";
 import { Layout } from "./features/layout/Layout";
 
@@ -34,9 +35,10 @@ export function App() {
         </Button>
       </div>
     );
-  const { setupRequired, registrationOpen, user } = auth.data;
+  const { setupRequired, registrationOpen, mfa, user } = auth.data;
   if (!user) {
     if (setupRequired) return <Setup />;
+    if (mfa?.length) return <SecondStep methods={mfa} />;
     if (pathname === "/invite") return <AcceptInvite />;
     if (pathname === "/register" && registrationOpen) return <Register />;
     if (pathname === "/forgot-password") return <ForgotPassword />;

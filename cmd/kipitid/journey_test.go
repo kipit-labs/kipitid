@@ -14,13 +14,16 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kipit-labs/kipitid/internal/config"
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/sqlite"
+	"github.com/kipit-labs/kipitid/internal/usecase/auth"
 )
 
 const (
@@ -33,7 +36,30 @@ type testApp struct {
 	cfg  config.Config
 	mail *fakeMail
 	// wait returns once the emails sent in the background are out.
-	wait func()
+	wait  func()
+	clock *testClock
+	// recovery is the unused recovery codes of each account with an authenticator app, by email.
+	recovery map[string][]string
+}
+
+// testClock is kipitid's time in a journey: the real time, moved ahead by the test alone. It runs, so the OpenID
+// Connect provider (on the real clock) and the accounts agree on what came first.
+type testClock struct {
+	mu     sync.Mutex
+	offset time.Duration
+}
+
+func (c *testClock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return time.Now().Add(c.offset)
+}
+
+// advance moves the clock; a TOTP code of the next step needs 30 seconds.
+func (c *testClock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.offset += d
 }
 
 type mail struct{ to, subject, body string }
@@ -81,12 +107,12 @@ func newTestApp(t *testing.T, set func(*config.Config)) *testApp {
 	if set != nil {
 		set(&cfg)
 	}
-	app := &testApp{mail: &fakeMail{}, cfg: cfg}
+	app := &testApp{mail: &fakeMail{}, cfg: cfg, clock: &testClock{}}
 	var m domain.Mailer
 	if cfg.SMTP != nil {
 		m = app.mail
 	}
-	h, svc, err := wire(ctx, cfg, st, m, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h, svc, err := wire(ctx, cfg, st, m, nil, app.clock.now, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,18 +135,22 @@ func (a *testApp) transport() http.RoundTripper {
 	}}
 }
 
-// client is one browser: it keeps its session cookie.
+// client is one browser: it keeps its session cookie. totp is its account's authenticator app, once set up.
 type client struct {
 	t    *testing.T
 	base string
 	http *http.Client
 	ua   string
+	totp string
+	// used is the last code of totp it passed.
+	used string
+	app  *testApp
 }
 
 func (a *testApp) client(t *testing.T) *client {
 	jar, _ := cookiejar.New(nil)
 	// Links to kipitid's own URL (http://kipitid.test) reach the test server too.
-	return &client{t: t, base: a.url, http: &http.Client{Jar: jar, Transport: a.transport()}, ua: "Mozilla/5.0 (X11; Linux x86_64) Firefox/131.0"}
+	return &client{t: t, base: a.url, http: &http.Client{Jar: jar, Transport: a.transport()}, ua: "Mozilla/5.0 (X11; Linux x86_64) Firefox/131.0", app: a}
 }
 
 type response struct {
@@ -184,14 +214,36 @@ func want(t *testing.T, what string, r response, status int, code ...string) {
 	}
 }
 
-// setUp creates the first admin and returns their signed-in client.
+// setUp creates the first admin, who sets up an authenticator app as admins must, and returns their signed-in client.
 func (a *testApp) setUp(t *testing.T) *client {
 	t.Helper()
 	admin := a.client(t)
 	want(t, "setup", admin.do("POST", "/api/auth/setup",
 		map[string]string{"setupToken": setupToken, "email": "admin@kipitid.test", "name": "Admin", "password": password}, nil), http.StatusCreated)
+	a.enroll(t, admin)
 	return admin
 }
+
+// enroll sets up an authenticator app on c's account and returns the recovery codes; the session has passed it.
+func (a *testApp) enroll(t *testing.T, c *client) []string {
+	t.Helper()
+	var setup struct{ Secret, URI string }
+	want(t, "begin TOTP", c.do("POST", "/api/me/totp", map[string]string{"password": password}, &setup), http.StatusOK)
+	c.totp = setup.Secret
+	var codes struct{ RecoveryCodes []string }
+	c.used = a.code(c)
+	want(t, "enable TOTP", c.do("PUT", "/api/me/totp", map[string]string{"code": c.used}, &codes), http.StatusOK)
+	var me struct{ Email string }
+	want(t, "me", c.do("GET", "/api/me", nil, &me), http.StatusOK)
+	if a.recovery == nil {
+		a.recovery = map[string][]string{}
+	}
+	a.recovery[me.Email] = slices.Clone(codes.RecoveryCodes)
+	return codes.RecoveryCodes
+}
+
+// code is the code c's authenticator app shows now. A code works once: move the clock 30 seconds before the next.
+func (a *testApp) code(c *client) string { return auth.TOTPCode(c.totp, a.clock.now()) }
 
 // tokenIn is the token of a link kipitid handed out.
 func tokenIn(t *testing.T, link string) string {
@@ -224,6 +276,7 @@ type user struct {
 	ID, Email, Name, Language, Unit, Visibility, BanReason string
 	Groups                                                 []string
 	BannedAt                                               *string
+	MFA                                                    bool
 }
 
 func (c *client) me() user {

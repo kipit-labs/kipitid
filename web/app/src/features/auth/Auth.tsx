@@ -7,16 +7,19 @@ import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 import { api } from "@/lib/api";
 import { authQuery, useLinkToken, useSignIn } from "@/lib/auth";
 
+import { PasskeySignIn } from "./SecondStep";
 import { Form, PasswordInput, Shell, Switch } from "./Shell";
 
+/** Creates the first admin, who goes on to the admin pages: they ask for a second factor first. */
 export function Setup() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [f, setF] = useState({ setupToken: "", email: "", name: "", password: "" });
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
   const setup = useSignIn(api.setup);
   return (
     <Shell title={t("auth.setupTitle")} subtitle={t("auth.setupSubtitle")}>
-      <Form onSubmit={() => setup.mutate(f)} pending={setup.isPending} error={setup.error} submit={t("auth.setupSubmit")}>
+      <Form onSubmit={() => setup.mutate(f, { onSuccess: () => navigate("/admin", { replace: true }) })} pending={setup.isPending} error={setup.error} submit={t("auth.setupSubmit")}>
         <FloatingInput
           label={t("auth.setupToken")}
           required
@@ -38,7 +41,7 @@ export function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const login = useSignIn(api.login);
-  const open = useQuery(authQuery).data?.registrationOpen;
+  const { registrationOpen: open, passkeys } = useQuery(authQuery).data ?? {};
   return (
     <Shell
       title={t("auth.loginTitle")}
@@ -52,6 +55,7 @@ export function Login() {
           <Switch to="/forgot-password" link={t("auth.forgotLink")} />
         </p>
       </Form>
+      {passkeys && <PasskeySignIn />}
     </Shell>
   );
 }

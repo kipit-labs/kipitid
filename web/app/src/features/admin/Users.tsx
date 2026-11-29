@@ -58,6 +58,7 @@ export function AdminUsers() {
                   <>
                     {u.email}
                     {isAdmin(u) && <Badge>{t("admin.admin")}</Badge>}
+                    {u.mfa && <Badge>{t("admin.mfa")}</Badge>}
                     {u.bannedAt && <Badge danger>{t("admin.banned")}</Badge>}
                   </>
                 }

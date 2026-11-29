@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kipit-labs/kipitid/internal/config"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/age"
@@ -90,11 +91,11 @@ func TestWireRefusesAnotherSecretKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	if _, _, err := wire(context.Background(), cfg, st, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err == nil {
+	if _, _, err := wire(context.Background(), cfg, st, nil, nil, time.Now, slog.New(slog.NewTextHandler(io.Discard, nil))); err == nil {
 		t.Error("started with another secret key")
 	}
 	cfg.SecretKey = "junk"
-	if _, _, err := wire(context.Background(), cfg, st, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err == nil {
+	if _, _, err := wire(context.Background(), cfg, st, nil, nil, time.Now, slog.New(slog.NewTextHandler(io.Discard, nil))); err == nil {
 		t.Error("started with a broken secret key")
 	}
 }

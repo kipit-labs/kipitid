@@ -15,6 +15,9 @@ type credentials struct {
 
 func (a *API) authState(w http.ResponseWriter, r *http.Request) {
 	st, err := a.auth.AuthState(r.Context(), a.sessionToken(r))
+	if err == nil && st.User == nil {
+		st.MFA = a.auth.PendingMethods(r.Context(), a.cookie(r, mfaCookie))
+	}
 	reply(a, w, http.StatusOK, st, err)
 }
 
@@ -62,6 +65,10 @@ func (a *API) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.setSessionCookie(w, "", -1)
+	// A sign-in waiting for its second step goes too: "use another account" on that step signs out.
+	if a.cookie(r, mfaCookie) != "" {
+		a.setCookie(w, mfaCookie, "", -1)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

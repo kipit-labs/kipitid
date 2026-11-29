@@ -1,5 +1,7 @@
 import type { Visibility } from "@kipit-labs/social";
 
+import type { CreationOptions, RequestOptions } from "./webauthn";
+
 export class ApiError extends Error {
   readonly status: number;
   /** Names the error for the UI, which shows errors.<code> in its language. */
@@ -48,13 +50,43 @@ export type User = {
   visibility: Visibility;
   bannedAt?: string;
   banReason?: string;
+  /** Has a second factor: an authenticator app or a passkey. */
+  mfa: boolean;
   createdAt: string;
 };
 
 export const isAdmin = (u: Pick<User, "groups">) => u.groups.includes("admin");
 
-/** registrationOpen: anyone may sign up; emailEnabled: the server sends reset links itself. */
-export type AuthState = { setupRequired: boolean; registrationOpen: boolean; emailEnabled: boolean; user?: User };
+/** A second factor a sign-in may ask for. */
+export type Method = "totp" | "passkey";
+
+/** A right password on an account with a second factor: the sign-in waits for one of methods. */
+export type SecondStep = { mfa: Method[] };
+
+/** What a sign-in answers: the user, or the second step it waits for. */
+export type SignedIn = User | SecondStep;
+
+/** registrationOpen: anyone may sign up; emailEnabled: the server sends reset links itself; passkeys: it takes
+ * passkeys; mfa: the second step a sign-in from this browser waits for. */
+export type AuthState = {
+  setupRequired: boolean;
+  registrationOpen: boolean;
+  emailEnabled: boolean;
+  passkeys?: boolean;
+  mfa?: Method[];
+  user?: User;
+};
+
+/** A passkey ceremony the server started: options go to the browser, ceremony comes back with its answer. */
+export type Ceremony<O> = { ceremony: string; options: O };
+
+/** A second factor: a code (authenticator app or recovery code) or a passkey's answer. */
+export type Proof = { code?: string; ceremony?: string; credential?: unknown };
+
+/** synced: kept by a password manager or a cloud keychain, rather than one device. */
+export type Passkey = { id: string; name: string; synced: boolean; createdAt: string; lastUsedAt?: string };
+
+export type MFAState = { totp: boolean; recoveryCodes: number; passkeys: Passkey[] };
 
 /** A signed-in browser. */
 export type Session = { id: string; userAgent: string; ip: string; createdAt: string; lastUsedAt: string; current: boolean };
@@ -83,7 +115,14 @@ export type AuditKind =
   | "invite_deleted"
   | "invite_accepted"
   | "session_revoked"
-  | "other_sessions_revoked";
+  | "other_sessions_revoked"
+  | "totp_enabled"
+  | "totp_disabled"
+  | "recovery_code_used"
+  | "passkey_added"
+  | "passkey_removed"
+  | "mfa_failed"
+  | "step_up";
 
 export type AuditEvent = {
   id: string;
@@ -101,18 +140,32 @@ type Profile = Partial<Pick<User, "name" | "language" | "unit" | "visibility">>;
 export const api = {
   authState: () => request<AuthState>("/auth/state"),
   setup: (b: { setupToken: string; email: string; name: string; password: string }) => send<User>("POST", "/auth/setup", b),
-  login: (b: { email: string; password: string }) => send<User>("POST", "/auth/login", b),
+  login: (b: { email: string; password: string }) => send<SignedIn>("POST", "/auth/login", b),
+  finishSignIn: (p: Proof) => send<User>("POST", "/auth/mfa", p),
+  secondStepOptions: () => send<Ceremony<RequestOptions>>("POST", "/auth/mfa/options", {}),
+  passkeySignIn: (p: Proof) => send<User>("POST", "/auth/passkey", p),
+  passkeySignInOptions: () => send<Ceremony<RequestOptions>>("POST", "/auth/passkey/options", {}),
   register: (b: { email: string; name: string; password: string }) => send<User>("POST", "/auth/register", b),
   logout: () => send<void>("POST", "/auth/logout"),
   acceptInvite: (b: { token: string; name: string; password: string }) => send<User>("POST", "/invites/accept", b),
   forgotPassword: (email: string) => send<void>("POST", "/auth/password/forgot", { email }),
-  resetPassword: (b: { token: string; password: string }) => send<User>("POST", "/auth/password/reset", b),
+  resetPassword: (b: { token: string; password: string }) => send<SignedIn>("POST", "/auth/password/reset", b),
   updateMe: (b: Profile) => send<User>("PATCH", "/me", b),
   deleteMe: (password: string) => send<void>("DELETE", "/me", { password }),
   changePassword: (b: { currentPassword: string; password: string }) => send<void>("PUT", "/me/password", b),
   sessions: () => request<Session[]>("/me/sessions"),
   revokeSession: (id: string) => send<void>("DELETE", `/me/sessions/${encodeURIComponent(id)}`),
   revokeOtherSessions: () => send<void>("DELETE", "/me/sessions"),
+  mfa: () => request<MFAState>("/me/mfa"),
+  stepUp: (p: Proof) => send<void>("POST", "/me/mfa", p),
+  stepUpOptions: () => send<Ceremony<RequestOptions>>("POST", "/me/mfa/options", {}),
+  beginTOTP: (password: string) => send<{ secret: string; uri: string }>("POST", "/me/totp", { password }),
+  enableTOTP: (code: string) => send<{ recoveryCodes: string[] }>("PUT", "/me/totp", { code }),
+  disableTOTP: (b: { password?: string; code?: string }) => send<void>("DELETE", "/me/totp", b),
+  passkeyOptions: (password: string) => send<Ceremony<CreationOptions>>("POST", "/me/passkeys/options", { password }),
+  addPasskey: (b: { ceremony: string; name: string; credential: unknown }) => send<Passkey>("POST", "/me/passkeys", b),
+  renamePasskey: (id: string, name: string) => send<void>("PATCH", `/me/passkeys/${encodeURIComponent(id)}`, { name }),
+  deletePasskey: (id: string, password: string) => send<void>("DELETE", `/me/passkeys/${encodeURIComponent(id)}`, { password }),
   users: () => request<User[]>("/admin/users"),
   passwordLink: (id: string) => send<Link>("POST", `/admin/users/${encodeURIComponent(id)}/password-link`, {}),
   ban: (id: string, reason: string) => send<void>("PUT", `/admin/users/${encodeURIComponent(id)}/ban`, { reason }),
