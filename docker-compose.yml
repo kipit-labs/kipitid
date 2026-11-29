@@ -1,0 +1,28 @@
+# Local run of the release image with Mailpit catching its email: docker compose up --build, then open
+# http://localhost:8080 (the setup token is in `docker compose logs kipitid`) and the mail at http://localhost:8025.
+# `make dev-mail` starts Mailpit alone, for `make dev-api`.
+services:
+  kipitid:
+    build: .
+    image: ghcr.io/kipit-labs/kipitid:dev
+    ports:
+      - "8080:8080"
+    environment:
+      KIPITID_APP_URL: http://localhost:8080
+      KIPITID_SMTP_HOST: mailpit
+      KIPITID_SMTP_PORT: "1025"
+      KIPITID_SMTP_FROM: kipitid <id@kipitid.localhost>
+    volumes:
+      - kipitid-data:/data
+    depends_on:
+      - mailpit
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:v1.32.0
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  kipitid-data:
