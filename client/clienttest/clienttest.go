@@ -28,7 +28,7 @@ type User struct {
 	EmailVerified bool
 	Name          string
 	Groups        []string
-	// AuthTime is when they last signed in at the provider; zero is when SignIn was called. An authorization with
+	// AuthTime is when they last signed in at the provider, as SignIn reads it: zero is then. An authorization with
 	// prompt=login signs them in again, now.
 	AuthTime time.Time
 }
@@ -45,6 +45,7 @@ type Provider struct {
 
 	mu        sync.Mutex
 	user      *User
+	authTime  time.Time
 	codes     map[string]grant
 	signedOut []string
 	tamper    func(claims map[string]any)
@@ -82,14 +83,10 @@ func New(t testing.TB, clientID, clientSecret string) *Provider {
 func (p *Provider) SignIn(u *User) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if u != nil {
-		c := *u
-		if c.AuthTime.IsZero() {
-			c.AuthTime = time.Now()
-		}
-		u = &c
+	p.user, p.authTime = u, time.Now()
+	if u != nil && !u.AuthTime.IsZero() {
+		p.authTime = u.AuthTime
 	}
-	p.user = u
 }
 
 // SignedIn is who is signed in at the provider, nil for no one.
@@ -143,10 +140,10 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 	} else {
 		code := random()
 		if q.Get("prompt") == "login" {
-			p.user.AuthTime = time.Now()
+			p.authTime = time.Now()
 		}
 		p.codes[code] = grant{user: *p.user, redirect: back.String(), challenge: q.Get("code_challenge"), nonce: q.Get("nonce"),
-			authTime: p.user.AuthTime}
+			authTime: p.authTime}
 		res.Set("code", code)
 	}
 	p.mu.Unlock()
