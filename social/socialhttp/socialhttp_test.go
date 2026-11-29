@@ -116,10 +116,13 @@ func (w world) run(t *testing.T, calls []call) {
 }
 
 // A request accepted from the other side makes friends; a profile never
-// shows more than a name; signed out, only what is public is found.
+// shows more than a name, and whether they joined the app when the store says;
+// signed out, only what is public is found.
 func TestFriends(t *testing.T) {
 	w := newWorld(t)
 	a, b, c := w.ana, w.bo, w.cy
+	w.repo.SetJoined(b, true)
+	w.repo.SetJoined(c, false)
 	person := func(id, name string) string { return `{"id":"` + id + `","name":"` + name + `"}` }
 	w.run(t, []call{
 		{"befriend yourself", "PUT", "/api/social/friends/" + a, a, "", 400, `{"code":"self_friend"}` + "\n"},
@@ -131,7 +134,7 @@ func TestFriends(t *testing.T) {
 		{"accept", "PUT", "/api/social/friends/" + a, b, "", 200, `{"relation":"friends"}` + "\n"},
 		{"cy asks ana", "PUT", "/api/social/friends/" + a, c, "", 200, `{"relation":"outgoing"}` + "\n"},
 		{"connections", "GET", "/api/social/connections", a, "", 200,
-			`{"friends":[` + person(b, "Bo") + `],"incoming":[` + person(c, "Cy") + `],"outgoing":[]}` + "\n"},
+			`{"friends":[{"id":"` + b + `","name":"Bo","joined":true}],"incoming":[{"id":"` + c + `","name":"Cy","joined":false}],"outgoing":[]}` + "\n"},
 		{"connections signed out", "GET", "/api/social/connections", "", "", 401, `{"code":"unauthorized"}` + "\n"},
 		{"friend's profile", "GET", "/api/social/people/" + a, b, "", 200, `~"relation":"friends","canView":true}`},
 		{"public profile signed out", "GET", "/api/social/people/" + c, "", "", 200, `~"relation":"none","canView":true}`},

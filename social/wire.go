@@ -36,10 +36,13 @@ const (
 // MaxComment bounds a comment, in characters.
 const MaxComment = 1000
 
-// Person is what others see of an account: never its email.
+// Person is what others see of an account: never its email. Joined is whether
+// they signed in to the app yet, a person of the world being there before; nil
+// when the store doesn't say, and the UI then shows them as joined.
 type Person struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Joined *bool  `json:"joined,omitempty"`
 }
 
 // Connections are the viewer's friends and pending requests.

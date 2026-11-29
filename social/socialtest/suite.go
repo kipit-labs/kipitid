@@ -12,8 +12,16 @@ import (
 // Fixture is a fresh, empty store and how to add a person to it.
 type Fixture struct {
 	Repo social.Repo
-	// NewPerson adds an account and returns its id.
+	// NewPerson adds an account and returns its id: someone who joined the app.
 	NewPerson func(name string, v social.Visibility) string
+	// NewNotJoined adds a person of the world who hasn't joined the app yet and returns their id; nil when the store
+	// has no such people, as kipitid's, where everyone has an account.
+	NewNotJoined func(name string, v social.Visibility) string
+}
+
+// samePerson reports whether p is that person, joined unless the store says otherwise.
+func samePerson(p social.Person, id, name string, joined bool) bool {
+	return p.ID == id && p.Name == name && (p.Joined == nil && joined || p.Joined != nil && *p.Joined == joined)
 }
 
 // at is a time every adapter stores exactly (whole seconds, UTC).
@@ -26,7 +34,7 @@ func Run(t *testing.T, newRepo func(t *testing.T) Fixture) {
 		fx := newRepo(t)
 		ana := fx.NewPerson("Ana", social.VisibilityPublic)
 		p, v, err := fx.Repo.GetPerson(ctx, ana)
-		if err != nil || p != (social.Person{ID: ana, Name: "Ana"}) || v != social.VisibilityPublic {
+		if err != nil || !samePerson(p, ana, "Ana", true) || v != social.VisibilityPublic {
 			t.Fatalf("GetPerson = %+v, %q, %v", p, v, err)
 		}
 		if _, _, err := fx.Repo.GetPerson(ctx, "nobody"); !errors.Is(err, social.ErrNotFound) {
@@ -110,12 +118,30 @@ func Run(t *testing.T, newRepo func(t *testing.T) Fixture) {
 			t.Fatalf("ListConnections = %+v, %v", cs, err)
 		}
 		for i := range want {
-			if cs[i].Person != want[i].Person || cs[i].Relation != want[i].Relation || !cs[i].Since.Equal(want[i].Since) {
+			if !samePerson(cs[i].Person, want[i].Person.ID, want[i].Person.Name, true) || cs[i].Relation != want[i].Relation ||
+				!cs[i].Since.Equal(want[i].Since) {
 				t.Errorf("connection %d = %+v, want %+v", i, cs[i], want[i])
 			}
 		}
 		if cs, err := fx.Repo.ListConnections(ctx, fx.NewPerson("Ed", social.VisibilityFriends)); err != nil || len(cs) != 0 {
 			t.Errorf("no connections = %+v, %v", cs, err)
+		}
+	})
+
+	t.Run("not joined yet", func(t *testing.T) {
+		ctx := context.Background()
+		fx := newRepo(t)
+		if fx.NewNotJoined == nil {
+			t.Skip("every person of the store joined the app")
+		}
+		ana, bo := fx.NewPerson("Ana", social.VisibilityFriends), fx.NewNotJoined("Bo", social.VisibilityPublic)
+		p, v, err := fx.Repo.GetPerson(ctx, bo)
+		err = errors.Join(err, fx.Repo.CreateFriendship(ctx, social.Friendship{RequesterID: ana, AddresseeID: bo, CreatedAt: at(8)}))
+		anas, errA := fx.Repo.ListConnections(ctx, ana)
+		bos, errB := fx.Repo.ListConnections(ctx, bo)
+		if err = errors.Join(err, errA, errB); err != nil || !samePerson(p, bo, "Bo", false) || v != social.VisibilityPublic ||
+			len(anas) != 1 || !samePerson(anas[0].Person, bo, "Bo", false) || len(bos) != 1 || !samePerson(bos[0].Person, ana, "Ana", true) {
+			t.Fatalf("GetPerson(bo) = %+v, %q; ListConnections: ana's %+v, bo's %+v; %v", p, v, anas, bos, err)
 		}
 	})
 
