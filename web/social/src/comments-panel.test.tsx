@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CommentsPanel } from "./comments-panel.js";
 import { mockApi, renderSocial } from "./test/render.js";
@@ -84,5 +84,36 @@ describe("CommentsPanel", () => {
     expect(await screen.findByRole("link", { name: "Sign in to kipitrek to comment" })).toHaveAttribute("href", "/login");
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete comment" })).not.toBeInTheDocument();
+  });
+
+  describe("plain, in the app's own container", () => {
+    const scrollTo = vi.fn();
+    afterEach(() => {
+      scrollTo.mockClear();
+      delete (Element.prototype as Partial<Element>).scrollTo;
+    });
+
+    it("has no card or title, keeps the composer out of the scrolling thread, and shows the newest comment", async () => {
+      Element.prototype.scrollTo = scrollTo;
+      let list = [comment("1", "ana", "First")];
+      mockApi({
+        [`GET ${path}/comments`]: () => ({ json: list }),
+        [`POST ${path}/comments`]: () => {
+          list = [...list, comment("2", "me", "Second")];
+          return { status: 201, json: list[1] };
+        },
+      });
+      renderSocial(<CommentsPanel path={path} ownerId="ana" plain className="h-96" />);
+      const thread = (await screen.findByRole("list", { name: "Comments" })).parentElement!;
+      expect(screen.queryByRole("heading", { name: "Comments" })).not.toBeInTheDocument();
+      expect(thread.parentElement).toHaveClass("h-96");
+      const box = screen.getByRole("textbox", { name: "Add a comment" });
+      expect(thread).not.toContainElement(box);
+      expect(scrollTo.mock.contexts.at(-1)).toBe(thread);
+      scrollTo.mockClear();
+      await userEvent.type(box, "Second{Enter}");
+      expect(await screen.findByText("Second")).toBeInTheDocument();
+      expect(scrollTo.mock.contexts.at(-1)).toBe(thread);
+    });
   });
 });
