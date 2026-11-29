@@ -519,6 +519,10 @@ socialhttp.Mount(mux, friends, opts)
   too), so kipitid imports each user's friendships from the app once: a retried first sync, or one after the app lost
   its cursor, brings back nothing removed since. A second app's first import can still bring back a friendship
   removed in the first one: that's the merge.
+- **`Linked` failing fails the link.** When `Linked` returns an error, the app's link step must fail too (not link
+  the user) and be retried: otherwise the user's old friendships stay in the app but not at kipitid, where nobody
+  can remove them, and no later sync imports them. Retrying is safe: each part merges on its own, merging again
+  changes nothing, and the user is recorded `done` only with the last part, so a retry sends them all again.
 
 #### Testing connected mode
 
