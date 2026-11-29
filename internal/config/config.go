@@ -24,7 +24,7 @@ type Config struct {
 	RegistrationEnabled bool
 	// AppURL is the public URL, used in the links kipitid hands out.
 	AppURL string
-	// CookieSecure marks the session cookie Secure and turns on HSTS: set it behind HTTPS.
+	// CookieSecure marks the cookies Secure (__Host-) and turns on HSTS: on by default when AppURL is https.
 	CookieSecure bool
 	// RealIPHeader is the header a reverse proxy puts the client IP in, e.g. CF-Connecting-IP; read only on
 	// requests from TrustedProxies.
@@ -51,14 +51,15 @@ type SMTP struct {
 func Load() (Config, error) {
 	addr := env("KIPITID_ADDR", ":8080")
 	_, port, _ := net.SplitHostPort(addr)
+	appURL := strings.TrimRight(env("KIPITID_APP_URL", "http://localhost:"+port), "/")
 	c := Config{
 		Addr:                addr,
 		DataDir:             env("KIPITID_DATA_DIR", "/data"),
 		LogLevel:            env("KIPITID_LOG_LEVEL", "info"),
 		SetupToken:          env("KIPITID_SETUP_TOKEN", ""),
 		RegistrationEnabled: env("KIPITID_REGISTRATION_ENABLED", "false") == "true",
-		AppURL:              strings.TrimRight(env("KIPITID_APP_URL", "http://localhost:"+port), "/"),
-		CookieSecure:        env("KIPITID_COOKIE_SECURE", "false") == "true",
+		AppURL:              appURL,
+		CookieSecure:        env("KIPITID_COOKIE_SECURE", strconv.FormatBool(strings.HasPrefix(appURL, "https://"))) == "true",
 		RealIPHeader:        strings.TrimSpace(env("KIPITID_REAL_IP_HEADER", "")),
 		TrustedProxies:      prefixes(env("KIPITID_TRUSTED_PROXIES", "")),
 	}

@@ -47,7 +47,7 @@ The image is `ghcr.io/kipit-labs/kipitid`, distroless, running as a non-root use
 | `KIPITID_APP_URL` | `http://localhost:<port>` | the public URL, in the links kipitid hands out |
 | `KIPITID_SETUP_TOKEN` | random, logged | the token that creates the first admin |
 | `KIPITID_REGISTRATION_ENABLED` | `false` | `true` lets anyone sign up; off, only invites let people in |
-| `KIPITID_COOKIE_SECURE` | `false` | `true` behind HTTPS: Secure session cookie and HSTS |
+| `KIPITID_COOKIE_SECURE` | `true` when `KIPITID_APP_URL` is `https://` | Secure `__Host-` cookies and HSTS |
 | `KIPITID_REAL_IP_HEADER` | | the header a reverse proxy puts the client IP in; `X-Forwarded-For` recommended (see below) |
 | `KIPITID_TRUSTED_PROXIES` | | IPs or CIDRs allowed to set that header, comma separated; required with it |
 | `KIPITID_SMTP_HOST` | | the mail server; empty turns email off and admins copy the links by hand |
