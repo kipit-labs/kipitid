@@ -145,8 +145,9 @@ func TestImport(t *testing.T) {
 	}
 }
 
-// A cursor kipitid no longer has is gone; one it never had shows the log went back (a restore), which starts a new
-// epoch so every app takes a snapshot. Events older than 30 days are pruned on the way.
+// A cursor kipitid no longer has is gone, and one it never had too: that app takes a snapshot, and only it. An app
+// can't start a new epoch (every app would snapshot): only the operator can (kipitid epoch new). Events older than 30
+// days are pruned on the way.
 func TestChanges(t *testing.T) {
 	ctx := context.Background()
 	repos := newFakeRepos()
@@ -159,7 +160,7 @@ func TestChanges(t *testing.T) {
 		t.Errorf("pruned cursor = %v, %d new epochs", err, repos.epochs)
 	}
 	repos.changesErr = domain.ErrCursorUnknown
-	if _, err := s.Changes(ctx, 7); !errors.Is(err, ErrCursorGone) || repos.epochs != 1 {
+	if _, err := s.Changes(ctx, 7); !errors.Is(err, ErrCursorGone) || repos.epochs != 0 {
 		t.Errorf("unknown cursor = %v, %d new epochs", err, repos.epochs)
 	}
 	if snap, err := s.Snapshot(ctx); err != nil || snap.Epoch != "e" {

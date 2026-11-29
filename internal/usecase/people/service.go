@@ -169,22 +169,15 @@ func (s *Service) merge(ctx context.Context, f social.Friendship) (bool, error) 
 }
 
 // Changes are the events after the cursor, pruning those past Retention first. A cursor naming no event kipitid
-// keeps is ErrCursorGone; one naming an event kipitid never kept means its log went back (a restored backup): a new
-// epoch tells every app to take a snapshot.
+// keeps is ErrCursorGone, whether pruned or never kept (kipitid restored from a backup, or a cursor made up): that
+// app takes a snapshot, and only it. An app can't start a new epoch, or any app could make every app snapshot again
+// and again: the operator does, after a restore (kipitid epoch new).
 func (s *Service) Changes(ctx context.Context, after int64) (domain.Changes, error) {
 	if err := s.repos.PruneEvents(ctx, s.opts.Now().Add(-Retention)); err != nil {
 		return domain.Changes{}, err
 	}
 	ch, err := s.repos.Changes(ctx, after, PageSize)
-	switch {
-	case errors.Is(err, domain.ErrCursorUnknown):
-		s.opts.Log.Warn("an app's sync cursor names an event kipitid never kept: restored from a backup? starting a new epoch", "cursor", after)
-		if err := s.repos.NewEpoch(ctx); err != nil {
-			return domain.Changes{}, err
-		}
-		s.Kick()
-		return domain.Changes{}, ErrCursorGone
-	case errors.Is(err, domain.ErrCursorPruned):
+	if errors.Is(err, domain.ErrGone) {
 		return domain.Changes{}, ErrCursorGone
 	}
 	return ch, err

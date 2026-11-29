@@ -133,12 +133,11 @@ func TestJourneySync(t *testing.T) {
 		t.Errorf("Ana signed out: %s", me)
 	}
 
-	// An app holding a cursor kipitid never handed out (it was restored from a backup) takes a snapshot, and every
-	// app sees a new epoch; one away more than 30 days takes a snapshot too.
+	// An app holding a cursor kipitid doesn't have (kipitid was restored from a backup, or the app makes one up) takes a
+	// snapshot; the others go on in the same epoch, which only the operator starts anew (kipitid epoch new).
 	want(t, "a cursor from the future", trek.do("GET", "/api/v1/changes?after="+strconv.FormatInt(cursor+1e9, 10), nil, nil), http.StatusGone, "cursor_gone")
-	_, cursor, again := changes(t, trek, cursor)
-	if again == epoch {
-		t.Errorf("no new epoch after a restore: %s", again)
+	if _, _, again := changes(t, trek, cursor); again != epoch {
+		t.Errorf("an app started a new epoch: %s, was %s", again, epoch)
 	}
 	app.clock.advance(31 * 24 * time.Hour)
 	want(t, "a pruned cursor", trek.do("GET", "/api/v1/changes?after="+strconv.FormatInt(snap.Cursor, 10), nil, nil), http.StatusGone, "cursor_gone")
@@ -146,7 +145,7 @@ func TestJourneySync(t *testing.T) {
 		t.Errorf("the newest cursor works on: %+v", es)
 	}
 	want(t, "snapshot", trek.do("GET", "/api/v1/snapshot", nil, &snap), http.StatusOK)
-	if snap.Epoch != again || len(snap.Users) != 3 || len(snap.Friendships) != 1 {
+	if snap.Epoch != epoch || len(snap.Users) != 3 || len(snap.Friendships) != 1 {
 		t.Errorf("snapshot = %+v", snap)
 	}
 }

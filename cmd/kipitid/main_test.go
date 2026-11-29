@@ -99,3 +99,38 @@ func TestWireRefusesAnotherSecretKey(t *testing.T) {
 		t.Error("started with a broken secret key")
 	}
 }
+
+// kipitid epoch new starts a new epoch of the event log, after the operator restored a backup: every app takes a
+// snapshot on its next pull.
+func TestEpochNew(t *testing.T) {
+	ctx := context.Background()
+	cfg := config.Config{DataDir: t.TempDir()}
+	st, err := sqlite.Open(ctx, cfg.DBPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := st.Snapshot(ctx)
+	_ = st.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	if err := newEpoch(ctx, cfg, &out); err != nil || !strings.Contains(out.String(), "new epoch") {
+		t.Fatalf("epoch new: %q, %v", out.String(), err)
+	}
+	st, err = sqlite.Open(ctx, cfg.DBPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if after, err := st.Snapshot(ctx); err != nil || after.Epoch == before.Epoch {
+		t.Errorf("epoch %q, was %q, %v", after.Epoch, before.Epoch, err)
+	}
+	if err := newEpoch(ctx, config.Config{DataDir: filepath.Join(t.TempDir(), "missing")}, io.Discard); err == nil {
+		t.Error("epoch new without a database")
+	}
+	t.Setenv("KIPITID_CLIENTS", "[")
+	if err := run([]string{"epoch", "new"}); err == nil || strings.Contains(err.Error(), "usage") {
+		t.Errorf("epoch new with a broken configuration: %v", err)
+	}
+}
