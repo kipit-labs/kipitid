@@ -1,9 +1,11 @@
 package http
 
 import (
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"strings"
+	"sync"
 )
 
 // csp allows only the app's own assets. Styles need 'unsafe-inline': Radix
@@ -35,12 +37,28 @@ func SecureHeaders(next http.Handler, https bool) http.Handler {
 // read when the connection comes from one of trusted, so clients cannot pick
 // their own IP. For X-Forwarded-For, the address taken is the rightmost one
 // that is not itself a trusted proxy. Without a header, RemoteAddr stays the
-// socket address.
-func RealIP(header string, trusted []netip.Prefix) func(http.Handler) http.Handler {
+// socket address, and log warns once if requests look proxied. A trusted range
+// covering the internet is warned about at once.
+func RealIP(header string, trusted []netip.Prefix, log *slog.Logger) func(http.Handler) http.Handler {
 	header = http.CanonicalHeaderKey(header)
+	for _, p := range trusted {
+		if p.Addr().Is4() && p.Bits() < 8 || !p.Addr().Is4() && p.Bits() < 16 {
+			log.Warn("KIPITID_TRUSTED_PROXIES has a very wide range: any client in it can choose the IP it is counted as",
+				"range", p)
+		}
+	}
 	return func(next http.Handler) http.Handler {
 		if header == "" {
-			return next
+			var once sync.Once
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("X-Real-IP") != "" {
+					once.Do(func() {
+						log.Warn("requests come through a proxy but KIPITID_REAL_IP_HEADER is unset: every client counts " +
+							"as the proxy's IP in the sign-in limits, sessions and audit log")
+					})
+				}
+				next.ServeHTTP(w, r)
+			})
 		}
 		isTrusted := func(a netip.Addr) bool {
 			a = a.Unmap()
