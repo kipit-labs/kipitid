@@ -16,7 +16,12 @@ profile on a client**, and nothing else.
 | Where `kipit` clients come from | `KIPITID_CLIENTS` only (the operator, or kipitiny's `kipit-world` template); never the admin panel |
 | Where `oidc` clients come from | `KIPITID_CLIENTS` or the admin panel |
 | `firstParty` flag (planned) | replaced by `"profile": "kipit"`: first-party means a kipit app, nothing more |
-| Existing worlds | a client without `profile` is `kipit`, with a warning at start, until 1.0; required from 1.0 |
+| Existing worlds | a client without `profile` is `kipit`, with a warning at start, until 1.0; from 1.0 kipitid refuses to start until every client says its profile |
+| Skipping consent | per `oidc` client, `skipConsent`, off by default; turning it on in the panel needs the step-up window and is audited; the grant is still recorded and revocable |
+| Second factor per client | `"mfa": true`: a sign-in without `mfa` in `amr` goes through kipitid's second step, or enrolment |
+| Passwords | on by default; `KIPITID_PASSWORDS=false` makes a passkey-only instance |
+| Usernames | every account gets one (`preferred_username`): unique, case-insensitive, changeable, audited, never given to another account |
+| Branding | name, logo (PNG or JPEG, re-encoded) and accent colour, in the admin panel |
 | "family", "homelab" templates | not code: setup recipes in the docs, on the generic features (groups, restricted clients) |
 | Custom claims, mappers, attribute store | no: standard claims, fixed in code |
 
@@ -82,7 +87,8 @@ From their documentation, as of this writing:
 |---|---|---|
 | For | any OIDC app | kipitrek, kipitfit, later kipit apps |
 | Scopes | `openid`, `profile`, `email`, `groups`, `offline_access` | `openid`, `profile`, `email`, `groups`, `kipit` |
-| Consent | asked once per user and scopes, remembered, revocable from the account page | none: first-party |
+| Consent | asked once per user and scopes, remembered, revocable from the account page; `skipConsent` records the grant without asking | none: first-party |
+| `mfa` (second factor required) | allowed | allowed |
 | `/api/v1` | `403 first_party_only` | yes |
 | `poke` | refused at start | allowed |
 | Public client (no secret) | allowed | refused: `/api/v1` needs a secret |
@@ -118,6 +124,8 @@ Additive, as design.md promised: unknown fields stay refused.
 | `public` | `oidc` | no `secrets`; PKCE (already required) is the proof; loopback `http` on any port and private-use scheme redirects allowed (RFC 8252) |
 | `groups` | all | the names this app's groups may take (`["admin", "editor"]` → `<client>:admin`, `<client>:editor`); an admin grants only these |
 | `restricted` | all | `true`: only `admin` and members of one of this app's groups may sign in to it |
+| `skipConsent` | `oidc` | `true`: no consent screen; the grant is recorded as if accepted (see [Skipping consent](#skipping-consent)) |
+| `mfa` | all | `true`: only a sign-in that passed a second factor gets a code (see [A second factor per client](#a-second-factor-per-client)) |
 
 ### Examples
 
@@ -129,13 +137,13 @@ KIPITID_SECRET_KEY=AGE-SECRET-KEY-1…
 KIPITID_CLIENTS='[
   {"id": "grafana", "profile": "oidc", "name": "Grafana", "secrets": ["…"],
    "redirectURIs": ["https://grafana.example.com/login/generic_oauth"],
-   "groups": ["admin", "editor"], "restricted": true},
+   "groups": ["admin", "editor"], "restricted": true, "mfa": true},
   {"id": "immich", "profile": "oidc", "name": "Immich", "secrets": ["…"],
    "redirectURIs": ["https://photos.example.com/auth/login"]}]'
 ```
 
 No `kipit` client, so no `/api/v1`, no `kipitid_changes_endpoint`, and no unit or visibility on the account page.
-Mobile apps' private-use scheme redirects come with public clients (phase 7).
+Mobile apps' private-use scheme redirects come with public clients (phase 8).
 
 "kipit social", as kipitiny's `kipit-world` template writes it, with a third-party app in the same world:
 
@@ -158,18 +166,136 @@ claims and its own groups, and gets `403` on `/api/v1`.
 
 | Area | Customisable | Where | Hard-coded, for security |
 |---|---|---|---|
-| Branding | the instance's name (`KIPITID_NAME`, default `kipitid`) on pages, emails and the consent screen | env | layout and theme (kipitidy); no custom HTML, CSS or script on the sign-in pages |
-| Sign-in methods | external providers and their policies (built); passkeys follow `KIPITID_APP_URL` | admin panel | a provider's sign-in never counts as kipitid's second factor; admins need one |
+| Branding | name, logo, accent colour ([Branding](#branding)) | admin panel | layout and theme (kipitidy); raster logos only, re-encoded; no custom HTML, CSS or script on any page |
+| Sign-in methods | external providers and their policies (built); passwords on or off (`KIPITID_PASSWORDS`); passkeys follow `KIPITID_APP_URL` | env, admin panel | a provider's sign-in never counts as kipitid's second factor; admins need one |
 | Registration | invite-only or open (`KIPITID_REGISTRATION_ENABLED`); providers' `create` policy and email domains | env, admin panel | the first account comes from the setup token |
 | Scopes and claims | which bundle a client has (its profile) | client JSON | the claims themselves; standard scopes give standard claims only; a client sees `admin` and its own groups, never another app's |
-| Consent | by profile | client JSON | an `oidc` client always asks once; nothing turns it off |
-| Groups | the names each app's groups take; who is in them; `restricted` | client JSON, admin panel | `admin` and `<client>:admin` only from a sign-in that passed a second factor |
+| Consent | by profile; `skipConsent` per `oidc` client, off by default | client JSON, admin panel | the grant is recorded and revocable whether asked or not |
+| Second factor | `mfa` per client | client JSON, admin panel | admins always need one; `admin` and `<client>:admin` only from a sign-in that passed one |
+| Groups | the names each app's groups take; who is in them; `restricted` | client JSON, admin panel | a client sees `admin` and its own groups only |
+| Usernames | each person picks and changes their own | account page | the rules ([Usernames](#usernames)); a name once held is never given to another account |
 | Clients | `oidc` clients in env or the panel | env, admin panel | code flow, PKCE S256, exact redirect URIs, `iss` in the response, secrets of 32+ characters, generated in the panel |
 | Lifetimes | none | code | sessions 7 days unused / 30 days; codes 1 minute; ID and access tokens 10 minutes; refresh tokens 7 days unused / 30 days |
 | Rate limits, audit, keys | none | code | as built: per-IP budgets, `audit_events`, RS256 keys sealed with `KIPITID_SECRET_KEY` |
 
 Lifetimes and limits stay constants on purpose: each knob is a way to configure kipitid into something weaker, and
 nobody has asked for one.
+
+## Decided
+
+The six questions of the first review, as the user answered them on #25.
+
+### A missing profile
+
+A client without `profile` is `kipit`, with a warning at start, until 1.0. From 1.0, kipitid refuses to start until
+every client in `KIPITID_CLIENTS` says its profile (`feat!:`, in the release notes). See [Migration](#migration-for-existing-worlds).
+
+### Skipping consent
+
+An `oidc` client may skip the consent screen: `"skipConsent": true` in the client JSON, or a switch on the client's
+page in the admin panel. It is off by default.
+
+- In the panel, turning it on takes a second factor passed within the step-up window (`AdminMFAWindow`, as every
+  admin route) and is audited (`client_changed`, detail `skipConsent on`). Turning it off is audited too. In env, the
+  operator set it; kipitid logs it at start.
+- A `kipit` client already has no consent: `skipConsent` there is refused at start, since it would say nothing.
+- A skipped consent still records the grant (user, client, scopes, time; `consent_granted`, detail `skipped`), so
+  the account page lists the app like any other and the user can revoke it. Revoking ends its refresh tokens; the
+  next sign-in to that app records a grant again without asking, which the account page says next to the app.
+- `offline_access` with `skipConsent` is allowed: the grant is what refresh tokens hang off, and it is revocable.
+
+### A second factor per client
+
+`"mfa": true` (client JSON or panel), for apps that can't check `amr` or `acr` themselves (Grafana, most of them).
+
+- A sign-in to that app whose session has no `mfa` in `amr` doesn't get a code. kipitid sends the browser to its
+  second step: the step-up the admin pages use, a passkey or a code. The request then completes. The session keeps
+  the new `amr`, as a step-up does.
+- An account without a second factor goes to enrolment (a passkey, or an authenticator app when the server has
+  `KIPITID_SECRET_KEY`), then back to the request: the same path as `mfa_setup_required` for admins.
+- `prompt=none` without `mfa` answers `interaction_required`. A provider's sign-in (`ext`) counts only once kipitid's
+  own second factor passed after it, as for admins.
+- The ID token then always says `acr` `kipitid:mfa`, so an app that does check has the same answer.
+- Turning `mfa` off in the panel takes the step-up window and is audited, as `skipConsent`.
+
+### Passkey-only instances
+
+`KIPITID_PASSWORDS=false` turns passwords off. Passkeys must be on (`KIPITID_APP_URL` a host name, not an IP), or
+kipitid refuses to start. Passwords stay on by default.
+
+- **Setup:** the setup token, an email, a name and a username, then a passkey. A passkey with user verification is
+  `["hwk","mfa"]` or `["swk","mfa"]`, so the first admin has their second factor from the start.
+- **Recovery codes:** adding the account's first passkey shows 10 recovery codes once, in the authenticator app's
+  format and rules (SHA-256 only, each works once, the same locks). They exist only to recover a lost passkey.
+- **Invites and sign-up:** accepting an invite, or signing up when registration is open, ends with a username and a
+  passkey (or a provider, as today) instead of a password. With mail, sign-up verifies the email first (phase 4).
+- **No password reset.** *Forgot your password?* becomes *Lost your passkey?*: an emailed link (the reset link's
+  rules: SHA-256 stored, in the fragment, one hour, answered the same whatever the account) that lets the person add
+  a passkey. It is the first step only, as a password reset is today. An account with recovery codes then gives one,
+  and without one nothing is added. A passkey added that way signs out every other session (`user.sessions_revoked`)
+  and is audited.
+- **Lost everything** (passkeys and recovery codes): an admin sends a recovery link, step-up and audited. It is
+  emailed to the account's address, never shown to the admin. Opening it removes the account's passkeys and
+  recovery codes and lets the person enrol again. Without mail, or for the last admin: `kipitid recovery-link <email>`
+  on the server prints one. Whoever has a shell there owns the database anyway.
+- **Turning passwords off on an existing instance:** password sign-in answers `passwords_off`. Accounts with a
+  passkey or a provider are unaffected. Accounts with only a password use *Lost your passkey?*, which for an account
+  without a second factor is email only, as a password reset is today. Password hashes are kept unused, so turning
+  passwords back on restores them; nothing is deleted.
+- What took the password (adding a passkey, linking a provider, deleting the account) takes a passkey step-up
+  instead, or the provider confirm that accounts without a password already use.
+
+### Usernames
+
+Every account gets a `username`, sent as `preferred_username` with the `profile` scope.
+
+- **Rules:** 3 to 32 characters: lowercase ASCII letters, digits, `.`, `-` and `_`. It starts and ends with a letter
+  or a digit, and has no two punctuation marks in a row. Typed names are folded to lowercase, so `Alice` and `alice`
+  are one name. ASCII only means no look-alike letters. A short reserved list (`admin`, `root`, `kipitid`, `system`,
+  `support`, `security`…) is refused. `username_taken` when another account holds it.
+- **Chosen** at setup, sign-up and invite acceptance (required there), or on the account page. Accounts from before,
+  and accounts a provider's `create` makes, have none until the person picks one, unless the provider's own
+  `preferred_username` is valid and free, which is then taken. Without one, the claim is absent.
+- **Changeable** on the account page, audited (`username_changed`, old and new). It is a `user.upserted` for the kipit
+  apps. A name once held stays with its account forever (a `usernames` table, like the tombstones of deleted users),
+  free for its owner to take back, never for anyone else. That holds after a deletion too.
+- **Apps that key users on it:** OIDC says to key on `sub`, and kipit apps do. An app that keys on the username (the
+  Jellyfin SSO plugin, by its README) sees a renamed person as a new user, with a new, empty account there. Because a
+  name is never reused, a rename can never hand one person's account in an app to someone else. The account page
+  warns before a change and lists the apps the person has granted.
+
+Recipes, in `docs/apps.md` (phase 15):
+
+- **Gitea:** Site administration › Authentication sources › OAuth2, provider *OpenID Connect*, auto-discovery URL
+  `<issuer>/.well-known/openid-configuration`, scopes `openid profile email groups`, group claim `groups`, admin group
+  `gitea:admin`. Redirect URI `https://git.example.com/user/oauth2/<source name>/callback`. In `app.ini`,
+  `[oauth2_client]` `USERNAME = preferred_username`, `ENABLE_AUTO_REGISTRATION = true`, and `ACCOUNT_LINKING = login`
+  (never `auto` until emails are verified). Gitea keys the link on `sub`, so a rename in kipitid doesn't make a new
+  user.
+- **Jellyfin** (the SSO plugin): OpenID provider with the issuer, client id and secret, redirect URI
+  `https://<jellyfin>/sso/OID/redirect/<provider name>`, `roleClaim` `groups`, `adminRoles` `jellyfin:admin`,
+  `roles` `jellyfin:user` with the client `restricted`. The username comes from `preferred_username` (its default).
+  The plugin matches users by username, so the recipe says to rename in Jellyfin first when renaming in kipitid.
+
+### Branding
+
+A name, a logo and an accent colour, set in the admin panel (Admin › Branding), stored in SQLite. They are in the
+panel rather than env because a logo is a file, a colour shouldn't need a restart, and the name moves with them. A
+kipitid that is never branded says `kipitid` with its rose.
+
+- **Name:** up to 40 characters, plain text. It appears on every page, in emails (subject and body, next to
+  `KIPITID_SMTP_FROM`'s own display name) and on the consent screen.
+- **Logo:** PNG or JPEG only, no SVG at all, so there is no script to strip. At most 256 KB and 1024×1024. The server
+  decodes it with the standard library and re-encodes it as a PNG of at most 512×512, which drops metadata and any
+  file that only pretends to be an image. It is served from kipitid's origin at `/api/branding/logo`, `image/png`,
+  `nosniff`, cacheable by its hash.
+- **Accent:** a `#rrggbb` colour, refused unless text on it and it on the page background both reach WCAG AA
+  (4.5:1) in light and dark themes. It goes in as kipitidy's accent token: a checked value, never CSS.
+- **Sign-in pages** (sign-in, second step, sign-up, invite, *Lost your passkey?*, consent, sign-out) show the logo
+  and name above the form and the accent on buttons and links. They come from `/api/auth/state`, a public route, so
+  nothing waits for a session. The consent screen shows the instance's branding and the app's `name` and redirect
+  host, never a logo of the app's: a client can't dress up as something else.
+- Every change is behind `AdminAccess` and audited (`branding_changed`).
 
 ## Security boundaries
 
@@ -178,18 +304,23 @@ A client that isn't `kipit` can never:
 - call `/api/v1`: no snapshot or changes (the names of everyone in the world), no friend or profile writes, no import;
 - have a `poke` URL, so kipitid never makes a request it chose (the SSRF rule in the README holds);
 - get the `kipit` scope or its claims;
-- get tokens for a user who hasn't consented to its scopes, or after the user revoked that consent;
+- get tokens for a user without a grant: one they accepted, or, with `skipConsent`, one recorded at their sign-in
+  that they can see and revoke;
 - see another app's groups, or `admin` and `<client>:admin` from a sign-in without a second factor;
+- get a code from a sign-in without a second factor when it is `mfa`;
 - sign in someone outside its groups when it is `restricted`;
 - keep a refresh token past a ban, a deletion, a new password, a `user.sessions_revoked` (signing out, signing out
-  other sessions, a first second factor, unlinking a provider), a revoked consent or its own deletion;
+  other sessions, a first second factor, unlinking a provider, a recovered passkey), a revoked grant or its own
+  deletion;
 - sign anyone out without an ID token of its own naming the signed-in user (as built);
-- learn any email but the signed-in user's, and only with `email`.
+- learn any email but the signed-in user's, and only with `email`;
+- show its own logo or wording on kipitid's pages.
 
 And the trust itself:
 
 - First-party (`kipit`) comes only from `KIPITID_CLIENTS`: from the operator, never from a request or the panel. A
-  stolen admin session can make an `oidc` client, which still needs each user's consent and is in the audit log.
+  stolen admin session can make an `oidc` client, or skip its consent, only within the step-up window, and each change
+  is in the audit log and on the users' account pages.
 - A panel client can't be turned into a `kipit` one: the operator moves it to env.
 - The consent screen names the app and the host its redirect URI goes to, so a client named after another app is
   caught at the screen.
@@ -197,6 +328,8 @@ And the trust itself:
   secrets stay in env as today.
 - A refresh token is stored as SHA-256 and rotates on every use. A reused one revokes its whole family and is
   audited (`refresh_reused`).
+- An admin's recovery link goes to the account's email only, so an admin can't take over an account that has a
+  second factor without its mailbox.
 
 ## Migration for existing worlds
 
@@ -207,13 +340,15 @@ Nothing to do on upgrade:
   unchanged.
 - kipitiny's `kipit-world` template (phase 6 of design.md, not built yet) writes `"profile": "kipit"` from its first
   version.
-- At 1.0, `profile` is required and a client without one stops kipitid at start (`feat!:`, in the release notes).
-  An implicit `kipit` would otherwise remain the default for every Grafana added to env by hand.
+- From 1.0, kipitid refuses to start until every client says its profile (`feat!:`, in the release notes).
+  Otherwise an implicit `kipit` would stay the default for every Grafana added to env by hand.
 - The apps change nothing: their scopes, `/api/v1`, pokes and the `client` module work as before. A kipit app
   connected to a plain kipitid finds no `kipitid_changes_endpoint` and signs in only, as it already does with any
   other provider.
-- No schema change is destructive. New tables (`grants`, `oidc_clients`, `refresh_tokens`) and a new
-  `users.email_verified_at` column are additive.
+- Existing accounts keep their passwords (passwords stay on by default) and have no username until they pick one;
+  the account page asks. `preferred_username` is absent until then.
+- No schema change is destructive. New tables (`grants`, `oidc_clients`, `refresh_tokens`, `usernames`,
+  `branding`) and new columns (`users.email_verified_at`, `users.username`) are additive.
 
 ## Phases
 
@@ -228,38 +363,41 @@ updated with it.
    on both.
 3. **Consent.** `grants` (user, client, scopes, time); the web app's consent page before an `oidc` client's code;
    `prompt=consent` honoured, `prompt=none` without a grant answers `consent_required`; "Apps" on the account page
-   lists grants and revokes them; `consent_granted` / `consent_revoked` audited. Needs `name`.
+   lists grants and revokes them; `consent_granted` / `consent_revoked` audited. `name` and `skipConsent` in the
+   client JSON.
 4. **Verified emails.** `users.email_verified_at`, set when an invite sent by email is accepted, when a sign-up's
    verification link is opened, or when a provider's `create` makes an account from a verified email; an invite
    link copied by hand verifies nothing. `email_verified` tells the truth from then on.
 5. **Groups per client.** `groups` and `restricted` in the client JSON; the admin panel grants `<client>:<name>` for the
    declared names (`domain.Groups` grows from the clients); a restricted client's refusal is a page, not a code.
-6. **Clients in the admin panel.** `oidc_clients`, `oidc` profile only: create (secret shown once), rotate (two
-   secrets), delete (revokes its grants and refresh tokens), all audited, behind `AdminAccess`. Env clients show
-   read-only; an id taken in env can't be made in the panel. The provider looks clients up in env, then the
-   database.
-7. **Public clients.** `public` (panel and env), `token_endpoint_auth_method` `none`, RFC 8252 redirects, `oidc` only.
-8. **Refresh tokens.** `offline_access` for `oidc` clients after consent; `refresh_tokens` hashed, rotating, family
+6. **A second factor per client.** `mfa` in the client JSON; the request goes through the second step or enrolment
+   and comes back; `interaction_required` for `prompt=none`. Journeys for each path, Playwright for the enrolment one.
+7. **Clients in the admin panel.** `oidc_clients`, `oidc` profile only: create (secret shown once), rotate (two
+   secrets), delete (revokes its grants and refresh tokens), the `skipConsent` and `mfa` switches, all audited, behind
+   `AdminAccess`. Env clients show read-only; an id taken in env can't be made in the panel. The provider looks
+   clients up in env, then the database.
+8. **Public clients.** `public` (panel and env), `token_endpoint_auth_method` `none`, RFC 8252 redirects, `oidc` only.
+9. **Refresh tokens.** `offline_access` for `oidc` clients with a grant; `refresh_tokens` hashed, rotating, family
    revoked on reuse; revoked by the events listed above; the revocation endpoint (RFC 7009). zitadel's `op` already
    has the grant; `storage.go` stops refusing it.
-9. **Recipes.** `docs/apps.md`: Immich, Jellyfin, Gitea, Grafana, each with the client JSON, the app's settings, and
-   how its admin maps to groups.
-10. **Conformance.** A workflow (schedule and manual, not every PR) runs the OpenID Foundation suite in Docker against
-    kipitid with an `oidc` client: Basic OP and Config OP, then the refresh-token tests once phase 8 ships. The known
+10. **Usernames.** `users.username` and `usernames`; the rules; asked at setup, sign-up and invite, set and changed on
+    the account page; `preferred_username`; `username_changed`; taken from a provider when valid and free.
+11. **Passkey-only: recovery codes and recovery links.** Recovery codes with the first passkey; *Lost your passkey?*;
+    the admin's recovery link and `kipitid recovery-link`. Useful with passwords on too.
+12. **Passkey-only: passwords off.** `KIPITID_PASSWORDS=false`; setup, invites and sign-up with a passkey;
+    `passwords_off`; password step-ups replaced. Journeys on a passkey-only `wire()`, Playwright on Chromium (virtual
+    authenticator).
+13. **Branding: name and accent.** The `branding` row, the admin page, `/api/auth/state`, the contrast check, emails.
+14. **Branding: logo.** Upload, decode, re-encode, limits, `/api/branding/logo`; the sign-in pages show it.
+15. **Recipes.** `docs/apps.md`: Immich, Jellyfin, Gitea, Grafana, each with the client JSON, the app's settings, and
+    how its admin maps to groups. After usernames.
+16. **Conformance.** A workflow (schedule and manual, not every PR) runs the OpenID Foundation suite in Docker against
+    kipitid with an `oidc` client: Basic OP and Config OP, then the refresh-token tests once phase 9 ships. The known
     gaps in design.md are fixed or declared.
-11. **Branding.** `KIPITID_NAME`. Small, any time.
 
-Phases 1 and 2 are the "template" itself. Consent (3) must ship before the README invites third-party apps. The rest
-follow the issue's list.
+Phases 1 and 2 are the "template" itself. Consent (3) must ship before the README invites third-party apps. 4 to 9
+follow the issue's list; 10 to 14 are the decisions above; any of them may move earlier.
 
 ## Open questions
 
-1. A missing `profile`: `kipit` with a warning, then required at 1.0. Is the 1.0 break acceptable, or should the
-   implicit `kipit` stay forever?
-2. Should an admin be able to skip consent for an `oidc` client ("my own apps, don't ask")? Proposed: no.
-3. Should a client be able to require a second factor (`"mfa": true`) for apps that can't check `amr` (Grafana)? Proposed:
-   later, when someone asks.
-4. Passkey-only instances (passwords off), as Pocket ID?
-5. `preferred_username`: Gitea and Jellyfin want a username, and kipitid has none. Add one to the account, or have the
-   recipes map the email?
-6. Branding beyond a name (a logo, an accent colour)?
+None left from the first review. New ones go on #7.
