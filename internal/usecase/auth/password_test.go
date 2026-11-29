@@ -121,7 +121,7 @@ func TestResetUnlocks(t *testing.T) {
 	}
 	_, _, err := e.svc.Login(ctx, "ana@b.c", pw, "")
 	is(t, "locked", err, ErrLocked)
-	link, emailed, err := e.svc.PasswordLink(ctx, admin, ana.ID, true)
+	link, emailed, err := e.svc.PasswordLink(ctx, admin, ana.ID)
 	if err != nil || emailed {
 		t.Fatalf("link = %v, %v", emailed, err)
 	}
@@ -133,26 +133,26 @@ func TestResetUnlocks(t *testing.T) {
 	}
 }
 
+// With email on, the link goes to the person only: the admin never sees it, so they can't use it themselves.
 func TestPasswordLink(t *testing.T) {
 	e := newEnv(t, true, Options{})
 	admin := e.admin(t)
 	ana, _ := e.member(t, admin, "ana@b.c", "Ana")
-	_, _, err := e.svc.PasswordLink(ctx, ana, admin.ID, false)
+	_, _, err := e.svc.PasswordLink(ctx, ana, admin.ID)
 	is(t, "member", err, ErrNotAdmin)
-	_, _, err = e.svc.PasswordLink(ctx, admin, "nope", false)
+	_, _, err = e.svc.PasswordLink(ctx, admin, "nope")
 	is(t, "unknown", err, domain.ErrNotFound)
-	link, emailed, err := e.svc.PasswordLink(ctx, admin, ana.ID, false)
-	if err != nil || emailed || len(e.mailer.sent) != 0 {
-		t.Fatalf("link = %q %v %v", link, emailed, err)
+	link, emailed, err := e.svc.PasswordLink(ctx, admin, ana.ID)
+	if err != nil || !emailed || link != "" || len(e.mailer.sent) != 1 || e.mailer.sent[0].subject != "Choose a new password" {
+		t.Fatalf("link = %q %v %v, sent %+v", link, emailed, err, e.mailer.sent)
 	}
-	link2, emailed, _ := e.svc.PasswordLink(ctx, admin, ana.ID, true)
-	if !emailed || e.mailer.sent[0].subject != "Choose a new password" || !strings.Contains(e.mailer.sent[0].body, link2) {
-		t.Fatalf("emailed = %v, %+v", emailed, e.mailer.sent)
-	}
-	_, _, err = e.svc.ResetPassword(ctx, tokenOf(t, link), "new password!")
+	first := linkIn(e.mailer.sent[0].body)
+	_, _, _ = e.svc.PasswordLink(ctx, admin, ana.ID)
+	second := linkIn(e.mailer.sent[1].body)
+	_, _, err = e.svc.ResetPassword(ctx, tokenOf(t, first), "new password!")
 	is(t, "replaced link", err, ErrInvalidReset)
 	e.clock.advance(AdminResetTTL - time.Minute)
-	if _, _, err := e.svc.ResetPassword(ctx, tokenOf(t, link2), "new password!"); err != nil {
+	if _, _, err := e.svc.ResetPassword(ctx, tokenOf(t, second), "new password!"); err != nil {
 		t.Fatal(err)
 	}
 	ev := e.repos.audit[len(e.repos.audit)-2]
@@ -160,18 +160,41 @@ func TestPasswordLink(t *testing.T) {
 		t.Errorf("event = %+v", ev)
 	}
 
+	// Undelivered, it fails and leaves no link behind.
+	e.mailer.failing = true
+	_, _, err = e.svc.PasswordLink(ctx, admin, ana.ID)
+	if err == nil || len(e.repos.resets) != 0 {
+		t.Errorf("failed send: %v, %d links", err, len(e.repos.resets))
+	}
+	e.mailer.failing = false
+
+	// Not for an admin: another admin would take their account.
+	bo, _ := e.member(t, admin, "bo@b.c", "Bo")
+	_ = e.svc.SetGroup(ctx, admin, bo.ID, domain.GroupAdmin, true)
+	_, _, err = e.svc.PasswordLink(ctx, admin, bo.ID)
+	is(t, "an admin", err, ErrAdminUser)
+
 	// A banned account gets no link, and one handed out before the ban stops working.
-	link, _, _ = e.svc.PasswordLink(ctx, admin, ana.ID, false)
+	_, _, _ = e.svc.PasswordLink(ctx, admin, ana.ID)
+	link = linkIn(e.mailer.sent[len(e.mailer.sent)-1].body)
 	if err := e.svc.Ban(ctx, admin, ana.ID, "spam"); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err = e.svc.PasswordLink(ctx, admin, ana.ID, false)
+	_, _, err = e.svc.PasswordLink(ctx, admin, ana.ID)
 	is(t, "banned", err, ErrBannedUser)
 	_, _, err = e.svc.ResetPassword(ctx, tokenOf(t, link), "another password")
 	is(t, "banned reset", err, ErrBanned)
-	// Nor does a reset of a deleted account.
+}
+
+// Without email, the admin copies the link to the person; a deleted account's link stops working.
+func TestPasswordLinkWithoutEmail(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	admin := e.admin(t)
 	bo, _ := e.member(t, admin, "bo@b.c", "Bo")
-	link, _, _ = e.svc.PasswordLink(ctx, admin, bo.ID, false)
+	link, emailed, err := e.svc.PasswordLink(ctx, admin, bo.ID)
+	if err != nil || emailed || link == "" {
+		t.Fatalf("link = %q %v %v", link, emailed, err)
+	}
 	delete(e.repos.users, bo.ID)
 	_, _, err = e.svc.ResetPassword(ctx, tokenOf(t, link), "another password")
 	is(t, "deleted", err, ErrInvalidReset)

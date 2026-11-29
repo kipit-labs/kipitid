@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -50,11 +51,11 @@ func (s *Service) Ban(ctx context.Context, me domain.User, id, reason string) er
 	if err != nil {
 		return err
 	}
-	if u.IsAdmin() {
-		return ErrAdminUser
-	}
 	now := s.now()
-	if err := s.repos.SetBan(ctx, u.ID, &now, reason); err != nil {
+	// The store refuses an admin, whoever made them one meanwhile.
+	if err := s.repos.SetBan(ctx, u.ID, &now, reason); errors.Is(err, domain.ErrConflict) {
+		return ErrAdminUser
+	} else if err != nil {
 		return err
 	}
 	if err := s.repos.DeleteUserSessions(ctx, u.ID, ""); err != nil {
@@ -77,8 +78,8 @@ func (s *Service) Unban(ctx context.Context, me domain.User, id string) error {
 	return nil
 }
 
-// SetGroup puts user id in group, or takes them out. Admins can't change their own groups, so one admin always
-// remains.
+// SetGroup puts user id in group, or takes them out. Admins can't change their own groups, and the store keeps the
+// last admin and keeps banned accounts out, whatever other admins do at the same time.
 func (s *Service) SetGroup(ctx context.Context, me domain.User, id, group string, member bool) error {
 	if !me.IsAdmin() {
 		return ErrNotAdmin
@@ -90,10 +91,12 @@ func (s *Service) SetGroup(ctx context.Context, me domain.User, id, group string
 	if err != nil {
 		return err
 	}
-	if member && u.BannedAt != nil {
-		return ErrBannedUser
-	}
-	if err := s.repos.SetGroup(ctx, u.ID, group, member); err != nil {
+	if err := s.repos.SetGroup(ctx, u.ID, group, member); errors.Is(err, domain.ErrConflict) {
+		if member {
+			return ErrBannedUser
+		}
+		return ErrLastAdmin
+	} else if err != nil {
 		return err
 	}
 	kind := domain.AuditGroupRemoved

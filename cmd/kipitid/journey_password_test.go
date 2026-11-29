@@ -56,12 +56,12 @@ func TestJourneyResetWithoutEmail(t *testing.T) {
 	want(t, "forgot", ana.do("POST", "/api/auth/password/forgot", map[string]string{"email": "ana@kipitid.test"}, nil), http.StatusBadRequest, "email_disabled")
 
 	id := old.me().ID
-	want(t, "member asks for a link", old.do("POST", "/api/admin/users/"+id+"/password-link", map[string]bool{"send": true}, nil), http.StatusForbidden, "admin_only")
+	want(t, "member asks for a link", old.do("POST", "/api/admin/users/"+id+"/password-link", map[string]bool{}, nil), http.StatusForbidden, "admin_only")
 	var link struct {
 		Link      string
 		EmailSent bool
 	}
-	want(t, "link", admin.do("POST", "/api/admin/users/"+id+"/password-link", map[string]bool{"send": true}, &link), http.StatusOK)
+	want(t, "link", admin.do("POST", "/api/admin/users/"+id+"/password-link", map[string]bool{}, &link), http.StatusOK)
 	if link.EmailSent || !strings.Contains(link.Link, "/reset-password?token=") {
 		t.Fatalf("link = %+v", link)
 	}
@@ -104,10 +104,20 @@ func TestJourneyResetByEmail(t *testing.T) {
 	want(t, "reset", anon.do("POST", "/api/auth/password/reset", map[string]string{"token": token, "password": "a new password"}, nil), http.StatusOK)
 	want(t, "signed in", anon.do("GET", "/api/me", nil, nil), http.StatusOK)
 
-	// An invite and an admin's link go by email when asked.
+	// An invite goes by email when asked.
 	var inv struct{ EmailSent bool }
 	want(t, "invite", admin.do("POST", "/api/admin/invites", map[string]any{"email": "bo@kipitid.test", "send": true}, &inv), http.StatusCreated)
 	if !inv.EmailSent || !strings.Contains(app.lastLink(t, "bo@kipitid.test"), "/invite?token=") {
 		t.Errorf("invite = %+v", inv)
 	}
+
+	// An admin's password link goes to the person alone: the admin never sees it, so can't use it.
+	var link map[string]any
+	id := anon.me().ID
+	want(t, "password link", admin.do("POST", "/api/admin/users/"+id+"/password-link", map[string]bool{}, &link), http.StatusOK)
+	if _, shown := link["link"]; shown || link["emailSent"] != true {
+		t.Errorf("link = %+v", link)
+	}
+	token = tokenIn(t, app.lastLink(t, "ana@kipitid.test"))
+	want(t, "reset by the emailed link", app.client(t).do("POST", "/api/auth/password/reset", map[string]string{"token": token, "password": "a third password"}, nil), http.StatusOK)
 }

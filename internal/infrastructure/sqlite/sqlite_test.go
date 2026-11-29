@@ -74,6 +74,7 @@ func TestGroupsBansAndList(t *testing.T) {
 	s := newStore(t)
 	bo := user(t, s, "bo@b.c")
 	ana := user(t, s, "ana@b.c")
+	user(t, s, "zed@b.c", "admin") // so Bo isn't the last admin when he leaves
 	if err := s.SetGroup(ctx, bo.ID, "admin", true); err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +87,7 @@ func TestGroupsBansAndList(t *testing.T) {
 		t.Fatal(err)
 	}
 	us, err := s.ListUsers(ctx)
-	if err != nil || len(us) != 2 || us[0].ID != ana.ID || !us[1].IsAdmin() {
+	if err != nil || len(us) != 3 || us[0].ID != ana.ID || !us[1].IsAdmin() {
 		t.Fatalf("users = %+v, %v", us, err)
 	}
 	if us[0].BannedAt == nil || us[0].BanReason != "spam" || us[0].Groups == nil {
@@ -107,10 +108,43 @@ func TestGroupsBansAndList(t *testing.T) {
 	is(t, "ban unknown", s.SetBan(ctx, "nope", nil, ""), domain.ErrNotFound)
 }
 
+// The last admin stays: demoting, deleting or banning them is refused by the statement that would do it, so two
+// admins acting at once can't leave none; nor can a banned account become admin.
+func TestLastAdmin(t *testing.T) {
+	s := newStore(t)
+	ana := user(t, s, "ana@b.c", "admin")
+	bo := user(t, s, "bo@b.c", "admin")
+	cy := user(t, s, "cy@b.c")
+	at := time.Now()
+	is(t, "ban an admin", s.SetBan(ctx, bo.ID, &at, "x"), domain.ErrConflict)
+	if err := s.SetGroup(ctx, bo.ID, "admin", false); err != nil {
+		t.Fatal(err)
+	}
+	is(t, "demote the last admin", s.SetGroup(ctx, ana.ID, "admin", false), domain.ErrConflict)
+	is(t, "delete the last admin", s.DeleteUser(ctx, ana.ID), domain.ErrConflict)
+	if got, _ := s.GetUser(ctx, ana.ID); !got.IsAdmin() {
+		t.Errorf("ana = %+v", got)
+	}
+	if err := s.SetBan(ctx, cy.ID, &at, "x"); err != nil {
+		t.Fatal(err)
+	}
+	is(t, "make a banned account admin", s.SetGroup(ctx, cy.ID, "admin", true), domain.ErrConflict)
+	if got, _ := s.GetUser(ctx, cy.ID); got.IsAdmin() {
+		t.Errorf("cy = %+v", got)
+	}
+	if err := s.SetGroup(ctx, bo.ID, "admin", false); err != nil {
+		t.Errorf("leaving a group one isn't in: %v", err)
+	}
+	if err := s.DeleteUser(ctx, bo.ID); err != nil {
+		t.Errorf("delete a member: %v", err)
+	}
+	is(t, "delete unknown", s.DeleteUser(ctx, "nope"), domain.ErrNotFound)
+}
+
 // Deleting an account takes its groups, sessions, invites and reset links; the audit log stays.
 func TestDeleteUser(t *testing.T) {
 	s := newStore(t)
-	u := user(t, s, "a@b.c", "admin")
+	u := user(t, s, "a@b.c")
 	_ = s.CreateSession(ctx, domain.Session{ID: "s1", TokenHash: "t1", UserID: u.ID, ExpiresAt: time.Now().Add(time.Hour)})
 	_, _ = s.CreateInvite(ctx, domain.Invite{TokenHash: "i1", Email: "x@b.c", CreatedBy: u.ID, ExpiresAt: time.Now().Add(time.Hour)})
 	_ = s.ReplaceReset(ctx, domain.PasswordReset{TokenHash: "r1", UserID: u.ID, ExpiresAt: time.Now().Add(time.Hour)})

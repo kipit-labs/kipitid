@@ -71,23 +71,31 @@ func (s *Service) sendReset(ctx context.Context, email string) error {
 }
 
 // PasswordLink is, for an admin, a link where user id chooses a new password, which is how people who forgot theirs
-// get back in without email. It is emailed when send is set and the server sends email.
-func (s *Service) PasswordLink(ctx context.Context, me domain.User, id string, send bool) (link string, emailed bool, err error) {
-	if !me.IsAdmin() {
-		return "", false, ErrNotAdmin
-	}
-	u, err := s.repos.GetUser(ctx, id)
-	if err != nil {
+// get back in. With email on it goes to them alone and link is "": an admin never holds a way into someone's
+// account. Without email the admin copies it to them. Not for admins: another admin would take their account.
+func (s *Service) PasswordLink(ctx context.Context, me domain.User, id string) (link string, emailed bool, err error) {
+	u, err := s.other(ctx, me, id)
+	switch {
+	case err != nil:
 		return "", false, err
-	}
-	if u.BannedAt != nil {
+	case u.BannedAt != nil:
 		return "", false, ErrBannedUser
+	case u.IsAdmin():
+		return "", false, ErrAdminUser
 	}
 	if link, err = s.issueReset(ctx, u.ID, AdminResetTTL); err != nil {
 		return "", false, err
 	}
+	if s.mailer != nil {
+		subject, body := emailsIn(u.Language).adminReset.render(link)
+		if err := s.mailer.Send(ctx, u.Email, subject, body); err != nil {
+			_ = s.repos.DeleteResets(context.WithoutCancel(ctx), u.ID)
+			return "", false, err
+		}
+		link, emailed = "", true
+	}
 	s.record(ctx, domain.AuditEvent{Kind: domain.AuditPasswordLink, Email: u.Email, Actor: me.Email})
-	return link, send && s.mail(ctx, u.Email, emailsIn(u.Language).adminReset, link), nil
+	return link, emailed, nil
 }
 
 // issueReset stores a new reset token for the user, replacing any earlier one, and returns its link.

@@ -2,6 +2,8 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
+	"slices"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -88,27 +90,56 @@ func (s *Store) ListUsers(ctx context.Context) ([]domain.User, error) {
 	return out, nil
 }
 
+// otherAdmin holds when users row u is not the only admin, or not an admin at all: the condition, inside the
+// statement that changes u, that keeps one admin whatever runs at the same time.
+const otherAdmin = `(NOT EXISTS (SELECT 1 FROM user_groups WHERE user_id = u.id AND name = 'admin')
+	OR (SELECT count(*) FROM user_groups WHERE name = 'admin') > 1)`
+
+// SetGroup adds user id to group or takes them out. ErrConflict when that would make a banned account a member, or
+// leave no admin.
 func (s *Store) SetGroup(ctx context.Context, id, group string, member bool) error {
-	if _, err := s.GetUser(ctx, id); err != nil {
-		return err
-	}
 	if member {
-		_, err := s.db.NewInsert().Model(&groupRow{UserID: id, Name: group}).On("CONFLICT DO NOTHING").Exec(ctx)
+		res, err := s.db.NewRaw(`INSERT INTO user_groups (user_id, name) SELECT u.id, ? FROM users AS u
+			WHERE u.id = ? AND u.banned_at IS NULL ON CONFLICT DO NOTHING`, group, id).Exec(ctx)
+		return s.unchanged(ctx, res, err, id, func(u domain.User) bool { return u.BannedAt != nil })
+	}
+	res, err := s.db.NewRaw(`DELETE FROM user_groups WHERE user_id = ? AND name = ?
+		AND (name != 'admin' OR (SELECT count(*) FROM user_groups WHERE name = 'admin') > 1)`, id, group).Exec(ctx)
+	return s.unchanged(ctx, res, err, id, func(u domain.User) bool { return slices.Contains(u.Groups, group) })
+}
+
+// SetBan bans user id at at with reason, or lifts the ban for a nil at. ErrConflict to ban an admin.
+func (s *Store) SetBan(ctx context.Context, id string, at *time.Time, reason string) error {
+	q := s.db.NewUpdate().Model((*userRow)(nil)).Where("u.id = ?", id)
+	if at == nil {
+		return affected(q.Set("banned_at = NULL, ban_reason = ''").Exec(ctx))
+	}
+	res, err := q.Set("banned_at = ?, ban_reason = ?", ts(*at), reason).
+		Where("NOT EXISTS (SELECT 1 FROM user_groups WHERE user_id = u.id AND name = 'admin')").Exec(ctx)
+	return s.unchanged(ctx, res, err, id, func(domain.User) bool { return true })
+}
+
+// DeleteUser removes the account; every table with a user column cascades. ErrConflict for the last admin.
+func (s *Store) DeleteUser(ctx context.Context, id string) error {
+	res, err := s.db.NewDelete().Model((*userRow)(nil)).Where("u.id = ?", id).Where(otherAdmin).Exec(ctx)
+	return s.unchanged(ctx, res, err, id, func(domain.User) bool { return true })
+}
+
+// unchanged tells why a conditional write on user id touched no row: ErrNotFound without the user, ErrConflict when
+// refused says the condition refused it, nil when there was nothing to do.
+func (s *Store) unchanged(ctx context.Context, res sql.Result, err error, id string, refused func(domain.User) bool) error {
+	if err != nil {
 		return mapErr(err)
 	}
-	_, err := s.db.NewDelete().Model((*groupRow)(nil)).Where("user_id = ? AND name = ?", id, group).Exec(ctx)
-	return mapErr(err)
-}
-
-func (s *Store) SetBan(ctx context.Context, id string, at *time.Time, reason string) error {
-	if at != nil {
-		t := ts(*at)
-		at = &t
+	if n, err := res.RowsAffected(); err != nil || n > 0 {
+		return err
 	}
-	return affected(s.db.NewUpdate().Model((*userRow)(nil)).Set("banned_at = ?, ban_reason = ?", at, reason).Where("id = ?", id).Exec(ctx))
-}
-
-// DeleteUser removes the account; every table with a user column cascades.
-func (s *Store) DeleteUser(ctx context.Context, id string) error {
-	return affected(s.db.NewDelete().Model((*userRow)(nil)).Where("id = ?", id).Exec(ctx))
+	u, err := s.GetUser(ctx, id)
+	switch {
+	case err != nil:
+		return err
+	case refused(u):
+		return domain.ErrConflict
+	}
+	return nil
 }

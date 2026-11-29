@@ -2,7 +2,6 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kipit-labs/kipitidy/button";
-import { CheckboxField } from "@kipit-labs/kipitidy/checkbox-field";
 import { CopyField } from "@kipit-labs/kipitidy/copy-button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@kipit-labs/kipitidy/dialog";
 import { FloatingTextarea } from "@kipit-labs/kipitidy/floating-textarea";
@@ -84,44 +83,40 @@ export function BanDialog({ user, onClose, onBanned }: { user: User; onClose: ()
   );
 }
 
-/** Makes a link where someone chooses a new password, to copy to them, or emailed when the server sends email. */
+/** Makes a link where someone chooses a new password: emailed to them when the server sends email, else to copy. */
 export function PasswordLinkDialog({ user, onClose }: { user: User; onClose: () => void }) {
   const { t } = useTranslation();
   const emailEnabled = !!useQuery(authQuery).data?.emailEnabled;
-  const [send, setSend] = useState(emailEnabled);
-  const link = useMutation({ meta: { error: t("admin.linkFailed") }, mutationFn: () => api.passwordLink(user.id, send) });
+  const link = useMutation({ meta: { error: t("admin.linkFailed") }, mutationFn: () => api.passwordLink(user.id) });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("admin.linkTitle", { name: user.name })}</DialogTitle>
-          <DialogDescription>{t("admin.linkDescription")}</DialogDescription>
+          <DialogDescription>{t(emailEnabled ? "admin.linkEmailDescription" : "admin.linkDescription")}</DialogDescription>
         </DialogHeader>
         {link.data ? (
           <LinkResult link={link.data} email={user.email} />
         ) : (
-          <>
-            {emailEnabled && <CheckboxField label={t("admin.sendEmail", { email: user.email })} checked={send} onCheckedChange={setSend} />}
-            <DialogFooter>
-              <Button loading={link.isPending} onClick={() => link.mutate()}>
-                {t("admin.makeLink")}
-              </Button>
-            </DialogFooter>
-          </>
+          <DialogFooter>
+            <Button loading={link.isPending} onClick={() => link.mutate()}>
+              {t(emailEnabled ? "admin.emailLink" : "admin.makeLink")}
+            </Button>
+          </DialogFooter>
         )}
       </DialogContent>
     </Dialog>
   );
 }
 
-/** A link just made: shown once, since only its hash is kept. */
+/** A link just made: shown once, since only its hash is kept; or only said sent, when it went by email alone. */
 export function LinkResult({ link, email }: { link: Link; email: string }) {
   const { t } = useTranslation();
   return (
     <div className="space-y-2">
-      <CopyField value={link.link} label={t("admin.copyLink")} />
+      {link.link && <CopyField value={link.link} label={t("admin.copyLink")} />}
       <p role="status" className="text-sm text-muted-foreground">
-        {link.emailSent ? t("admin.linkEmailed", { email }) : t("admin.linkShownOnce")}
+        {!link.emailSent ? t("admin.linkShownOnce") : link.link ? t("admin.linkEmailed", { email }) : t("admin.linkSent", { email })}
       </p>
     </div>
   );

@@ -115,7 +115,6 @@
     "unbanned": "{{name}} can sign in again.",
     "linkTitle": "A password link for {{name}}",
     "linkDescription": "Where they choose a new password, for when they forgot theirs. It works once, for 24 hours.",
-    "sendEmail": "Email it to {{email}} too",
     "makeLink": "Make the link",
     "linkFailed": "Couldn't make the link",
     "copyLink": "Copy the link",
@@ -134,7 +133,10 @@
     "revokeInviteDescription": "The link stops working.",
     "inviteRevoked": "Invite revoked.",
     "by": "by {{actor}}",
-    "more": "Show older"
+    "more": "Show older",
+    "linkEmailDescription": "We email them a link to choose a new password, for when they forgot theirs. It works once, for 24 hours.",
+    "emailLink": "Email them the link",
+    "linkSent": "Emailed to {{email}}."
   },
   "audit": {
     "kinds": {

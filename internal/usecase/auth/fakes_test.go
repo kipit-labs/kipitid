@@ -121,7 +121,25 @@ func (f *fakeRepos) ListUsers(context.Context) ([]domain.User, error) {
 	return out, f.err("ListUsers")
 }
 
+// admins counts the admins; the store refuses to leave none, or to make a banned account a member.
+func (f *fakeRepos) admins() int {
+	n := 0
+	for _, u := range f.users {
+		if u.IsAdmin() {
+			n++
+		}
+	}
+	return n
+}
+
 func (f *fakeRepos) SetGroup(_ context.Context, id, group string, member bool) error {
+	u, ok := f.users[id]
+	switch {
+	case !ok:
+		return domain.ErrNotFound
+	case member && u.BannedAt != nil, !member && group == domain.GroupAdmin && u.IsAdmin() && f.admins() == 1:
+		return domain.ErrConflict
+	}
 	return f.update(id, func(o *domain.User) {
 		o.Groups = slices.DeleteFunc(slices.Clone(o.Groups), func(g string) bool { return g == group })
 		if member {
@@ -132,12 +150,22 @@ func (f *fakeRepos) SetGroup(_ context.Context, id, group string, member bool) e
 }
 
 func (f *fakeRepos) SetBan(_ context.Context, id string, at *time.Time, reason string) error {
+	if at != nil && f.users[id].IsAdmin() {
+		return domain.ErrConflict
+	}
 	return f.update(id, func(o *domain.User) { o.BannedAt, o.BanReason = at, reason })
 }
 
 func (f *fakeRepos) DeleteUser(_ context.Context, id string) error {
-	if _, ok := f.users[id]; !ok {
+	if err := f.err("DeleteUser"); err != nil {
+		return err
+	}
+	u, ok := f.users[id]
+	if !ok {
 		return domain.ErrNotFound
+	}
+	if u.IsAdmin() && f.admins() == 1 {
+		return domain.ErrConflict
 	}
 	delete(f.users, id)
 	for h, s := range f.sessions {
