@@ -138,9 +138,11 @@ func random() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// localPath keeps p if it is a path on the app's host, so a sign-in can't be made to land elsewhere.
+// localPath keeps p if it is a path on the app's host, so a sign-in can't be made to land elsewhere. Browsers read
+// a backslash as a slash and drop tabs and newlines, so /\x and /<tab>/x would go to host x: none of them passes.
 func localPath(p string) string {
-	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.ContainsAny(p, "\\\r\n") {
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") ||
+		strings.ContainsFunc(p, func(r rune) bool { return r < 0x20 || r == 0x7f || r == '\\' }) {
 		return "/"
 	}
 	return p

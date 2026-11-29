@@ -148,12 +148,18 @@ func TestSignInAdmin(t *testing.T) {
 }
 
 // A next that leaves the app lands on its home page.
+// Control characters too: browsers drop a tab from "/\t/evil.example", leaving "//evil.example".
 func TestSignInStaysOnTheApp(t *testing.T) {
-	for _, next := range []string{"https://evil.example", "//evil.example/x", "/\\evil.example", "workouts"} {
+	var query []string
+	for _, next := range []string{"https://evil.example", "//evil.example/x", "/\\evil.example", "workouts", "/\t/evil.example",
+		"/\v/evil.example", "/\x7f/evil.example", "/x\\y"} {
+		query = append(query, url.QueryEscape(next))
+	}
+	for _, q := range append(query, "/%09/evil.example", "/%0d%0a/evil.example") { // as a browser sends them, unescaped
 		e := newEnv(t)
 		e.idp.SignIn(&ana)
-		if at, _ := get(t, browser(t, false), e.appURL+client.StartPath+"?next="+url.QueryEscape(next)); at.String() != e.appURL+"/" {
-			t.Errorf("next %q landed on %s", next, at)
+		if at, _ := get(t, browser(t, false), e.appURL+client.StartPath+"?next="+q); at.String() != e.appURL+"/" {
+			t.Errorf("next %q landed on %s", q, at)
 		}
 	}
 }
