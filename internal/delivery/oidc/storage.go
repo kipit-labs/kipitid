@@ -47,13 +47,21 @@ func (s *storage) CreateAuthRequest(ctx context.Context, r *zoidc.AuthRequest, _
 	browser, _ := ctx.Value(browserKey{}).(string)
 	req, err := s.svc.NewAuthRequest(ctx, domain.AuthRequest{ClientID: r.ClientID, RedirectURI: r.RedirectURI, State: r.State,
 		Nonce: r.Nonce, Scopes: r.Scopes, CodeChallenge: r.CodeChallenge}, string(r.CodeChallengeMethod), browser)
-	if errors.Is(err, domain.ErrInvalid) {
-		return nil, zoidc.ErrInvalidRequest().WithDescription("%s", err.Error())
-	}
 	if err != nil {
-		return nil, err
+		return nil, authorizeError(err)
 	}
 	return authRequest{req}, nil
+}
+
+// authorizeError is what the app hears of a refused request, at its redirect URI.
+func authorizeError(err error) error {
+	switch {
+	case errors.Is(err, domain.ErrInvalid):
+		return zoidc.ErrInvalidRequest().WithDescription("%s", err.Error())
+	case errors.Is(err, provider.ErrBusy):
+		return &zoidc.Error{ErrorType: "temporarily_unavailable", Description: err.Error()}
+	}
+	return err
 }
 
 // AuthRequestByID is for op's authorize callback, which kipitid doesn't route: login completes requests, from the

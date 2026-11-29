@@ -95,6 +95,9 @@ func TestAuthRequestsCleanUp(t *testing.T) {
 	}
 	_, err := s.GetAuthRequest(ctx, "old")
 	is(t, "old request", err, domain.ErrNotFound)
+	if n, err := s.CountAuthRequests(ctx); err != nil || n != 2 {
+		t.Errorf("left after the clean-up: %d, %v", n, err)
+	}
 	if err := s.DeleteAuthRequest(ctx, "gone"); err != nil {
 		t.Fatal(err)
 	}

@@ -112,6 +112,10 @@ func (f *fakeRepos) DeleteAuthRequest(_ context.Context, id string) error {
 	return f.err("DeleteAuthRequest")
 }
 
+func (f *fakeRepos) CountAuthRequests(context.Context) (int, error) {
+	return len(f.requests), f.err("CountAuthRequests")
+}
+
 func (f *fakeRepos) DeleteAuthRequestsBefore(_ context.Context, t time.Time) error {
 	if err := f.err("DeleteAuthRequestsBefore"); err != nil {
 		return err

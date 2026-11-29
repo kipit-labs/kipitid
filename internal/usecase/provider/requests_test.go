@@ -2,7 +2,9 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,10 +16,13 @@ var ctx = context.Background()
 // browser is the value in the cookie of the browser making the requests.
 const browser = "browser-0123456789abcdef0123456789abcdef012"
 
+// challenge is a PKCE S256 challenge: 43 base64url characters.
+var challenge = strings.Repeat("c", 43)
+
 func newRequest(t *testing.T, s *Service) domain.AuthRequest {
 	t.Helper()
 	r, err := s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "trek", RedirectURI: trek.RedirectURIs[0],
-		Scopes: []string{"openid", "email", "profile"}, CodeChallenge: "challenge", Nonce: "n", State: "s"}, "S256", browser)
+		Scopes: []string{"openid", "email", "profile"}, CodeChallenge: challenge, Nonce: "n", State: "s"}, "S256", browser)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +65,7 @@ func TestNewAuthRequest(t *testing.T) {
 		_, err := s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "trek", CodeChallenge: m.challenge}, m.method, browser)
 		isErr(t, name, err, ErrPKCERequired)
 	}
-	_, err := s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "fit", CodeChallenge: "c"}, "S256", browser)
+	_, err := s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "fit", CodeChallenge: challenge}, "S256", browser)
 	isErr(t, "unknown client", err, ErrUnknownClient)
 
 	// Abandoned requests go as new ones come.
@@ -71,10 +76,41 @@ func TestNewAuthRequest(t *testing.T) {
 	}
 	for _, method := range []string{"DeleteAuthRequestsBefore", "CreateAuthRequest"} {
 		repos.fail[method] = true
-		_, err = s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "trek", CodeChallenge: "c"}, "S256", browser)
+		_, err = s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "trek", CodeChallenge: challenge}, "S256", browser)
 		isErr(t, method+" failing", err, errStorage)
 		repos.fail[method] = false
 	}
+}
+
+// A request is stored only within bounds, so nobody fills the database with sign-in requests.
+func TestNewAuthRequestBounds(t *testing.T) {
+	s, repos, _ := newService(t)
+	long := strings.Repeat("x", maxParam+1)
+	for name, r := range map[string]domain.AuthRequest{
+		"a long state":           {State: long, CodeChallenge: challenge},
+		"a long nonce":           {Nonce: long, CodeChallenge: challenge},
+		"a short challenge":      {CodeChallenge: challenge[:42]},
+		"a long challenge":       {CodeChallenge: strings.Repeat("c", 129)},
+		"a challenge not base64": {CodeChallenge: challenge[:42] + "+"},
+	} {
+		r.ClientID = "trek"
+		_, err := s.NewAuthRequest(ctx, r, "S256", browser)
+		isErr(t, name, err, domain.ErrInvalid)
+	}
+	r, err := s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "trek", CodeChallenge: strings.Repeat("A-._~9", 21) + "zz",
+		State: long[1:], Nonce: long[1:], Scopes: []string{"openid", "email", "openid", "email", "openid"}}, "S256", browser)
+	if err != nil || !slices.Equal(repos.requests[r.ID].Scopes, []string{"email", "openid"}) {
+		t.Errorf("request at the bounds: %+v, %v", repos.requests[r.ID], err)
+	}
+
+	for len(repos.requests) < MaxPendingRequests {
+		repos.requests[fmt.Sprint(len(repos.requests))] = domain.AuthRequest{CreatedAt: r.CreatedAt}
+	}
+	_, err = s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "trek", CodeChallenge: challenge}, "S256", browser)
+	isErr(t, "too many pending requests", err, ErrBusy)
+	repos.fail["CountAuthRequests"] = true
+	_, err = s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "trek", CodeChallenge: challenge}, "S256", browser)
+	isErr(t, "counting failing", err, errStorage)
 }
 
 // Signed in, a request gets one code; the code works once, within CodeTTL, while the user may still sign in.
@@ -150,7 +186,7 @@ func TestRequestBoundToBrowser(t *testing.T) {
 	if repos.requests[r.ID].BrowserHash == browser {
 		t.Error("the browser's value is stored as is")
 	}
-	_, err := s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "trek", CodeChallenge: "c"}, "S256", "")
+	_, err := s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "trek", CodeChallenge: challenge}, "S256", "")
 	isErr(t, "a request without its browser", err, errNoBrowser)
 	if _, err := s.Complete(ctx, r.ID, browser, repos.users["u1"], domain.Session{}); err != nil {
 		t.Errorf("its own browser: %v", err)
