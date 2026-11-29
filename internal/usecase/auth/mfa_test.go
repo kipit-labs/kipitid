@@ -43,7 +43,7 @@ func (e *env) enroll(t *testing.T, token string) (string, []string, domain.Sessi
 	if err != nil {
 		t.Fatal(err)
 	}
-	setup, err := e.svc.BeginTOTP(ctx, u, pw)
+	setup, err := e.svc.BeginTOTP(ctx, u, sess, pw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,9 +70,9 @@ func TestTOTPEnrollAndSignIn(t *testing.T) {
 	e := newEnv(t, false, Options{})
 	admin := e.admin(t)
 	ana, token := e.member(t, admin, "ana@b.c", "Ana")
-	_, err := e.svc.BeginTOTP(ctx, ana, "wrong password")
+	_, err := e.svc.BeginTOTP(ctx, ana, domain.Session{}, "wrong password")
 	is(t, "wrong password", err, ErrWrongPassword)
-	setup, err := e.svc.BeginTOTP(ctx, ana, pw)
+	setup, err := e.svc.BeginTOTP(ctx, ana, domain.Session{}, pw)
 	if err != nil || len(setup.Secret) != 32 || !strings.HasPrefix(setup.URI, "otpauth://totp/kipitid:ana@b.c?") {
 		t.Fatalf("setup = %+v, %v", setup, err)
 	}
@@ -88,7 +88,7 @@ func TestTOTPEnrollAndSignIn(t *testing.T) {
 		t.Fatalf("after enrolling: %+v %+v", u, sess)
 	}
 	ana, _, _ = e.svc.Authenticate(ctx, token)
-	_, err = e.svc.BeginTOTP(ctx, ana, pw)
+	_, err = e.svc.BeginTOTP(ctx, ana, domain.Session{}, pw)
 	is(t, "twice", err, ErrTOTPOn)
 
 	step := e.secondStep(t, "ana@b.c")
@@ -205,24 +205,26 @@ func TestDisableTOTP(t *testing.T) {
 	admin := e.admin(t)
 	_, token := e.member(t, admin, "ana@b.c", "Ana")
 	secret, _, _ := e.enroll(t, token)
-	ana, _, _ := e.svc.Authenticate(ctx, token)
-	is(t, "wrong code", e.svc.DisableTOTP(ctx, ana, "", "000000"), ErrWrongCode)
-	is(t, "wrong password", e.svc.DisableTOTP(ctx, ana, "nope", ""), ErrWrongPassword)
-	e.clock.advance(30 * time.Second)
-	if err := e.svc.DisableTOTP(ctx, ana, "", TOTPCode(secret, e.clock.now())); err != nil {
+	ana, sess, _ := e.svc.Authenticate(ctx, token)
+	is(t, "wrong code", e.svc.DisableTOTP(ctx, ana, sess, "", "000000"), ErrWrongCode)
+	is(t, "wrong password", e.svc.DisableTOTP(ctx, ana, sess, "nope", ""), ErrWrongPassword)
+	e.clock.advance(AdminMFAWindow)
+	_, sess, _ = e.svc.Authenticate(ctx, token)
+	is(t, "the password, long after the second factor", e.svc.DisableTOTP(ctx, ana, sess, pw, ""), ErrStepUpRequired)
+	if err := e.svc.DisableTOTP(ctx, ana, sess, "", TOTPCode(secret, e.clock.now())); err != nil {
 		t.Fatal(err)
 	}
 	ana, _, _ = e.svc.Authenticate(ctx, token)
 	if ana.MFA || ana.TOTPSecret != "" {
 		t.Fatalf("still on: %+v", ana)
 	}
-	is(t, "off already", e.svc.DisableTOTP(ctx, ana, pw, ""), ErrTOTPOff)
+	is(t, "off already", e.svc.DisableTOTP(ctx, ana, sess, pw, ""), ErrTOTPOff)
 	if _, _, err := e.svc.Login(ctx, "ana@b.c", pw, ""); err != nil {
 		t.Errorf("the password alone signs in again: %v", err)
 	}
 	e.enroll(t, token)
-	ana, _, _ = e.svc.Authenticate(ctx, token)
-	if err := e.svc.DisableTOTP(ctx, ana, pw, ""); err != nil {
+	ana, sess, _ = e.svc.Authenticate(ctx, token)
+	if err := e.svc.DisableTOTP(ctx, ana, sess, pw, ""); err != nil {
 		t.Errorf("with the password: %v", err)
 	}
 	if !slices.Contains(e.repos.kinds(), domain.AuditTOTPDisabled) {
@@ -235,11 +237,11 @@ func TestTOTPSetupExpires(t *testing.T) {
 	admin := e.admin(t)
 	ana, token := e.member(t, admin, "ana@b.c", "Ana")
 	_, sess, _ := e.svc.Authenticate(ctx, token)
-	setup, _ := e.svc.BeginTOTP(ctx, ana, pw)
+	setup, _ := e.svc.BeginTOTP(ctx, ana, sess, pw)
 	e.clock.advance(totpSetupTTL)
 	_, err := e.svc.EnableTOTP(ctx, ana, sess, TOTPCode(setup.Secret, e.clock.now()))
 	is(t, "expired", err, ErrTOTPSetupExpired)
-	setup, _ = e.svc.BeginTOTP(ctx, ana, pw)
+	setup, _ = e.svc.BeginTOTP(ctx, ana, sess, pw)
 	e.repos.fail["SetTOTP"] = true
 	_, err = e.svc.EnableTOTP(ctx, ana, sess, TOTPCode(setup.Secret, e.clock.now()))
 	is(t, "storage down", err, errStorage)

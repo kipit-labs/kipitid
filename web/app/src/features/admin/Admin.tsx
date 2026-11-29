@@ -7,7 +7,8 @@ import { isAdmin } from "@/lib/api";
 import { stepUpQuery, useMe } from "@/lib/auth";
 import { PageTitle } from "@/features/layout/Layout";
 
-import { EnrollMFA, StepUp } from "./StepUp";
+import { StepUp } from "@/features/account/StepUp";
+import { EnrollMFA } from "./EnrollMFA";
 
 export { AdminAudit } from "./Audit";
 export { AdminInvites } from "./Invites";
@@ -51,7 +52,7 @@ export function AdminLayout() {
           ))}
         </ul>
       </nav>
-      {stepUp ? <StepUp /> : <Outlet />}
+      {stepUp ? <StepUp description={t("mfa.stepUpDescription")} /> : <Outlet />}
     </>
   );
 }

@@ -111,6 +111,7 @@
     "adminDescription": "Ajoutez une clé d'accès ou une application d'authentification pour utiliser les pages d'admin.",
     "stepUpTitle": "Confirmez que c'est vous",
     "stepUpDescription": "Les actions d'admin demandent votre second facteur dans les 15 dernières minutes.",
+    "stepUpFactors": "Modifier vos seconds facteurs demande l'un d'eux dans les 15 dernières minutes.",
     "confirm": "Confirmer"
   },
   "passkeys": {

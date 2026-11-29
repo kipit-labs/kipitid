@@ -71,10 +71,40 @@ func (s *Service) AdminAccess(me domain.User, sess domain.Session) error {
 		return ErrNotAdmin
 	case !me.MFA:
 		return ErrMFASetupRequired
-	case sess.MFAAt == nil || s.now().Sub(*sess.MFAAt) >= AdminMFAWindow:
+	case s.stale(sess):
 		return ErrStepUpRequired
 	}
 	return nil
+}
+
+// stale is whether sess passed no second factor within AdminMFAWindow.
+func (s *Service) stale(sess domain.Session) bool {
+	return sess.MFAAt == nil || s.now().Sub(*sess.MFAAt) >= AdminMFAWindow
+}
+
+// changeFactors lets the session change the account's second factors with the password ("" for no check): once
+// the account has one, the session must also have passed it within AdminMFAWindow, so a stolen session and password
+// can't swap one in.
+func (s *Service) changeFactors(ctx context.Context, me domain.User, sess domain.Session, password *string) error {
+	if me.MFA && s.stale(sess) {
+		return ErrStepUpRequired
+	}
+	if password == nil {
+		return nil
+	}
+	return s.checkCurrentPassword(ctx, me, *password)
+}
+
+// enrolled ends adding a second factor (amr method). The first one is passed by this session and signs out the
+// others, as a new password does: whoever had only the password is out.
+func (s *Service) enrolled(ctx context.Context, me domain.User, sess domain.Session, method string) error {
+	if me.MFA {
+		return nil
+	}
+	if err := s.repos.DeleteUserSessions(ctx, me.ID, sess.TokenHash); err != nil {
+		return err
+	}
+	return s.markMFA(ctx, sess, method)
 }
 
 // StepUp passes a second factor again in the signed-in session, as admin actions need one within AdminMFAWindow.
@@ -214,16 +244,16 @@ type TOTPSetup struct {
 	URI string `json:"uri"`
 }
 
-// BeginTOTP makes a secret for an authenticator app, once the user gives their password; EnableTOTP turns it on with
-// a first code from the app.
-func (s *Service) BeginTOTP(ctx context.Context, me domain.User, password string) (TOTPSetup, error) {
+// BeginTOTP makes a secret for an authenticator app, once the user gives their password (and, with a passkey, passed
+// a second factor lately); EnableTOTP turns it on with a first code from the app.
+func (s *Service) BeginTOTP(ctx context.Context, me domain.User, sess domain.Session, password string) (TOTPSetup, error) {
 	if me.TOTPSecret != "" {
 		return TOTPSetup{}, ErrTOTPOn
 	}
 	if s.opts.Secrets == nil {
 		return TOTPSetup{}, ErrTOTPNeedsKey
 	}
-	if err := s.checkCurrentPassword(ctx, me, password); err != nil {
+	if err := s.changeFactors(ctx, me, sess, &password); err != nil {
 		return TOTPSetup{}, err
 	}
 	secret := newTOTPSecret()
@@ -232,7 +262,7 @@ func (s *Service) BeginTOTP(ctx context.Context, me domain.User, password string
 }
 
 // EnableTOTP turns TOTP on with a code from the secret BeginTOTP made, and returns the recovery codes, shown this once.
-// The session has just passed the second factor.
+// When it is the account's first factor, the session has just passed it.
 func (s *Service) EnableTOTP(ctx context.Context, me domain.User, sess domain.Session, code string) ([]string, error) {
 	secret, exp, ok := s.totpSetups.take(me.ID)
 	if !ok {
@@ -256,11 +286,12 @@ func (s *Service) EnableTOTP(ctx context.Context, me domain.User, sess domain.Se
 		return nil, err
 	}
 	s.record(ctx, domain.AuditEvent{Kind: domain.AuditTOTPEnabled, Email: me.Email})
-	return codes, s.markMFA(ctx, sess, amrOTP)
+	return codes, s.enrolled(ctx, me, sess, amrOTP)
 }
 
-// DisableTOTP turns TOTP off, with a code (counted as a second factor) or the password.
-func (s *Service) DisableTOTP(ctx context.Context, me domain.User, password, code string) error {
+// DisableTOTP turns TOTP off, with a code (counted as a second factor) or the password in a session that passed a
+// second factor lately.
+func (s *Service) DisableTOTP(ctx context.Context, me domain.User, sess domain.Session, password, code string) error {
 	if me.TOTPSecret == "" {
 		return ErrTOTPOff
 	}
@@ -268,7 +299,7 @@ func (s *Service) DisableTOTP(ctx context.Context, me domain.User, password, cod
 	if code != "" {
 		_, err = s.verify(ctx, me, Proof{Code: code})
 	} else {
-		err = s.checkCurrentPassword(ctx, me, password)
+		err = s.changeFactors(ctx, me, sess, &password)
 	}
 	if err != nil {
 		return err

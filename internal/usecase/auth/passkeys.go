@@ -51,12 +51,13 @@ func (s *Service) begin(purpose, userID string, options json.RawMessage, state [
 	return Ceremony{ID: id, Options: options}, nil
 }
 
-// PasskeyOptions starts adding a passkey, once the user gives their password.
-func (s *Service) PasskeyOptions(ctx context.Context, me domain.User, password string) (Ceremony, error) {
+// PasskeyOptions starts adding a passkey, once the user gives their password (and, with a second factor, passed it
+// lately).
+func (s *Service) PasskeyOptions(ctx context.Context, me domain.User, sess domain.Session, password string) (Ceremony, error) {
 	if s.opts.Passkeys == nil {
 		return Ceremony{}, ErrPasskeysOff
 	}
-	if err := s.checkCurrentPassword(ctx, me, password); err != nil {
+	if err := s.changeFactors(ctx, me, sess, &password); err != nil {
 		return Ceremony{}, err
 	}
 	existing, err := s.repos.ListPasskeys(ctx, me.ID)
@@ -67,7 +68,8 @@ func (s *Service) PasskeyOptions(ctx context.Context, me domain.User, password s
 	return s.begin(purposeRegister, me.ID, options, state, err)
 }
 
-// AddPasskey saves the passkey the browser made for the ceremony, under name. The session has just passed it.
+// AddPasskey saves the passkey the browser made for the ceremony, under name. When it is the account's first factor,
+// the session has just passed it.
 func (s *Service) AddPasskey(ctx context.Context, me domain.User, sess domain.Session, ceremonyID, name string, response []byte) (domain.Passkey, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || utf8.RuneCountInString(name) > maxPasskeyName {
@@ -93,20 +95,25 @@ func (s *Service) AddPasskey(ctx context.Context, me domain.User, sess domain.Se
 		return domain.Passkey{}, err
 	}
 	s.record(ctx, domain.AuditEvent{Kind: domain.AuditPasskeyAdded, Email: me.Email, Detail: name})
-	return p, s.markMFA(ctx, sess, p.AMR())
+	return p, s.enrolled(ctx, me, sess, p.AMR())
 }
 
-func (s *Service) RenamePasskey(ctx context.Context, me domain.User, id, name string) error {
+// RenamePasskey renames one of the user's passkeys, in a session that passed a second factor lately.
+func (s *Service) RenamePasskey(ctx context.Context, me domain.User, sess domain.Session, id, name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" || utf8.RuneCountInString(name) > maxPasskeyName {
 		return ErrPasskeyName
 	}
+	if err := s.changeFactors(ctx, me, sess, nil); err != nil {
+		return err
+	}
 	return s.repos.RenamePasskey(ctx, me.ID, id, name)
 }
 
-// DeletePasskey removes one of the user's passkeys, once they give their password.
-func (s *Service) DeletePasskey(ctx context.Context, me domain.User, id, password string) error {
-	if err := s.checkCurrentPassword(ctx, me, password); err != nil {
+// DeletePasskey removes one of the user's passkeys, once they give their password in a session that passed a second
+// factor lately.
+func (s *Service) DeletePasskey(ctx context.Context, me domain.User, sess domain.Session, id, password string) error {
+	if err := s.changeFactors(ctx, me, sess, &password); err != nil {
 		return err
 	}
 	p, err := s.repos.DeletePasskey(ctx, me.ID, id)

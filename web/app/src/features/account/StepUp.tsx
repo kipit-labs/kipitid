@@ -5,22 +5,11 @@ import { Section } from "@kipit-labs/kipitidy/section";
 
 import { api, type Method } from "@/lib/api";
 import { mfaQuery, stepUpQuery } from "@/lib/auth";
-import { SecondFactors } from "@/features/account/Account";
 import { ProofForm } from "@/features/auth/SecondStep";
 
-/** An admin without a second factor: the admin pages wait for one. */
-export function EnrollMFA() {
-  const { t } = useTranslation();
-  return (
-    <div className="space-y-4">
-      <Section title={t("mfa.adminTitle")} description={t("mfa.adminDescription")} />
-      <SecondFactors />
-    </div>
-  );
-}
-
-/** Asks the admin for their second factor again: admin actions need one passed within the last minutes. */
-export function StepUp() {
+/** Asks for the second factor again: admin actions, and changes to the second factors, need one passed within the
+ * last minutes. description says which. */
+export function StepUp({ description }: { description: string }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const mfa = useQuery(mfaQuery);
@@ -36,7 +25,7 @@ export function StepUp() {
   if (mfa.data?.totp) methods.push("totp");
   if (mfa.data?.passkeys.length) methods.push("passkey");
   return (
-    <Section title={t("mfa.stepUpTitle")} description={t("mfa.stepUpDescription")}>
+    <Section title={t("mfa.stepUpTitle")} description={description}>
       {mfa.isPending ? (
         <Loading className="py-4" />
       ) : (

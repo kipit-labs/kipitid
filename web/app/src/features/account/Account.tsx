@@ -12,13 +12,14 @@ import { Segmented, SegmentedItem } from "@kipit-labs/kipitidy/segmented";
 
 import { currentLanguage, isLanguage, setLanguage } from "@/i18n";
 import { api, type User } from "@/lib/api";
-import { mfaQuery, useMe, useSetMe } from "@/lib/auth";
+import { mfaQuery, stepUpQuery, useMe, useSetMe } from "@/lib/auth";
 
 import { PageTitle } from "@/features/layout/Layout";
 import { DeleteAccount } from "./DeleteAccount";
 import { Passkeys } from "./Passkeys";
 import { PasswordCard } from "./PasswordCard";
 import { Sessions } from "./Sessions";
+import { StepUp } from "./StepUp";
 import { TwoFactor } from "./TwoFactor";
 
 /** The signed-in person's own account: profile, password, second factors, sessions, sign out, deletion. */
@@ -45,12 +46,16 @@ export function Account() {
   );
 }
 
-/** The second factors: the authenticator app and the passkeys. */
+/** The second factors: the authenticator app and the passkeys. Once there is one, changing them asks for it again
+ * when it was passed too long ago. */
 export function SecondFactors() {
+  const { t } = useTranslation();
   const mfa = useQuery(mfaQuery);
+  const stepUp = useQuery(stepUpQuery).data;
   if (!mfa.data) return <Loading className="py-4" />;
   return (
     <>
+      {stepUp && <StepUp description={t("mfa.stepUpFactors")} />}
       <Passkeys state={mfa.data} />
       <TwoFactor state={mfa.data} />
     </>

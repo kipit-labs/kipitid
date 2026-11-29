@@ -110,6 +110,7 @@
     "adminDescription": "Add a passkey or an authenticator app to use the admin pages.",
     "stepUpTitle": "Confirm it's you",
     "stepUpDescription": "Admin actions need your second factor within the last 15 minutes.",
+    "stepUpFactors": "Changing your second factors needs one of them within the last 15 minutes.",
     "confirm": "Confirm"
   },
   "passkeys": {
