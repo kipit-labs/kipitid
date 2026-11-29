@@ -285,22 +285,23 @@ the client (needs a kipitid admin API) and sets the env.
    Done.
 2. **kipitfit signs in with kipitid.** The client package (login half), `users.subject`, groups → admin,
    `LOCAL_LOGIN`. kipitfit first: still a skeleton, fewest users.
-   In progress: the `client` module's login half (start, callback, sign-out URL) and `clienttest`, its fake
-   provider, with a journey against the real `wire()`; kipitfit's side in its own repo. The iOS PWA spike is still to
-   run.
+   Done (kipitfit 0.6.0, `client` v0.1.0): the `client` module's login half (start, callback, sign-out URL) and
+   `clienttest`, its fake provider, with a journey against the real `wire()`. The iOS PWA spike is still to run.
 3. **kipitrek signs in with kipitid**, with linking of existing accounts.
-   In progress: the `client` module holds the sign-in to link (`HoldLink`, `ClaimLink`: 5 minutes, one browser, used
-   once) while the app checks the old password; kipitrek's and kipitfit's link steps in their own repos.
+   Done (kipitrek 1.6.0, kipitfit 0.6.0, `client` v0.2.0): the `client` module holds the sign-in to link
+   (`HoldLink`, `ClaimLink`: 5 minutes, one browser, used once) while the app checks the old password.
 4. **Shared friends and profile.** Event log, changes + snapshot API, pokes, the puller, write calls, friendship import.
    Both apps' friend features switch to kipitid when connected.
-   kipitid side done, and the `client` module's (`Friends`, `UpdateProfile`, the import, `clienttest.NewKipitid`);
-   apps switch next. kipitid keeps friendships (the `social.Repo` on SQLite) and the profile,
+   Done (kipitrek 1.6.0, kipitfit 0.6.0, `client` v0.3.1): the `client` module's `Friends`, `UpdateProfile`, the
+   import and `clienttest.NewKipitid`; both apps take friends and profiles from kipitid when connected.
+   kipitid keeps friendships (the `social.Repo` on SQLite) and the profile,
    writes an event per change in its transaction (triggers), serves `/api/v1` (changes, snapshot, writes, import) to
    client credentials and pokes each app; the `client` module's puller applies it all through the app's interface
    and `social.Repo`. `user.sessions_revoked` drops all of a person's app sessions: ID tokens carry no `sid` yet.
 5. **External providers in kipitid** (port of kipitiny's SSO, with the link/create policy). Built: see [Signing in
    through external providers](#signing-in-through-external-providers).
-6. **`kipit-world` template** in kipitiny.
+6. **`kipit-world` template** in kipitiny. Done: kipitid 0.2.0, kipitrek 1.6.0 and kipitfit 0.6.0 on three domains,
+   every secret generated (kipitid's key as hex).
 7. Later: a world feed (apps push activity), notifications in one place, "Connect to kipitid" in kipitiny.
 
 ## Risks to settle before building

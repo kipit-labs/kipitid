@@ -14,11 +14,12 @@
 kipitid will be an OpenID Connect provider that holds what the apps of one deployment share: who people are and who
 their friends are. Each app keeps its own data.
 
-**Status: phase 2.** Phase 1 is done: the server runs accounts, invites, sessions, password resets, bans, admins,
-passkeys, authenticator apps (TOTP) with recovery codes, second factors required of admins, an audit log, and OpenID
-Connect for the apps. Phase 2, under way: the `client` module apps sign in with. Phase 4, kipitid's side done: the
-friendships and profiles the apps share, with an event log they sync from; the apps switch next. Outside providers
-come after. See
+**Status: phases 0 to 6 done.** The server runs accounts, invites, sessions, password resets, bans, admins,
+passkeys, authenticator apps (TOTP) with recovery codes, second factors required of admins, an audit log, sign-in
+through outside providers, and OpenID Connect for the apps. kipitrek (1.6.0) and kipitfit (0.6.0) sign in with it,
+link existing accounts, and share friends and profiles through its event log; kipitiny's `kipit-world` template
+deploys the three together. Next: kipitid as a general OIDC provider ([docs/generic-oidc.md](docs/generic-oidc.md))
+and phase 7. See
 [docs/design.md](docs/design.md).
 
 ## Screenshots
