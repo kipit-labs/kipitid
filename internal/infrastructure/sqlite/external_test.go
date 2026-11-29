@@ -157,11 +157,15 @@ func TestIdentityNeedsItsProvider(t *testing.T) {
 	gone := domain.ExternalIdentity{Issuer: "https://gone.test", Subject: "s"}
 	_, err := s.LinkIdentity(ctx, domain.ExternalIdentity{UserID: u.ID, Issuer: gone.Issuer, Subject: gone.Subject})
 	is(t, "link", err, domain.ErrProviderGone)
+	cursor := latest(t, s)
 	_, err = s.CreateExternalUser(ctx, domain.User{Email: "new@b.c"}, gone)
 	is(t, "create", err, domain.ErrProviderGone)
 	if _, err := s.GetUserByEmail(ctx, "new@b.c"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("the account stayed: %v", err)
 	}
+	// Its user.upserted went with it: the apps never hear of an account that isn't.
+	got, _ := since(t, s, cursor)
+	expect(t, "refused create", got)
 	adm := user(t, s, "admin@b.c", "admin")
 	if _, err := s.CreateInvite(ctx, domain.Invite{TokenHash: "h", Email: "inv@b.c", CreatedBy: adm.ID, ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
 		t.Fatal(err)
