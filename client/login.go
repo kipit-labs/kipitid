@@ -49,7 +49,7 @@ func (c *Client) Start(w http.ResponseWriter, r *http.Request) {
 // Callback is where the provider sends the browser back: it checks the response, redeems the code, verifies the
 // ID token and hands the identity to the app's SignIn.
 func (c *Client) Callback(w http.ResponseWriter, r *http.Request) {
-	f, ok := readFlow(r)
+	f, ok := c.readFlow(r)
 	c.setCookie(w, "", -1) // a sign-in is used once
 	id, err := c.finish(r, f, ok)
 	if err == nil {
@@ -112,15 +112,26 @@ func (c *Client) finish(r *http.Request, f flow, ok bool) (Identity, error) {
 	return id, nil
 }
 
+// cookie names the sign-in's cookie and its path. With secure cookies it is __Host-, which needs Path=/: a sibling
+// subdomain can't plant one with a state of its own.
+func (c *Client) cookie() (name, path string) {
+	if c.cfg.SecureCookies {
+		return "__Host-" + flowCookie, "/"
+	}
+	return flowCookie, CallbackPath
+}
+
 func (c *Client) setCookie(w http.ResponseWriter, value string, maxAge int) {
+	name, path := c.cookie()
 	// Lax: the provider sends the browser back with a top-level GET from its own site.
-	http.SetCookie(w, &http.Cookie{Name: flowCookie, Value: value, Path: CallbackPath, MaxAge: maxAge, HttpOnly: true,
+	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: path, MaxAge: maxAge, HttpOnly: true,
 		Secure: c.cfg.SecureCookies, SameSite: http.SameSiteLaxMode})
 }
 
-func readFlow(r *http.Request) (flow, bool) {
+func (c *Client) readFlow(r *http.Request) (flow, bool) {
 	var f flow
-	ck, err := r.Cookie(flowCookie)
+	name, _ := c.cookie()
+	ck, err := r.Cookie(name)
 	if err != nil {
 		return f, false
 	}
