@@ -125,3 +125,18 @@ func TestRemoveProviderInUse(t *testing.T) {
 	}
 	is(t, "in use", e.svc.RemoveProvider(ctx, admin, p.ID), ErrProviderInUse)
 }
+
+// Providers added, then the key gone: no buttons, and a sign-in (started before, or now) is unavailable, not a crash.
+func TestProvidersWithoutKey(t *testing.T) {
+	e := newExtEnv(t)
+	st := e.start(t, e.link.ID, "/", false)
+	e.svc.opts.Secrets = nil
+	if state, err := e.svc.AuthState(ctx, ""); err != nil || len(state.Providers) != 0 {
+		t.Fatalf("state %+v, %v", state, err)
+	}
+	_, err := e.svc.StartExternal(ctx, e.link.ID, "/", false)
+	is(t, "start", err, ErrProviderUnavailable)
+	e.fed.claims = domain.ExternalClaims{Subject: "ana-sub"}
+	_, err = e.finish(t, st)
+	is(t, "finish", err, ErrProviderUnavailable)
+}

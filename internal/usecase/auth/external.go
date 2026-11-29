@@ -68,6 +68,9 @@ func (s *Service) Providers(ctx context.Context, me domain.User) ([]domain.Exter
 
 // buttons are the providers to sign in with, for anyone; a failure only hides them.
 func (s *Service) buttons(ctx context.Context) []ProviderButton {
+	if s.opts.Secrets == nil { // no key to open their secrets: none works
+		return nil
+	}
 	ps, err := s.repos.ListProviders(ctx)
 	if err != nil {
 		s.log.Error("list providers", "err", err)
