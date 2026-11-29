@@ -1,0 +1,154 @@
+package social
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+// Service keeps friendships and decides who sees whose items. A viewer id of
+// "" is someone signed out.
+type Service struct {
+	repo Repo
+	now  func() time.Time
+}
+
+// NewService takes the clock every time it writes comes from (time.Now
+// outside tests).
+func NewService(repo Repo, now func() time.Time) *Service { return &Service{repo: repo, now: now} }
+
+// Relation is how viewer relates to other.
+func (s *Service) Relation(ctx context.Context, viewerID, otherID string) (Relation, error) {
+	switch viewerID {
+	case otherID:
+		return RelationSelf, nil
+	case "":
+		return RelationNone, nil
+	}
+	f, err := s.repo.Get(ctx, viewerID, otherID)
+	if errors.Is(err, ErrNotFound) {
+		return RelationNone, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return f.RelationFor(viewerID), nil
+}
+
+// Profile is a person as viewer sees them. Signed out, only a profile whose
+// items show is found.
+func (s *Service) Profile(ctx context.Context, viewerID, id string) (Profile, error) {
+	p, v, err := s.repo.GetPerson(ctx, id)
+	if err != nil {
+		return Profile{}, err
+	}
+	rel, err := s.Relation(ctx, viewerID, id)
+	if err != nil {
+		return Profile{}, err
+	}
+	canView := CanView(v, rel)
+	if viewerID == "" && !canView {
+		return Profile{}, ErrNotFound
+	}
+	return Profile{User: p, Visibility: v, Relation: rel, CanView: canView}, nil
+}
+
+// CanView reports whether viewer may see owner's items that follow the
+// owner's visibility; nobody sees an unknown owner's.
+func (s *Service) CanView(ctx context.Context, viewerID, ownerID string) (bool, error) {
+	return s.canSee(ctx, viewerID, ownerID, "")
+}
+
+// CanViewItem reports whether viewer may see the item, through its owner or
+// anyone tagged on it.
+func (s *Service) CanViewItem(ctx context.Context, viewerID string, it Item) (bool, error) {
+	for _, id := range append([]string{it.OwnerID}, it.Participants...) {
+		ok, err := s.canSee(ctx, viewerID, id, it.Visibility)
+		if ok || err != nil {
+			return ok, err
+		}
+	}
+	return false, nil
+}
+
+func (s *Service) canSee(ctx context.Context, viewerID, personID string, item Visibility) (bool, error) {
+	_, v, err := s.repo.GetPerson(ctx, personID)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	rel, err := s.Relation(ctx, viewerID, personID)
+	return err == nil && CanView(EffectiveVisibility(item, v), rel), err
+}
+
+// Connections are viewer's friends and pending requests, newest first.
+func (s *Service) Connections(ctx context.Context, viewerID string) (Connections, error) {
+	if viewerID == "" {
+		return Connections{}, ErrUnauthorized
+	}
+	cs, err := s.repo.ListConnections(ctx, viewerID)
+	if err != nil {
+		return Connections{}, err
+	}
+	out := Connections{Friends: []Person{}, Incoming: []Person{}, Outgoing: []Person{}}
+	for _, c := range cs {
+		switch c.Relation {
+		case RelationFriends:
+			out.Friends = append(out.Friends, c.Person)
+		case RelationIncoming:
+			out.Incoming = append(out.Incoming, c.Person)
+		case RelationOutgoing:
+			out.Outgoing = append(out.Outgoing, c.Person)
+		}
+	}
+	return out, nil
+}
+
+// AddFriend sends a friend request, or accepts the one the other person sent.
+func (s *Service) AddFriend(ctx context.Context, viewerID, otherID string) (Relation, error) {
+	switch viewerID {
+	case "":
+		return "", ErrUnauthorized
+	case otherID:
+		return "", ErrSelfFriend
+	}
+	if _, _, err := s.repo.GetPerson(ctx, otherID); err != nil {
+		return "", err
+	}
+	// Twice at most: a conflict on Create means the other side asked at the
+	// same time, and the second Get finds their request.
+	for range 2 {
+		f, err := s.repo.Get(ctx, viewerID, otherID)
+		if errors.Is(err, ErrNotFound) {
+			err = s.repo.Create(ctx, Friendship{RequesterID: viewerID, AddresseeID: otherID, CreatedAt: s.now().UTC()})
+			if errors.Is(err, ErrConflict) {
+				continue
+			}
+			if err != nil {
+				return "", err
+			}
+			return RelationOutgoing, nil
+		}
+		if err != nil {
+			return "", err
+		}
+		if f.RelationFor(viewerID) == RelationIncoming {
+			if err := s.repo.Accept(ctx, otherID, viewerID, s.now().UTC()); err != nil {
+				return "", err
+			}
+			return RelationFriends, nil
+		}
+		return f.RelationFor(viewerID), nil
+	}
+	return "", ErrConflict
+}
+
+// RemoveFriend unfriends, cancels a sent request or declines a received one.
+func (s *Service) RemoveFriend(ctx context.Context, viewerID, otherID string) error {
+	if viewerID == "" {
+		return ErrUnauthorized
+	}
+	return s.repo.Delete(ctx, viewerID, otherID)
+}

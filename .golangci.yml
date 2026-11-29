@@ -1,0 +1,56 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - depguard
+    - errorlint
+    - gocritic
+    - misspell
+    - nilerr
+    - noctx
+    - revive
+    - sqlclosecheck
+    - unconvert
+    - unparam
+  settings:
+    # Each rule lists what a package may import; anything else fails the lint.
+    depguard:
+      rules:
+        # An app importing social pulls in nothing but the standard library.
+        social-module:
+          list-mode: strict
+          files: ["**/social/**"]
+          allow:
+            - $gostd
+            - github.com/kipit-labs/kipitid/social
+        # The rules know nothing of HTTP or of their test helpers.
+        social-rules:
+          files: ["**/social/*.go", "!$test"]
+          deny:
+            - pkg: github.com/kipit-labs/kipitid/social/socialhttp
+              desc: socialhttp serves the rules, the rules never call it
+            - pkg: github.com/kipit-labs/kipitid/social/socialtest
+              desc: socialtest is for tests
+            - pkg: net/http
+              desc: HTTP belongs in socialhttp
+    revive:
+      enable-default-rules: true
+      rules:
+        # Small files: easier to review, and to read whole (people and LLMs).
+        - name: file-length-limit
+          arguments: [{ max: 500 }]
+        - name: exported
+          disabled: true
+        - name: package-comments
+          disabled: true
+  exclusions:
+    presets: [std-error-handling, common-false-positives]
+    rules:
+      - path: _test\.go
+        linters: [noctx, unparam]
+
+formatters:
+  enable:
+    - gofmt
