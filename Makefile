@@ -1,17 +1,78 @@
-# Only goes up: raise it when coverage does.
+BIN := bin/kipitid
+VERSION ?= dev
+# Only goes up: raise it when coverage does. COVERAGE_FLOOR is the server's, SOCIAL_COVERAGE_FLOOR the social module's.
 COVERAGE_FLOOR := 90
+SOCIAL_COVERAGE_FLOOR := 90
 GOLANGCI_LINT_VERSION := v2.15.0
+GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+PLAYWRIGHT_VERSION = $(shell node -p "require('./web/app/node_modules/@playwright/test/package.json').version")
+DEV_ENV := KIPITID_ADDR=:8080 KIPITID_DATA_DIR=./data KIPITID_LOG_LEVEL=debug KIPITID_APP_URL=http://localhost:5173 \
+	KIPITID_SETUP_TOKEN=dev-setup-token KIPITID_SMTP_HOST=localhost KIPITID_SMTP_PORT=1025 KIPITID_SMTP_FROM="kipitid <id@kipitid.localhost>"
 
-.PHONY: test cover lint
+.PHONY: all build ui ui-stub dev-api dev-web dev-mail test cover lint e2e docker clean \
+	test-server cover-server lint-server test-social cover-social lint-social
 
-test:
+all: build
+
+ui:
+	cd web/app && pnpm install --frozen-lockfile && pnpm build
+
+# go:embed needs web/app/dist to exist; stub it when the UI hasn't been built.
+ui-stub:
+	@test -f web/app/dist/index.html || (mkdir -p web/app/dist && \
+		echo '<!doctype html><p>UI not built. Run <code>make ui</code> or use the Vite dev server.</p>' > web/app/dist/index.html)
+
+build: ui
+	CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(VERSION)" -o $(BIN) ./cmd/kipitid
+
+# Go API on :8080, emailing Mailpit (make dev-mail, http://localhost:8025); run `make dev-web` alongside for the
+# Vite dev server on :5173 (proxies /api).
+dev-api: ui-stub
+	$(DEV_ENV) go run ./cmd/kipitid
+
+dev-web:
+	cd web/app && pnpm dev
+
+dev-mail:
+	docker compose up -d mailpit
+
+test: test-server test-social
+cover: cover-server cover-social
+lint: lint-server lint-social
+
+test-server: ui-stub
+	go test ./...
+	cd web/app && pnpm test
+
+# Every server test with the race detector and coverage of internal/; fails under COVERAGE_FLOOR.
+cover-server: ui-stub
+	CGO_ENABLED=1 go test -race -coverpkg=./internal/... -coverprofile=cover.out ./...
+	@go tool cover -func=cover.out | awk -v floor=$(COVERAGE_FLOOR) '/^total:/ { sub("%", "", $$3); print "server coverage " $$3 "% (floor " floor "%)"; if ($$3 + 0 < floor) exit 1 }'
+
+# gofmt, vet, the layer rules and file length (.golangci.yml); oxlint, types and the web tests.
+lint-server: ui-stub
+	$(GOLANGCI_LINT) run ./...
+	cd web/app && pnpm lint && pnpm typecheck
+
+test-social:
 	cd social && go test ./...
 
-# Every test of the social module with the race detector; fails under COVERAGE_FLOOR.
-cover:
+# Every test of the social module with the race detector; fails under SOCIAL_COVERAGE_FLOOR.
+cover-social:
 	cd social && CGO_ENABLED=1 go test -race -coverpkg=./... -coverprofile=cover.out ./...
-	@cd social && go tool cover -func=cover.out | awk -v floor=$(COVERAGE_FLOOR) '/^total:/ { sub("%", "", $$3); print "coverage " $$3 "% (floor " floor "%)"; if ($$3 + 0 < floor) exit 1 }'
+	@cd social && go tool cover -func=cover.out | awk -v floor=$(SOCIAL_COVERAGE_FLOOR) '/^total:/ { sub("%", "", $$3); print "social coverage " $$3 "% (floor " floor "%)"; if ($$3 + 0 < floor) exit 1 }'
 
-# gofmt, vet, the import rules and file length (.golangci.yml).
-lint:
-	cd social && go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run --config ../.golangci.yml ./...
+lint-social:
+	cd social && $(GOLANGCI_LINT) run --config ../.golangci.yml ./...
+
+# UI tests in real browsers (WebKit at phone size, Chromium desktop), in Playwright's image: no browser to install.
+e2e: build
+	docker run --rm --network host --ipc host -u $$(id -u):$$(id -g) -e HOME=/tmp -e CI \
+		-v $(CURDIR):$(CURDIR) -w $(CURDIR)/web/app mcr.microsoft.com/playwright:v$(PLAYWRIGHT_VERSION)-noble \
+		node_modules/.bin/playwright test $(ARGS)
+
+docker:
+	docker build --build-arg VERSION=$(VERSION) -t kipitid -t ghcr.io/kipit-labs/kipitid:dev .
+
+clean:
+	rm -rf bin web/app/dist

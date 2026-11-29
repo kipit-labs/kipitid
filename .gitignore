@@ -1,1 +1,4 @@
 cover.out
+bin/
+data/
+web/app/dist/
