@@ -104,6 +104,10 @@ type Client struct {
 	// failed is the last discovery's error, given again until retryAt instead of asking the provider.
 	failed  error
 	retryAt time.Time
+
+	// links are the sign-ins held for the link step (link.go), by their cookie's hash.
+	linkMu sync.Mutex
+	links  map[string]*heldLink
 }
 
 // provider is the discovery document, as far as the app needs it.
@@ -121,7 +125,7 @@ func New(cfg Config, app App) *Client {
 	if hc == nil {
 		hc = &http.Client{Timeout: timeout}
 	}
-	return &Client{cfg: cfg, app: app, http: hc, now: time.Now}
+	return &Client{cfg: cfg, app: app, http: hc, now: time.Now, links: map[string]*heldLink{}}
 }
 
 // ctx makes go-oidc and oauth2 use the client's HTTP client.
