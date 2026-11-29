@@ -30,6 +30,18 @@ func TestAuthRequests(t *testing.T) {
 	}
 	_, err = s.GetAuthRequest(ctx, "nope")
 	is(t, "unknown", err, domain.ErrNotFound)
+	hour := time.Hour
+	fresh := authRequest("r2", at)
+	fresh.PromptNone, fresh.MaxAge = true, &hour
+	if err := s.CreateAuthRequest(ctx, fresh); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.GetAuthRequest(ctx, "r2"); err != nil || !got.PromptNone || got.MaxAge == nil || *got.MaxAge != hour {
+		t.Errorf("prompt and max_age = %+v, %v", got, err)
+	}
+	if got.PromptNone || got.MaxAge != nil {
+		t.Errorf("no prompt nor max_age = %+v", got)
+	}
 
 	is(t, "code before sign-in", s.SaveAuthCode(ctx, "r1", "h", at), domain.ErrNotFound)
 	is(t, "complete unknown", s.CompleteAuthRequest(ctx, "nope", u.ID, at, nil), domain.ErrNotFound)

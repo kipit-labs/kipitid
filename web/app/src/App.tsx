@@ -6,7 +6,7 @@ import { Button } from "@kipit-labs/kipitidy/button";
 import { Loading } from "@kipit-labs/kipitidy/loading";
 
 import { isLanguage, setLanguage } from "@/i18n";
-import { authQuery, signedOutPaths } from "@/lib/auth";
+import { authQuery, signedOutPaths, signInAgain } from "@/lib/auth";
 
 import { AcceptInvite, Login, Register, Setup } from "./features/auth/Auth";
 import { ForgotPassword, ResetPassword } from "./features/auth/Password";
@@ -17,7 +17,7 @@ import { Layout } from "./features/layout/Layout";
 export function App() {
   const { t } = useTranslation();
   const auth = useQuery(authQuery);
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const language = auth.data?.user?.language;
   // The account's language follows the user across devices.
   useEffect(() => {
@@ -43,6 +43,7 @@ export function App() {
     if (pathname === "/reset-password") return <ResetPassword />;
     return <Login />;
   }
+  if (signInAgain(search)) return <Login />;
   if (signedOutPaths.includes(pathname)) return <Navigate to="/" replace />;
   if (pathname === "/sign-out") return <SignOut />;
   return <Layout />;

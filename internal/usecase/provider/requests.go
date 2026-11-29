@@ -67,6 +67,9 @@ func (s *Service) Complete(ctx context.Context, id, browser string, u domain.Use
 	if u.BannedAt != nil {
 		return domain.AuthRequest{}, ErrUserGone
 	}
+	if !s.Fresh(r, sess) {
+		return domain.AuthRequest{}, ErrSignInAgain
+	}
 	amr := Methods(sess)
 	err = s.repos.CompleteAuthRequest(ctx, id, u.ID, sess.CreatedAt, amr)
 	if errors.Is(err, domain.ErrNotFound) {
@@ -74,6 +77,11 @@ func (s *Service) Complete(ctx context.Context, id, browser string, u domain.Use
 	}
 	r.UserID, r.AuthTime, r.AMR = u.ID, sess.CreatedAt, amr
 	return r, err
+}
+
+// Fresh reports whether sess signed in recently enough for r: for this very request, or within its max_age.
+func (s *Service) Fresh(r domain.AuthRequest, sess domain.Session) bool {
+	return r.MaxAge == nil || !sess.CreatedAt.Before(r.CreatedAt) || s.now().Sub(sess.CreatedAt) <= *r.MaxAge
 }
 
 // Methods is how the session's user signed in, as RFC 8176 values for the amr claim.

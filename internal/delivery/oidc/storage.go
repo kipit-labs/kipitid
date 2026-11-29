@@ -3,6 +3,7 @@ package oidc
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
@@ -45,8 +46,14 @@ func (s *storage) CreateAuthRequest(ctx context.Context, r *zoidc.AuthRequest, _
 		return nil, zoidc.ErrInvalidRequest().WithDescription("only response_mode=query is supported")
 	}
 	browser, _ := ctx.Value(browserKey{}).(string)
+	var maxAge *time.Duration
+	if r.MaxAge != nil { // op made prompt=login max_age=0
+		d := time.Duration(*r.MaxAge) * time.Second
+		maxAge = &d
+	}
 	req, err := s.svc.NewAuthRequest(ctx, domain.AuthRequest{ClientID: r.ClientID, RedirectURI: r.RedirectURI, State: r.State,
-		Nonce: r.Nonce, Scopes: r.Scopes, CodeChallenge: r.CodeChallenge}, string(r.CodeChallengeMethod), browser)
+		Nonce: r.Nonce, Scopes: r.Scopes, CodeChallenge: r.CodeChallenge, PromptNone: slices.Contains(r.Prompt, zoidc.PromptNone),
+		MaxAge: maxAge}, string(r.CodeChallengeMethod), browser)
 	if err != nil {
 		return nil, authorizeError(err)
 	}

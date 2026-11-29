@@ -13,6 +13,7 @@ import (
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
+	"github.com/zitadel/oidc/v3/pkg/client/rp"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/sqlite"
@@ -196,4 +197,46 @@ func TestJourneyOIDCEndSessionHint(t *testing.T) {
 		t.Errorf("confirmed: %+v", r)
 	}
 	want(t, "confirmed: signed out", b.do("GET", "/api/me", nil, nil), http.StatusUnauthorized, "signed_out")
+}
+
+// An app asking for a fresh sign-in gets one: prompt=login and an exceeded max_age send a signed-in person to the
+// sign-in form again, and prompt=none never shows kipitid's pages, answering login_required instead.
+func TestJourneyOIDCPromptMaxAge(t *testing.T) {
+	app := newTestApp(t, withClients)
+	app.setUp(t)
+	party := app.app(t, appSecret)
+	b := app.browser(t)
+	f := newFlow("prompt")
+	none := rp.AuthURLOpt(rp.WithPromptURLParam("none"))
+
+	loginRequired := func(name string, at *url.URL) {
+		t.Helper()
+		if q := at.Query(); at.Path != "/callback" || q.Get("error") != "login_required" || q.Get("state") != f.state || q.Get("iss") != issuer {
+			t.Errorf("%s: sent to %s", name, at)
+		}
+	}
+	loginRequired("prompt=none, signed out", authorize(t, b, party, f, none))
+
+	b.signIn("admin@kipitid.test")
+	code(t, authorize(t, b, party, f, none), f)
+	loginRequired("prompt=none, past max_age", authorize(t, b, party, f, none, rp.AuthURLOpt(rp.WithURLParam("max_age", "0"))))
+	code(t, authorize(t, b, party, f, rp.AuthURLOpt(rp.WithURLParam("max_age", "3600"))), f)
+
+	before := time.Now().Truncate(time.Second)
+	at := authorize(t, b, party, f, rp.AuthURLOpt(rp.WithPromptURLParam("login")))
+	id := at.Query().Get("authRequest")
+	if at.Host != "kipitid.test" || at.Path != "/" || id == "" || at.Query().Get("login") != "1" {
+		t.Fatalf("prompt=login, signed in: sent to %s", at)
+	}
+	if again := b.follow(issuer + "/oidc/login?id=" + id); again.Path == "/callback" {
+		t.Fatalf("prompt=login: a code without signing in again: %s", again)
+	}
+	b.signIn("admin@kipitid.test")
+	tokens, e := exchange(t, party, code(t, b.follow(issuer+"/oidc/login?id="+id), f), f)
+	if e != "" {
+		t.Fatal(e)
+	}
+	if auth := tokens.IDTokenClaims.GetAuthTime(); auth.Before(before) {
+		t.Errorf("auth_time %s, before the request at %s", auth, before)
+	}
 }

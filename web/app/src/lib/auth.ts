@@ -25,6 +25,12 @@ export function pendingAuthRequest(search = window.location.search): string | nu
   return new URLSearchParams(search).get("authRequest");
 }
 
+/** The app asks the signed-in user to sign in again (prompt=login, max_age): kipitid's sign-in shows even so. */
+export function signInAgain(search = window.location.search): boolean {
+  const q = new URLSearchParams(search);
+  return q.has("authRequest") && q.get("login") === "1";
+}
+
 /** A credentials form: signs in with the user mutationFn returns, then goes back to the app that asked, if one did. */
 export function useSignIn<T>(mutationFn: (v: T) => Promise<User>) {
   const setMe = useSetMe();
