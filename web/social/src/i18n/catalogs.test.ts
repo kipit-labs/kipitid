@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import * as wire from "../types.gen.js";
 import { en } from "./en.js";
 import { fr } from "./fr.js";
 
@@ -45,9 +46,8 @@ describe("social catalogs", () => {
   });
 
   it("translates every error code of the Go module", () => {
-    // social.Codes lists the codes of the *social.Error values in errors.go.
-    const go = readFileSync(join(src, "../../../social/errors.go"), "utf8");
-    const codes = [...go.matchAll(/Code:\s*"(\w+)"/g)].map((m) => m[1]);
+    // The Code* consts of social/wire.go, generated.
+    const codes = Object.entries(wire).flatMap(([name, value]) => (name.startsWith("Code") ? [String(value)] : []));
     expect(codes.length).toBeGreaterThan(0);
     expect(codes.filter((c) => !english.has(`errors.${c}`) || !french.has(`errors.${c}`))).toEqual([]);
   });
