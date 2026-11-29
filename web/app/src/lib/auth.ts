@@ -20,10 +20,24 @@ export function useSetMe() {
     qc.setQueryData(authQuery.queryKey, (old?: AuthState) => ({ registrationOpen: false, emailEnabled: false, ...old, setupRequired: false, user }));
 }
 
-/** A credentials form: signs in with the user mutationFn returns. */
+/** The app sign-in kipitid sent the browser here for (`/?authRequest=`), if any. */
+export function pendingAuthRequest(search = window.location.search): string | null {
+  return new URLSearchParams(search).get("authRequest");
+}
+
+/** A credentials form: signs in with the user mutationFn returns, then goes back to the app that asked, if one did. */
 export function useSignIn<T>(mutationFn: (v: T) => Promise<User>) {
   const setMe = useSetMe();
-  return useMutation({ meta: { error: false }, mutationFn, onSuccess: setMe });
+  return useMutation({
+    meta: { error: false },
+    mutationFn,
+    onSuccess: (user) => {
+      const id = pendingAuthRequest();
+      // kipitid completes the app's sign-in and sends the browser back to it with its code.
+      if (id) window.location.assign(`/oidc/login?id=${encodeURIComponent(id)}`);
+      else setMe(user);
+    },
+  });
 }
 
 /** The token of an invite or password link, which rides in the URL fragment (browsers never send it to a server);

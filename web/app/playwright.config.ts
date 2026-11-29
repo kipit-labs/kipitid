@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+import { RP, RP_CLIENT } from "./e2e/rp";
+
 const port = 8093;
 export const SETUP_TOKEN = "e2e-setup-token";
 
@@ -39,6 +41,10 @@ export default defineConfig({
       KIPITID_REAL_IP_HEADER: "X-Real-IP",
       KIPITID_TRUSTED_PROXIES: "127.0.0.1,::1",
       KIPITID_SMTP_HOST: "",
+      // The app e2e/rp.ts serves, signing in through kipitid; the secret key is for these tests only.
+      KIPITID_CLIENTS: JSON.stringify([{ id: RP_CLIENT.id, secrets: [RP_CLIENT.secret], redirectURIs: [`${RP}/callback`],
+        postLogoutRedirectURIs: [`${RP}/`] }]),
+      KIPITID_SECRET_KEY: "AGE-SECRET-KEY-1DS9GU848SK2K0Q34SV3975MSWNHNQ7CMD9VTN9ADDTDDARF4DE7QTL5D9R",
     },
   },
 });
