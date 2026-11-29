@@ -57,8 +57,10 @@ func TestCommands(t *testing.T) {
 	if err := run([]string{"keys", "drop"}); err == nil || !strings.Contains(err.Error(), "usage") {
 		t.Errorf("unknown command: %v", err)
 	}
-	if err := run([]string{"secret-key"}); err != nil {
-		t.Errorf("secret-key: %v", err)
+	for _, cmd := range [][]string{{"secret-key"}, {"secret-key", "--hex"}} {
+		if err := run(cmd); err != nil {
+			t.Errorf("%v: %v", cmd, err)
+		}
 	}
 	// keys rotate reads the configuration: a broken one stops it.
 	t.Setenv("KIPITID_CLIENTS", "[")
@@ -97,6 +99,27 @@ func TestWireRefusesAnotherSecretKey(t *testing.T) {
 	cfg.SecretKey = "junk"
 	if _, _, err := wire(context.Background(), cfg, st, nil, nil, time.Now, slog.New(slog.NewTextHandler(io.Discard, nil))); err == nil {
 		t.Error("started with a broken secret key")
+	}
+}
+
+// kipitid starts on a hex KIPITID_SECRET_KEY, and its age form opens what that sealed: either can replace the other.
+func TestWireWithHexSecretKey(t *testing.T) {
+	const hexKey = "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+	const ageKey = "AGE-SECRET-KEY-1QYPQXPQ9QCRSSZG2PVXQ6RS0ZQG3YYC5Z5TPWXQERGD3C8G7RUSQGPQYEE"
+	app := newTestApp(t, func(c *config.Config) { withClients(c); c.SecretKey = hexKey })
+	var jwks struct{ Keys []any }
+	if want(t, "keys", app.browser(t).do("GET", "/oidc/keys", nil, &jwks), http.StatusOK); len(jwks.Keys) != 1 {
+		t.Fatalf("jwks = %+v", jwks)
+	}
+	st, err := sqlite.Open(context.Background(), app.cfg.DBPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	cfg := app.cfg
+	cfg.SecretKey = ageKey
+	if _, _, err := wire(context.Background(), cfg, st, nil, nil, time.Now, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+		t.Errorf("the age form of the key didn't open what the hex form sealed: %v", err)
 	}
 }
 

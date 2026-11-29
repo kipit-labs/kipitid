@@ -269,8 +269,8 @@ first import still merges what the first app removed: that's the documented merg
 ## Deploying a world with kipitiny
 
 A `kipit-world` template: one compose with kipitid, kipitrek (+ PostGIS), kipitfit (+ Garage), on `id.`, `trek.`,
-`fit.` of one domain. Its inputs generate each client secret; it writes `KIPITID_CLIENTS` for kipitid and the three
-OIDC settings for each app. Pokes go over the project network. No kipitiny code change.
+`fit.` of one domain. Its inputs generate each client secret and `KIPITID_SECRET_KEY` (64 hex characters, the same
+age key in another form); it writes `KIPITID_CLIENTS` for kipitid and the three OIDC settings for each app. Pokes go over the project network. No kipitiny code change.
 
 Later, in kipitiny: a "Connect to kipitid" option when deploying one app next to an existing kipitid, which registers
 the client (needs a kipitid admin API) and sets the env.
