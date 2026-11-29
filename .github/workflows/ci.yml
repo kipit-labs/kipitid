@@ -43,3 +43,55 @@ jobs:
 
       # Apps adopting the module must not need a newer Go than go.mod says.
       - run: cd social && go vet ./... && go test ./...
+
+  social-ui:
+    name: social UI
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web/social
+    steps:
+      - uses: actions/checkout@v5
+
+      # shortcut: PersonAvatar and PersonRow are not released yet; drop this, the kipitidy build and `pnpm kipitidy`
+      # once @kipit-labs/social depends on the published kipitidy.
+      - uses: actions/checkout@v5
+        with:
+          repository: kipit-labs/kipitidy
+          ref: feat/person-avatar
+          path: kipitidy
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/social/package.json
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: |
+            web/social/pnpm-lock.yaml
+            kipitidy/pnpm-lock.yaml
+
+      # tygo runs in the social module.
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26.x"
+          cache-dependency-path: social/go.mod
+
+      - name: build kipitidy
+        working-directory: kipitidy
+        run: pnpm install --frozen-lockfile && pnpm build
+
+      - run: pnpm kipitidy
+        env:
+          KIPITIDY: ${{ github.workspace }}/kipitidy
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+
+      # Fails when src/types.gen.ts no longer matches the Go structs.
+      - run: pnpm types:check
