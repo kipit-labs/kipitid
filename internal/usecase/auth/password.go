@@ -156,7 +156,7 @@ func (s *Service) resetTo(ctx context.Context, u domain.User, hash string) error
 }
 
 // setPassword stores a new password and signs out every session but keep's ("" for all), so whoever knew the old
-// one is out; pending reset links die with it.
+// one is out; pending reset links and sign-ins waiting for their second factor die with it.
 func (s *Service) setPassword(ctx context.Context, userID, password, keep string) error {
 	hash, err := s.hash(password)
 	if err != nil {
@@ -172,5 +172,6 @@ func (s *Service) storePassword(ctx context.Context, userID, hash, keep string) 
 	if err := s.repos.DeleteUserSessions(ctx, userID, keep); err != nil {
 		return err
 	}
+	s.dropPending(userID)
 	return s.repos.DeleteResets(ctx, userID)
 }
