@@ -35,7 +35,8 @@ type Cursor struct {
 // social.Repo, by its own user ids (UserID).
 type People interface {
 	// UpsertUser makes or updates the app's user of u.Subject, signed in there yet or not, so friendships have
-	// someone to point to.
+	// someone to point to. It keeps u.Banned: a ban comes with it (on user.banned, then RevokeSessions), and so does
+	// its lifting (user.upserted); the app refuses a banned user's sessions.
 	UpsertUser(ctx context.Context, u User) error
 	// DeleteUser deletes the user of subject and their data, as the app's own account deletion does; nil when the
 	// app has no such user.
@@ -185,6 +186,11 @@ func (p *Puller) apply(ctx context.Context, e Event) error {
 	case EventUserDeleted:
 		return p.people.DeleteUser(ctx, e.Subject)
 	case EventUserBanned:
+		if e.User != nil {
+			if err := p.people.UpsertUser(ctx, *e.User); err != nil {
+				return err
+			}
+		}
 		return p.people.RevokeSessions(ctx, e.Subject, "", e.At)
 	case EventSessionsRevoked:
 		return p.people.RevokeSessions(ctx, e.Subject, e.SID, e.At)

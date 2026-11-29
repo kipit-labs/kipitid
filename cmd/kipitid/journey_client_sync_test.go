@@ -247,4 +247,13 @@ func TestJourneyClientSync(t *testing.T) {
 	if _, ok := late.users[boID]; ok || late.users[anaID].Subject == "" {
 		t.Errorf("after a snapshot: %+v", late.users)
 	}
+
+	// A ban reaches the app as Ana banned, signed out; its lifting as Ana no longer banned.
+	people.mu.Lock()
+	people.revoked = nil
+	people.mu.Unlock()
+	want(t, "ban Ana", admin.do("PUT", "/api/admin/users/"+anaID+"/ban", map[string]string{"reason": "spam"}, nil), http.StatusNoContent)
+	people.await(t, "Ana banned", func() bool { return people.users[anaID].Banned && slices.Contains(people.revoked, anaID) })
+	want(t, "lift Ana's ban", admin.do("DELETE", "/api/admin/users/"+anaID+"/ban", nil, nil), http.StatusNoContent)
+	people.await(t, "Ana's ban lifted", func() bool { return !people.users[anaID].Banned })
 }

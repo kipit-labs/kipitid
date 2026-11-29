@@ -80,6 +80,20 @@ func (k *fakeKipitid) setUser(u client.User) {
 	k.event(client.EventUserUpserted, u.Subject, "")
 }
 
+// ban bans subject or lifts it, as kipitid's trigger logs it: user.banned, or user.upserted once lifted.
+func (k *fakeKipitid) ban(subject string, banned bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	u := k.users[subject]
+	u.Banned = banned
+	k.users[subject] = u
+	kind := client.EventUserUpserted
+	if banned {
+		kind = client.EventUserBanned
+	}
+	k.event(kind, subject, "")
+}
+
 func (k *fakeKipitid) deleteUser(subject string) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
