@@ -105,6 +105,20 @@ func TestJourneyClient(t *testing.T) {
 		t.Errorf("identity = %+v", ana)
 	}
 
+	// prompt=login: kipitid asks for the password again even though Ana is signed in, and the identity says when.
+	at = b.follow(appSrv.URL + kipitid.StartPath + "?prompt=login&next=/me")
+	id = at.Query().Get("authRequest")
+	if at.Host != "kipitid.test" || at.Query().Get("login") != "1" || id == "" {
+		t.Fatalf("prompt=login, sent to %s", at)
+	}
+	b.signIn("ana@kipitid.test")
+	if at := b.follow(issuer + "/oidc/login?id=" + id); at.String() != appSrv.URL+"/me" {
+		t.Fatalf("signed in again, landed on %s", at)
+	}
+	if again := fit.last(t); again.Subject != ana.Subject || again.AuthTime.IsZero() || again.AuthTime.Before(ana.AuthTime) {
+		t.Errorf("a fresh sign-in: auth time %v, first %v", again.AuthTime, ana.AuthTime)
+	}
+
 	// Signed in already, straight back. kipitid's admin, signed in with a second factor, is the app's.
 	if at := b.follow(appSrv.URL + kipitid.StartPath); at.String() != appSrv.URL+"/" {
 		t.Fatalf("signed in again, landed on %s", at)

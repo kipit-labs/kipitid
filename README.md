@@ -268,7 +268,7 @@ go-oidc and `golang.org/x/oauth2`, nothing else.
 ```go
 c := client.New(client.Config{Issuer: "https://id.example.com", ClientID: "kipitfit", ClientSecret: secret,
 	AppURL: "https://fit.example.com", SecureCookies: true}, app)
-mux.HandleFunc("GET "+client.StartPath, c.Start)       // ?next=/page to come back to
+mux.HandleFunc("GET "+client.StartPath, c.Start)       // ?next=/page to come back to, ?prompt=login to sign in afresh
 mux.HandleFunc("GET "+client.CallbackPath, c.Callback)
 ```
 
@@ -289,6 +289,11 @@ mux.HandleFunc("GET "+client.CallbackPath, c.Callback)
 - **At kipitid:** the app's client has `redirectURIs` `[AppURL + "/api/auth/oidc/callback"]` and
   `postLogoutRedirectURIs` `[AppURL + "/"]`.
 - The provider is discovered on first use, and again after a failure, so an app starts while kipitid is down.
+- **Confirming a change:** `?prompt=login` on `StartPath` makes kipitid ask for the sign-in again, second factor
+  included, even with a session there; `Identity.AuthTime` (`auth_time`) says when the person last proved who they
+  are, so an app without passwords can require a recent one (kipitfit's account deletion).
+- An admin's groups reach the app only from a sign-in with a second factor (kipitid's rule): `Identity.Admin` is
+  false for an admin signed in with a password alone.
 - Telling kipitid from another provider (its `kipitid_changes_endpoint`) comes with the friends sync.
 
 ## The `social` module

@@ -28,6 +28,9 @@ type User struct {
 	EmailVerified bool
 	Name          string
 	Groups        []string
+	// AuthTime is when they last signed in at the provider; zero is when SignIn was called. An authorization with
+	// prompt=login signs them in again, now.
+	AuthTime time.Time
 }
 
 // Provider is the fake. Its one browser session is whoever SignIn last signed in: an authorization then answers
@@ -50,6 +53,7 @@ type Provider struct {
 type grant struct {
 	user                       User
 	redirect, challenge, nonce string
+	authTime                   time.Time
 }
 
 // New serves a provider with one confidential client until the test ends.
@@ -78,6 +82,13 @@ func New(t testing.TB, clientID, clientSecret string) *Provider {
 func (p *Provider) SignIn(u *User) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if u != nil {
+		c := *u
+		if c.AuthTime.IsZero() {
+			c.AuthTime = time.Now()
+		}
+		u = &c
+	}
 	p.user = u
 }
 
@@ -131,7 +142,11 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 		res.Set("error", "login_required")
 	} else {
 		code := random()
-		p.codes[code] = grant{user: *p.user, redirect: back.String(), challenge: q.Get("code_challenge"), nonce: q.Get("nonce")}
+		if q.Get("prompt") == "login" {
+			p.user.AuthTime = time.Now()
+		}
+		p.codes[code] = grant{user: *p.user, redirect: back.String(), challenge: q.Get("code_challenge"), nonce: q.Get("nonce"),
+			authTime: p.user.AuthTime}
 		res.Set("code", code)
 	}
 	p.mu.Unlock()
@@ -161,7 +176,7 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	claims := map[string]any{"iss": p.URL, "sub": g.user.Subject, "aud": p.ClientID, "iat": now.Unix(),
-		"exp": now.Add(10 * time.Minute).Unix(), "nonce": g.nonce, "email": g.user.Email,
+		"exp": now.Add(10 * time.Minute).Unix(), "nonce": g.nonce, "auth_time": g.authTime.Unix(), "email": g.user.Email,
 		"email_verified": g.user.EmailVerified, "name": g.user.Name, "groups": g.user.Groups}
 	if tamper != nil {
 		tamper(claims)

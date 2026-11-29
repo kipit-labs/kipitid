@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kipit-labs/kipitid/client"
 	"github.com/kipit-labs/kipitid/client/clienttest"
@@ -330,5 +331,24 @@ func TestCodes(t *testing.T) {
 		if e.Error() != e.Msg || e.Code == "" {
 			t.Errorf("%+v", e)
 		}
+	}
+}
+
+// ?prompt=login asks the provider for a fresh sign-in, which the identity's AuthTime says: an app confirms a change
+// with it. Other prompts aren't passed on.
+func TestSignInPromptLogin(t *testing.T) {
+	e := newEnv(t)
+	long := time.Now().Add(-time.Hour).Truncate(time.Second)
+	e.idp.SignIn(&clienttest.User{Subject: "s", Email: "s@example.com", AuthTime: long})
+	b := browser(t, false)
+	get(t, b, e.appURL+client.StartPath+"?prompt=none")
+	if got := e.app.signedIn[0].AuthTime; !got.Equal(long) {
+		t.Errorf("a plain sign-in: auth time %v, want %v", got, long)
+	}
+	if at, _ := get(t, b, e.appURL+client.StartPath+"?prompt=login&next=/me"); at.Path != "/me" {
+		t.Fatalf("landed on %s", at)
+	}
+	if got := e.app.signedIn[1].AuthTime; time.Since(got) > time.Minute {
+		t.Errorf("prompt=login: auth time %v", got)
 	}
 }

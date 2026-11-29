@@ -55,6 +55,9 @@ type Identity struct {
 	Admin bool
 	// IDToken is the raw ID token: keep it with the app's session, SignOutURL needs it.
 	IDToken string
+	// AuthTime is when the person last proved who they are at the provider (auth_time); zero when it didn't say.
+	// A sign-in started with ?prompt=login asks for a fresh one.
+	AuthTime time.Time
 }
 
 // App is what the app does with a sign-in.
