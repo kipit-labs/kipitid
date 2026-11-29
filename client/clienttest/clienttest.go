@@ -42,6 +42,7 @@ type Provider struct {
 
 	key  *rsa.PrivateKey
 	keys *oidctest.Server
+	mux  *http.ServeMux
 
 	mu        sync.Mutex
 	user      *User
@@ -49,6 +50,8 @@ type Provider struct {
 	codes     map[string]grant
 	signedOut []string
 	tamper    func(claims map[string]any)
+	// changes is kipitid_changes_endpoint, set by NewKipitid: without it the app only signs people in.
+	changes string
 }
 
 type grant struct {
@@ -67,6 +70,7 @@ func New(t testing.TB, clientID, clientSecret string) *Provider {
 	p := &Provider{ClientID: clientID, ClientSecret: clientSecret, key: key, codes: map[string]grant{},
 		keys: &oidctest.Server{PublicKeys: []oidctest.PublicKey{{PublicKey: key.Public(), KeyID: keyID, Algorithm: oidc.RS256}}}}
 	mux := http.NewServeMux()
+	p.mux = mux
 	mux.HandleFunc("GET /.well-known/openid-configuration", p.discovery)
 	mux.Handle("GET /keys", p.keys)
 	mux.HandleFunc("GET /authorize", p.authorize)
@@ -111,7 +115,10 @@ func (p *Provider) Tamper(f func(claims map[string]any)) {
 }
 
 func (p *Provider) discovery(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{
+	p.mu.Lock()
+	changes := p.changes
+	p.mu.Unlock()
+	doc := map[string]any{
 		"issuer":                                         p.URL,
 		"authorization_endpoint":                         p.URL + "/authorize",
 		"token_endpoint":                                 p.URL + "/token",
@@ -122,7 +129,11 @@ func (p *Provider) discovery(w http.ResponseWriter, _ *http.Request) {
 		"id_token_signing_alg_values_supported":          []string{oidc.RS256},
 		"code_challenge_methods_supported":               []string{"S256"},
 		"authorization_response_iss_parameter_supported": true,
-	})
+	}
+	if changes != "" {
+		doc["kipitid_changes_endpoint"] = changes
+	}
+	writeJSON(w, http.StatusOK, doc)
 }
 
 func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
