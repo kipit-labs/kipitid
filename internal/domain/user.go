@@ -1,0 +1,142 @@
+package domain
+
+import (
+	"context"
+	"slices"
+	"time"
+
+	"github.com/kipit-labs/kipitid/social"
+)
+
+type Unit string
+
+const (
+	UnitKg Unit = "kg"
+	UnitLb Unit = "lb"
+)
+
+// GroupAdmin is admin of kipitid and of every app. Apps will add "<client>:admin" groups.
+const GroupAdmin = "admin"
+
+// Groups are the groups an admin may put people in.
+var Groups = []string{GroupAdmin}
+
+type User struct {
+	ID           string `json:"id"`
+	Email        string `json:"email"`
+	Name         string `json:"name"`
+	PasswordHash string `json:"-"`
+	// Groups the user belongs to, sorted; "admin" makes them an admin.
+	Groups []string `json:"groups"`
+	// Language is "en", "fr", or "" until picked.
+	Language   string            `json:"language"`
+	Unit       Unit              `json:"unit"`
+	Visibility social.Visibility `json:"visibility"`
+	// BannedAt is set while the user may not sign in; BanReason tells them why.
+	BannedAt  *time.Time `json:"bannedAt,omitempty"`
+	BanReason string     `json:"banReason,omitempty"`
+	CreatedAt time.Time  `json:"createdAt"`
+}
+
+func (u User) IsAdmin() bool { return slices.Contains(u.Groups, GroupAdmin) }
+
+// Session is a signed-in browser. Only a hash of its token is stored; ID names it to its owner and grants nothing.
+type Session struct {
+	ID        string `json:"id"`
+	TokenHash string `json:"-"`
+	UserID    string `json:"-"`
+	// UserAgent and IP are the client's: IP follows it as the session is used.
+	UserAgent  string    `json:"userAgent"`
+	IP         string    `json:"ip"`
+	CreatedAt  time.Time `json:"createdAt"`
+	LastUsedAt time.Time `json:"lastUsedAt"`
+	ExpiresAt  time.Time `json:"expiresAt"`
+}
+
+type Invite struct {
+	ID        string     `json:"id"`
+	TokenHash string     `json:"-"`
+	Email     string     `json:"email"`
+	CreatedBy string     `json:"createdBy"`
+	CreatedAt time.Time  `json:"createdAt"`
+	ExpiresAt time.Time  `json:"expiresAt"`
+	UsedAt    *time.Time `json:"usedAt,omitempty"`
+}
+
+// PasswordReset is a link to choose a new password; a user has at most one.
+type PasswordReset struct {
+	TokenHash string
+	UserID    string
+	CreatedAt time.Time
+	ExpiresAt time.Time
+}
+
+// UserRepository keeps accounts.
+type UserRepository interface {
+	CountUsers(ctx context.Context) (int, error)
+	// CreateUser stores u with its groups; ErrConflict when the email is taken.
+	CreateUser(ctx context.Context, u User) (User, error)
+	GetUser(ctx context.Context, id string) (User, error)
+	GetUserByEmail(ctx context.Context, email string) (User, error)
+	// UpdateProfile saves u's name, language, unit and visibility.
+	UpdateProfile(ctx context.Context, u User) error
+	UpdatePassword(ctx context.Context, id, hash string) error
+	// ListUsers returns every account, by name.
+	ListUsers(ctx context.Context) ([]User, error)
+	// SetGroup adds the user to group, or removes them.
+	SetGroup(ctx context.Context, id, group string, member bool) error
+	// SetBan bans the user (at set) or lifts the ban (nil).
+	SetBan(ctx context.Context, id string, at *time.Time, reason string) error
+	// DeleteUser removes the account with its groups, sessions, invites and reset links.
+	DeleteUser(ctx context.Context, id string) error
+}
+
+// SessionRepository keeps signed-in browsers.
+type SessionRepository interface {
+	CreateSession(ctx context.Context, s Session) error
+	// GetSession returns ErrNotFound for unknown or expired sessions.
+	GetSession(ctx context.Context, tokenHash string) (Session, error)
+	// TouchSession records that the session was used at from ip.
+	TouchSession(ctx context.Context, tokenHash string, at time.Time, ip string) error
+	// ListSessions returns the user's live sessions, most recently used first.
+	ListSessions(ctx context.Context, userID string) ([]Session, error)
+	DeleteSession(ctx context.Context, tokenHash string) error
+	// DeleteSessionByID deletes one of the user's sessions, or returns ErrNotFound.
+	DeleteSessionByID(ctx context.Context, userID, id string) error
+	// DeleteUserSessions deletes every session of the user but the one of keepTokenHash ("" for none).
+	DeleteUserSessions(ctx context.Context, userID, keepTokenHash string) error
+	DeleteExpiredSessions(ctx context.Context) error
+}
+
+// InviteRepository keeps the links to join.
+type InviteRepository interface {
+	CreateInvite(ctx context.Context, i Invite) (Invite, error)
+	// ListInvites returns the unused, unexpired invites, newest first.
+	ListInvites(ctx context.Context) ([]Invite, error)
+	// AcceptInvite marks the invite used and creates u with its email, in one
+	// transaction; ErrNotFound for unknown, used or expired invites.
+	AcceptInvite(ctx context.Context, tokenHash string, u User) (User, error)
+	DeleteInvite(ctx context.Context, id string) error
+}
+
+// ResetRepository keeps password reset links.
+type ResetRepository interface {
+	// ReplaceReset stores r, dropping the user's earlier one.
+	ReplaceReset(ctx context.Context, r PasswordReset) error
+	GetReset(ctx context.Context, userID string) (PasswordReset, error)
+	// ConsumeReset deletes and returns the unexpired reset, so a link works once.
+	ConsumeReset(ctx context.Context, tokenHash string) (PasswordReset, error)
+	DeleteResets(ctx context.Context, userID string) error
+}
+
+// PasswordHasher hashes passwords for storage and checks them.
+type PasswordHasher interface {
+	Hash(password string) (string, error)
+	// Compare returns an error unless password is the one hash was made from.
+	Compare(hash, password string) error
+}
+
+// Mailer sends a plain-text email.
+type Mailer interface {
+	Send(ctx context.Context, to, subject, body string) error
+}

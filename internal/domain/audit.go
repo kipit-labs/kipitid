@@ -1,0 +1,69 @@
+package domain
+
+import (
+	"context"
+	"time"
+)
+
+// AuditKind names a security event.
+type AuditKind string
+
+const (
+	AuditSetup           AuditKind = "setup"
+	AuditSignIn          AuditKind = "sign_in"
+	AuditSignInFailed    AuditKind = "sign_in_failed"
+	AuditPasswordChanged AuditKind = "password_changed"
+	AuditPasswordReset   AuditKind = "password_reset"
+	AuditPasswordLink    AuditKind = "password_link"
+	AuditBanned          AuditKind = "banned"
+	AuditUnbanned        AuditKind = "unbanned"
+	AuditGroupAdded      AuditKind = "group_added"
+	AuditGroupRemoved    AuditKind = "group_removed"
+	AuditAccountDeleted  AuditKind = "account_deleted"
+)
+
+// AuditKinds is every kind, for the test that each has a label.
+var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPasswordChanged, AuditPasswordReset,
+	AuditPasswordLink, AuditBanned, AuditUnbanned, AuditGroupAdded, AuditGroupRemoved, AuditAccountDeleted}
+
+// AuditEvent is one security event. Emails are copied in, so the log outlives the accounts.
+type AuditEvent struct {
+	ID   string    `json:"id"`
+	At   time.Time `json:"at"`
+	Kind AuditKind `json:"kind"`
+	// Email is whose account it is about (as typed, for a failed sign-in); Actor the admin's who did it, if not them.
+	Email     string `json:"email"`
+	Actor     string `json:"actor,omitempty"`
+	IP        string `json:"ip"`
+	UserAgent string `json:"userAgent"`
+	// Detail is the ban reason, or the group.
+	Detail string `json:"detail,omitempty"`
+}
+
+// AuditRepository keeps the security events.
+type AuditRepository interface {
+	Record(ctx context.Context, e AuditEvent) error
+	// ListAudit returns the newest events, at most limit, older than before (an event ID, "" for the newest).
+	ListAudit(ctx context.Context, before string, limit int) ([]AuditEvent, error)
+	// FailedSignIns counts the failed sign-ins on email since since, back to its last sign-in or password reset.
+	FailedSignIns(ctx context.Context, email string, since time.Time) (int, error)
+}
+
+// Client is who makes a request, recorded on the sessions it starts and the events it causes.
+type Client struct {
+	UserAgent string
+	IP        string
+}
+
+type clientKey struct{}
+
+// WithClient attaches the requesting client to ctx.
+func WithClient(ctx context.Context, c Client) context.Context {
+	return context.WithValue(ctx, clientKey{}, c)
+}
+
+// ClientFrom returns the client attached by WithClient, or a zero Client.
+func ClientFrom(ctx context.Context) Client {
+	c, _ := ctx.Value(clientKey{}).(Client)
+	return c
+}
