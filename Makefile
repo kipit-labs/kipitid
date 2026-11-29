@@ -1,7 +1,7 @@
 BIN := bin/kipitid
 VERSION ?= dev
 # Only goes up: raise it when coverage does. COVERAGE_FLOOR is the server's, SOCIAL_COVERAGE_FLOOR the social module's.
-COVERAGE_FLOOR := 91.5
+COVERAGE_FLOOR := 92.8
 SOCIAL_COVERAGE_FLOOR := 90
 GOLANGCI_LINT_VERSION := v2.15.0
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
