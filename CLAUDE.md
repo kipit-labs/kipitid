@@ -6,7 +6,7 @@ configuration and the API: keep it current with every change.
 The repo holds the kipitid server and the Go modules the apps import, each with its own `go.mod` so an app pulls in
 nothing else:
 - The server (root module `github.com/kipit-labs/kipitid`): one Go binary, SQLite, the React app (`web/app/`)
-  embedded. Accounts, sessions, invites, password resets, bans, admins, audit log; OpenID Connect comes next.
+  embedded. Accounts, sessions, invites, password resets, bans, admins, audit log, OpenID Connect provider.
 - `social/`: the friend, visibility, kudos and comment rules (`social`), the contract every storage adapter passes and
   an in-memory store (`socialtest`), the shared `/api/social/*` routes (`socialhttp`).
 - `web/social/`: `@kipit-labs/social`, the React UI on those routes; its JSON types are generated from `social` (tygo),
@@ -16,10 +16,18 @@ nothing else:
 
 ## Server rules
 - Clean architecture, dependencies point inward: `internal/domain` (entities, ports, errors) has no framework imports;
-  `internal/usecase/auth` holds every rule; `internal/infrastructure` the adapters (SQLite with bun, bcrypt, SMTP);
-  `internal/delivery/http` the stdlib `ServeMux` handlers. Wiring only in `cmd/kipitid/main.go` (`wire`). depguard in
+  `internal/usecase/auth` and `internal/usecase/provider` hold every rule; `internal/infrastructure` the adapters
+  (SQLite with bun, bcrypt, SMTP, age); `internal/delivery/http` the stdlib `ServeMux` handlers, `internal/delivery/oidc`
+  the OpenID Connect routes. Wiring only in `cmd/kipitid/main.go` (`wire`). depguard in
   `.golangci.yml` enforces it: never `//nolint` it, fix the dependency.
-- Interfaces only where the code meets the outside (database, mail, password hashing), declared in `domain`.
+- OpenID Connect: zitadel's `op` does the protocol, only in `internal/delivery/oidc` (depguard denies
+  `github.com/zitadel/oidc` elsewhere, tests aside); never hand-roll protocol code. That package only translates: the
+  rules (clients, PKCE S256, single-use codes, claims by scope, key rotation) are in `internal/usecase/provider`, the
+  session checks in `auth.Authenticate`. Standard scopes give standard claims only; kipit-specific claims go behind
+  the `kipit` scope, groups behind `groups`, so any OIDC app can be a client. Signing keys are sealed with
+  `domain.Encryption` (age, `KIPITID_SECRET_KEY`). How a user signed in (`amr`) comes from `provider.Methods(session)`.
+  An OIDC route goes into `routeAccess` too, and a flow change into `journey_oidc_test.go` and `e2e/oidc.e2e.ts`.
+- Interfaces only where the code meets the outside (database, mail, password hashing, encryption), declared in `domain`.
 - Schema changes are goose migrations in `internal/infrastructure/sqlite/migrations`, additive; STRICT tables, TEXT
   ULIDs, UTC times. No destructive migration without asking.
 - Security is the product: tokens (sessions, invites, resets) are stored as SHA-256 only and shown once; a wrong
@@ -63,11 +71,11 @@ Server, five layers, each one required for what it covers:
 
 | Layer | Where | Covers |
 |---|---|---|
-| Unit | `internal/usecase/auth/*_test.go`, fakes in `fakes_test.go` | the account and admin rules, edge cases, storage failures |
-| Adapter integration | `internal/infrastructure/*/*_test.go` (SQLite in a temp dir, SMTP on a local listener) | SQL, migrations, mail |
-| HTTP contract | `internal/delivery/http/*_test.go`, `cmd/kipitid/routes_test.go` (`routeAccess`) | status codes, error codes, cookies, CSRF, headers, who may call each route |
-| API end to end | `cmd/kipitid/journey*_test.go`: the real `wire()` over HTTP on SQLite, only email faked | user journeys across every layer |
-| UI end to end | `web/app/e2e/*.e2e.ts` (Playwright): the real binary, WebKit at iPhone size and desktop Chromium | user journeys in a browser, phone layout, uncaught page errors |
+| Unit | `internal/usecase/*/*_test.go`, fakes in each `fakes_test.go` | the account, admin and provider rules, edge cases, storage failures |
+| Adapter integration | `internal/infrastructure/*/*_test.go` (SQLite in a temp dir, SMTP on a local listener) | SQL, migrations, mail, age |
+| HTTP contract | `internal/delivery/*/*_test.go`, `cmd/kipitid/routes_test.go` (`routeAccess`) | status codes, error codes, cookies, CSRF, headers, who may call each route |
+| API end to end | `cmd/kipitid/journey*_test.go`: the real `wire()` over HTTP on SQLite, only email faked; OIDC with zitadel's `rp` as the app, kipitid reached as `http://kipitid.test` | user journeys across every layer |
+| UI end to end | `web/app/e2e/*.e2e.ts` (Playwright): the real binary, WebKit at iPhone size and desktop Chromium; `e2e/rp.ts` is an app signing in through it | user journeys in a browser, phone layout, uncaught page errors |
 
 Social module:
 

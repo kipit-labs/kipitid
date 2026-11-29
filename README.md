@@ -14,16 +14,17 @@
 kipitid will be an OpenID Connect provider that holds what the apps of one deployment share: who people are and who
 their friends are. Each app keeps its own data.
 
-**Status: phase 1, accounts.** The server runs: accounts, invites, sessions, password resets, bans, admins and an
-audit log. OpenID Connect, passkeys, outside providers and the friends sync come next. See
+**Status: phase 1.** The server runs: accounts, invites, sessions, password resets, bans, admins, an audit log, and
+OpenID Connect for the apps. Passkeys, outside providers and the friends sync come next. See
 [docs/design.md](docs/design.md).
 
 ## The server
 
 One Go binary with the React app embedded, on SQLite. Clean architecture: `internal/domain` (entities, ports, errors),
-`internal/usecase/auth` (every rule of accounts and admin), `internal/infrastructure` (SQLite with bun and goose
-migrations, bcrypt, SMTP), `internal/delivery/http` (routes, cookies, CSRF, rate limits), wired in `cmd/kipitid`; the
-app is `web/app/`.
+`internal/usecase/auth` (every rule of accounts and admin), `internal/usecase/provider` (the OpenID Connect rules),
+`internal/infrastructure` (SQLite with bun and goose migrations, bcrypt, SMTP, age), `internal/delivery/http` (routes,
+cookies, CSRF, rate limits), `internal/delivery/oidc` (the protocol, zitadel's `op`), wired in `cmd/kipitid`; the app
+is `web/app/`.
 
 ### Quick start
 
@@ -55,6 +56,8 @@ The image is `ghcr.io/kipit-labs/kipitid`, distroless, running as a non-root use
 | `KIPITID_SMTP_INSECURE` | `false` | `true` sends in the clear to a server without STARTTLS; never needed on localhost |
 | `KIPITID_SMTP_USERNAME`, `KIPITID_SMTP_PASSWORD` | | sent only over TLS, or to localhost |
 | `KIPITID_SMTP_FROM` | | the sender, e.g. `kipitid <id@example.com>`; required with a host |
+| `KIPITID_CLIENTS` | | the apps signing in through kipitid, JSON (see [Apps](#apps-openid-connect)); empty turns OpenID Connect off |
+| `KIPITID_SECRET_KEY` | | an age secret key (`AGE-SECRET-KEY-1…`) sealing the token signing keys in the database; required with clients |
 
 Behind a reverse proxy, set `KIPITID_REAL_IP_HEADER` and `KIPITID_TRUSTED_PROXIES` to the proxy's own addresses
 (the narrowest range that holds them): without them every client counts as the proxy's IP in the sign-in limits,
@@ -113,6 +116,79 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 
 Admins are the members of the `admin` group, admin of kipitid and every app; groups like `<client>:admin` come with
 OpenID Connect.
+
+## Apps (OpenID Connect)
+
+kipitid is an OpenID Connect provider for the apps listed in `KIPITID_CLIENTS`: the authorization code flow with PKCE,
+for confidential clients. The issuer is `KIPITID_APP_URL`; apps find everything else at
+`<issuer>/.well-known/openid-configuration`.
+
+```sh
+kipitid secret-key                 # prints a new KIPITID_SECRET_KEY (or: age-keygen | grep AGE-SECRET-KEY)
+openssl rand -base64 32            # a client secret
+```
+
+```sh
+KIPITID_APP_URL=https://id.example.com
+KIPITID_SECRET_KEY=AGE-SECRET-KEY-1…
+KIPITID_CLIENTS='[{"id": "kipitrek", "secrets": ["…"],
+  "redirectURIs": ["https://trek.example.com/api/auth/oidc/callback"],
+  "postLogoutRedirectURIs": ["https://trek.example.com/"],
+  "poke": "http://trek:8080/api/kipitid/poke"}]'
+```
+
+| Field | What |
+|---|---|
+| `id` | the `client_id`: lowercase letters, digits, `-`, `_`; it names the app's groups (`<id>:admin`) |
+| `secrets` | the client secret, at least 32 characters; two during a rotation (add the new one, switch the app, remove the old one) |
+| `redirectURIs` | where codes go, matched exactly: `https`, or `http` on localhost |
+| `postLogoutRedirectURIs` | where signing out may send the browser back to, same rules |
+| `poke` | optional, kept for the friends sync of a later phase |
+
+A broken list stops kipitid at start. Unknown fields are refused, so a misspelled one doesn't silently drop a setting.
+
+The app's side (kipitrek, kipitfit): issuer `https://id.example.com`, client id `kipitrek`, its secret, scopes
+`openid profile email groups kipit`, and the redirect URI above.
+
+- **Flow:** `response_type=code` only, with PKCE `S256` (required), `state` and `nonce`; the secret goes as HTTP Basic or
+  in the form. No implicit or hybrid flow, no `response_mode` but `query`. The authorization response carries `iss`
+  (RFC 9207). Codes work once, for a minute; a code tried with a wrong secret or verifier is spent.
+- **Sign-in:** a signed-out browser goes to kipitid's sign-in page, then back to the app; a signed-in one goes straight
+  back. Apps are first-party: no consent screen. A banned user, or a session that ended, never completes a sign-in,
+  nor gets tokens for a code given before the ban.
+- **Tokens:** ID token and access token (a JWT) last 10 minutes, signed RS256. No refresh tokens: apps keep their own
+  sessions after signing someone in. The ID token holds the claims, so `userinfo` is optional.
+- **Signing out:** the app sends the browser to `end_session_endpoint` with `id_token_hint` (its ID token, expired is
+  fine) and a registered `post_logout_redirect_uri`; kipitid ends the browser's session, signing it out of kipitid. Without
+  a hint naming the signed-in user, nothing is signed out (a link can't sign people out).
+- **Audit:** refused token requests (`token_refused`), sign-outs from an app (`app_signed_out`), key rotations.
+
+| Claim | Scope | What |
+|---|---|---|
+| `sub` | `openid` | the user id: stable, never reused; key local users on it |
+| `email`, `email_verified` | `email` | `email_verified` is `false`: kipitid doesn't verify emails yet, so never link accounts by email |
+| `name`, `locale` | `profile` | `locale` is `en` or `fr`, absent until picked |
+| `groups` | `groups` | `admin` (admin everywhere), `<client>:admin` |
+| `kipitid_unit` | `kipit` | `kg` or `lb` |
+| `amr`, `auth_time` | | how and when the user signed in (`pwd` for now) |
+
+The standard scopes give only standard claims, so any OpenID Connect app can sign in with kipitid.
+
+| Route | What |
+|---|---|
+| `GET /.well-known/openid-configuration` | discovery |
+| `GET`/`POST /oidc/authorize` | authorization endpoint |
+| `GET /oidc/login?id=` | where it sends the browser: completes the request when signed in, else the sign-in page (`/?authRequest=`) |
+| `POST /oidc/token` | token endpoint |
+| `GET`/`POST /oidc/userinfo` | userinfo, with the access token |
+| `GET`/`POST /oidc/end_session` | sign-out |
+| `GET /oidc/keys` | JWKS |
+
+**Signing keys** are made on first start, stored in the database sealed with `KIPITID_SECRET_KEY` (so they are in
+its backup; keep the secret key apart from it, and safe: without it the keys can't be opened). `kipitid keys rotate`
+(`docker compose exec kipitid /kipitid keys rotate`) adds a key that signs from the next token, without a restart; the
+old one stays in the JWKS for 11 minutes, until what it signed has expired. A lost or changed secret key stops
+kipitid at start: rotate, and the new key signs. Rotating the secret key itself isn't supported yet.
 
 ## The `social` module
 

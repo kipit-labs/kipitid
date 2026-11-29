@@ -63,22 +63,32 @@ Identities are matched by (issuer, subject). An email is trusted only when the p
 
 ## Apps as clients
 
-Each app is a confidential OIDC client: `client_id`, `client_secret`, redirect URI, changes-poke URL. Clients come from
-kipitid's config (env `KIPITID_CLIENTS`, JSON), not from a UI: the world template writes them.
+Each app is a confidential OIDC client: `client_id`, one or two `client_secret`s (two during a rotation), exact
+redirect URIs, post-logout redirect URIs, changes-poke URL. Clients come from kipitid's config (env `KIPITID_CLIENTS`,
+JSON), not from a UI: the world template writes them. The README has the fields and the rules they are checked by.
 
 ```json
-[{"id": "kipitrek", "secret": "…", "redirect": "https://trek.example.com/api/auth/oidc/callback",
-  "poke": "http://trek:8080/api/kipitid/poke"}]
+[{"id": "kipitrek", "secrets": ["…"], "redirectURIs": ["https://trek.example.com/api/auth/oidc/callback"],
+  "postLogoutRedirectURIs": ["https://trek.example.com/"], "poke": "http://trek:8080/api/kipitid/poke"}]
 ```
+
+Done (phase 1): zitadel's `op` serves the code flow with PKCE S256 required, `state`, `nonce`, single-use codes (a
+minute), `iss` in the authorization response (RFC 9207); no implicit or hybrid flow, no refresh tokens (apps keep
+their own sessions). First-party clients get no consent screen. ID and access tokens (JWT) last 10 minutes, RS256.
+Standard scopes give standard claims; `groups` and the kipit-only `kipitid_unit` come with the `groups` and `kipit`
+scopes, so a non-kipit app can be a client with the standard ones. The client JSON takes new fields additively
+(unknown ones are refused, so each is added on purpose): a later `firstParty` flag (consent for the others), public
+clients, refresh tokens.
 
 On the app, three settings: `<APP>_OIDC_ISSUER`, `<APP>_OIDC_CLIENT_ID`, `<APP>_OIDC_CLIENT_SECRET`, plus
 `<APP>_LOCAL_LOGIN=false` to hide the password form.
 
 - First sign-in creates the local user, keyed by a new `users.subject` column (unique). Local primary keys stay as they
   are (UUID in kipitrek, ULID in kipitfit).
-- `groups` sets `is_admin` on every sign-in.
+- `groups` (scope `groups`) sets `is_admin` on every sign-in.
 - An existing local user is linked automatically when kipitid says the email is verified and it matches; otherwise the
-  person signs in with their old password once to link.
+  person signs in with their old password once to link. kipitid sends `email_verified: false` until it verifies
+  emails, so for now every link is by password.
 
 ## Sync: event log, poke, pull
 
@@ -229,6 +239,7 @@ the client (needs a kipitid admin API) and sets the env.
    unchanged (the proof nothing broke). Useful on its own: it ends the copy before kipitid exists.
 1. **kipitid core.** Repo from kipitfit's skeleton. Accounts, setup token, invites, sessions, admin panel (from
    kipitfit/kipitrek auth); passkeys + TOTP (from kipitiny); OIDC provider with static clients; profile. Site: slot 0.
+   Done: accounts, admin, audit, the OIDC provider. Next: passkeys, TOTP and admin MFA.
 2. **kipitfit signs in with kipitid.** The client package (login half), `users.subject`, groups → admin,
    `LOCAL_LOGIN`. kipitfit first: still a skeleton, fewest users.
 3. **kipitrek signs in with kipitid**, with linking of existing accounts.
@@ -264,8 +275,9 @@ Decided (the avatar, language and registration points stay open):
 - **What apps learn of people.** Apps get id, name, avatar and default visibility of everyone in the world, never an
   email except the signed-in user's own, from the ID token.
 - **Signing out is everywhere.** An app's sign-out ends its session and sends the browser to kipitid's
-  `end_session_endpoint`; kipitid ends its session and writes `user.sessions_revoked` for that session's sign-ins, so
-  every app drops them on the next pull or poke.
+  `end_session_endpoint` with its ID token as `id_token_hint`; kipitid ends its session (done) and, with the event log,
+  writes `user.sessions_revoked` for that session's sign-ins, so every app drops them on the next pull or poke. Without
+  a hint naming the signed-in user nothing ends, so a link can't sign people out.
 - **Avatar storage:** kipitid's SQLite (small, resized) or S3 like kipitfit's pictures.
 - **Language and visibility:** a default on kipitid with a per-app override, or kipitid only.
 - **Registration:** may a world be open, or is it always invite-only?
@@ -273,9 +285,22 @@ Decided (the avatar, language and registration points stay open):
 
 Plan for:
 
-- **Signing keys.** kipitid's token signing keys are encrypted at rest (age, as kipitiny's secrets), rotated with the
-  old key kept in the JWKS until its tokens expire, and in the backup.
-- **Client secret rotation.** A client accepts two secrets during a rotation.
+- **Signing keys** (done). RS256 keys made on first start, sealed in SQLite with the age key `KIPITID_SECRET_KEY` (as
+  kipitiny's secrets), so in the backup; `kipitid keys rotate` adds one that signs at once, the old one stays in the
+  JWKS until its tokens expire, and every key still verifies ID tokens sent back to sign out. Rotating
+  `KIPITID_SECRET_KEY` itself (re-sealing the keys) is not built.
+- **Client secret rotation** (done). A client accepts two secrets during a rotation.
+- **Unverified emails.** kipitid doesn't verify emails yet and says `email_verified: false`: apps must not link or
+  trust accounts by email until it does (a verification step at invite or sign-up, later).
+- **OIDC conformance.** The OpenID Foundation suite hasn't run yet (needs a public test instance). Known gaps it would
+  flag: `prompt=none` and `prompt=login`, `max_age` and `ui_locales` are ignored (a signed-out browser always sees
+  the sign-in page; a signed-in one is never asked again); a replayed code doesn't revoke the tokens of its first
+  exchange (they last 10 minutes); no `form_post`.
+- **`amr`.** Every sign-in says `pwd`; the MFA part records methods on the session and `provider.Methods` returns
+  them.
+- **The sign-in page resumes an app's request** only from the sign-in form: signing up or accepting an invite
+  started from an app ends on kipitid's account page, and the person goes back to the app (already signed in, it
+  returns at once).
 - **Version skew.** `/api/v1` stays compatible; apps ignore event types they do not know; kipitid supports apps one
   minor version behind.
 - **Testing connected mode.** `client/clienttest` ships a fake kipitid (OIDC + changes API) so apps' journeys test
