@@ -402,7 +402,9 @@ go puller.Run(ctx, func(err error) { log.Warn("kipitid sync", "err", err) })
   warns of it. Friendships between the snapshot's users that it doesn't hold are removed; those with someone not in
   it, waiting for the import or missing, stay. Then it applies the changes after the cursor and saves it
   after each page, so a failure resumes from there; applying a change twice is harmless. Kinds it doesn't know are
-  skipped.
+  skipped. The client trusts kipitid no further than it must: it sends the app's secret only to a
+  `kipitid_changes_endpoint` on the issuer's own scheme and host, reads 64 MiB of an answer at most, and stops with
+  an error when a page says `more` without moving the cursor.
 - **The writes**, as the acting user's subject: `AddFriend(ctx, from, to)` (a `social.Relation`), `AcceptFriend`,
   `RemoveFriend`, `UpdateProfile(ctx, subject, ProfileRequest)`, `ImportFriendships(ctx, []Friendship)` (once on the
   first sync, then for each person as they link; it returns how many kipitid merged). The app applies the result

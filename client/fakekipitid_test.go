@@ -36,8 +36,11 @@ type fakeKipitid struct {
 	gone      bool
 	status    int
 	noChanges bool
-	// flappy starts a new epoch on every changes request.
-	flappy bool
+	// flappy starts a new epoch on every changes request; stuck answers more changes without moving the cursor;
+	// changesAt replaces the changes endpoint of discovery.
+	flappy    bool
+	stuck     bool
+	changesAt string
 	// writes are the bodies the app wrote, by route.
 	writes []string
 	calls  int
@@ -49,7 +52,10 @@ func newFakeKipitid(t *testing.T) *fakeKipitid {
 	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
 		doc := map[string]any{"issuer": k.URL, "authorization_endpoint": k.URL + "/authorize", "token_endpoint": k.URL + "/token",
 			"jwks_uri": k.URL + "/keys", "id_token_signing_alg_values_supported": []string{"RS256"}}
-		if !k.noChanges {
+		switch {
+		case k.changesAt != "":
+			doc["kipitid_changes_endpoint"] = k.changesAt
+		case !k.noChanges:
 			doc["kipitid_changes_endpoint"] = k.URL + "/api/v1/changes"
 		}
 		_ = json.NewEncoder(w).Encode(doc)
@@ -143,7 +149,11 @@ func (k *fakeKipitid) api(w http.ResponseWriter, r *http.Request) {
 			k.epoch += "'"
 		}
 		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
-		ch := client.Changes{Epoch: k.epoch, Cursor: after, Events: []client.Event{}}
+		ch := client.Changes{Epoch: k.epoch, Cursor: after, Events: []client.Event{}, More: k.stuck}
+		if k.stuck {
+			_ = json.NewEncoder(w).Encode(ch)
+			return
+		}
 		for _, e := range k.events {
 			if e.Seq <= after {
 				continue

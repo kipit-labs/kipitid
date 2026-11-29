@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -26,7 +27,11 @@ func (c *Client) IsKipitid(ctx context.Context) (bool, error) {
 	return err == nil, err
 }
 
-// apiBase is kipitid's /api/v1, from its kipitid_changes_endpoint.
+// maxBody is how much of an answer of kipitid's the client reads: a snapshot of a big world fits.
+var maxBody int64 = 64 << 20
+
+// apiBase is kipitid's /api/v1, from its kipitid_changes_endpoint, which must be on the issuer's scheme and host:
+// the app sends its secret there.
 func (c *Client) apiBase(ctx context.Context) (string, error) {
 	p, err := c.provider(ctx)
 	if err != nil {
@@ -37,6 +42,11 @@ func (c *Client) apiBase(ctx context.Context) (string, error) {
 	}
 	if err := p.oidc.Claims(&meta); err != nil || meta.Changes == "" {
 		return "", ErrNotKipitid
+	}
+	at, err := url.Parse(meta.Changes)
+	iss, _ := url.Parse(c.cfg.Issuer)
+	if err != nil || at.Scheme != iss.Scheme || at.Host != iss.Host || !strings.HasSuffix(at.Path, "/changes") {
+		return "", fmt.Errorf("kipitid_changes_endpoint %q isn't the issuer's: the app's secret goes nowhere else", meta.Changes)
 	}
 	return strings.TrimSuffix(meta.Changes, "/changes"), nil
 }
@@ -65,9 +75,10 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 		return fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	defer res.Body.Close()
+	answer := io.LimitReader(res.Body, maxBody)
 	if res.StatusCode >= 300 {
 		e := &APIError{Status: res.StatusCode, Message: res.Status}
-		_ = json.NewDecoder(res.Body).Decode(e)
+		_ = json.NewDecoder(answer).Decode(e)
 		switch {
 		case e.Code == social.CodeSelfFriend:
 			return social.ErrSelfFriend
@@ -81,7 +92,7 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 	if out == nil {
 		return nil
 	}
-	if err := json.NewDecoder(res.Body).Decode(out); err != nil {
+	if err := json.NewDecoder(answer).Decode(out); err != nil {
 		return fmt.Errorf("%w: %s %s: %w", ErrUnavailable, method, path, err)
 	}
 	return nil

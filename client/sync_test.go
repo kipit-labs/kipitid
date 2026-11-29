@@ -465,6 +465,39 @@ func TestSyncStorageFailures(t *testing.T) {
 }
 
 // kipitid starting a new epoch on every pull is an error, not a loop.
+// The client trusts kipitid's answers no further than it must: the sync API on the issuer's own scheme and host
+// (another one would get the app's secret), answers of a bounded size, and pages that move the cursor on.
+func TestSyncDistrustsKipitid(t *testing.T) {
+	ctx := context.Background()
+	for _, at := range []string{"http://elsewhere.test/api/v1/changes", "https://%s/api/v1/changes", "%s/api/v1/changes"} {
+		e := newSyncEnv(t)
+		e.k.changesAt = strings.Replace(at, "%s", strings.TrimPrefix(e.k.URL, "http://"), 1)
+		if ok, err := e.c.IsKipitid(ctx); ok || err == nil {
+			t.Errorf("%s: IsKipitid = %v, %v", e.k.changesAt, ok, err)
+		}
+		if err := e.p.Sync(ctx); err == nil || errors.Is(err, client.ErrNotKipitid) {
+			t.Errorf("%s: Sync = %v", e.k.changesAt, err)
+		}
+		if e.k.calls != 0 {
+			t.Errorf("%s: %d calls", e.k.changesAt, e.k.calls)
+		}
+	}
+
+	e := newSyncEnv(t)
+	e.k.setUser(user("ana", strings.Repeat("A", 2000)))
+	restore := client.SetMaxBody(1000)
+	if err := e.p.Sync(ctx); !errors.Is(err, client.ErrUnavailable) {
+		t.Errorf("too big = %v", err)
+	}
+	restore()
+	e.sync(t)
+
+	e.k.stuck = true
+	if err := e.p.Sync(ctx); err == nil || !strings.Contains(err.Error(), "cursor") {
+		t.Errorf("stuck = %v", err)
+	}
+}
+
 func TestSyncEpochsKeepChanging(t *testing.T) {
 	e := newSyncEnv(t)
 	e.k.flappy = true
