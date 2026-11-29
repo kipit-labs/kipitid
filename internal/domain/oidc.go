@@ -53,6 +53,7 @@ type AuthRequestRepository interface {
 	// ConsumeAuthCode deletes and returns the request of the code, so a code works once.
 	ConsumeAuthCode(ctx context.Context, codeHash string) (AuthRequest, error)
 	DeleteAuthRequest(ctx context.Context, id string) error
+	CountAuthRequests(ctx context.Context) (int, error)
 	// DeleteAuthRequestsBefore deletes the requests created before t.
 	DeleteAuthRequestsBefore(ctx context.Context, t time.Time) error
 }

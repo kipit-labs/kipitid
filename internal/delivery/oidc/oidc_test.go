@@ -2,6 +2,7 @@ package oidc
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -10,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	zoidc "github.com/zitadel/oidc/v3/pkg/oidc"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/age"
@@ -76,7 +79,7 @@ func TestLogin(t *testing.T) {
 		t.Errorf("unknown request: %d %s", w.Code, w.Body)
 	}
 	r, err := svc.NewAuthRequest(context.Background(), domain.AuthRequest{ClientID: "trek", RedirectURI: trek.RedirectURIs[0],
-		Scopes: []string{"openid"}, CodeChallenge: "c"}, "S256", "b1")
+		Scopes: []string{"openid"}, CodeChallenge: strings.Repeat("c", 43)}, "S256", "b1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,6 +136,47 @@ func TestWithIss(t *testing.T) {
 		if got := w.Header().Get("Location"); got != want {
 			t.Errorf("%s: Location %s, want %s", loc, got, want)
 		}
+	}
+}
+
+// A caller gets only so far: a big body is cut off, and an address making sign-in requests nonstop is stopped.
+func TestBounds(t *testing.T) {
+	h, _ := newHandler(t, "")
+	body := strings.NewReader("grant_type=authorization_code&code=" + strings.Repeat("x", maxBody))
+	r := httptest.NewRequest("POST", "/oidc/token", body)
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.SetBasicAuth("trek", trek.Secrets[0])
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code < 400 || w.Code == http.StatusInternalServerError {
+		t.Errorf("a big body: %d %s", w.Code, w.Body)
+	}
+
+	authorize := "/oidc/authorize?client_id=trek&response_type=code&scope=openid&state=s&redirect_uri=" +
+		url.QueryEscape(trek.RedirectURIs[0]) + "&code_challenge_method=S256&code_challenge=" + strings.Repeat("c", 43)
+	for i := range authorizeLimit {
+		if w := get(h, authorize, nil); w.Code != http.StatusFound {
+			t.Fatalf("request %d: %d", i, w.Code)
+		}
+	}
+	if w := get(h, authorize, nil); w.Code != http.StatusTooManyRequests {
+		t.Errorf("past the limit: %d", w.Code)
+	}
+}
+
+// The app hears when kipitid is too busy, or the request too big, at its redirect URI.
+func TestAuthorizeRefused(t *testing.T) {
+	_, svc := newHandler(t, "")
+	s, ctx := &storage{svc: svc}, context.WithValue(context.Background(), browserKey{}, "b1")
+	_, err := s.CreateAuthRequest(ctx, &zoidc.AuthRequest{ClientID: "trek", State: strings.Repeat("s", 513),
+		CodeChallenge: strings.Repeat("c", 43), CodeChallengeMethod: "S256"}, "")
+	for want, err := range map[string]error{"invalid_request": err, "temporarily_unavailable": authorizeError(provider.ErrBusy)} {
+		if e := (*zoidc.Error)(nil); !errors.As(err, &e) || string(e.ErrorType) != want {
+			t.Errorf("%s: %v", want, err)
+		}
+	}
+	if err := authorizeError(errors.New("disk full")); err == nil || err.Error() != "disk full" {
+		t.Errorf("another error: %v", err)
 	}
 }
 

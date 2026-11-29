@@ -1,9 +1,11 @@
 package provider
 
 import (
+	"cmp"
 	"context"
 	"crypto/subtle"
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -22,6 +24,9 @@ func (s *Service) NewAuthRequest(ctx context.Context, r domain.AuthRequest, chal
 	if browser == "" {
 		return domain.AuthRequest{}, errNoBrowser
 	}
+	if len(r.State) > maxParam || len(r.Nonce) > maxParam || !pkceChallenge.MatchString(r.CodeChallenge) {
+		return domain.AuthRequest{}, ErrRequestTooBig
+	}
 	if _, err := s.Client(r.ClientID); err != nil {
 		return domain.AuthRequest{}, err
 	}
@@ -30,9 +35,16 @@ func (s *Service) NewAuthRequest(ctx context.Context, r domain.AuthRequest, chal
 	if err := s.repos.DeleteAuthRequestsBefore(ctx, now.Add(-AuthRequestTTL)); err != nil {
 		return domain.AuthRequest{}, err
 	}
+	if n, err := s.repos.CountAuthRequests(ctx); err != nil || n >= MaxPendingRequests {
+		return domain.AuthRequest{}, cmp.Or(err, ErrBusy)
+	}
+	r.Scopes = slices.Compact(slices.Sorted(slices.Values(r.Scopes)))
 	r.ID, r.CreatedAt, r.UserID, r.CodeHash, r.BrowserHash = ids.New(), now, "", "", hashCode(browser)
 	return r, s.repos.CreateAuthRequest(ctx, r)
 }
+
+// pkceChallenge is RFC 7636's code_challenge: 43 to 128 unreserved characters (S256 makes 43).
+var pkceChallenge = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
 
 // AuthRequest returns a request still waiting for its sign-in or its code, to the browser that made it: another
 // one, whose user would sign in to someone else's request, is told it's gone.

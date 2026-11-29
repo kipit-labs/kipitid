@@ -76,6 +76,11 @@ func (s *Store) DeleteAuthRequest(ctx context.Context, id string) error {
 	return mapErr(err)
 }
 
+func (s *Store) CountAuthRequests(ctx context.Context) (int, error) {
+	n, err := s.db.NewSelect().Model((*authRequestRow)(nil)).Count(ctx)
+	return n, mapErr(err)
+}
+
 func (s *Store) DeleteAuthRequestsBefore(ctx context.Context, t time.Time) error {
 	_, err := s.db.NewDelete().Model((*authRequestRow)(nil)).Where("created_at < ?", ts(t)).Exec(ctx)
 	return mapErr(err)

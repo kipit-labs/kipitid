@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"net/http"
 	"sync"
 	"time"
 )
@@ -102,3 +103,17 @@ func (l *failLimiter) recent(ip string) []time.Time {
 	}
 	return ts
 }
+
+// Limiter is the per-IP failure limiter, for the routes outside the API (OpenID Connect).
+type Limiter struct{ l *failLimiter }
+
+func NewLimiter(maxFails int, window time.Duration) Limiter {
+	return Limiter{newFailLimiter(maxFails, window)}
+}
+
+// Allow reports whether r's network may make an attempt; Fail and Pass record how it went.
+func (l Limiter) Allow(r *http.Request) bool { return l.l.allow(r.Context(), clientNet(r)) }
+
+func (l Limiter) Fail(r *http.Request) { l.l.fail(r.Context(), clientNet(r)) }
+
+func (l Limiter) Pass(r *http.Request) { l.l.pass(r.Context(), clientNet(r)) }

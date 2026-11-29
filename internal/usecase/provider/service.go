@@ -38,6 +38,10 @@ const (
 	KeyGrace = TokenTTL + time.Minute
 	// maxDetail caps what a request brings into the audit log.
 	maxDetail = 512
+	// maxParam caps an app's state and nonce, which kipitid keeps until the code is exchanged.
+	maxParam = 512
+	// MaxPendingRequests caps the sign-in requests waiting at once (each a few KB at most), whoever makes them.
+	MaxPendingRequests = 10_000
 )
 
 var (
@@ -48,6 +52,8 @@ var (
 	ErrCodeInvalid   = errors.New("the code is unknown, used or expired")
 	ErrUserGone      = errors.New("the account is banned or deleted")
 	errNoBrowser     = errors.New("a sign-in request needs its browser's value")
+	ErrRequestTooBig = fmt.Errorf("%w: state and nonce take up to 512 bytes, code_challenge 43 to 128 base64url characters", domain.ErrInvalid)
+	ErrBusy          = errors.New("too many sign-in requests waiting, try again later")
 )
 
 // Service is kipitid's side of signing people in to apps.

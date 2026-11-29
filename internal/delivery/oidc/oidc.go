@@ -14,10 +14,12 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	zoidc "github.com/zitadel/oidc/v3/pkg/oidc"
 	"github.com/zitadel/oidc/v3/pkg/op"
 
+	httpdelivery "github.com/kipit-labs/kipitid/internal/delivery/http"
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/usecase/auth"
 	"github.com/kipit-labs/kipitid/internal/usecase/provider"
@@ -32,6 +34,11 @@ const (
 	keysPath       = "/oidc/keys"
 	// signInPath is the web app's sign-in, which comes back to loginPath once signed in.
 	signInPath = "/?authRequest="
+	// maxBody caps a request's body: a token request's form is well under 1 KB.
+	maxBody = 64 << 10
+	// authorizeLimit is how many sign-in requests an address makes in authorizeWindow: a person signs in to a few apps.
+	authorizeLimit  = 60
+	authorizeWindow = 10 * time.Minute
 )
 
 // Options are what the provider needs from the rest of kipitid.
@@ -46,10 +53,11 @@ type Options struct {
 }
 
 type handler struct {
-	op      *op.Provider
-	storage *storage
-	opts    Options
-	mux     *http.ServeMux
+	op         *op.Provider
+	storage    *storage
+	opts       Options
+	mux        *http.ServeMux
+	authorizes httpdelivery.Limiter
 }
 
 // New serves discovery at /.well-known/openid-configuration and the protocol under /oidc/.
@@ -76,7 +84,8 @@ func New(svc *provider.Service, authSvc *auth.Service, opts Options) (http.Handl
 	if err != nil {
 		return nil, err
 	}
-	h := &handler{op: p, storage: st, opts: opts, mux: http.NewServeMux()}
+	h := &handler{op: p, storage: st, opts: opts, mux: http.NewServeMux(),
+		authorizes: httpdelivery.NewLimiter(authorizeLimit, authorizeWindow)}
 	h.mux.HandleFunc("GET /.well-known/openid-configuration", h.discovery)
 	h.mux.Handle(authorizePath, withIss(http.HandlerFunc(h.authorize), opts.Issuer))
 	h.mux.Handle("GET "+loginPath, withIss(http.HandlerFunc(h.login), opts.Issuer))
@@ -94,6 +103,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		ip = r.RemoteAddr
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 	h.mux.ServeHTTP(w, r.WithContext(domain.WithClient(r.Context(), domain.Client{UserAgent: r.UserAgent(), IP: ip})))
 }
 
@@ -153,7 +163,12 @@ func (h *handler) fail(w http.ResponseWriter, err error) {
 // token is op's token endpoint, with every refusal in the audit log: a wrong secret, code or verifier is either a
 // broken app or someone trying.
 func (h *handler) token(w http.ResponseWriter, r *http.Request) {
-	_ = r.ParseForm() // op reads the same form
+	if err := r.ParseForm(); err != nil { // op reads the same form
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"invalid_request","error_description":"unreadable form"}`))
+		return
+	}
 	rec := &recorder{ResponseWriter: w}
 	h.op.ServeHTTP(rec, r)
 	if rec.status < 400 {
@@ -179,7 +194,13 @@ type browserKey struct{}
 const browserCookie = "kipitid_oidc"
 
 // authorize is op's authorize endpoint, with the browser's value at hand for the storage, set in its cookie first.
+// Each request counts against the address: each is a row kept for AuthRequestTTL.
 func (h *handler) authorize(w http.ResponseWriter, r *http.Request) {
+	if !h.authorizes.Allow(r) {
+		http.Error(w, "Too many sign-in requests from this address: try again in a few minutes.", http.StatusTooManyRequests)
+		return
+	}
+	h.authorizes.Fail(r)
 	browser := h.browser(r)
 	if len(browser) != 43 { // other tabs' requests keep the value they were made with
 		var b [32]byte
