@@ -242,10 +242,11 @@ func TestInvites(t *testing.T) {
 	if list, _ := s.ListInvites(ctx); len(list) != 2 {
 		t.Errorf("a failed accept used its invite: %+v", list)
 	}
-	if err := s.DeleteInvite(ctx, dup.ID); err != nil {
+	if got, err := s.DeleteInvite(ctx, dup.ID); err != nil || got.Email != dup.Email {
 		t.Fatal(err)
 	}
-	is(t, "delete twice", s.DeleteInvite(ctx, dup.ID), domain.ErrNotFound)
+	_, err = s.DeleteInvite(ctx, dup.ID)
+	is(t, "delete twice", err, domain.ErrNotFound)
 }
 
 func TestResets(t *testing.T) {

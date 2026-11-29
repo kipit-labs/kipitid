@@ -44,8 +44,10 @@ func (s *Store) AcceptInvite(ctx context.Context, tokenHash string, u domain.Use
 	return created, err
 }
 
-func (s *Store) DeleteInvite(ctx context.Context, id string) error {
-	return affected(s.db.NewDelete().Model((*inviteRow)(nil)).Where("id = ?", id).Exec(ctx))
+func (s *Store) DeleteInvite(ctx context.Context, id string) (domain.Invite, error) {
+	var i inviteRow
+	res, err := s.db.NewDelete().Model(&i).Where("id = ?", id).Returning("*").Exec(ctx)
+	return i.domain(), affected(res, err)
 }
 
 func (s *Store) ReplaceReset(ctx context.Context, r domain.PasswordReset) error {

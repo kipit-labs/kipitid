@@ -116,7 +116,8 @@ type InviteRepository interface {
 	// AcceptInvite marks the invite used and creates u with its email, in one
 	// transaction; ErrNotFound for unknown, used or expired invites.
 	AcceptInvite(ctx context.Context, tokenHash string, u User) (User, error)
-	DeleteInvite(ctx context.Context, id string) error
+	// DeleteInvite deletes the invite and returns it.
+	DeleteInvite(ctx context.Context, id string) (Invite, error)
 }
 
 // ResetRepository keeps password reset links.

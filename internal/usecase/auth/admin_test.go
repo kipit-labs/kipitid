@@ -2,6 +2,7 @@ package auth
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -176,7 +177,45 @@ func TestAudit(t *testing.T) {
 		t.Fatalf("page = %d, %v", len(page), err)
 	}
 	rest, _ := e.svc.Audit(ctx, admin, page[len(page)-1].ID)
-	if len(rest) != 6 || rest[5].Kind != domain.AuditSetup {
+	if len(rest) != 8 || rest[7].Kind != domain.AuditSetup { // 5 failures, Ana's invite made and accepted, setup
 		t.Errorf("rest = %+v", rest)
+	}
+}
+
+// Every change to who is in is logged: sign-ups, invites made, revoked and accepted, devices signed out.
+func TestAuditedEvents(t *testing.T) {
+	e := newEnv(t, false, Options{Registration: true})
+	admin := e.admin(t)
+	if _, _, err := e.svc.Register(ctx, "zoe@b.c", "Zoé", pw); err != nil {
+		t.Fatal(err)
+	}
+	inv, _ := e.svc.CreateInvite(ctx, admin, "ana@b.c", false)
+	other, _ := e.svc.CreateInvite(ctx, admin, "bo@b.c", false)
+	if err := e.svc.DeleteInvite(ctx, admin, other.ID); err != nil {
+		t.Fatal(err)
+	}
+	ana, token, _ := e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), "Ana", pw)
+	_, phone, _ := e.svc.Login(ctx, "ana@b.c", pw, "")
+	_, here, _ := e.svc.Authenticate(ctx, token)
+	_, phoneSess, _ := e.svc.Authenticate(ctx, phone)
+	if err := e.svc.RevokeSession(ctx, ana, here, phoneSess.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.RevokeOtherSessions(ctx, ana, here); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []domain.AuditEvent{
+		{Kind: domain.AuditRegistered, Email: "zoe@b.c"},
+		{Kind: domain.AuditInviteCreated, Email: "ana@b.c", Actor: "admin@example.com"},
+		{Kind: domain.AuditInviteDeleted, Email: "bo@b.c", Actor: "admin@example.com"},
+		{Kind: domain.AuditInviteAccepted, Email: "ana@b.c"},
+		{Kind: domain.AuditSessionRevoked, Email: "ana@b.c"},
+		{Kind: domain.AuditOtherSessionsRevoked, Email: "ana@b.c"},
+	} {
+		if !slices.ContainsFunc(e.repos.audit, func(ev domain.AuditEvent) bool {
+			return ev.Kind == want.Kind && ev.Email == want.Email && ev.Actor == want.Actor
+		}) {
+			t.Errorf("no %s for %s in %+v", want.Kind, want.Email, e.repos.audit)
+		}
 	}
 }
