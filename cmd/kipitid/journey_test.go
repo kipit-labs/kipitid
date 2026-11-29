@@ -1,0 +1,314 @@
+package main
+
+// End-to-end journeys: the real wire() over HTTP on a real SQLite database, the way the browser uses the API.
+// Only email is faked.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/kipit-labs/kipitid/internal/config"
+	"github.com/kipit-labs/kipitid/internal/domain"
+	"github.com/kipit-labs/kipitid/internal/infrastructure/sqlite"
+)
+
+const (
+	setupToken = "setup-token"
+	password   = "correct horse battery"
+)
+
+type testApp struct {
+	url  string
+	mail *fakeMail
+}
+
+type mail struct{ to, subject, body string }
+
+// fakeMail records the emails kipitid sends.
+type fakeMail struct {
+	mu   sync.Mutex
+	sent []mail
+}
+
+func (f *fakeMail) Send(_ context.Context, to, subject, body string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sent = append(f.sent, mail{to, subject, body})
+	return nil
+}
+
+var linkRe = regexp.MustCompile(`http://kipitid\.test/\S+`)
+
+// lastLink is the link in the last email sent to to.
+func (a *testApp) lastLink(t *testing.T, to string) string {
+	t.Helper()
+	a.mail.mu.Lock()
+	defer a.mail.mu.Unlock()
+	for i := len(a.mail.sent) - 1; i >= 0; i-- {
+		if m := a.mail.sent[i]; m.to == to {
+			return linkRe.FindString(m.body)
+		}
+	}
+	t.Fatalf("no email to %s", to)
+	return ""
+}
+
+// newTestApp serves wire() on a fresh database, with email off unless set turns it on.
+func newTestApp(t *testing.T, set func(*config.Config)) *testApp {
+	t.Helper()
+	ctx := context.Background()
+	st, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "kipitid.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	cfg := config.Config{SetupToken: setupToken, AppURL: "http://kipitid.test"}
+	if set != nil {
+		set(&cfg)
+	}
+	app := &testApp{mail: &fakeMail{}}
+	var m domain.Mailer
+	if cfg.SMTP != nil {
+		m = app.mail
+	}
+	h, err := wire(ctx, cfg, st, m, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	app.url = srv.URL
+	return app
+}
+
+func withMail(c *config.Config) {
+	c.SMTP = &config.SMTP{Host: "mail.test", Port: 25, From: "id@kipitid.test"}
+}
+
+// client is one browser: it keeps its session cookie.
+type client struct {
+	t    *testing.T
+	base string
+	http *http.Client
+	ua   string
+}
+
+func (a *testApp) client(t *testing.T) *client {
+	jar, _ := cookiejar.New(nil)
+	return &client{t: t, base: a.url, http: &http.Client{Jar: jar}, ua: "Mozilla/5.0 (X11; Linux x86_64) Firefox/131.0"}
+}
+
+type response struct {
+	status int
+	body   []byte
+	header http.Header
+}
+
+func (r response) String() string { return string(r.body) }
+
+// code is the error code of an error response.
+func (r response) code() string {
+	var e struct{ Code string }
+	_ = json.Unmarshal(r.body, &e)
+	return e.Code
+}
+
+// do sends body (JSON-encoded unless a string) and decodes a 2xx answer into out.
+func (c *client) do(method, path string, body, out any) response {
+	c.t.Helper()
+	var rd io.Reader
+	switch b := body.(type) {
+	case nil:
+	case string:
+		rd = strings.NewReader(b)
+	default:
+		raw, err := json.Marshal(b)
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		rd = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequestWithContext(context.Background(), method, c.base+path, rd)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	if rd != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	req.Header.Set("User-Agent", c.ua)
+	res, err := c.http.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	r := response{status: res.StatusCode, body: raw, header: res.Header}
+	if out != nil && res.StatusCode < 300 {
+		if err := json.Unmarshal(raw, out); err != nil {
+			c.t.Fatalf("%s %s: decode %v: %s", method, path, err, raw)
+		}
+	}
+	return r
+}
+
+// want fails the test unless r has status (and, for an error, code).
+func want(t *testing.T, what string, r response, status int, code ...string) {
+	t.Helper()
+	if r.status != status || len(code) > 0 && r.code() != code[0] {
+		t.Fatalf("%s: %d %s, want %d %v", what, r.status, r, status, code)
+	}
+}
+
+// setUp creates the first admin and returns their signed-in client.
+func (a *testApp) setUp(t *testing.T) *client {
+	t.Helper()
+	admin := a.client(t)
+	want(t, "setup", admin.do("POST", "/api/auth/setup",
+		map[string]string{"setupToken": setupToken, "email": "admin@kipitid.test", "name": "Admin", "password": password}, nil), http.StatusCreated)
+	return admin
+}
+
+// tokenIn is the token of a link kipitid handed out.
+func tokenIn(t *testing.T, link string) string {
+	t.Helper()
+	_, token, ok := strings.Cut(link, "token=")
+	if !ok || !strings.HasPrefix(link, "http://kipitid.test/") {
+		t.Fatalf("link %q", link)
+	}
+	return token
+}
+
+// invite has admin invite email and returns the invite's id and token.
+func invite(t *testing.T, admin *client, email string) (id, token string) {
+	t.Helper()
+	var inv struct{ ID, Link string }
+	want(t, "invite", admin.do("POST", "/api/admin/invites", map[string]string{"email": email}, &inv), http.StatusCreated)
+	return inv.ID, tokenIn(t, inv.Link)
+}
+
+// join invites email and accepts the invite in a new client.
+func (a *testApp) join(t *testing.T, admin *client, email, name string) *client {
+	t.Helper()
+	_, token := invite(t, admin, email)
+	c := a.client(t)
+	want(t, "accept invite", c.do("POST", "/api/invites/accept", map[string]string{"token": token, "name": name, "password": password}, nil), http.StatusCreated)
+	return c
+}
+
+type user struct {
+	ID, Email, Name, Language, Unit, Visibility, BanReason string
+	Groups                                                 []string
+	BannedAt                                               *string
+}
+
+func (c *client) me() user {
+	c.t.Helper()
+	var u user
+	want(c.t, "me", c.do("GET", "/api/me", nil, &u), http.StatusOK)
+	return u
+}
+
+// A fresh instance needs the setup token for its first admin, who then invites people; invites work once, can be
+// revoked, and sessions end on sign-out.
+func TestJourneyAccounts(t *testing.T) {
+	app := newTestApp(t, nil)
+	anon := app.client(t)
+
+	var state struct {
+		SetupRequired, EmailEnabled bool
+		User                        *user
+	}
+	anon.do("GET", "/api/auth/state", nil, &state)
+	if !state.SetupRequired || state.User != nil || state.EmailEnabled {
+		t.Fatalf("fresh state = %+v", state)
+	}
+	want(t, "setup with a wrong token", anon.do("POST", "/api/auth/setup",
+		map[string]string{"setupToken": "guess", "email": "x@kipitid.test", "name": "X", "password": password}, nil), http.StatusUnauthorized, "wrong_setup_token")
+
+	admin := app.setUp(t)
+	want(t, "second setup", anon.do("POST", "/api/auth/setup",
+		map[string]string{"setupToken": setupToken, "email": "x@kipitid.test", "name": "X", "password": password}, nil), http.StatusBadRequest, "setup_done")
+	admin.do("GET", "/api/auth/state", nil, &state)
+	if state.SetupRequired || state.User == nil || len(state.User.Groups) != 1 || state.User.Groups[0] != "admin" {
+		t.Fatalf("admin state = %+v", state)
+	}
+
+	_, token := invite(t, admin, "ana@kipitid.test")
+	ana := app.client(t)
+	want(t, "short password", ana.do("POST", "/api/invites/accept", map[string]string{"token": token, "name": "Ana", "password": "short"}, nil),
+		http.StatusBadRequest, "password_too_short")
+	want(t, "accept", ana.do("POST", "/api/invites/accept", map[string]string{"token": token, "name": "Ana", "password": password}, nil), http.StatusCreated)
+	want(t, "accept twice", app.client(t).do("POST", "/api/invites/accept", map[string]string{"token": token, "name": "Eve", "password": password}, nil),
+		http.StatusBadRequest, "invalid_invite")
+
+	me := ana.me()
+	if me.Email != "ana@kipitid.test" || me.Name != "Ana" || len(me.Groups) != 0 || me.Unit != "kg" || me.Visibility != "friends" {
+		t.Fatalf("me = %+v", me)
+	}
+	want(t, "profile", ana.do("PATCH", "/api/me", map[string]string{"unit": "lb", "language": "fr", "visibility": "public", "name": "Ana B"}, &me), http.StatusOK)
+	if me.Unit != "lb" || me.Language != "fr" || me.Visibility != "public" || me.Name != "Ana B" {
+		t.Errorf("profile = %+v", me)
+	}
+	want(t, "bad visibility", ana.do("PATCH", "/api/me", map[string]string{"visibility": "everyone"}, nil), http.StatusBadRequest, "invalid_visibility")
+	want(t, "invite as a member", ana.do("POST", "/api/admin/invites", map[string]string{"email": "bo@kipitid.test"}, nil), http.StatusForbidden, "admin_only")
+
+	id, token := invite(t, admin, "bo@kipitid.test")
+	var pending []struct{ ID, Email string }
+	admin.do("GET", "/api/admin/invites", nil, &pending)
+	if len(pending) != 1 || pending[0].ID != id {
+		t.Fatalf("pending invites = %+v", pending)
+	}
+	want(t, "revoke", admin.do("DELETE", "/api/admin/invites/"+id, nil, nil), http.StatusNoContent)
+	want(t, "accept revoked", app.client(t).do("POST", "/api/invites/accept", map[string]string{"token": token, "name": "Bo", "password": password}, nil),
+		http.StatusBadRequest, "invalid_invite")
+
+	want(t, "logout", ana.do("POST", "/api/auth/logout", nil, nil), http.StatusNoContent)
+	want(t, "me signed out", ana.do("GET", "/api/me", nil, nil), http.StatusUnauthorized, "signed_out")
+	want(t, "wrong password", ana.do("POST", "/api/auth/login", map[string]string{"email": "ana@kipitid.test", "password": "not the password"}, nil),
+		http.StatusUnauthorized, "invalid_credentials")
+	want(t, "login", ana.do("POST", "/api/auth/login", map[string]string{"email": "ANA@kipitid.test", "password": password}, nil), http.StatusOK)
+	if me := ana.me(); me.Unit != "lb" {
+		t.Errorf("profile lost across sessions: %+v", me)
+	}
+}
+
+// Sign-up is by invite only unless the hoster turns registration on; then anyone signs up once the admin exists.
+func TestJourneyRegistration(t *testing.T) {
+	body := map[string]string{"email": "zoe@kipitid.test", "name": "Zoé", "password": password}
+	var state struct{ RegistrationOpen bool }
+
+	closed := newTestApp(t, nil)
+	closed.setUp(t)
+	anon := closed.client(t)
+	anon.do("GET", "/api/auth/state", nil, &state)
+	if state.RegistrationOpen {
+		t.Errorf("registration open by default")
+	}
+	want(t, "register, invite only", anon.do("POST", "/api/auth/register", body, nil), http.StatusForbidden, "registration_closed")
+
+	open := newTestApp(t, func(c *config.Config) { c.RegistrationEnabled = true })
+	zoe := open.client(t)
+	want(t, "register before setup", zoe.do("POST", "/api/auth/register", body, nil), http.StatusForbidden, "registration_closed")
+	admin := open.setUp(t)
+	zoe.do("GET", "/api/auth/state", nil, &state)
+	if !state.RegistrationOpen {
+		t.Errorf("registration closed with it on")
+	}
+	want(t, "register", zoe.do("POST", "/api/auth/register", body, nil), http.StatusCreated)
+	if me := zoe.me(); me.Email != "zoe@kipitid.test" || me.Name != "Zoé" || len(me.Groups) != 0 {
+		t.Errorf("me = %+v", me)
+	}
+	want(t, "register twice", open.client(t).do("POST", "/api/auth/register", body, nil), http.StatusConflict, "email_taken")
+	open.join(t, admin, "ana@kipitid.test", "Ana")
+}

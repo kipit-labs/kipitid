@@ -1,0 +1,123 @@
+package main
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+)
+
+type access int
+
+const (
+	public access = iota
+	member        // any signed-in user
+	admin
+)
+
+// routeAccess is every API route and who may call it.
+var routeAccess = map[string]access{
+	"GET /api/health":                             public,
+	"GET /api/auth/state":                         public,
+	"POST /api/auth/setup":                        public,
+	"POST /api/auth/login":                        public,
+	"POST /api/auth/register":                     public,
+	"POST /api/auth/logout":                       public,
+	"POST /api/auth/password/forgot":              public,
+	"POST /api/auth/password/reset":               public,
+	"POST /api/invites/accept":                    public,
+	"GET /api/me":                                 member,
+	"PATCH /api/me":                               member,
+	"DELETE /api/me":                              member,
+	"PUT /api/me/password":                        member,
+	"GET /api/me/sessions":                        member,
+	"DELETE /api/me/sessions":                     member,
+	"DELETE /api/me/sessions/{id}":                member,
+	"GET /api/admin/users":                        admin,
+	"POST /api/admin/users/{id}/password-link":    admin,
+	"PUT /api/admin/users/{id}/ban":               admin,
+	"DELETE /api/admin/users/{id}/ban":            admin,
+	"PUT /api/admin/users/{id}/groups/{group}":    admin,
+	"DELETE /api/admin/users/{id}/groups/{group}": admin,
+	"GET /api/admin/invites":                      admin,
+	"POST /api/admin/invites":                     admin,
+	"DELETE /api/admin/invites/{id}":              admin,
+	"GET /api/admin/audit":                        admin,
+}
+
+func path(pattern string) string {
+	return strings.NewReplacer("{id}", "01JDZ0000000000000000000ZZ", "{group}", "admin").Replace(pattern)
+}
+
+// Signed out, only public routes answer; members are refused admin routes.
+func TestRoutesRefuseWhoMayNotCallThem(t *testing.T) {
+	app := newTestApp(t, nil)
+	adm := app.setUp(t)
+	mem := app.join(t, adm, "member@kipitid.test", "Member")
+	anon := app.client(t)
+	for route, who := range routeAccess {
+		method, pattern, _ := strings.Cut(route, " ")
+		switch route {
+		case "POST /api/auth/logout", "DELETE /api/me/sessions":
+			continue // would end the sessions the other checks use
+		}
+		t.Run(route, func(t *testing.T) {
+			r := anon.do(method, path(pattern), "{}", nil)
+			signedOut := r.status == http.StatusUnauthorized && r.code() == "signed_out"
+			if signedOut != (who != public) {
+				t.Errorf("signed out: %d %s", r.status, r)
+			}
+			r = mem.do(method, path(pattern), "{}", nil)
+			if refused := r.status == http.StatusForbidden && r.code() == "admin_only"; refused != (who == admin) {
+				t.Errorf("member: %d %s", r.status, r)
+			}
+			if who != public && r.status == http.StatusUnauthorized {
+				t.Errorf("member signed out: %s", r)
+			}
+		})
+	}
+}
+
+// The API has no route routeAccess misses: an unknown one answers not_found, never a handler.
+func TestRouteAccessIsComplete(t *testing.T) {
+	app := newTestApp(t, nil)
+	adm := app.setUp(t)
+	for _, route := range []string{"GET /api/admin/users/{id}", "POST /api/me", "GET /api/auth/password/reset"} {
+		method, pattern, _ := strings.Cut(route, " ")
+		if _, listed := routeAccess[route]; listed {
+			t.Fatalf("%s is listed", route)
+		}
+		if r := adm.do(method, path(pattern), nil, nil); r.status != http.StatusNotFound && r.status != http.StatusMethodNotAllowed {
+			t.Errorf("%s: %d %s", route, r.status, r)
+		}
+	}
+}
+
+// A mutation from another site is refused before it reaches any route, even with a valid session; reads and the
+// app itself are served with the security headers.
+func TestCrossSiteAndHeaders(t *testing.T) {
+	app := newTestApp(t, nil)
+	adm := app.setUp(t)
+	req, _ := http.NewRequest("POST", app.url+"/api/admin/invites", strings.NewReader(`{"email":"x@kipitid.test"}`))
+	req.Header.Set("Origin", "https://trek.example.com")
+	req.Header.Set("Content-Type", "application/json")
+	res, err := adm.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusForbidden {
+		t.Errorf("cross-site invite: %d", res.StatusCode)
+	}
+	var pending []any
+	adm.do("GET", "/api/admin/invites", nil, &pending)
+	if len(pending) != 0 {
+		t.Errorf("cross-site invite created: %v", pending)
+	}
+	for _, p := range []string{"/", "/admin", "/api/health"} {
+		r := adm.do("GET", p, nil, nil)
+		if r.status >= 300 || r.header.Get("X-Content-Type-Options") != "nosniff" || r.header.Get("Content-Security-Policy") == "" ||
+			r.header.Get("X-Frame-Options") != "DENY" {
+			t.Errorf("%s: %d %v", p, r.status, r.header)
+		}
+	}
+}
