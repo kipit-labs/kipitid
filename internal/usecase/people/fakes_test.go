@@ -40,6 +40,12 @@ func (f *fakeRepos) addUser(id, name string) domain.User {
 	return u
 }
 
+func (f *fakeRepos) ban(id string) {
+	u := f.users[id]
+	u.BannedAt = &t0
+	f.users[id] = u
+}
+
 func (f *fakeRepos) GetUser(_ context.Context, id string) (domain.User, error) {
 	u, ok := f.users[id]
 	if !ok {

@@ -69,22 +69,22 @@ func NewService(repos Repos, opts Options) *Service {
 }
 
 // acting checks that the user an app acts as exists and isn't banned.
-func (s *Service) acting(ctx context.Context, subject string) error {
+func (s *Service) acting(ctx context.Context, subject string) (domain.User, error) {
 	u, err := s.repos.GetUser(ctx, subject)
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
-		return ErrUnknownUser
+		return u, ErrUnknownUser
 	case err != nil:
-		return err
+		return u, err
 	case u.BannedAt != nil:
-		return ErrUserBanned
+		return u, ErrUserBanned
 	}
-	return nil
+	return u, nil
 }
 
 // AddFriend sends from's friend request to to, or accepts the one to sent.
 func (s *Service) AddFriend(ctx context.Context, from, to string) (social.Relation, error) {
-	if err := s.acting(ctx, from); err != nil {
+	if _, err := s.acting(ctx, from); err != nil {
 		return "", err
 	}
 	return s.social.AddFriend(ctx, from, to)
@@ -92,7 +92,7 @@ func (s *Service) AddFriend(ctx context.Context, from, to string) (social.Relati
 
 // AcceptFriend accepts the request to sent from; ErrNotFound without one.
 func (s *Service) AcceptFriend(ctx context.Context, from, to string) error {
-	if err := s.acting(ctx, from); err != nil {
+	if _, err := s.acting(ctx, from); err != nil {
 		return err
 	}
 	rel, err := s.social.Relation(ctx, from, to)
@@ -107,7 +107,7 @@ func (s *Service) AcceptFriend(ctx context.Context, from, to string) error {
 
 // RemoveFriend unfriends, cancels from's request or declines to's.
 func (s *Service) RemoveFriend(ctx context.Context, from, to string) error {
-	if err := s.acting(ctx, from); err != nil {
+	if _, err := s.acting(ctx, from); err != nil {
 		return err
 	}
 	return s.social.RemoveFriend(ctx, from, to)
@@ -115,10 +115,7 @@ func (s *Service) RemoveFriend(ctx context.Context, from, to string) error {
 
 // UpdateProfile changes subject's profile by the account page's rules.
 func (s *Service) UpdateProfile(ctx context.Context, subject string, p auth.Profile) (domain.User, error) {
-	u, err := s.repos.GetUser(ctx, subject)
-	if errors.Is(err, domain.ErrNotFound) {
-		return domain.User{}, ErrUnknownUser
-	}
+	u, err := s.acting(ctx, subject)
 	if err != nil {
 		return domain.User{}, err
 	}
