@@ -360,7 +360,7 @@ updated with it.
    the start-up warning. Closes the `/api/v1` hole. `routeAccess`, `journey_sync_test.go` and a journey of an `oidc`
    client refused. Done: `provider.Profiles`; discovery lists the `kipit` scope only with a `kipit` client too.
 2. **Account page follows the world.** `world` in `/api/auth/state`; unit and visibility hidden without it; Playwright
-   on both.
+   on both. Done: `auth.Options.World` from `provider.World(clients)`.
 3. **Consent.** `grants` (user, client, scopes, time); the web app's consent page before an `oidc` client's code;
    `prompt=consent` honoured, `prompt=none` without a grant answers `consent_required`; "Apps" on the account page
    lists grants and revokes them; `consent_granted` / `consent_revoked` audited. `name` and `skipConsent` in the

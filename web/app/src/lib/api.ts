@@ -73,6 +73,8 @@ export type AuthState = {
   registrationOpen: boolean;
   emailEnabled: boolean;
   passkeys?: boolean;
+  /** Whether kipit apps share this kipitid: unit and visibility mean something only then. */
+  world?: boolean;
   mfa?: Method[];
   /** The external providers to sign in with. */
   providers?: ProviderButton[];

@@ -62,6 +62,7 @@ type Service struct {
 	repos   Repos
 	crypt   domain.Encryption
 	clients map[string]domain.OIDCClient
+	world   bool
 	log     *slog.Logger
 	now     func() time.Time
 
@@ -72,7 +73,7 @@ type Service struct {
 // NewService serves clients (validated by config); crypt seals the signing keys.
 func NewService(repos Repos, crypt domain.Encryption, clients []domain.OIDCClient, log *slog.Logger) *Service {
 	s := &Service{repos: repos, crypt: crypt, clients: map[string]domain.OIDCClient{}, log: log, now: time.Now,
-		keys: map[string]*rsa.PrivateKey{}}
+		keys: map[string]*rsa.PrivateKey{}, world: World(clients)}
 	for _, c := range clients {
 		s.clients[c.ID] = c
 	}
