@@ -18,9 +18,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # The linter needs a current Go; the floor job checks go.mod's.
       - uses: actions/setup-go@v6
         with:
-          go-version-file: social/go.mod
+          go-version: "1.26.x"
           cache-dependency-path: social/go.mod
 
       # gofmt, vet, the import rules and file length (.golangci.yml).
@@ -28,3 +29,17 @@ jobs:
 
       # Every test with the race detector, under the coverage floor.
       - run: make cover
+
+  floor:
+    name: social module on its go.mod version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: social/go.mod
+          cache-dependency-path: social/go.mod
+
+      # Apps adopting the module must not need a newer Go than go.mod says.
+      - run: cd social && go vet ./... && go test ./...
