@@ -1,0 +1,134 @@
+// Package provider holds the rules of kipitid as an OpenID Connect provider: which apps may ask, their sign-in
+// requests and codes, what a token says about a person, and the keys signing it. The protocol itself is
+// zitadel's op, in internal/delivery/oidc.
+package provider
+
+import (
+	"context"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
+)
+
+// Repos is the storage the provider runs on.
+type Repos interface {
+	GetUser(ctx context.Context, id string) (domain.User, error)
+	domain.AuthRequestRepository
+	domain.SigningKeyRepository
+	Record(ctx context.Context, e domain.AuditEvent) error
+}
+
+const (
+	// AuthRequestTTL is how long someone has to sign in once an app sent them.
+	AuthRequestTTL = 30 * time.Minute
+	// CodeTTL is how long the app has to exchange the code.
+	CodeTTL = time.Minute
+	// TokenTTL is how long ID and access tokens last. Apps keep their own sessions: there are no refresh tokens.
+	TokenTTL = 10 * time.Minute
+	// KeyGrace is how long a replaced signing key stays published: past it, nothing it signed is still valid.
+	KeyGrace = TokenTTL + time.Minute
+	// maxDetail caps what a request brings into the audit log.
+	maxDetail = 512
+)
+
+var (
+	ErrUnknownClient = errors.New("unknown client")
+	ErrWrongSecret   = errors.New("wrong client secret")
+	ErrPKCERequired  = fmt.Errorf("%w: PKCE with code_challenge_method S256 is required", domain.ErrInvalid)
+	ErrRequestGone   = fmt.Errorf("%w: this sign-in request is unknown, used or expired", domain.ErrNotFound)
+	ErrCodeInvalid   = errors.New("the code is unknown, used or expired")
+	ErrUserGone      = errors.New("the account is banned or deleted")
+)
+
+// Service is kipitid's side of signing people in to apps.
+type Service struct {
+	repos   Repos
+	crypt   domain.Encryption
+	clients map[string]domain.OIDCClient
+	log     *slog.Logger
+	now     func() time.Time
+
+	mu   sync.Mutex
+	keys map[string]*rsa.PrivateKey // opened signing keys, by id
+}
+
+// NewService serves clients (validated by config); crypt seals the signing keys.
+func NewService(repos Repos, crypt domain.Encryption, clients []domain.OIDCClient, log *slog.Logger) *Service {
+	s := &Service{repos: repos, crypt: crypt, clients: map[string]domain.OIDCClient{}, log: log, now: time.Now,
+		keys: map[string]*rsa.PrivateKey{}}
+	for _, c := range clients {
+		s.clients[c.ID] = c
+	}
+	return s
+}
+
+func (s *Service) Client(id string) (domain.OIDCClient, error) {
+	c, ok := s.clients[id]
+	if !ok {
+		return domain.OIDCClient{}, ErrUnknownClient
+	}
+	return c, nil
+}
+
+// CheckSecret accepts either secret of the client. Hashes are compared, in constant time, so neither a secret's
+// content nor its length shows in the timing.
+func (s *Service) CheckSecret(id, secret string) error {
+	c, err := s.Client(id)
+	if err != nil {
+		return err
+	}
+	given := sha256.Sum256([]byte(secret))
+	ok := 0
+	for _, want := range c.Secrets {
+		w := sha256.Sum256([]byte(want))
+		ok |= subtle.ConstantTimeCompare(given[:], w[:])
+	}
+	if ok != 1 {
+		return ErrWrongSecret
+	}
+	return nil
+}
+
+// TokenRefused records a refused token request: reason is the OAuth error.
+func (s *Service) TokenRefused(ctx context.Context, clientID, reason string) {
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditTokenRefused, Detail: clientID + ": " + reason})
+}
+
+// SignedOut records that u signed out of kipitid from the app clientID.
+func (s *Service) SignedOut(ctx context.Context, u domain.User, clientID string) {
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditAppSignedOut, Email: u.Email, Detail: clientID})
+}
+
+// record writes a security event with the requesting client, as auth's does; a failure is only logged.
+func (s *Service) record(ctx context.Context, e domain.AuditEvent) {
+	c := domain.ClientFrom(ctx)
+	e.At, e.IP, e.Net, e.UserAgent = s.now(), truncate(c.IP, 64), truncate(domain.NetOf(c.IP), 64), truncate(c.UserAgent, maxDetail)
+	e.Detail = truncate(e.Detail, maxDetail)
+	if err := s.repos.Record(context.WithoutCancel(ctx), e); err != nil {
+		s.log.Error("audit", "kind", e.Kind, "err", err)
+	}
+}
+
+func hashCode(code string) string {
+	sum := sha256.Sum256([]byte(code))
+	return hex.EncodeToString(sum[:])
+}
+
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
