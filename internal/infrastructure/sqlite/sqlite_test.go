@@ -174,11 +174,16 @@ func TestInviteNeedsAnAdmin(t *testing.T) {
 	if _, err := s.AcceptInvite(ctx, "one", domain.User{PasswordHash: "h"}, nil); err != nil {
 		t.Fatal(err)
 	}
+	if i, err := s.GetInvite(ctx, "two"); err != nil || i.Email != "two@b.c" {
+		t.Fatalf("get = %+v, %v", i, err)
+	}
 	if err := s.SetGroup(ctx, bo.ID, "admin", false); err != nil {
 		t.Fatal(err)
 	}
 	_, err := s.AcceptInvite(ctx, "two", domain.User{PasswordHash: "h"}, nil)
 	is(t, "maker no longer admin", err, domain.ErrNotFound)
+	_, err = s.GetInvite(ctx, "two")
+	is(t, "get, maker no longer admin", err, domain.ErrNotFound)
 }
 
 func TestSessions(t *testing.T) {
@@ -265,6 +270,13 @@ func TestInvites(t *testing.T) {
 	is(t, "twice", err, domain.ErrNotFound)
 	_, err = s.AcceptInvite(ctx, "old", domain.User{PasswordHash: "h"}, nil)
 	is(t, "expired", err, domain.ErrNotFound)
+	for _, h := range []string{"live", "old", "nope"} {
+		_, err = s.GetInvite(ctx, h)
+		is(t, "get "+h, err, domain.ErrNotFound)
+	}
+	if got, err := s.GetInvite(ctx, "later"); err != nil || got.ID != later.ID || got.Email != "bo@b.c" || got.CreatedBy != admin.ID {
+		t.Fatalf("get = %+v, %v", got, err)
+	}
 	dup, _ := s.CreateInvite(ctx, domain.Invite{TokenHash: "dup", Email: "ana@b.c", CreatedBy: admin.ID, ExpiresAt: time.Now().Add(time.Hour)})
 	_, err = s.AcceptInvite(ctx, "dup", domain.User{PasswordHash: "h"}, nil)
 	is(t, "email taken", err, domain.ErrConflict)

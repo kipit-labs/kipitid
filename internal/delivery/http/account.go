@@ -1,6 +1,7 @@
 package http
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
@@ -84,6 +85,31 @@ func (a *API) acceptInvite(w http.ResponseWriter, r *http.Request) {
 	a.limited(w, r, &b, func() (domain.User, string, error) {
 		return a.auth.AcceptInvite(r.Context(), b.Token, b.Name, b.Password)
 	}, http.StatusCreated)
+}
+
+// previewInvite tells the holder of an invite link which email it is for. A token that matches no live invite counts
+// against the network as a wrong password does, so guessing tokens here is no faster than at accept.
+func (a *API) previewInvite(w http.ResponseWriter, r *http.Request) {
+	ip := clientNet(r)
+	if !a.limiter.allow(r.Context(), ip) {
+		tooMany(w)
+		return
+	}
+	var b struct {
+		Token string `json:"token"`
+	}
+	if !decode(w, r, &b) {
+		return
+	}
+	email, err := a.auth.PreviewInvite(r.Context(), b.Token)
+	if errors.Is(err, auth.ErrInvalidInvite) {
+		a.limiter.fail(r.Context(), ip)
+	} else {
+		a.limiter.pass(r.Context(), ip)
+	}
+	reply(a, w, http.StatusOK, struct {
+		Email string `json:"email"`
+	}{email}, err)
 }
 
 func (a *API) logout(w http.ResponseWriter, r *http.Request) {

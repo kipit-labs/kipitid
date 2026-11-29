@@ -28,16 +28,24 @@ func (s *Store) ListInvites(ctx context.Context) ([]domain.Invite, error) {
 	return out, mapErr(err)
 }
 
+// liveInvite holds for an invites row (alias invite) that can still be accepted. Its maker is still an admin,
+// unbanned: an invite is an admin's word.
+const liveInvite = `invite.used_at IS NULL AND invite.expires_at > ? AND EXISTS (SELECT 1 FROM users AS c
+	JOIN user_groups AS g ON g.user_id = c.id AND g.name = 'admin' WHERE c.id = invite.created_by AND c.banned_at IS NULL)`
+
+func (s *Store) GetInvite(ctx context.Context, tokenHash string) (domain.Invite, error) {
+	var i inviteRow
+	err := s.db.NewSelect().Model(&i).Where("invite.token_hash = ?", tokenHash).Where(liveInvite, now()).Scan(ctx)
+	return i.domain(), mapErr(err)
+}
+
 // AcceptInvite links ext to the new account too, when set.
 func (s *Store) AcceptInvite(ctx context.Context, tokenHash string, u domain.User, ext *domain.ExternalIdentity) (domain.User, error) {
 	var created domain.User
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		var i inviteRow
-		res, err := tx.NewUpdate().Model(&i).Set("used_at = ?", now()).
-			Where("token_hash = ? AND used_at IS NULL AND expires_at > ?", tokenHash, now()).
-			// Its maker is still an admin, unbanned: an invite is an admin's word.
-			Where(`EXISTS (SELECT 1 FROM users AS c JOIN user_groups AS g ON g.user_id = c.id AND g.name = 'admin'
-				WHERE c.id = invite.created_by AND c.banned_at IS NULL)`).Returning("*").Exec(ctx)
+		res, err := tx.NewUpdate().Model(&i).Set("used_at = ?", now()).Where("token_hash = ?", tokenHash).
+			Where(liveInvite, now()).Returning("*").Exec(ctx)
 		if err := affected(res, err); err != nil {
 			return err
 		}

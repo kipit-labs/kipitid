@@ -282,6 +282,7 @@
       "invite_created": "Invited",
       "invite_deleted": "Invite revoked",
       "invite_accepted": "Joined by invite",
+      "invite_opened": "Invite opened",
       "session_revoked": "Signed out a device",
       "other_sessions_revoked": "Signed out the other devices",
       "token_refused": "App token refused",

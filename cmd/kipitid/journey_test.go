@@ -332,11 +332,17 @@ func TestJourneyAccounts(t *testing.T) {
 
 	_, token := invite(t, admin, "ana@kipitid.test")
 	ana := app.client(t)
+	var preview struct{ Email string }
+	want(t, "preview", ana.do("POST", "/api/invites/preview", map[string]string{"token": token}, &preview), http.StatusOK)
+	if preview.Email != "ana@kipitid.test" {
+		t.Fatalf("preview = %+v", preview)
+	}
 	want(t, "short password", ana.do("POST", "/api/invites/accept", map[string]string{"token": token, "name": "Ana", "password": "short"}, nil),
 		http.StatusBadRequest, "password_too_short")
 	want(t, "accept", ana.do("POST", "/api/invites/accept", map[string]string{"token": token, "name": "Ana", "password": password}, nil), http.StatusCreated)
 	want(t, "accept twice", app.client(t).do("POST", "/api/invites/accept", map[string]string{"token": token, "name": "Eve", "password": password}, nil),
 		http.StatusBadRequest, "invalid_invite")
+	want(t, "preview used", app.client(t).do("POST", "/api/invites/preview", map[string]string{"token": token}, nil), http.StatusBadRequest, "invalid_invite")
 
 	me := ana.me()
 	if me.Email != "ana@kipitid.test" || me.Name != "Ana" || len(me.Groups) != 0 || me.Unit != "kg" || me.Visibility != "friends" {
@@ -358,6 +364,7 @@ func TestJourneyAccounts(t *testing.T) {
 	want(t, "revoke", admin.do("DELETE", "/api/admin/invites/"+id, nil, nil), http.StatusNoContent)
 	want(t, "accept revoked", app.client(t).do("POST", "/api/invites/accept", map[string]string{"token": token, "name": "Bo", "password": password}, nil),
 		http.StatusBadRequest, "invalid_invite")
+	want(t, "preview revoked", app.client(t).do("POST", "/api/invites/preview", map[string]string{"token": token}, nil), http.StatusBadRequest, "invalid_invite")
 
 	want(t, "logout", ana.do("POST", "/api/auth/logout", nil, nil), http.StatusNoContent)
 	want(t, "me signed out", ana.do("GET", "/api/me", nil, nil), http.StatusUnauthorized, "signed_out")

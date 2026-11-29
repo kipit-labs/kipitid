@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"errors"
 	"net/url"
 	"strings"
 	"testing"
@@ -129,4 +130,62 @@ func TestInviteEmailedVerifies(t *testing.T) {
 	e.repos.fail["MarkInviteEmailed"] = true
 	_, err = e.svc.CreateInvite(ctx, admin, "cy@b.c", true)
 	is(t, "MarkInviteEmailed failing", err, errStorage)
+}
+
+// An invite's page learns its email from the token alone, and every invite it can't accept answers alike.
+func TestPreviewInvite(t *testing.T) {
+	e := newEnv(t, false, Options{})
+	admin := e.admin(t)
+	invite := func(maker domain.User, email string) InviteLink {
+		inv, err := e.svc.CreateInvite(ctx, maker, email, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return inv
+	}
+	expired := invite(admin, "ex@b.c")
+	e.clock.advance(InviteTTL)
+	live, used, revoked, taken := invite(admin, "ana@b.c"), invite(admin, "bo@b.c"), invite(admin, "cy@b.c"), invite(admin, "ed@b.c")
+	bo, _, err := e.svc.AcceptInvite(ctx, tokenOf(t, used.Link), "Bo", pw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = e.svc.DeleteInvite(ctx, admin, revoked.ID)
+	e.member(t, admin, "ed@b.c", "Ed")
+	_ = e.svc.SetGroup(ctx, admin, bo.ID, domain.GroupAdmin, true)
+	demoted := invite(e.repos.users[bo.ID], "gi@b.c")
+	_ = e.svc.SetGroup(ctx, admin, bo.ID, domain.GroupAdmin, false)
+
+	for _, c := range []struct {
+		name, token, email string
+		err                error
+	}{
+		{"unknown", "nope", "", ErrInvalidInvite},
+		{"empty", "", "", ErrInvalidInvite},
+		{"expired", tokenOf(t, expired.Link), "", ErrInvalidInvite},
+		{"used", tokenOf(t, used.Link), "", ErrInvalidInvite},
+		{"revoked", tokenOf(t, revoked.Link), "", ErrInvalidInvite},
+		{"maker no longer admin", tokenOf(t, demoted.Link), "", ErrInvalidInvite},
+		{"email taken since", tokenOf(t, taken.Link), "", ErrEmailTaken},
+		{"live", tokenOf(t, live.Link), "ana@b.c", nil},
+	} {
+		n := len(e.repos.audit)
+		email, err := e.svc.PreviewInvite(ctx, c.token)
+		if email != c.email || !errors.Is(err, c.err) {
+			t.Errorf("%s: %q, %v; want %q, %v", c.name, email, err, c.email, c.err)
+		}
+		if opened := len(e.repos.audit) > n; opened != (c.err == nil) {
+			t.Errorf("%s: audited %v", c.name, opened)
+		} else if ev := e.lastEvent(); opened && (ev.Kind != domain.AuditInviteOpened || ev.Email != c.email) {
+			t.Errorf("%s: audit %+v", c.name, ev)
+		}
+	}
+
+	for _, method := range []string{"GetInvite", "GetUserByEmail"} {
+		e.repos.fail[method] = true
+		if _, err := e.svc.PreviewInvite(ctx, tokenOf(t, live.Link)); !errors.Is(err, errStorage) {
+			t.Errorf("%s down: %v", method, err)
+		}
+		e.repos.fail[method] = false
+	}
 }
