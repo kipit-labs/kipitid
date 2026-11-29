@@ -142,6 +142,12 @@ and the acting user's subject:
 
 The app then applies the change from the event, like any other, so there is one path for data.
 
+Write after read: the UI refetches as soon as the write returns, before kipitid's poke has made the app pull, so the
+friend button would show the old state. `client.Friends` and `Puller.UpdateProfile` pull (`Sync`) after kipitid
+answers and before returning: the copy has the change by then, and the sync stays its only writer. Applying the
+returned relation locally was the other way, but it makes a second writer racing the sync. A pull failing after a write kipitid took is logged, not an error: the next poke brings
+it.
+
 > **Trust:** a client asserts which user acts. Any app's secret can act as any user on friends and profile, nothing
 > else. Fine for first-party apps in one world; upgrade to the user's own access token (stored refresh tokens) before
 > third-party apps become clients.
@@ -182,16 +188,19 @@ Who runs the rules:
 | App + kipitid | `client.Friends`: forwards to kipitid, which runs `social.Service` over its repo | `social.Service` over the app's copy |
 
 `client.Friends` embeds `social.Service` and only replaces `AddFriend` and `RemoveFriend`, so the app's handlers take one
-interface and `main` picks the implementation from the config. Connected, the app's `Repo` writes are called only by
-the sync.
+interface (`socialhttp.Service`, which `socialhttp.Mount` serves) and `main` picks the implementation from the config.
+Connected, the app's `Repo` writes are called only by the sync. Built: `Puller.Friends(svc)` maps the app's ids to
+subjects (`People.Subject`, the reverse of `UserID`) and pulls after each write (below).
 
 ### `github.com/kipit-labs/kipitid/client`: connecting to kipitid
 
 - OIDC login: `/api/auth/oidc/start`, `/api/auth/oidc/callback` handlers (go-oidc, as kipitiny), PKCE + state + nonce.
 - The puller: poke handler, 5-minute loop, cursor stored by the app.
-- An interface the app implements: `UpsertUser`, `DeleteUser`, `RevokeSessions`, `Cursor`/`SetCursor`; friendships go
-  through the app's `social.Repo`.
-- `Friends` (above) and the profile write call.
+- An interface the app implements: `UpsertUser`, `DeleteUser`, `RevokeSessions`, `UserID`/`Subject`, `Subjects`,
+  `Cursor`/`SetCursor`; friendships go through the app's `social.Repo`.
+- `Friends` (above), `Puller.UpdateProfile` for the profile settings, `Puller.Linked` for the import (below).
+- `clienttest.NewKipitid`: the fake provider plus `/api/v1` on a world the test sets up (social's and kipitid's rules,
+  an event per change, pokes when the test says), so the apps' journeys run connected without kipitid.
 
 Both are tagged on their own (`social/v0.1.0`, `client/v0.1.0`); the apps bump them like any dependency.
 
@@ -245,6 +254,11 @@ On its first sync, an app pushes its accepted and pending friendships between li
 `POST /api/v1/import/friendships`. kipitid merges: accepted wins over pending; a pair pending both ways becomes accepted.
 Friendships with people not linked yet wait in the app and are pushed when they link.
 
+Built in the client: the import runs at the start of the very first `Sync` (no cursor saved yet), before its snapshot,
+which would otherwise drop the friendships kipitid doesn't hold; it pushes the pairs between the users `Subjects`
+names. The app's link step calls `Puller.Linked(ctx, userID)` once a user has their subject: it pushes theirs. Later
+snapshots (a new epoch, a `410`) never import again: kipitid is the truth by then.
+
 ## Deploying a world with kipitiny
 
 A `kipit-world` template: one compose with kipitid, kipitrek (+ PostGIS), kipitfit (+ Garage), on `id.`, `trek.`,
@@ -272,7 +286,8 @@ the client (needs a kipitid admin API) and sets the env.
    once) while the app checks the old password; kipitrek's and kipitfit's link steps in their own repos.
 4. **Shared friends and profile.** Event log, changes + snapshot API, pokes, the puller, write calls, friendship import.
    Both apps' friend features switch to kipitid when connected.
-   kipitid side done; apps switch next. kipitid keeps friendships (the `social.Repo` on SQLite) and the profile,
+   kipitid side done, and the `client` module's (`Friends`, `UpdateProfile`, the import, `clienttest.NewKipitid`);
+   apps switch next. kipitid keeps friendships (the `social.Repo` on SQLite) and the profile,
    writes an event per change in its transaction (triggers), serves `/api/v1` (changes, snapshot, writes, import) to
    client credentials and pokes each app; the `client` module's puller applies it all through the app's interface
    and `social.Repo`. `user.sessions_revoked` drops all of a person's app sessions: ID tokens carry no `sid` yet.
@@ -344,8 +359,9 @@ Plan for:
   returns at once).
 - **Version skew.** `/api/v1` stays compatible; apps ignore event types they do not know; kipitid supports apps one
   minor version behind.
-- **Testing connected mode.** `client/clienttest` ships a fake kipitid (OIDC + changes API) so apps' journeys test
-  connected mode without running kipitid; one end-to-end suite in the kipitid repo runs the real binaries together.
+- **Testing connected mode.** `client/clienttest` ships a fake kipitid (OIDC + changes API, `NewKipitid`; built) so
+  apps' journeys test connected mode without running kipitid; one end-to-end suite in the kipitid repo runs the real
+  binaries together.
 - **An IdP is a target.** Rate limits and lockout on every sign-in path (the second step included), an audit log.
   Done: admins must have a second factor (passkey or authenticator app) before any admin route answers
   (`mfa_setup_required`), and admin actions (bans, groups, password links) need it passed within the last 15 minutes
