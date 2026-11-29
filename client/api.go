@@ -29,6 +29,10 @@ type User struct {
 	Language   string            `json:"language"`
 	Unit       string            `json:"unit"`
 	Visibility social.Visibility `json:"visibility"`
+	// Banned users may not sign in: the app signs them out.
+	Banned bool `json:"banned"`
+	// SessionsRevokedAt is the user's last sign-out everywhere: the app signs out what was signed in before it.
+	SessionsRevokedAt *time.Time `json:"sessionsRevokedAt,omitempty"`
 }
 
 // Friendship is a friend request from Requester to Addressee (subjects), accepted or pending.
@@ -44,7 +48,9 @@ type Friendship struct {
 // Event is a change, with the row as it is now: User for the user kinds, Friendship for the friendship ones, none
 // once it is gone (a later event says so). Subject is the user, or the friendship's requester; Other its addressee.
 type Event struct {
-	Seq        int64       `json:"seq"`
+	Seq int64 `json:"seq"`
+	// At is when it happened.
+	At         time.Time   `json:"at"`
 	Kind       string      `json:"kind"`
 	Subject    string      `json:"subject"`
 	Other      string      `json:"other,omitempty"`

@@ -40,10 +40,14 @@ func (s *Store) revoke(ctx context.Context, q func(bun.IDB) *bun.DeleteQuery) (d
 		if err := q(tx).Returning("user_id").Scan(ctx, &gone); err != nil {
 			return err
 		}
-		if deleted = len(gone) > 0; deleted {
-			return appendEvent(ctx, tx, domain.EventSessionsRevoked, gone[0])
+		if deleted = len(gone) > 0; !deleted {
+			return nil
 		}
-		return nil
+		if _, err := tx.NewUpdate().Model((*userRow)(nil)).Set("sessions_revoked_at = ?", now()).Where("id = ?", gone[0]).
+			Exec(ctx); err != nil {
+			return err
+		}
+		return appendEvent(ctx, tx, domain.EventSessionsRevoked, gone[0])
 	})
 	return deleted, mapErr(err)
 }
@@ -105,7 +109,7 @@ func (s *Store) Changes(ctx context.Context, after int64, limit int) (domain.Cha
 
 // current is the event with the row it is about as it is now; none once it is gone.
 func (s *Store) current(ctx context.Context, tx bun.Tx, r eventRow) (domain.Event, error) {
-	e := domain.Event{Seq: r.Seq, Kind: r.Kind, UserID: r.UserID, OtherID: r.OtherID}
+	e := domain.Event{Seq: r.Seq, At: time.UnixMicro(r.Seq).UTC(), Kind: r.Kind, UserID: r.UserID, OtherID: r.OtherID}
 	switch r.Kind {
 	case domain.EventFriendshipUpserted, domain.EventFriendshipDeleted:
 		var f friendshipRow

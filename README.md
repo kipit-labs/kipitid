@@ -281,10 +281,12 @@ user is `404 unknown_user`, as a banned one `403 user_banned`; befriending onese
 > nothing else. Fine for first-party apps in one world; before third-party apps become clients, this moves to the
 > user's own access token.
 
-**What apps learn of people:** `{subject, name, language, unit, visibility}` of everyone in the world, never an email
-(the signed-in user's own comes in their ID token).
+**What apps learn of people:** `{subject, name, language, unit, visibility, banned, sessionsRevokedAt?}` of everyone in
+the world, never an email (the signed-in user's own comes in their ID token) nor a ban's reason. `sessionsRevokedAt` is
+the user's last `user.sessions_revoked`: a snapshot carries what the events would have, so an app that takes one signs
+out the banned and what was signed in before it, and misses no sign-out.
 
-**Events**, oldest first, each with the row as it is now (`user` or `friendship`; none once it is gone, a later event
+**Events**, oldest first, each with its time `at` and the row as it is now (`user` or `friendship`; none once it is gone, a later event
 says so). An app ignores a kind it doesn't know.
 
 | Kind | When | The app |
@@ -292,7 +294,7 @@ says so). An app ignores a kind it doesn't know.
 | `user.upserted` | an account is made, or its name, language, unit or visibility changes, or its ban is lifted | makes or updates its row for that person, signed in there yet or not |
 | `user.deleted` | an account is deleted | deletes the user and their data |
 | `user.banned` | an account is banned | ends their sessions |
-| `user.sessions_revoked` | a kipitid session ends on purpose: a sign-out (from kipitid or an app), signing out other sessions, a new password, a first second factor | ends their sessions (all of that person's: kipitid's ID tokens carry no session id yet) |
+| `user.sessions_revoked` | a kipitid session ends on purpose: a sign-out (from kipitid or an app), signing out other sessions, a new password, a first second factor | ends their sessions made before `at` (all of that person's: kipitid's ID tokens carry no session id yet) |
 | `friendship.upserted` | a request, or its acceptance | writes `{requester, addressee, accepted, createdAt, acceptedAt?}` |
 | `friendship.deleted` | unfriended, cancelled, declined, or one side deleted | deletes the pair, either way round |
 

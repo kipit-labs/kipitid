@@ -35,7 +35,9 @@ type User struct {
 	// BannedAt is set while the user may not sign in; BanReason tells them why.
 	BannedAt  *time.Time `json:"bannedAt,omitempty"`
 	BanReason string     `json:"banReason,omitempty"`
-	CreatedAt time.Time  `json:"createdAt"`
+	// SessionsRevokedAt is the last sign-out the apps copy: they sign out what was signed in before it.
+	SessionsRevokedAt *time.Time `json:"-"`
+	CreatedAt         time.Time  `json:"createdAt"`
 	// TOTPSecret is the authenticator app's key, sealed (Encryption, base64), "" while TOTP is off.
 	TOTPSecret string `json:"-"`
 	// MFA is whether the account has a second factor: TOTP or a passkey. Read only, from TOTPSecret and the passkeys.

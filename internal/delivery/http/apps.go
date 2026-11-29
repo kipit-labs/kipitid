@@ -86,7 +86,7 @@ func (h *apps) changes(w http.ResponseWriter, r *http.Request) {
 	}
 	out := kipitid.Changes{Epoch: ch.Epoch, Cursor: ch.Cursor, More: ch.More, Events: make([]kipitid.Event, len(ch.Events))}
 	for i, e := range ch.Events {
-		out.Events[i] = kipitid.Event{Seq: e.Seq, Kind: string(e.Kind), Subject: e.UserID, Other: e.OtherID}
+		out.Events[i] = kipitid.Event{Seq: e.Seq, At: e.At, Kind: string(e.Kind), Subject: e.UserID, Other: e.OtherID}
 		if e.User != nil {
 			u := toUser(*e.User)
 			out.Events[i].User = &u
@@ -116,9 +116,10 @@ func (h *apps) snapshot(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// toUser is what every app may know of a person: no email.
+// toUser is what every app may know of a person: no email, no ban reason.
 func toUser(u domain.User) kipitid.User {
-	return kipitid.User{Subject: u.ID, Name: u.Name, Language: u.Language, Unit: string(u.Unit), Visibility: u.Visibility}
+	return kipitid.User{Subject: u.ID, Name: u.Name, Language: u.Language, Unit: string(u.Unit), Visibility: u.Visibility,
+		Banned: u.BannedAt != nil, SessionsRevokedAt: u.SessionsRevokedAt}
 }
 
 func toFriendship(f domain.Friendship) kipitid.Friendship {
