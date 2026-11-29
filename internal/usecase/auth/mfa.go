@@ -61,6 +61,9 @@ type Proof struct {
 	Code       string          `json:"code,omitempty"`
 	Ceremony   string          `json:"ceremony,omitempty"`
 	Credential json.RawMessage `json:"credential,omitempty"`
+	// Device is the browser's device cookie (DeviceToken), set by the server, never the body: a known device passes
+	// the account-wide lock.
+	Device string `json:"-"`
 }
 
 // AdminAccess lets an admin's session act as admin: the account has a second factor, and the session passed it within
@@ -142,12 +145,19 @@ func addAMR(amr []string, methods ...string) []string {
 }
 
 // verify checks a second factor of u and returns the amr value it adds. Wrong ones are logged and counted on the
-// account: maxFailures within lockWindow lock its second factor, as wrong passwords lock the first. Checks under way
-// count as failures until they end, so concurrent guesses can't all pass the lock before any is recorded.
+// account, as wrong passwords are: maxFailures within lockWindow from one network lock its second factor there, and
+// emailFailures within emailWindow from anywhere lock it for every browser but its known devices, so whoever has the
+// password can't lock the owner out. Checks under way count as failures until they end, so concurrent guesses can't
+// all pass the lock before any is recorded.
 func (s *Service) verify(ctx context.Context, u domain.User, p Proof) (string, error) {
 	busy := s.startVerify(u.ID)
 	defer s.endVerify(u.ID)
-	if err := s.lock(ctx, domain.AuditMFAFailed, u.Email, "", maxFailures-busy, lockWindow); errors.Is(err, ErrLocked) {
+	net := domain.NetOf(domain.ClientFrom(ctx).IP)
+	err := s.lock(ctx, domain.AuditMFAFailed, u.Email, net, maxFailures-busy, lockWindow)
+	if err == nil && !s.knownDevice(p.Device, u.ID) {
+		err = s.lock(ctx, domain.AuditMFAFailed, u.Email, "", emailFailures-busy, emailWindow)
+	}
+	if errors.Is(err, ErrLocked) {
 		return "", ErrMFALocked
 	} else if err != nil {
 		return "", err

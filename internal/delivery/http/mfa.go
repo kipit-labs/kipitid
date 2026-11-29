@@ -18,6 +18,7 @@ type passkeyAnswer struct {
 func (a *API) finishSignIn(w http.ResponseWriter, r *http.Request) {
 	var p auth.Proof
 	a.limited(w, r, &p, func() (domain.User, string, error) {
+		p.Device = a.cookie(r, deviceCookie)
 		return a.auth.FinishSignIn(r.Context(), a.cookie(r, mfaCookie), p)
 	}, http.StatusOK)
 }
@@ -64,7 +65,10 @@ func (a *API) mfaState(w http.ResponseWriter, r *http.Request) {
 func (a *API) stepUp(w http.ResponseWriter, r *http.Request) {
 	var p auth.Proof
 	c := current(r)
-	if a.checked(w, r, &p, func() error { return a.auth.StepUp(r.Context(), c.user, c.session, p) }) {
+	if a.checked(w, r, &p, func() error {
+		p.Device = a.cookie(r, deviceCookie)
+		return a.auth.StepUp(r.Context(), c.user, c.session, p)
+	}) {
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
