@@ -77,13 +77,7 @@ func serve() error {
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{
-		Addr:              cfg.Addr,
-		Handler:           handler,
-		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       2 * time.Minute,
-		BaseContext:       func(net.Listener) context.Context { return ctx },
-	}
+	srv := newServer(ctx, cfg, handler)
 
 	errc := make(chan error, 1)
 	go func() {
@@ -104,6 +98,19 @@ func serve() error {
 	return err
 }
 
+// newServer serves handler with a deadline on every phase of a request, so slow clients can't hold connections.
+func newServer(ctx context.Context, cfg config.Config, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      time.Minute,
+		IdleTimeout:       2 * time.Minute,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
+	}
+}
+
 // wire builds kipitid on an open store: the use cases, the API and the web app behind the real-IP and
 // security-header middleware, and the auth service to Wait for at shutdown. mailer is nil when email is off.
 func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domain.Mailer, log *slog.Logger) (http.Handler, *auth.Service, error) {
@@ -115,5 +122,5 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 	mux := http.NewServeMux()
 	mux.Handle("/api/", httpdelivery.New(authSvc, cfg, log))
 	mux.Handle("/", app.Handler())
-	return httpdelivery.RealIP(cfg.RealIPHeader, cfg.TrustedProxies)(httpdelivery.SecureHeaders(mux, cfg.CookieSecure)), authSvc, nil
+	return httpdelivery.RealIP(cfg.RealIPHeader, cfg.TrustedProxies, log)(httpdelivery.SecureHeaders(mux, cfg.CookieSecure)), authSvc, nil
 }

@@ -48,12 +48,19 @@ The image is `ghcr.io/kipit-labs/kipitid`, distroless, running as a non-root use
 | `KIPITID_SETUP_TOKEN` | random, logged | the token that creates the first admin |
 | `KIPITID_REGISTRATION_ENABLED` | `false` | `true` lets anyone sign up; off, only invites let people in |
 | `KIPITID_COOKIE_SECURE` | `false` | `true` behind HTTPS: Secure session cookie and HSTS |
-| `KIPITID_REAL_IP_HEADER` | | the header a reverse proxy puts the client IP in (`X-Forwarded-For`, `CF-Connecting-IP`…) |
+| `KIPITID_REAL_IP_HEADER` | | the header a reverse proxy puts the client IP in; `X-Forwarded-For` recommended (see below) |
 | `KIPITID_TRUSTED_PROXIES` | | IPs or CIDRs allowed to set that header, comma separated; required with it |
 | `KIPITID_SMTP_HOST` | | the mail server; empty turns email off and admins copy the links by hand |
 | `KIPITID_SMTP_PORT` | `587` | 465 is implicit TLS, others upgrade with STARTTLS when offered |
 | `KIPITID_SMTP_USERNAME`, `KIPITID_SMTP_PASSWORD` | | sent only over TLS |
 | `KIPITID_SMTP_FROM` | | the sender, e.g. `kipitid <id@example.com>`; required with a host |
+
+Behind a reverse proxy, set `KIPITID_REAL_IP_HEADER` and `KIPITID_TRUSTED_PROXIES` to the proxy's own addresses
+(the narrowest range that holds them): without them every client counts as the proxy's IP in the sign-in limits,
+sessions and audit log, and kipitid warns in its logs. Prefer `X-Forwarded-For`: kipitid takes its rightmost address
+that isn't a trusted proxy, which a client can't forge. A single-value header (`X-Real-IP`, `CF-Connecting-IP`) is
+read as is, so the proxy must overwrite it, never pass on the client's. A trusted range wider than a /8 is warned
+about at start.
 
 ### API
 
