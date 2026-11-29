@@ -95,6 +95,10 @@ about at start.
 - **Passkeys (WebAuthn):** several per account, each named; adding or removing one takes the password. The device
   must check who holds it (user verification), so a passkey signs in alone (discoverable, no email typed) and also
   passes as the second step.
+- **Changing the second factors** (adding, renaming or removing one, turning the app off with the password) takes,
+  once the account has one, a second factor passed within the last 15 minutes too (`step_up_required`, then
+  `POST /api/me/mfa`), so a stolen session and password can't swap one in. The first factor added signs out the other
+  sessions, as a new password does; it counts as passed in this session.
 - **Second step:** a right password on an account with a second factor answers `202 {mfa: ["totp"|"passkey"]}` and
   no session; the sign-in waits 5 minutes for the second factor, in an HttpOnly `kipitid_mfa` cookie (so it is bound
   to that browser). Wrong codes count against the network like wrong passwords, and 5 in 15 minutes lock the second
@@ -135,7 +139,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `DELETE /api/me/sessions` | signed in | 204: signs out every other session |
 | `DELETE /api/me/sessions/{id}` | signed in | 204: signs out one, not the current |
 | `GET /api/me/mfa` | signed in | `{totp, recoveryCodes, passkeys: [{id, name, synced, createdAt, lastUsedAt?}]}` (`recoveryCodes`: how many are left) |
-| `POST /api/me/mfa` | signed in | `{code}` or `{ceremony, credential}` → 204: the step-up admin actions need |
+| `POST /api/me/mfa` | signed in | `{code}` or `{ceremony, credential}` → 204: the step-up admin actions and factor changes need |
 | `POST /api/me/mfa/options` | signed in | `{}` → `{ceremony, options}` for the step-up |
 | `POST /api/me/totp` | signed in | `{password}` → `{secret, uri}`: the app's key and its `otpauth://` URI, for 10 minutes |
 | `PUT /api/me/totp` | signed in | `{code}` → `{recoveryCodes}`, shown once |

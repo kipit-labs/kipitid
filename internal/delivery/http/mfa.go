@@ -81,7 +81,8 @@ func (a *API) beginTOTP(w http.ResponseWriter, r *http.Request) {
 	var b passwordBody
 	var setup auth.TOTPSetup
 	if a.checked(w, r, &b, func() (err error) {
-		setup, err = a.auth.BeginTOTP(r.Context(), user(r), b.Password)
+		c := current(r)
+		setup, err = a.auth.BeginTOTP(r.Context(), c.user, c.session, b.Password)
 		return err
 	}) {
 		writeJSON(w, http.StatusOK, setup)
@@ -107,19 +108,21 @@ func (a *API) disableTOTP(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 		Code     string `json:"code"`
 	}
-	if a.checked(w, r, &b, func() error { return a.auth.DisableTOTP(r.Context(), user(r), b.Password, b.Code) }) {
+	c := current(r)
+	if a.checked(w, r, &b, func() error { return a.auth.DisableTOTP(r.Context(), c.user, c.session, b.Password, b.Code) }) {
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
 func (a *API) passkeyOptions(w http.ResponseWriter, r *http.Request) {
 	var b passwordBody
-	var c auth.Ceremony
+	var cer auth.Ceremony
+	c := current(r)
 	if a.checked(w, r, &b, func() (err error) {
-		c, err = a.auth.PasskeyOptions(r.Context(), user(r), b.Password)
+		cer, err = a.auth.PasskeyOptions(r.Context(), c.user, c.session, b.Password)
 		return err
 	}) {
-		writeJSON(w, http.StatusOK, c)
+		writeJSON(w, http.StatusOK, cer)
 	}
 }
 
@@ -141,13 +144,17 @@ func (a *API) renamePasskey(w http.ResponseWriter, r *http.Request) {
 		Name string `json:"name"`
 	}
 	if decode(w, r, &b) {
-		noContent(a, w, a.auth.RenamePasskey(r.Context(), user(r), r.PathValue("id"), b.Name))
+		c := current(r)
+		noContent(a, w, a.auth.RenamePasskey(r.Context(), c.user, c.session, r.PathValue("id"), b.Name))
 	}
 }
 
 func (a *API) deletePasskey(w http.ResponseWriter, r *http.Request) {
 	var b passwordBody
-	if a.checked(w, r, &b, func() error { return a.auth.DeletePasskey(r.Context(), user(r), r.PathValue("id"), b.Password) }) {
+	c := current(r)
+	if a.checked(w, r, &b, func() error {
+		return a.auth.DeletePasskey(r.Context(), c.user, c.session, r.PathValue("id"), b.Password)
+	}) {
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

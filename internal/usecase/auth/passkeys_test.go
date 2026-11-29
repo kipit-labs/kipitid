@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
@@ -16,7 +17,7 @@ func (e *env) addPasskey(t *testing.T, token, id, name string) domain.Passkey {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := e.svc.PasskeyOptions(ctx, u, pw)
+	c, err := e.svc.PasskeyOptions(ctx, u, sess, pw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,10 +32,10 @@ func TestPasskeys(t *testing.T) {
 	e := newEnv(t, false, Options{Passkeys: &fakeWebAuthn{}})
 	admin := e.admin(t)
 	ana, token := e.member(t, admin, "ana@b.c", "Ana")
-	_, err := e.svc.PasskeyOptions(ctx, ana, "wrong password")
+	_, err := e.svc.PasskeyOptions(ctx, ana, domain.Session{}, "wrong password")
 	is(t, "wrong password", err, ErrWrongPassword)
 	_, sess, _ := e.svc.Authenticate(ctx, token)
-	c, _ := e.svc.PasskeyOptions(ctx, ana, pw)
+	c, _ := e.svc.PasskeyOptions(ctx, ana, sess, pw)
 	for name, bad := range map[string]struct {
 		ceremony, name string
 		answer         []byte
@@ -59,22 +60,22 @@ func TestPasskeys(t *testing.T) {
 	if u, sess, _ := e.svc.Authenticate(ctx, token); !u.MFA || sess.MFAAt == nil || !slices.Equal(sess.AMR, []string{"pwd", "hwk", "mfa"}) {
 		t.Errorf("after adding it: %+v %+v", u, sess)
 	}
-	c, _ = e.svc.PasskeyOptions(ctx, ana, pw)
+	c, _ = e.svc.PasskeyOptions(ctx, ana, sess, pw)
 	_, err = e.svc.AddPasskey(ctx, ana, sess, c.ID, "Again", answer(c.Options, "k1", ana.ID))
 	is(t, "registered twice", err, ErrPasskeyExists)
 
-	is(t, "rename, no name", e.svc.RenamePasskey(ctx, ana, p.ID, ""), ErrPasskeyName)
-	if err := e.svc.RenamePasskey(ctx, ana, p.ID, "Pixel"); err != nil {
+	is(t, "rename, no name", e.svc.RenamePasskey(ctx, ana, sess, p.ID, ""), ErrPasskeyName)
+	if err := e.svc.RenamePasskey(ctx, ana, sess, p.ID, "Pixel"); err != nil {
 		t.Fatal(err)
 	}
 	bo, _ := e.member(t, admin, "bo@b.c", "Bo")
-	is(t, "another's", e.svc.RenamePasskey(ctx, bo, p.ID, "Mine"), domain.ErrNotFound)
+	is(t, "another's", e.svc.RenamePasskey(ctx, bo, domain.Session{}, p.ID, "Mine"), domain.ErrNotFound)
 	if st, _ := e.svc.MFAState(ctx, ana); len(st.Passkeys) != 1 || st.Passkeys[0].Name != "Pixel" || st.TOTP {
 		t.Errorf("state = %+v", st)
 	}
-	is(t, "delete, wrong password", e.svc.DeletePasskey(ctx, ana, p.ID, "nope"), ErrWrongPassword)
-	is(t, "delete another's", e.svc.DeletePasskey(ctx, bo, p.ID, pw), domain.ErrNotFound)
-	if err := e.svc.DeletePasskey(ctx, ana, p.ID, pw); err != nil {
+	is(t, "delete, wrong password", e.svc.DeletePasskey(ctx, ana, sess, p.ID, "nope"), ErrWrongPassword)
+	is(t, "delete another's", e.svc.DeletePasskey(ctx, bo, domain.Session{}, p.ID, pw), domain.ErrNotFound)
+	if err := e.svc.DeletePasskey(ctx, ana, sess, p.ID, pw); err != nil {
 		t.Fatal(err)
 	}
 	if !hasKind(e.repos.audit, domain.AuditPasskeyAdded, "Phone") || !hasKind(e.repos.audit, domain.AuditPasskeyRemoved, "Pixel") {
@@ -159,7 +160,7 @@ func TestPasskeySignIn(t *testing.T) {
 func TestPasskeysOff(t *testing.T) {
 	e := newEnv(t, false, Options{})
 	admin := e.admin(t)
-	_, err := e.svc.PasskeyOptions(ctx, admin, pw)
+	_, err := e.svc.PasskeyOptions(ctx, admin, domain.Session{}, pw)
 	is(t, "add", err, ErrPasskeysOff)
 	_, err = e.svc.SignInOptions()
 	is(t, "sign in", err, ErrPasskeysOff)
@@ -178,4 +179,49 @@ func TestPasskeysOff(t *testing.T) {
 	on.repos.fail["ListPasskeys"] = true
 	_, err = on.svc.StepUpOptions(ctx, admin)
 	is(t, "storage down", err, errStorage)
+}
+
+// Once the account has a second factor, changing its factors takes one passed within AdminMFAWindow: a stolen session
+// and password alone can't swap one in. The first factor signs out the other sessions, as a new password does.
+func TestFactorChangesNeedStepUp(t *testing.T) {
+	e := newEnv(t, false, Options{Passkeys: &fakeWebAuthn{}})
+	admin := e.admin(t)
+	_, token := e.member(t, admin, "ana@b.c", "Ana")
+	_, other, err := e.svc.Login(ctx, "ana@b.c", pw, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := e.addPasskey(t, token, "k1", "Phone")
+	if _, _, err := e.svc.Authenticate(ctx, other); err == nil {
+		t.Error("the first factor left the other sessions signed in")
+	}
+	_, sess, _ := e.svc.Authenticate(ctx, token)
+	at := *sess.MFAAt
+	e.clock.advance(time.Minute)
+	e.addPasskey(t, token, "k2", "Laptop")
+	if _, sess, _ := e.svc.Authenticate(ctx, token); !sess.MFAAt.Equal(at) {
+		t.Errorf("a second passkey passed the second factor: %v", sess.MFAAt)
+	}
+
+	e.clock.advance(AdminMFAWindow)
+	ana, sess, _ := e.svc.Authenticate(ctx, token)
+	_, err = e.svc.BeginTOTP(ctx, ana, sess, pw)
+	is(t, "add an app", err, ErrStepUpRequired)
+	_, err = e.svc.PasskeyOptions(ctx, ana, sess, pw)
+	is(t, "add a passkey", err, ErrStepUpRequired)
+	is(t, "rename", e.svc.RenamePasskey(ctx, ana, sess, p.ID, "Mine"), ErrStepUpRequired)
+	is(t, "delete", e.svc.DeletePasskey(ctx, ana, sess, p.ID, pw), ErrStepUpRequired)
+
+	c, _ := e.svc.StepUpOptions(ctx, ana)
+	if err := e.svc.StepUp(ctx, ana, sess, Proof{Ceremony: c.ID, Credential: answer(c.Options, "k1", ana.ID)}); err != nil {
+		t.Fatal(err)
+	}
+	_, sess, _ = e.svc.Authenticate(ctx, token)
+	if err := e.svc.RenamePasskey(ctx, ana, sess, p.ID, "Pixel"); err != nil {
+		t.Error(err)
+	}
+	is(t, "delete, wrong password", e.svc.DeletePasskey(ctx, ana, sess, p.ID, "nope"), ErrWrongPassword)
+	if err := e.svc.DeletePasskey(ctx, ana, sess, p.ID, pw); err != nil {
+		t.Error(err)
+	}
 }

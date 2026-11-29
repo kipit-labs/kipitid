@@ -26,7 +26,7 @@ func newMFAUsers(t *testing.T) mfaUsers {
 	bo, _ := e.member(t, admin, "bo@b.c", "Bo")
 	e.addPasskey(t, token, "k1", "Phone")
 	ana, sess, _ := e.svc.Authenticate(ctx, token)
-	setup, _ := e.svc.BeginTOTP(ctx, ana, pw)
+	setup, _ := e.svc.BeginTOTP(ctx, ana, sess, pw)
 	codes, err := e.svc.EnableTOTP(ctx, ana, sess, TOTPCode(setup.Secret, e.clock.now()))
 	if err != nil {
 		t.Fatal(err)
@@ -46,7 +46,7 @@ func TestMFAStorageFailures(t *testing.T) {
 		return err
 	}
 	register := func(_ *testing.T, m mfaUsers) func() error {
-		c, _ := m.e.svc.PasskeyOptions(ctx, m.ana, pw)
+		c, _ := m.e.svc.PasskeyOptions(ctx, m.ana, m.sess, pw)
 		return func() error {
 			_, err := m.e.svc.AddPasskey(ctx, m.ana, m.sess, c.ID, "Key", answer(c.Options, "k2", m.ana.ID))
 			return err
@@ -82,17 +82,17 @@ func TestMFAStorageFailures(t *testing.T) {
 			return func() error { _, err := m.e.svc.MFAState(ctx, m.ana); return err }
 		}},
 		{"first code's step", "UseTOTPStep", func(_ *testing.T, m mfaUsers) func() error {
-			setup, _ := m.e.svc.BeginTOTP(ctx, m.bo, pw)
+			setup, _ := m.e.svc.BeginTOTP(ctx, m.bo, domain.Session{}, pw)
 			return func() error {
 				_, err := m.e.svc.EnableTOTP(ctx, m.bo, domain.Session{}, TOTPCode(setup.Secret, m.e.clock.now()))
 				return err
 			}
 		}},
 		{"turning the app off", "SetTOTP", func(_ *testing.T, m mfaUsers) func() error {
-			return func() error { return m.e.svc.DisableTOTP(ctx, m.ana, pw, "") }
+			return func() error { return m.e.svc.DisableTOTP(ctx, m.ana, m.sess, pw, "") }
 		}},
 		{"passkeys for the options", "ListPasskeys", func(_ *testing.T, m mfaUsers) func() error {
-			return func() error { _, err := m.e.svc.PasskeyOptions(ctx, m.ana, pw); return err }
+			return func() error { _, err := m.e.svc.PasskeyOptions(ctx, m.ana, m.sess, pw); return err }
 		}},
 		{"passkeys when adding", "ListPasskeys", register},
 		{"saving the passkey", "CreatePasskey", register},
@@ -151,7 +151,7 @@ func TestTOTPSecretSealed(t *testing.T) {
 	}
 
 	m.e.svc.opts.Secrets = nil
-	_, err = m.e.svc.BeginTOTP(ctx, m.bo, pw)
+	_, err = m.e.svc.BeginTOTP(ctx, m.bo, domain.Session{}, pw)
 	is(t, "no key", err, ErrTOTPNeedsKey)
 	_, _, err = m.e.svc.FinishSignIn(ctx, m.e.secondStep(t, "ana@b.c").Token, m.code())
 	is(t, "a code without the key", err, ErrWrongCode)

@@ -172,7 +172,10 @@ func TestJourneyPasskeys(t *testing.T) {
 	want(t, "step up with the passkey", laptop.do("POST", "/api/me/mfa", map[string]any{"ceremony": id, "credential": cred}, nil), http.StatusNoContent)
 	want(t, "after", laptop.do("GET", "/api/admin/users", nil, nil), http.StatusOK)
 
-	want(t, "remove", bo.do("DELETE", "/api/me/passkeys/"+pk.ID, map[string]string{"password": password}, nil), http.StatusNoContent)
+	// The password alone, long after the second factor, can't change the factors: a stolen session would swap one in.
+	want(t, "remove, long after", bo.do("DELETE", "/api/me/passkeys/"+pk.ID, map[string]string{"password": password}, nil),
+		http.StatusForbidden, "step_up_required")
+	want(t, "remove", laptop.do("DELETE", "/api/me/passkeys/"+pk.ID, map[string]string{"password": password}, nil), http.StatusNoContent)
 	id, cred = ceremony(t, app.client(t), "/api/auth/passkey/options", map[string]any{}, key.Get)
 	want(t, "a removed passkey", app.client(t).do("POST", "/api/auth/passkey", map[string]any{"ceremony": id, "credential": cred}, nil),
 		http.StatusBadRequest, "passkey_refused")
