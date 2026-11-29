@@ -76,7 +76,10 @@ Done (phase 1): zitadel's `op` serves the code flow with PKCE S256 required, `st
 minute), `iss` in the authorization response (RFC 9207); no implicit or hybrid flow, no refresh tokens (apps keep
 their own sessions). First-party clients get no consent screen. ID and access tokens (JWT) last 10 minutes, RS256.
 Standard scopes give standard claims; `groups` and the kipit-only `kipitid_unit` come with the `groups` and `kipit`
-scopes, so a non-kipit app can be a client with the standard ones. The client JSON takes new fields additively
+scopes, so a non-kipit app can be a client with the standard ones; an app sees `admin` and its own `<client>:…`
+groups only. A sign-in request is bound to the browser that started it (a cookie, hashed with the request), so its
+link is worthless elsewhere; `prompt=login`, `max_age` and `prompt=none` are honoured. Each address has a budget of
+sign-in requests and of refused token requests, and the waiting requests are capped. The client JSON takes new fields additively
 (unknown ones are refused, so each is added on purpose): a later `firstParty` flag (consent for the others), public
 clients, refresh tokens.
 
@@ -277,7 +280,8 @@ Decided (the avatar, language and registration points stay open):
 - **Signing out is everywhere.** An app's sign-out ends its session and sends the browser to kipitid's
   `end_session_endpoint` with its ID token as `id_token_hint`; kipitid ends its session (done) and, with the event log,
   writes `user.sessions_revoked` for that session's sign-ins, so every app drops them on the next pull or poke. Without
-  a hint naming the signed-in user nothing ends, so a link can't sign people out.
+  an ID token of a configured app naming the signed-in user nothing ends, so a link, or an API holding an access
+  token, can't sign people out; an expired one ends it only once the user confirms.
 - **Avatar storage:** kipitid's SQLite (small, resized) or S3 like kipitfit's pictures.
 - **Language and visibility:** a default on kipitid with a per-app override, or kipitid only.
 - **Registration:** may a world be open, or is it always invite-only?
@@ -293,9 +297,9 @@ Plan for:
 - **Unverified emails.** kipitid doesn't verify emails yet and says `email_verified: false`: apps must not link or
   trust accounts by email until it does (a verification step at invite or sign-up, later).
 - **OIDC conformance.** The OpenID Foundation suite hasn't run yet (needs a public test instance). Known gaps it would
-  flag: `prompt=none` and `prompt=login`, `max_age` and `ui_locales` are ignored (a signed-out browser always sees
-  the sign-in page; a signed-in one is never asked again); a replayed code doesn't revoke the tokens of its first
-  exchange (they last 10 minutes); no `form_post`.
+  flag: `ui_locales` is ignored; a replayed code doesn't revoke the tokens of its first exchange (they last 10
+  minutes); no `form_post`; access tokens are typed `JWT`, not RFC 9068's `at+jwt` (op signs every JWT so), so APIs
+  tell them from ID tokens by `client_id` and the missing `nonce`/`azp`.
 - **`amr`.** Every sign-in says `pwd`; the MFA part records methods on the session and `provider.Methods` returns
   them.
 - **The sign-in page resumes an app's request** only from the sign-in form: signing up or accepting an invite
