@@ -8,7 +8,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/http/cookiejar"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -52,7 +51,8 @@ func (a *fitApp) last(t *testing.T) kipitid.Identity {
 }
 
 // A member signs in to an app with the client module: sent to kipitid's sign-in page, back with their identity, an
-// admin of the app by kipitid's groups; signing out of the app signs them out of kipitid.
+// admin of the app by kipitid's groups once they passed a second factor (an admin signed in with a password alone is
+// a member there); signing out of the app signs them out of kipitid.
 func TestJourneyClient(t *testing.T) {
 	fit := &fitApp{}
 	var c *kipitid.Client
@@ -70,19 +70,25 @@ func TestJourneyClient(t *testing.T) {
 	})
 	c = kipitid.New(kipitid.Config{Issuer: issuer, ClientID: "fit", ClientSecret: appSecret, AppURL: appSrv.URL,
 		HTTPClient: &http.Client{Transport: app.transport()}}, fit)
-	admin := app.setUp(t)
+	admin := app.setUp(t) // with an authenticator app
 	app.join(t, admin, "ana@kipitid.test", "Ana")
+	bo := app.join(t, admin, "bo@kipitid.test", "Bo")
+	want(t, "make Bo admin", admin.do("PUT", "/api/admin/users/"+bo.me().ID+"/groups/admin", nil, nil), http.StatusNoContent)
 
-	// The browser reaches kipitid as http://kipitid.test and the app at its own address.
+	// A browser reaches kipitid as http://kipitid.test and the app at its own address.
 	kipitidAddr := strings.TrimPrefix(app.url, "http://")
-	jar, _ := cookiejar.New(nil)
-	b := &client{t: t, base: issuer, ua: "Mozilla/5.0 (X11; Linux x86_64) Firefox/131.0", http: &http.Client{Jar: jar,
-		Transport: &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+	browser := func() *client {
+		c := app.client(t)
+		c.base = issuer
+		c.http.Transport = &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 			if addr == "kipitid.test:80" {
 				addr = kipitidAddr
 			}
 			return (&net.Dialer{}).DialContext(ctx, network, addr)
-		}}}}
+		}}
+		return c
+	}
+	b := browser()
 
 	at := b.follow(appSrv.URL + kipitid.StartPath + "?next=/workouts")
 	id := at.Query().Get("authRequest")
@@ -99,16 +105,22 @@ func TestJourneyClient(t *testing.T) {
 		t.Errorf("identity = %+v", ana)
 	}
 
-	// Signed in already, straight back; kipitid's admin is the app's.
+	// Signed in already, straight back. kipitid's admin, signed in with a second factor, is the app's.
 	if at := b.follow(appSrv.URL + kipitid.StartPath); at.String() != appSrv.URL+"/" {
 		t.Fatalf("signed in again, landed on %s", at)
 	}
-	adminBrowser := &client{t: t, base: issuer, ua: b.ua, http: &http.Client{Transport: b.http.Transport}}
-	adminBrowser.http.Jar, _ = cookiejar.New(nil)
-	adminBrowser.signIn("admin@kipitid.test")
+	adminBrowser := browser()
+	adminBrowser.signIn("admin@kipitid.test") // password, then a recovery code
 	adminBrowser.follow(appSrv.URL + kipitid.StartPath)
 	if !fit.last(t).Admin {
-		t.Errorf("kipitid's admin isn't the app's: %+v", fit.last(t))
+		t.Errorf("kipitid's admin with a second factor isn't the app's: %+v", fit.last(t))
+	}
+	// An admin with a password alone is a member of the app.
+	boBrowser := browser()
+	boBrowser.signIn("bo@kipitid.test")
+	boBrowser.follow(appSrv.URL + kipitid.StartPath)
+	if id := fit.last(t); id.Email != "bo@kipitid.test" || id.Admin {
+		t.Errorf("an admin without a second factor: %+v", id)
 	}
 
 	// Signing out of the app ends Ana's kipitid session and comes back to the app; the admin stays signed in.
