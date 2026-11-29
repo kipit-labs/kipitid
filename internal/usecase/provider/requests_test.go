@@ -255,7 +255,7 @@ func TestCompleteRefused(t *testing.T) {
 // What an app learns follows the scopes: the standard ones alone give nothing kipit-specific.
 func TestClaims(t *testing.T) {
 	s, repos, _ := newService(t)
-	groups := []string{"admin", "trek:admin"}
+	groups := []string{"admin", "trek:admin"} // the app's own and kipitid's: not fit's, nor trekker's
 	for name, c := range map[string]struct {
 		scopes []string
 		want   Claims
@@ -268,30 +268,30 @@ func TestClaims(t *testing.T) {
 		"all": {[]string{"openid", "email", "profile", "groups", "kipit"}, Claims{Subject: "u1", Email: "ana@b.c", Name: "Ana",
 			Locale: "fr", Groups: groups, Unit: "lb"}},
 	} {
-		got, err := s.Claims(ctx, "u1", c.scopes)
+		got, err := s.Claims(ctx, "trek", "u1", c.scopes)
 		if err != nil || got.Subject != c.want.Subject || got.Email != c.want.Email || got.EmailVerified || got.Name != c.want.Name ||
 			got.Locale != c.want.Locale || got.Unit != c.want.Unit || !slices.Equal(got.Groups, c.want.Groups) {
 			t.Errorf("%s: claims = %+v, %v", name, got, err)
 		}
 	}
-	_, err := s.Claims(ctx, "nobody", []string{"openid"})
+	_, err := s.Claims(ctx, "trek", "nobody", []string{"openid"})
 	isErr(t, "deleted", err, ErrUserGone)
 	banned := time.Now()
 	u := repos.users["u1"]
 	u.BannedAt = &banned
 	repos.users["u1"] = u
-	_, err = s.Claims(ctx, "u1", []string{"openid"})
+	_, err = s.Claims(ctx, "trek", "u1", []string{"openid"})
 	isErr(t, "banned", err, ErrUserGone)
 }
 
-func TestAccessTokenScopes(t *testing.T) {
+func TestAccessTokenGrant(t *testing.T) {
 	s, _, c := newService(t)
-	id, exp := s.NewAccessToken([]string{"openid", "email"})
-	if got := AccessTokenScopes(id); !slices.Equal(got, []string{"openid", "email"}) || !exp.Equal(c.t.Add(TokenTTL)) {
-		t.Errorf("scopes = %v, expires %v", got, exp)
+	id, exp := s.NewAccessToken("trek", []string{"openid", "email"})
+	if client, got := AccessTokenGrant(id); client != "trek" || !slices.Equal(got, []string{"openid", "email"}) || !exp.Equal(c.t.Add(TokenTTL)) {
+		t.Errorf("client %q, scopes = %v, expires %v", client, got, exp)
 	}
-	if got := AccessTokenScopes("bare-id"); len(got) != 0 {
-		t.Errorf("scopes of a bare id = %v", got)
+	if client, got := AccessTokenGrant("bare-id"); client != "" || len(got) != 0 {
+		t.Errorf("grant of a bare id = %q %v", client, got)
 	}
 }
 
