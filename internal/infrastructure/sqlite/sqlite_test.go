@@ -297,6 +297,23 @@ func TestResets(t *testing.T) {
 	is(t, "deleted", err, domain.ErrNotFound)
 }
 
+// A new password clears the failures it answers, not the wrong codes: whoever has the password can't buy more guesses.
+func TestFailuresAfterNewPassword(t *testing.T) {
+	s := newStore(t)
+	t0 := time.Now().Add(-time.Hour)
+	for i, k := range []domain.AuditKind{domain.AuditMFAFailed, domain.AuditPasswordCheckFailed, domain.AuditPasswordReset,
+		domain.AuditPasswordChanged, domain.AuditMFAFailed, domain.AuditPasswordCheckFailed} {
+		if err := s.Record(ctx, domain.AuditEvent{Kind: k, Email: "a@b.c", At: t0.Add(time.Duration(i) * time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for kind, want := range map[domain.AuditKind]int{domain.AuditMFAFailed: 2, domain.AuditPasswordCheckFailed: 1} {
+		if n, err := s.Failures(ctx, kind, "a@b.c", "", t0.Add(-time.Minute)); err != nil || n != want {
+			t.Errorf("%s: %d, %v, want %d", kind, n, err, want)
+		}
+	}
+}
+
 func TestAudit(t *testing.T) {
 	s := newStore(t)
 	t0 := time.Now().Add(-time.Hour)

@@ -102,7 +102,7 @@ about at start.
 - **Second step:** a right password on an account with a second factor answers `202 {mfa: ["totp"|"passkey"]}` and
   no session; the sign-in waits 5 minutes for the second factor, in an HttpOnly `kipitid_mfa` cookie (so it is bound
   to that browser). Wrong codes count against the network like wrong passwords, and 5 in 15 minutes lock the second
-  step of that account (`mfa_locked`). Every enrolment, removal, use of a recovery code, failure and step-up is
+  step of that account (`mfa_locked`); a new password (changed or reset) doesn't clear them. Every enrolment, removal, use of a recovery code, failure and step-up is
   audited.
 - **Sessions remember how they signed in** (RFC 8176 `amr`): `pwd`, then `otp` (app or recovery code) or `hwk` / `swk`
   (a passkey kept on one device / synced), and `mfa` once a second factor passed, with the time it last did.
@@ -130,7 +130,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/auth/register` | anyone, when registration is on | `{email, name, password}` → the user, signed in |
 | `POST /api/auth/logout` | anyone | 204; drops a sign-in waiting for its second step too |
 | `POST /api/auth/password/forgot` | anyone, when email is on | `{email}` → 204, the same whether the account exists or not |
-| `POST /api/auth/password/reset` | anyone with a link | `{token, password}` → the user, signed in (or `202 {mfa}`), every other session signed out |
+| `POST /api/auth/password/reset` | anyone with a link | `{token, password}` → the user, signed in, every other session signed out; with a second factor `202 {mfa}`, and the new password is set (and the sessions signed out) once it passes |
 | `POST /api/invites/accept` | anyone with a link | `{token, name, password}` → the user, signed in |
 | `GET` / `PATCH /api/me` | signed in | the user; `{name?, language?, unit?, visibility?}` |
 | `DELETE /api/me` | signed in | `{password}` → 204; never the last admin |
