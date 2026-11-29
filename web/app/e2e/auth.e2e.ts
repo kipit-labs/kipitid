@@ -1,0 +1,52 @@
+import { expect, heading, PASSWORD, signIn, test } from "./fixtures";
+
+test("joins by invite, signs out and back in", async ({ page, account }) => {
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(heading(page, "Sign in")).toBeVisible();
+
+  await signIn(page, account.email, "not the password");
+  await expect(page.getByRole("alert")).toHaveText("Wrong email or password.");
+
+  await signIn(page, account.email, PASSWORD);
+  await expect(heading(page, "Account")).toBeVisible();
+  await expect(page.getByText(account.email)).toBeVisible();
+});
+
+test("signs up when registration is open", async ({ guest }) => {
+  const email = `e2e-${crypto.randomUUID()}@e2e.test`;
+  await guest.goto("/");
+  await guest.getByRole("link", { name: "Create one" }).click();
+  await expect(heading(guest, "Create your account")).toBeVisible();
+  await guest.getByLabel("Name").fill("Cy");
+  await guest.getByLabel("Email").fill(email);
+  await guest.getByLabel("Password").fill("short");
+  await guest.getByRole("button", { name: "Create account" }).click();
+  // The browser refuses a password under the minimum before the server sees it.
+  await expect(heading(guest, "Create your account")).toBeVisible();
+
+  await guest.getByLabel("Password").fill(PASSWORD);
+  await guest.getByRole("button", { name: "Create account" }).click();
+  await expect(heading(guest, "Account")).toBeVisible();
+  // Not an admin: no admin page.
+  await expect(guest.getByRole("link", { name: "Admin" })).toHaveCount(0);
+
+  const res = await guest.request.delete("/api/me", { data: { password: PASSWORD } });
+  expect(res.status()).toBe(204);
+});
+
+test("a used or wrong invite link is refused", async ({ guest }) => {
+  await guest.goto("/invite?token=nope");
+  await guest.getByLabel("Name").fill("Di");
+  await guest.getByLabel("Password").fill(PASSWORD);
+  await guest.getByRole("button", { name: "Create account" }).click();
+  await expect(guest.getByRole("alert")).toHaveText("This invite link is invalid, used or expired.");
+});
+
+test("without email, a forgotten password goes through an admin", async ({ guest }) => {
+  await guest.goto("/");
+  await guest.getByRole("link", { name: "Forgot your password?" }).click();
+  await expect(heading(guest, "Forgot your password?")).toBeVisible();
+  await expect(guest.getByText("This server sends no email: ask an admin")).toBeVisible();
+  await guest.getByRole("link", { name: "Back to sign in" }).click();
+  await expect(heading(guest, "Sign in")).toBeVisible();
+});

@@ -1,0 +1,81 @@
+import { expect, heading, PASSWORD, signIn, test } from "./fixtures";
+
+test("edits the profile, kept across reloads", async ({ page, account }) => {
+  const name = page.getByRole("textbox", { name: "Name" });
+  await expect(name).toHaveValue(account.name);
+  const saved = () => page.waitForResponse((r) => r.url().endsWith("/api/me") && r.request().method() === "PATCH" && r.ok());
+
+  let save = saved();
+  await name.fill(`${account.name} Q`);
+  await name.press("Enter");
+  await save;
+  account.name = `${account.name} Q`;
+
+  save = saved();
+  await page.getByRole("radio", { name: "lb" }).click();
+  await save;
+  save = saved();
+  await page.getByRole("radio", { name: "Only me" }).click();
+  await save;
+  await expect(page.getByText("Nobody else sees your posts.")).toBeVisible();
+
+  save = saved();
+  await page.getByRole("radio", { name: "Français" }).click();
+  await save;
+  await expect(heading(page, "Compte")).toBeVisible();
+
+  await page.reload();
+  await expect(heading(page, "Compte")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Nom" })).toHaveValue(account.name);
+  await expect(page.getByRole("radio", { name: "lb" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Moi seul" })).toBeChecked();
+
+  await page.getByRole("radio", { name: "English" }).click();
+  await expect(heading(page, "Account")).toBeVisible();
+});
+
+test("changes the password and signs in with the new one", async ({ page, account }) => {
+  await page.getByLabel("Current password").fill("not the password");
+  await page.getByLabel("New password").fill("a brand new password");
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Wrong password.");
+
+  await page.getByLabel("Current password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(page.getByText("Password changed.")).toBeVisible();
+  account.password = "a brand new password";
+
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await signIn(page, account.email, account.password);
+  await expect(heading(page, "Account")).toBeVisible();
+});
+
+test("lists the sessions and signs the others out", async ({ page, account, guest }) => {
+  await guest.goto("/");
+  await signIn(guest, account.email, PASSWORD);
+  await expect(heading(guest, "Account")).toBeVisible();
+
+  await page.reload();
+  const sessions = page.getByRole("list", { name: "Where you're signed in" });
+  await expect(sessions.getByRole("listitem")).toHaveCount(2);
+  await expect(sessions.getByRole("listitem").first()).toContainText("This device");
+  await expect(sessions.getByRole("listitem").nth(1)).toContainText("Active");
+
+  await page.getByRole("button", { name: "Sign out the others" }).click();
+  await expect(page.getByText("Your other sessions are signed out.")).toBeVisible();
+  await expect(sessions.getByRole("listitem")).toHaveCount(1);
+
+  await guest.reload();
+  await expect(heading(guest, "Sign in")).toBeVisible();
+});
+
+test("deletes the account", async ({ page, account }) => {
+  await page.getByRole("button", { name: "Delete my account" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete your account?" });
+  await dialog.getByLabel("Password").fill(PASSWORD);
+  await dialog.getByRole("button", { name: "Delete forever" }).click();
+  await expect(heading(page, "Sign in")).toBeVisible();
+
+  await signIn(page, account.email, PASSWORD);
+  await expect(page.getByRole("alert")).toHaveText("Wrong email or password.");
+});
