@@ -1,4 +1,4 @@
-import { expect, heading, navLink, PASSWORD, path, signIn, test, type Account } from "./fixtures";
+import { auditEntries, expect, heading, navLink, PASSWORD, path, signIn, test, type Account } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 /** Opens the admin's menu for someone and picks an action. */
@@ -46,7 +46,7 @@ test("invites someone, who joins; a pending invite can be revoked", async ({ adm
   await expect(admin.getByText(other)).toHaveCount(0);
 });
 
-test("bans someone with a reason, then lifts it; both are in the audit log", async ({ admin, member }) => {
+test("bans someone with a reason, then lifts it; both are in the audit log", async ({ admin, member, isMobile }) => {
   await navLink(admin, "Admin").click();
   await act(admin, member.account, "Ban");
   const dialog = admin.getByRole("dialog", { name: `Ban ${member.account.name}?` });
@@ -69,9 +69,10 @@ test("bans someone with a reason, then lifts it; both are in the audit log", asy
   await expect(heading(member.page, "Account")).toBeVisible();
 
   await navLink(admin, "Audit log").click();
-  const log = admin.getByRole("list", { name: "Audit log" });
-  await expect(log.getByRole("listitem").filter({ hasText: `Banned ${member.account.email}` })).toContainText("by admin@e2e.test");
-  await expect(log.getByRole("listitem").filter({ hasText: `Ban lifted ${member.account.email}` })).toBeVisible();
+  const entries = auditEntries(admin, isMobile).filter({ hasText: member.account.email });
+  await expect(entries.filter({ hasText: "Banned" })).toContainText("admin@e2e.test");
+  await expect(entries.filter({ hasText: "Spam in the comments" })).toContainText("Banned");
+  await expect(entries.filter({ hasText: "Ban lifted" })).toBeVisible();
 });
 
 test("makes someone admin, then not", async ({ admin, member }) => {

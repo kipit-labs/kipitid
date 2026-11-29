@@ -37,7 +37,7 @@ export function AdminLayout() {
   return (
     <>
       <PageTitle>{t("nav.admin")}</PageTitle>
-      <nav aria-label={t("admin.pages")} className="mb-4">
+      <nav aria-label={t("admin.pages")} className="mb-4 max-w-2xl">
         <ul className="flex w-full rounded-lg bg-muted p-[3px]">
           {pages.map((p) => (
             <li key={p.to} className="flex-1">

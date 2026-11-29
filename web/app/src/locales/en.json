@@ -10,7 +10,9 @@
     "admin": "Admin"
   },
   "time": {
-    "justNow": "just now"
+    "justNow": "just now",
+    "today": "Today",
+    "yesterday": "Yesterday"
   },
   "auth": {
     "name": "Name",
@@ -179,7 +181,7 @@
     "usersDescription": "Everyone with an account.",
     "invites": "Invites",
     "audit": "Audit log",
-    "auditDescription": "Sign-ins, failures, password changes, bans and admins, newest first.",
+    "auditDescription": "Every security event, newest first: sign-ins and failed ones, second factors, password changes, bans, admin actions, invites, providers and apps, each with its time, IP address and device.",
     "you": "You",
     "admin": "Admin",
     "banned": "Banned",
@@ -298,6 +300,65 @@
       "external_refused": "Provider sign-in refused",
       "provider_sign_in_off": "Sign-in through a provider turned off",
       "provider_sign_in_on": "Sign-in through a provider turned back on"
+    },
+    "methods": {
+      "pwd": "password",
+      "otp": "authenticator code",
+      "hwk": "passkey on a device",
+      "swk": "synced passkey",
+      "ext": "provider",
+      "reset": "reset link",
+      "passkey": "passkey",
+      "with": "with {{name}}"
+    },
+    "filters": "Filters",
+    "filtersCount_one": "Filters · {{count}}",
+    "filtersCount_other": "Filters · {{count}}",
+    "filtersDescription": "Only the events that match every filter show.",
+    "activeFilters": "Filters on",
+    "removeFilter": "Remove the filter {{filter}}",
+    "search": "Search",
+    "searchPlaceholder": "Search emails, IPs, devices, details",
+    "events": "All events",
+    "eventsCount_one": "{{count}} event type",
+    "eventsCount_other": "{{count}} event types",
+    "findEvent": "Find an event",
+    "noEvent": "No such event.",
+    "alarmingOnly": "Alarming only",
+    "account": "Account",
+    "anyAccount": "Any account",
+    "findAccount": "Name or email",
+    "noAccount": "No such account.",
+    "useEmail": "Use “{{email}}”",
+    "ip": "IP address",
+    "from": "From",
+    "to": "To",
+    "clear": "Clear filters",
+    "done": "Done",
+    "byActor": "by {{actor}}",
+    "byPrefix": "by",
+    "filterOn": "Show only {{value}}",
+    "nothingMatches": "Nothing matches these filters",
+    "nothingMatchesHint": "Try fewer filters, or other dates.",
+    "nothingYet": "Nothing logged yet.",
+    "columns": {
+      "time": "Time",
+      "event": "Event",
+      "account": "Account",
+      "by": "By",
+      "ip": "IP address",
+      "device": "Device",
+      "detail": "Detail"
+    },
+    "categories": {
+      "signIn": "Sign-ins",
+      "failure": "Failures",
+      "secondFactor": "Second factor",
+      "account": "Account changes",
+      "admin": "Admin actions",
+      "invite": "Invites",
+      "provider": "Providers",
+      "app": "Apps"
     }
   },
   "errors": {
