@@ -105,6 +105,13 @@ func TestExternalSignInRoutes(t *testing.T) {
 	if json.Unmarshal(w.Body.Bytes(), &ids) != nil || ids.Password || len(ids.Identities) != 1 || ids.Identities[0].Provider != "IdP" {
 		t.Fatalf("identities: %s", w.Body)
 	}
+	// No password: the session alone changes nothing, until Zoé confirms it's her at the provider.
+	want(t, "unlink unconfirmed", do(a, req{method: "DELETE", path: "/api/me/identities/" + ids.Identities[0].ID, body: `{"password":""}`, cookie: zoe}),
+		http.StatusForbidden, "confirm_required")
+	flow, back = start(t, a, "/api/me/confirm", `{"provider":"`+p.ID+`"}`, zoe)
+	if w := callback(a, back, flow, zoe); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/" {
+		t.Fatalf("confirmed: %d %v", w.Code, w.Header())
+	}
 	want(t, "the last way in", do(a, req{method: "DELETE", path: "/api/me/identities/" + ids.Identities[0].ID, body: `{"password":""}`, cookie: zoe}),
 		http.StatusConflict, "last_sign_in")
 	want(t, "the provider of an account", do(a, req{method: "DELETE", path: "/api/admin/providers/" + p.ID, cookie: admin}),

@@ -79,6 +79,7 @@ func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
 	mux.HandleFunc("POST /api/auth/external/{id}/start", a.startExternal)
 	mux.HandleFunc("POST /api/auth/external/{id}/invite", a.startExternalInvite)
 	mux.HandleFunc("GET "+auth.ExternalCallbackPath, a.externalCallback)
+	mux.HandleFunc("POST /api/me/confirm", a.confirm)
 	mux.HandleFunc("GET /api/me/identities", a.identities)
 	mux.HandleFunc("POST /api/me/identities", a.link)
 	mux.HandleFunc("DELETE /api/me/identities/{id}", a.unlink)

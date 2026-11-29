@@ -43,7 +43,8 @@ func TestLink(t *testing.T) {
 		t.Errorf("audit %+v", ev)
 	}
 	got, err := e.svc.Identities(ctx, bo)
-	if err != nil || !got.Password || len(got.Identities) != 1 || got.Identities[0].Provider != "Google" || got.Identities[0].Email != "bo@gmail.test" {
+	if err != nil || !got.Password || len(got.Identities) != 1 || got.Identities[0].Provider != "Google" || got.Identities[0].ProviderID != e.link.ID ||
+		got.Identities[0].Email != "bo@gmail.test" {
 		t.Fatalf("identities %+v, %v", got, err)
 	}
 	done, err = e.finish(t, e.start(t, e.link.ID, "/"))
@@ -86,13 +87,15 @@ func TestLinkStepUp(t *testing.T) {
 	is(t, "unlink too", e.svc.Unlink(ctx, ana, sess, "any", pw), ErrStepUpRequired)
 }
 
-// An account made by a provider has no password: its session alone links and unlinks, never its last way in.
+// An account made by a provider has no password: once it confirmed it's them there, it links and unlinks, never its
+// last way in.
 func TestPasswordlessIdentities(t *testing.T) {
 	e := newExtEnv(t)
-	e.fed.claims = domain.ExternalClaims{Subject: "zoe-sub", Email: "zoe@home.test", EmailVerified: true}
-	done, err := e.finish(t, e.start(t, e.make.ID, "/"))
-	sess := e.signedIn(t, done, err)
-	zoe := done.User
+	zoe, sess, token := e.zoe(t)
+	if err := e.confirm(t, zoe, sess, e.make, "zoe-sub"); err != nil {
+		t.Fatal(err)
+	}
+	_, sess = e.session(t, token)
 
 	got, _ := e.svc.Identities(ctx, zoe)
 	if got.Password || len(got.Identities) != 1 {
@@ -141,7 +144,7 @@ func TestUnlinkWithPassword(t *testing.T) {
 	if err := e.svc.RemoveProvider(ctx, e.admin, gone.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := e.svc.Identities(ctx, e.ana); got.Identities[0].Provider != "https://gone.test" {
+	if got, _ := e.svc.Identities(ctx, e.ana); got.Identities[0].Provider != "https://gone.test" || got.Identities[0].ProviderID != "" {
 		t.Errorf("identities %+v", got)
 	}
 }

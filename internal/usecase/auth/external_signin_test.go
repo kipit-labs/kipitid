@@ -54,7 +54,7 @@ type extEnv struct {
 // newExtEnv has two providers: a link-only one Ana has linked, and one that creates accounts at home.test.
 func newExtEnv(t *testing.T) *extEnv {
 	t.Helper()
-	e := &extEnv{env: newEnv(t, false, Options{})}
+	e := &extEnv{env: newEnv(t, false, Options{Passkeys: &fakeWebAuthn{}})}
 	e.admin = e.env.admin(t)
 	e.ana, e.anaToken = e.member(t, e.admin, "ana@b.c", "Ana")
 	e.link = e.provider(t, e.admin, ProviderInput{Name: "Google", Issuer: idp, ClientID: "kipitid", ClientSecret: "s3cret"})

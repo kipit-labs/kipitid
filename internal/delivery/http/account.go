@@ -118,7 +118,10 @@ func (a *API) deleteMe(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Password string `json:"password"`
 	}
-	if a.checked(w, r, &b, func() error { return a.auth.DeleteMe(r.Context(), user(r), b.Password) }) {
+	if a.checked(w, r, &b, func() error {
+		c := current(r)
+		return a.auth.DeleteMe(r.Context(), c.user, c.session, b.Password)
+	}) {
 		a.setSessionCookie(w, "", -1)
 		w.WriteHeader(http.StatusNoContent)
 	}

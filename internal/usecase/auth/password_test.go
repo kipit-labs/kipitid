@@ -221,11 +221,11 @@ func TestCurrentPasswordLock(t *testing.T) {
 		if i%2 == 0 {
 			is(t, "wrong", e.svc.ChangePassword(ctx, admin, here, "guess guess", "new password!"), ErrWrongPassword)
 		} else {
-			is(t, "wrong", e.svc.DeleteMe(ctx, admin, "guess guess"), ErrWrongPassword)
+			is(t, "wrong", e.svc.DeleteMe(ctx, admin, domain.Session{}, "guess guess"), ErrWrongPassword)
 		}
 	}
 	is(t, "change, locked", e.svc.ChangePassword(ctx, admin, here, pw, "new password!"), ErrLocked)
-	is(t, "delete, locked", e.svc.DeleteMe(ctx, admin, pw), ErrLocked)
+	is(t, "delete, locked", e.svc.DeleteMe(ctx, admin, domain.Session{}, pw), ErrLocked)
 	e.clock.advance(lockWindow)
 	if err := e.svc.ChangePassword(ctx, admin, here, pw, "new password!"); err != nil {
 		t.Errorf("after the window: %v", err)

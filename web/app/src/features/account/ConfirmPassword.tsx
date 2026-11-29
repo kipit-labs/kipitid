@@ -4,7 +4,10 @@ import { Button } from "@kipit-labs/kipitidy/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@kipit-labs/kipitidy/dialog";
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 
-/** A dialog's form asking for the password before a change to how the account signs in. */
+import { useHasPassword } from "@/lib/auth";
+
+/** A dialog's form asking for the password before a change to how the account signs in. An account without one
+ * confirms at a provider instead (the step-up card), so it gets no field. */
 export function ConfirmPassword({
   title,
   description,
@@ -28,6 +31,7 @@ export function ConfirmPassword({
 }) {
   const { t } = useTranslation();
   const [password, setPassword] = useState("");
+  const hasPassword = useHasPassword();
   return (
     <form
       className="contents"
@@ -41,17 +45,25 @@ export function ConfirmPassword({
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
       {children}
-      <FloatingInput
-        label={t("auth.password")}
-        type="password"
-        autoComplete="current-password"
-        required
-        autoFocus={!children}
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        aria-invalid={!!error || undefined}
-        description={error ?? undefined}
-      />
+      {hasPassword ? (
+        <FloatingInput
+          label={t("auth.password")}
+          type="password"
+          autoComplete="current-password"
+          required
+          autoFocus={!children}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          aria-invalid={!!error || undefined}
+          description={error ?? undefined}
+        />
+      ) : (
+        error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )
+      )}
       <DialogFooter>
         <Button type="submit" variant={destructive ? "destructive" : "default"} loading={pending}>
           {submit}

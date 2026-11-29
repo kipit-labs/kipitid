@@ -40,18 +40,18 @@ func TestDeleteMe(t *testing.T) {
 	e := newEnv(t, false, Options{})
 	admin := e.admin(t)
 	ana, token := e.member(t, admin, "ana@b.c", "Ana")
-	is(t, "wrong password", e.svc.DeleteMe(ctx, ana, "nope"), ErrWrongPassword)
-	if err := e.svc.DeleteMe(ctx, ana, pw); err != nil {
+	is(t, "wrong password", e.svc.DeleteMe(ctx, ana, domain.Session{}, "nope"), ErrWrongPassword)
+	if err := e.svc.DeleteMe(ctx, ana, domain.Session{}, pw); err != nil {
 		t.Fatal(err)
 	}
 	_, _, err := e.svc.Authenticate(ctx, token)
 	is(t, "signed out", err, ErrSignedOut)
 	bo, _ := e.member(t, admin, "bo@b.c", "Bo")
-	is(t, "only admin", e.svc.DeleteMe(ctx, admin, pw), ErrLastAdmin)
+	is(t, "only admin", e.svc.DeleteMe(ctx, admin, domain.Session{}, pw), ErrLastAdmin)
 	if err := e.svc.SetGroup(ctx, admin, bo.ID, domain.GroupAdmin, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.DeleteMe(ctx, admin, pw); err != nil {
+	if err := e.svc.DeleteMe(ctx, admin, domain.Session{}, pw); err != nil {
 		t.Fatalf("with another admin: %v", err)
 	}
 	if e.repos.audit[len(e.repos.audit)-1].Kind != domain.AuditAccountDeleted {
@@ -59,12 +59,12 @@ func TestDeleteMe(t *testing.T) {
 	}
 	// The last admin stays, even alone: with no account left, setup would open again to whoever comes first.
 	bo = e.repos.users[bo.ID]
-	is(t, "the last account", e.svc.DeleteMe(ctx, bo, pw), ErrLastAdmin)
+	is(t, "the last account", e.svc.DeleteMe(ctx, bo, domain.Session{}, pw), ErrLastAdmin)
 	if st, _ := e.svc.AuthState(ctx, ""); st.SetupRequired {
 		t.Error("setup open again")
 	}
 	e.repos.fail["DeleteUser"] = true
-	is(t, "storage", e.svc.DeleteMe(ctx, bo, pw), errStorage)
+	is(t, "storage", e.svc.DeleteMe(ctx, bo, domain.Session{}, pw), errStorage)
 }
 
 // Two admins acting at once, each on a view from before the other's change, still leave one admin: the store

@@ -85,9 +85,9 @@ func (s *Service) stale(sess domain.Session) bool {
 	return sess.MFAAt == nil || s.now().Sub(*sess.MFAAt) >= AdminMFAWindow
 }
 
-// changeFactors lets the session change the account's second factors with the password ("" for no check): once
-// the account has one, the session must also have passed it within AdminMFAWindow, so a stolen session and password
-// can't swap one in.
+// changeFactors lets the session change the account's second factors with the password (nil for no check; see
+// confirmIdentity): once the account has one, the session must also have passed it within AdminMFAWindow, so a stolen
+// session and password can't swap one in.
 func (s *Service) changeFactors(ctx context.Context, me domain.User, sess domain.Session, password *string) error {
 	if me.MFA && s.stale(sess) {
 		return ErrStepUpRequired
@@ -95,7 +95,20 @@ func (s *Service) changeFactors(ctx context.Context, me domain.User, sess domain
 	if password == nil {
 		return nil
 	}
-	return s.checkCurrentPassword(ctx, me, *password)
+	return s.confirmIdentity(ctx, me, sess, *password)
+}
+
+// confirmIdentity checks it's me before a change to how the account signs in: its password, or for an account
+// without one, a sign-in again at one of its providers in this session within ConfirmWindow (StartConfirm). The
+// session alone never does.
+func (s *Service) confirmIdentity(ctx context.Context, me domain.User, sess domain.Session, password string) error {
+	if me.PasswordHash != "" {
+		return s.checkCurrentPassword(ctx, me, password)
+	}
+	if sess.ConfirmedAt == nil || s.now().Sub(*sess.ConfirmedAt) >= ConfirmWindow {
+		return ErrConfirmRequired
+	}
+	return nil
 }
 
 // enrolled ends adding a second factor (amr method). The first one is passed by this session and signs out the

@@ -61,6 +61,8 @@ type Session struct {
 	// "mfa" once a second factor passed. MFAAt is when one last did, at sign-in or since (a step-up); nil for none.
 	AMR   []string   `json:"-"`
 	MFAAt *time.Time `json:"-"`
+	// ConfirmedAt is when its account, having no password, last signed in again at one of its providers in it.
+	ConfirmedAt *time.Time `json:"-"`
 }
 
 type Invite struct {
@@ -122,6 +124,8 @@ type SessionRepository interface {
 	DeleteExpiredSessions(ctx context.Context) error
 	// SetSessionMFA records that the session passed a second factor at at, and how it is signed in now.
 	SetSessionMFA(ctx context.Context, tokenHash string, amr []string, at time.Time) error
+	// SetSessionConfirmed records that the session's account confirmed it's them at at, by a provider.
+	SetSessionConfirmed(ctx context.Context, tokenHash string, at time.Time) error
 }
 
 // InviteRepository keeps the links to join.

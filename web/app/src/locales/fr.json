@@ -71,7 +71,8 @@
     "deleteAccount": "Supprimer mon compte",
     "deleteConfirmTitle": "Supprimer votre compte ?",
     "deleteConfirmDescription": "C'est définitif. Tapez votre mot de passe pour confirmer.",
-    "deleteForever": "Supprimer définitivement"
+    "deleteForever": "Supprimer définitivement",
+    "deleteConfirmProvider": "C'est irréversible. Confirmez d'abord que c'est vous chez l'un de vos fournisseurs."
   },
   "mfa": {
     "title": "Connexion en deux étapes",
@@ -169,7 +170,9 @@
     "unlinkOf": "Délier {{name}}",
     "unlinkTitle": "Délier {{name}} ?",
     "unlinkDescription": "Il ne vous connecte plus à ce compte.",
-    "unlinked": "{{name}} délié."
+    "unlinked": "{{name}} délié.",
+    "confirmWith": "Confirmer avec {{name}}",
+    "confirmDescription": "Votre compte n'a pas de mot de passe : reconnectez-vous chez l'un de vos fournisseurs pour confirmer que c'est vous."
   },
   "admin": {
     "pages": "Pages admin",
@@ -370,6 +373,8 @@
     "external_email_taken": "Un compte utilise déjà cet e-mail : connectez-vous-y et liez le fournisseur depuis votre compte.",
     "external_linked_elsewhere": "Cette connexion est déjà liée à un autre compte.",
     "external_not_fresh": "Le fournisseur n'a pas redemandé vos identifiants : reconnectez-vous chez lui.",
-    "last_sign_in": "C'est votre dernier moyen de connexion : ajoutez d'abord un mot de passe, une clé d'accès ou un autre fournisseur."
+    "last_sign_in": "C'est votre dernier moyen de connexion : ajoutez d'abord un mot de passe, une clé d'accès ou un autre fournisseur.",
+    "confirm_required": "Confirmez d'abord que c'est vous : reconnectez-vous chez l'un de vos fournisseurs.",
+    "external_not_yours": "Ce compte chez le fournisseur n'est pas celui lié au vôtre."
   }
 }

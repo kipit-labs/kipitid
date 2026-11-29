@@ -67,13 +67,15 @@ type sessionRow struct {
 	LastUsedAt time.Time
 	ExpiresAt  time.Time
 	// AMR is space-separated.
-	AMR   string `bun:"amr"`
-	MFAAt *time.Time
+	AMR         string `bun:"amr"`
+	MFAAt       *time.Time
+	ConfirmedAt *time.Time
 }
 
 func (r sessionRow) domain() domain.Session {
 	return domain.Session{ID: r.ID, TokenHash: r.TokenHash, UserID: r.UserID, UserAgent: r.UserAgent, IP: r.IP,
-		CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, ExpiresAt: r.ExpiresAt, AMR: strings.Fields(r.AMR), MFAAt: r.MFAAt}
+		CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, ExpiresAt: r.ExpiresAt, AMR: strings.Fields(r.AMR), MFAAt: r.MFAAt,
+		ConfirmedAt: r.ConfirmedAt}
 }
 
 type inviteRow struct {

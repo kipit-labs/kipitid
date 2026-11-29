@@ -71,7 +71,8 @@
     "deleteAccount": "Delete my account",
     "deleteConfirmTitle": "Delete your account?",
     "deleteConfirmDescription": "This can't be undone. Type your password to confirm.",
-    "deleteForever": "Delete forever"
+    "deleteForever": "Delete forever",
+    "deleteConfirmProvider": "This can't be undone. Confirm it's you at one of your providers first."
   },
   "mfa": {
     "title": "Two-step sign-in",
@@ -168,7 +169,9 @@
     "unlinkOf": "Unlink {{name}}",
     "unlinkTitle": "Unlink {{name}}?",
     "unlinkDescription": "It no longer signs you in to this account.",
-    "unlinked": "{{name}} unlinked."
+    "unlinked": "{{name}} unlinked.",
+    "confirmWith": "Confirm with {{name}}",
+    "confirmDescription": "Your account has no password: sign in again at one of your providers to confirm it's you."
   },
   "admin": {
     "pages": "Admin pages",
@@ -369,6 +372,8 @@
     "external_email_taken": "An account already uses this email: sign in to it and link the provider from your account page.",
     "external_linked_elsewhere": "This sign-in is already linked to another account.",
     "external_not_fresh": "The provider didn't ask for your credentials again: sign in there again.",
-    "last_sign_in": "It's your last way to sign in: add a password, a passkey or another provider first."
+    "last_sign_in": "It's your last way to sign in: add a password, a passkey or another provider first.",
+    "confirm_required": "Confirm it's you first: sign in again at one of your providers.",
+    "external_not_yours": "That account at the provider isn't the one linked to yours."
   }
 }

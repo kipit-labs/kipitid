@@ -55,10 +55,10 @@ func (p Profile) Apply(me domain.User) (domain.User, error) {
 	return me, nil
 }
 
-// DeleteMe deletes me's account once me gives the password. The last admin can't go: the others would have no one to
+// DeleteMe deletes me's account once me confirms it's them (confirmIdentity). The last admin can't go: the others would have no one to
 // invite people or make admins, and with no account left setup would open again to whoever comes first.
-func (s *Service) DeleteMe(ctx context.Context, me domain.User, password string) error {
-	if err := s.checkCurrentPassword(ctx, me, password); err != nil {
+func (s *Service) DeleteMe(ctx context.Context, me domain.User, sess domain.Session, password string) error {
+	if err := s.confirmIdentity(ctx, me, sess, password); err != nil {
 		return err
 	}
 	if err := s.repos.DeleteUser(ctx, me.ID); errors.Is(err, domain.ErrConflict) {

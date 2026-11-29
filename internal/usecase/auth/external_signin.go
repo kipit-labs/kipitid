@@ -42,9 +42,10 @@ var (
 
 // What a flow is for.
 const (
-	extSignIn = "sign-in"
-	extLink   = "link"   // link the identity to the signed-in account
-	extInvite = "invite" // create the invited account, linked to the identity
+	extSignIn  = "sign-in"
+	extLink    = "link"    // link the identity to the signed-in account
+	extInvite  = "invite"  // create the invited account, linked to the identity
+	extConfirm = "confirm" // an account without a password confirms it's them (confirmIdentity)
 )
 
 // externalFlow is a sign-in at a provider between its two requests, kept by its state's hash: the browser that
@@ -125,19 +126,11 @@ func (s *Service) StartExternalInvite(ctx context.Context, providerID, token, na
 // StartLink starts linking an identity at a provider to the signed-in account, as changing a second factor does: with
 // the password when the account has one, and its second factor lately when it has one.
 func (s *Service) StartLink(ctx context.Context, me domain.User, sess domain.Session, providerID, password string) (ExternalStart, error) {
-	if err := s.changeFactors(ctx, me, sess, passwordOf(me, password)); err != nil {
+	if err := s.changeFactors(ctx, me, sess, &password); err != nil {
 		return ExternalStart{}, err
 	}
 	return s.startExternal(ctx, externalFlow{purpose: extLink, providerID: providerID, page: "/", userID: me.ID,
 		sessionHash: sess.TokenHash})
-}
-
-// passwordOf is the password to check for me: none for an account without one.
-func passwordOf(me domain.User, password string) *string {
-	if me.PasswordHash == "" {
-		return nil
-	}
-	return &password
 }
 
 func (s *Service) startExternal(ctx context.Context, f externalFlow) (ExternalStart, error) {
@@ -191,6 +184,8 @@ func (s *Service) FinishExternal(ctx context.Context, cookieState string, respon
 		done.User, err = s.link(ctx, p, f, c)
 	case f.purpose == extInvite:
 		done.User, done.Session, err = s.acceptExternalInvite(ctx, p, f, c)
+	case f.purpose == extConfirm:
+		done.User, err = s.confirm(ctx, p, f, c)
 	default:
 		done.User, done.Session, err = s.externalSignIn(ctx, p, c)
 	}
@@ -321,8 +316,8 @@ func (s *Service) externalSession(ctx context.Context, u domain.User, p domain.E
 	return u, token, nil
 }
 
-// link links the identity to the account that started the flow, still signed in.
-func (s *Service) link(ctx context.Context, p domain.ExternalProvider, f externalFlow, c domain.ExternalClaims) (domain.User, error) {
+// flowUser is the account that started f, still signed in in the session it started from.
+func (s *Service) flowUser(ctx context.Context, f externalFlow) (domain.User, error) {
 	sess, err := s.repos.GetSession(ctx, f.sessionHash)
 	if errors.Is(err, domain.ErrNotFound) || err == nil && sess.UserID != f.userID {
 		return domain.User{}, ErrExternalExpired
@@ -330,7 +325,12 @@ func (s *Service) link(ctx context.Context, p domain.ExternalProvider, f externa
 	if err != nil {
 		return domain.User{}, err
 	}
-	u, err := s.repos.GetUser(ctx, f.userID)
+	return s.repos.GetUser(ctx, f.userID)
+}
+
+// link links the identity to the account that started the flow, still signed in.
+func (s *Service) link(ctx context.Context, p domain.ExternalProvider, f externalFlow, c domain.ExternalClaims) (domain.User, error) {
+	u, err := s.flowUser(ctx, f)
 	if err != nil {
 		return domain.User{}, err
 	}

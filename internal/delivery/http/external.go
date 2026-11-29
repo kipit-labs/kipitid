@@ -75,6 +75,17 @@ func (a *API) link(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// confirm starts the signed-in account, which has no password, confirming it's them at one of its providers.
+func (a *API) confirm(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Provider string `json:"provider"`
+	}
+	c := current(r)
+	a.external(w, r, &b, func() (auth.ExternalStart, error) {
+		return a.auth.StartConfirm(r.Context(), c.user, c.session, b.Provider)
+	})
+}
+
 // externalCallback is where providers send the browser back. It answers with a redirect: on to the next page once
 // signed in or linked, back to the page the flow started from with ?external_error=<code> when it failed, or to
 // the second step.
