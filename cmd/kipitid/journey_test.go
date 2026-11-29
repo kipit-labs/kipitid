@@ -85,7 +85,7 @@ func newTestApp(t *testing.T, set func(*config.Config)) *testApp {
 	if cfg.SMTP != nil {
 		m = app.mail
 	}
-	h, svc, err := wire(ctx, cfg, st, m, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h, svc, err := wire(ctx, cfg, st, m, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

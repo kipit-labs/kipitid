@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -73,7 +75,11 @@ func serve() error {
 	if mailer == nil {
 		log.Info("email off: no KIPITID_SMTP_HOST, admins copy reset and invite links by hand")
 	}
-	handler, authSvc, err := wire(ctx, cfg, st, mailer, log)
+	key, err := deviceKey(filepath.Join(cfg.DataDir, "device.key"))
+	if err != nil {
+		return err
+	}
+	handler, authSvc, err := wire(ctx, cfg, st, mailer, key, log)
 	if err != nil {
 		return err
 	}
@@ -111,11 +117,24 @@ func newServer(ctx context.Context, cfg config.Config, handler http.Handler) *ht
 	}
 }
 
+// deviceKey reads the key that signs the known-device cookies from path, making it on first start, so a
+// restart doesn't forget the devices (and lock their owners out behind the per-email lock).
+func deviceKey(path string) ([]byte, error) {
+	key, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		key = make([]byte, 32)
+		_, _ = rand.Read(key)
+		err = os.WriteFile(path, key, 0o600)
+	}
+	return key, err
+}
+
 // wire builds kipitid on an open store: the use cases, the API and the web app behind the real-IP and
 // security-header middleware, and the auth service to Wait for at shutdown. mailer is nil when email is off.
-func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domain.Mailer, log *slog.Logger) (http.Handler, *auth.Service, error) {
-	authSvc := auth.NewService(st, security.NewBcryptHasher(0), mailer,
-		auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled}, log)
+func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domain.Mailer, deviceKey []byte, log *slog.Logger) (http.Handler, *auth.Service, error) {
+	authSvc := auth.NewService(st, security.NewBcryptHasher(0), mailer, auth.Options{
+		SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled, DeviceKey: deviceKey,
+	}, log)
 	if err := authSvc.InitAuth(ctx); err != nil {
 		return nil, nil, err
 	}

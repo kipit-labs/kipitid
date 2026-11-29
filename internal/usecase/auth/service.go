@@ -35,7 +35,7 @@ type Options struct {
 	AppURL string
 	// Registration lets anyone sign up once the admin exists, else only invites do.
 	Registration bool
-	// DeviceKey signs the device cookies (DeviceToken); a random one when empty, so devices are forgotten on restart.
+	// DeviceKey signs the device cookies (DeviceToken); a random one when empty, forgotten on restart.
 	DeviceKey []byte
 }
 
