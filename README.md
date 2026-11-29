@@ -152,23 +152,35 @@ The app's side (kipitrek, kipitfit): issuer `https://id.example.com`, client id 
 
 - **Flow:** `response_type=code` only, with PKCE `S256` (required), `state` and `nonce`; the secret goes as HTTP Basic or
   in the form. No implicit or hybrid flow, no `response_mode` but `query`. The authorization response carries `iss`
-  (RFC 9207). Codes work once, for a minute; a code tried with a wrong secret or verifier is spent.
+  (RFC 9207). Codes work once, for a minute; a code tried with a wrong secret or verifier is spent. `prompt=login` and
+  `max_age` are honoured (a signed-in user signs in again), and `prompt=none` answers `login_required` instead of
+  showing a page. Only `grant_type=authorization_code` is served.
 - **Sign-in:** a signed-out browser goes to kipitid's sign-in page, then back to the app; a signed-in one goes straight
   back. Apps are first-party: no consent screen. A banned user, or a session that ended, never completes a sign-in,
-  nor gets tokens for a code given before the ban.
+  nor gets tokens for a code given before the ban. A sign-in request belongs to the browser that started it (a
+  `kipitid_oidc` cookie, `__Host-` over HTTPS, lasting 30 minutes): another browser opening its link gets nothing.
 - **Tokens:** ID token and access token (a JWT) last 10 minutes, signed RS256. No refresh tokens: apps keep their own
-  sessions after signing someone in. The ID token holds the claims, so `userinfo` is optional.
-- **Signing out:** the app sends the browser to `end_session_endpoint` with `id_token_hint` (its ID token, expired is
-  fine) and a registered `post_logout_redirect_uri`; kipitid ends the browser's session, signing it out of kipitid. Without
-  a hint naming the signed-in user, nothing is signed out (a link can't sign people out).
-- **Audit:** refused token requests (`token_refused`), sign-outs from an app (`app_signed_out`), key rotations.
+  sessions after signing someone in. The ID token holds the claims, so `userinfo` is optional; it takes the access
+  token in the `Authorization` header (or the form), never in the URL. Both tokens are typed `JWT` (op can't set
+  RFC 9068's `at+jwt`): an API taking access tokens must check `aud` and `client_id`, and an app reading an ID token
+  checks `aud`, `azp` and `nonce`, which access tokens lack.
+- **Signing out:** the app sends the browser to `end_session_endpoint` with `id_token_hint` (its ID token) and a
+  registered `post_logout_redirect_uri`; kipitid ends the browser's session, signing it out of kipitid. Without a hint
+  that is an ID token of a configured app (its `azp`) naming the signed-in user, nothing is signed out: a link, or an
+  API holding an access token, can't sign people out. With an expired ID token, kipitid asks the user first
+  (`/sign-out`).
+- **Limits:** an address makes 60 sign-in requests per 10 minutes, and 30 refused token requests per 10 minutes (then
+  `429`); past 10,000 sign-in requests waiting, apps hear `temporarily_unavailable`. `state` and `nonce` take up to
+  512 bytes, bodies 64 KB.
+- **Audit:** refused token requests of configured apps (`token_refused`), sign-outs from an app (`app_signed_out`),
+  key rotations.
 
 | Claim | Scope | What |
 |---|---|---|
 | `sub` | `openid` | the user id: stable, never reused; key local users on it |
 | `email`, `email_verified` | `email` | `email_verified` is `false`: kipitid doesn't verify emails yet, so never link accounts by email |
 | `name`, `locale` | `profile` | `locale` is `en` or `fr`, absent until picked |
-| `groups` | `groups` | `admin` (admin everywhere), `<client>:admin` |
+| `groups` | `groups` | `admin` (admin everywhere) and the app's own `<client>:…` groups, never another app's |
 | `kipitid_unit` | `kipit` | `kg` or `lb` |
 | `amr`, `auth_time` | | how and when the user signed in (`pwd` for now) |
 
@@ -178,10 +190,10 @@ The standard scopes give only standard claims, so any OpenID Connect app can sig
 |---|---|
 | `GET /.well-known/openid-configuration` | discovery |
 | `GET`/`POST /oidc/authorize` | authorization endpoint |
-| `GET /oidc/login?id=` | where it sends the browser: completes the request when signed in, else the sign-in page (`/?authRequest=`) |
+| `GET /oidc/login?id=` | where it sends the browser: completes the request when signed in, else the sign-in page (`/?authRequest=`, with `&login=1` to sign in again) |
 | `POST /oidc/token` | token endpoint |
-| `GET`/`POST /oidc/userinfo` | userinfo, with the access token |
-| `GET`/`POST /oidc/end_session` | sign-out |
+| `GET`/`POST /oidc/userinfo` | userinfo, with the access token in the `Authorization` header |
+| `GET`/`POST /oidc/end_session` | sign-out; the web app's `/sign-out` posts it back with `confirm=1` |
 | `GET /oidc/keys` | JWKS |
 
 **Signing keys** are made on first start, stored in the database sealed with `KIPITID_SECRET_KEY` (so they are in
