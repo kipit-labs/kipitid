@@ -389,15 +389,17 @@ go puller.Run(ctx, func(err error) { log.Warn("kipitid sync", "err", err) })
   not, by `User.Subject`), `DeleteUser` (the user and their data, as the app's own account deletion), `RevokeSessions(ctx,
   subject, before)` (ends the sessions made before `before`: on `user.banned` and `user.sessions_revoked`, at the
   event's time, and in a snapshot for a banned user or one with `sessionsRevokedAt`), `UserID` (the app's id of a subject, which its `social.Repo` takes;
-  `social.ErrNotFound` for none), `Subjects` (every subject it has, so a snapshot deletes the ones kipitid no longer
-  has), `Cursor` / `SetCursor` (kept in the app's storage). Friendships are written through the app's `social.Repo`,
+  `social.ErrNotFound` for none), `Subjects` (every subject it has, so a snapshot deletes the ones kipitid names
+  deleted), `Cursor` / `SetCursor` (kept in the app's storage). Friendships are written through the app's `social.Repo`,
   so its feeds stay plain SQL joins; connected, the sync is the only writer of that table.
 - **`Run`** syncs at start, on each poke (`Poke` answers 202 at once) and every 5 minutes (`PullInterval`), until its
   context ends; a failed sync goes to the callback and is tried again on the next poke or tick. `Sync` is one pull,
   one at a time.
 - **A sync** takes a snapshot when the app has no cursor, when kipitid's `epoch` changed, or when kipitid answers
-  `410`, and applies its deletions too: users and friendships kipitid doesn't have are removed (friendships with
-  someone not from kipitid, waiting for the import, stay). Then it applies the changes after the cursor and saves it
+  `410`. It deletes the users the snapshot names in `deleted`, never one only missing from it (kipitid may be empty,
+  or restored from an old backup): that one is kept and signed out, and `Puller.Log` (`slog.Default()` unless set)
+  warns of it. Friendships between the snapshot's users that it doesn't hold are removed; those with someone not in
+  it, waiting for the import or missing, stay. Then it applies the changes after the cursor and saves it
   after each page, so a failure resumes from there; applying a change twice is harmless. Kinds it doesn't know are
   skipped.
 - **The writes**, as the acting user's subject: `AddFriend(ctx, from, to)` (a `social.Relation`), `AcceptFriend`,

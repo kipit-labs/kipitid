@@ -224,4 +224,12 @@ func TestJourneyClientSync(t *testing.T) {
 	// An account deleted on kipitid is deleted in the app.
 	want(t, "delete Bo", bo.do("DELETE", "/api/me", map[string]string{"password": password}, nil), http.StatusNoContent)
 	people.await(t, "Bo deleted", func() bool { _, ok := people.users[boID]; return !ok })
+	// The app that holds Bo from its snapshot learns it from its next snapshot too: kipitid names the deleted.
+	late.cursor = kipitid.Cursor{}
+	if err := c.Puller(late, late.repo).Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := late.users[boID]; ok || late.users[anaID].Subject == "" {
+		t.Errorf("after a snapshot: %+v", late.users)
+	}
 }
