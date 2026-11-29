@@ -1,0 +1,345 @@
+package client_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/kipit-labs/kipitid/client"
+	"github.com/kipit-labs/kipitid/social"
+	"github.com/kipit-labs/kipitid/social/socialtest"
+)
+
+// fakeKipitid serves discovery and the apps' API on a world the test changes: each change appends an event, as
+// kipitid's log does. Pages are two events, so the client turns them.
+type fakeKipitid struct {
+	URL string
+
+	mu          sync.Mutex
+	epoch       string
+	seq         int64
+	users       map[string]client.User
+	friendships map[[2]string]client.Friendship
+	events      []client.Event
+	// gone answers the next changes 410; status answers every API call with it; noChanges leaves the endpoint out
+	// of discovery.
+	gone      bool
+	status    int
+	noChanges bool
+	// flappy starts a new epoch on every changes request.
+	flappy bool
+	// writes are the bodies the app wrote, by route.
+	writes []string
+	calls  int
+}
+
+func newFakeKipitid(t *testing.T) *fakeKipitid {
+	k := &fakeKipitid{epoch: "e1", users: map[string]client.User{}, friendships: map[[2]string]client.Friendship{}}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
+		doc := map[string]any{"issuer": k.URL, "authorization_endpoint": k.URL + "/authorize", "token_endpoint": k.URL + "/token",
+			"jwks_uri": k.URL + "/keys", "id_token_signing_alg_values_supported": []string{"RS256"}}
+		if !k.noChanges {
+			doc["kipitid_changes_endpoint"] = k.URL + "/api/v1/changes"
+		}
+		_ = json.NewEncoder(w).Encode(doc)
+	})
+	mux.HandleFunc("/api/v1/", k.api)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	k.URL = srv.URL
+	return k
+}
+
+func (k *fakeKipitid) event(kind, subject, other string) {
+	k.seq++
+	k.events = append(k.events, client.Event{Seq: k.seq, Kind: kind, Subject: subject, Other: other})
+}
+
+func (k *fakeKipitid) setUser(u client.User) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.users[u.Subject] = u
+	k.event(client.EventUserUpserted, u.Subject, "")
+}
+
+func (k *fakeKipitid) deleteUser(subject string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	delete(k.users, subject)
+	k.event(client.EventUserDeleted, subject, "")
+}
+
+func (k *fakeKipitid) setFriendship(f client.Friendship) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	delete(k.friendships, [2]string{f.Addressee, f.Requester})
+	k.friendships[[2]string{f.Requester, f.Addressee}] = f
+	k.event(client.EventFriendshipUpserted, f.Requester, f.Addressee)
+}
+
+func (k *fakeKipitid) deleteFriendship(a, b string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	delete(k.friendships, [2]string{a, b})
+	k.event(client.EventFriendshipDeleted, a, b)
+}
+
+func (k *fakeKipitid) raw(kind, subject string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.event(kind, subject, "")
+}
+
+// restore stands for kipitid restored from a backup: a new epoch, and the world changed without events.
+func (k *fakeKipitid) restore(change func()) {
+	k.mu.Lock()
+	k.epoch += "'"
+	k.mu.Unlock()
+	change()
+}
+
+func (k *fakeKipitid) api(w http.ResponseWriter, r *http.Request) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.calls++
+	if id, s, ok := r.BasicAuth(); !ok || id != clientID || s != secret {
+		writeErr(w, http.StatusUnauthorized, "invalid_client")
+		return
+	}
+	if k.status != 0 {
+		writeErr(w, k.status, "internal")
+		return
+	}
+	switch r.Method + " " + r.URL.Path {
+	case "GET /api/v1/snapshot":
+		snap := client.Snapshot{Epoch: k.epoch, Cursor: k.seq, Users: []client.User{}, Friendships: []client.Friendship{}}
+		for _, u := range k.users {
+			snap.Users = append(snap.Users, u)
+		}
+		for _, f := range k.friendships {
+			snap.Friendships = append(snap.Friendships, f)
+		}
+		_ = json.NewEncoder(w).Encode(snap)
+	case "GET /api/v1/changes":
+		if k.gone {
+			k.gone = false
+			writeErr(w, http.StatusGone, "cursor_gone")
+			return
+		}
+		if k.flappy {
+			k.epoch += "'"
+		}
+		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+		ch := client.Changes{Epoch: k.epoch, Cursor: after, Events: []client.Event{}}
+		for _, e := range k.events {
+			if e.Seq <= after {
+				continue
+			}
+			if len(ch.Events) == 2 {
+				ch.More = true
+				break
+			}
+			k.withRow(&e)
+			ch.Events, ch.Cursor = append(ch.Events, e), e.Seq
+		}
+		_ = json.NewEncoder(w).Encode(ch)
+	default:
+		var body json.RawMessage
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		k.writes = append(k.writes, r.Method+" "+r.URL.Path+" "+string(body))
+		k.answer(w, r)
+	}
+}
+
+// withRow adds the current row to e, as kipitid does.
+func (k *fakeKipitid) withRow(e *client.Event) {
+	if u, ok := k.users[e.Subject]; ok && e.Other == "" {
+		e.User = &u
+	}
+	if f, ok := k.friendships[[2]string{e.Subject, e.Other}]; ok {
+		e.Friendship = &f
+	}
+}
+
+// answer is what kipitid answers the writes of the tests.
+func (k *fakeKipitid) answer(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Path {
+	case "/api/v1/friendships":
+		if r.Method == http.MethodPost {
+			_ = json.NewEncoder(w).Encode(social.RelationReply{Relation: social.RelationOutgoing})
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	case "/api/v1/friendships/accept":
+		writeErr(w, http.StatusNotFound, "not_found")
+	case "/api/v1/users/self":
+		writeErr(w, http.StatusBadRequest, social.CodeSelfFriend)
+	case "/api/v1/users/banned":
+		writeErr(w, http.StatusForbidden, "user_banned")
+	case "/api/v1/users/taken":
+		writeErr(w, http.StatusConflict, "conflict")
+	case "/api/v1/import/friendships":
+		_ = json.NewEncoder(w).Encode(client.ImportReply{Merged: 2})
+	default:
+		_ = json.NewEncoder(w).Encode(client.User{Subject: strings.TrimPrefix(r.URL.Path, "/api/v1/users/"), Name: "Ana B"})
+	}
+}
+
+func writeErr(w http.ResponseWriter, status int, code string) {
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(client.APIError{Message: code + "!", Code: code})
+}
+
+// copyApp is an app's copy of kipitid's people: its own user ids, its sessions, its friendships in socialtest's
+// fake store.
+type copyApp struct {
+	mu       sync.Mutex
+	repo     social.Repo
+	add      func(id, name string, v social.Visibility)
+	users    map[string]client.User // by subject
+	revoked  []string
+	cursor   client.Cursor
+	cursors  int
+	failWith error
+	// set, when made, takes a value per cursor set.
+	set chan struct{}
+	// failOn names the method of the app or its repo that fails, with errBoom.
+	failOn string
+}
+
+var errBoom = errors.New("boom")
+
+func (a *copyApp) fails(method string) error {
+	if a.failOn == method {
+		return errBoom
+	}
+	return nil
+}
+
+// failRepo is socialtest's fake store failing on the app's failOn.
+type failRepo struct {
+	*socialtest.Fake
+	app *copyApp
+}
+
+func (r failRepo) GetFriendship(ctx context.Context, a, b string) (social.Friendship, error) {
+	if err := r.app.fails("GetFriendship"); err != nil {
+		return social.Friendship{}, err
+	}
+	return r.Fake.GetFriendship(ctx, a, b)
+}
+
+func (r failRepo) CreateFriendship(ctx context.Context, f social.Friendship) error {
+	if err := r.app.fails("CreateFriendship"); err != nil {
+		return err
+	}
+	return r.Fake.CreateFriendship(ctx, f)
+}
+
+func (r failRepo) AcceptFriendship(ctx context.Context, a, b string, at time.Time) error {
+	if err := r.app.fails("AcceptFriendship"); err != nil {
+		return err
+	}
+	return r.Fake.AcceptFriendship(ctx, a, b, at)
+}
+
+func (r failRepo) DeleteFriendship(ctx context.Context, a, b string) error {
+	if err := r.app.fails("DeleteFriendship"); err != nil {
+		return err
+	}
+	return r.Fake.DeleteFriendship(ctx, a, b)
+}
+
+func (r failRepo) ListConnections(ctx context.Context, id string) ([]social.Connection, error) {
+	if err := r.app.fails("ListConnections"); err != nil {
+		return nil, err
+	}
+	return r.Fake.ListConnections(ctx, id)
+}
+
+func (a *copyApp) UpsertUser(_ context.Context, u client.User) error {
+	if a.failWith != nil {
+		return a.failWith
+	}
+	if err := a.fails("UpsertUser"); err != nil {
+		return err
+	}
+	a.users[u.Subject] = u
+	a.add("app-"+u.Subject, u.Name, u.Visibility)
+	return nil
+}
+
+func (a *copyApp) DeleteUser(ctx context.Context, subject string) error {
+	if err := a.fails("DeleteUser"); err != nil {
+		return err
+	}
+	cs, _ := a.repo.ListConnections(ctx, "app-"+subject)
+	for _, c := range cs {
+		_ = a.repo.DeleteFriendship(ctx, "app-"+subject, c.Person.ID)
+	}
+	delete(a.users, subject)
+	return nil
+}
+
+func (a *copyApp) RevokeSessions(_ context.Context, subject string) error {
+	if err := a.fails("RevokeSessions"); err != nil {
+		return err
+	}
+	a.revoked = append(a.revoked, subject)
+	return nil
+}
+
+func (a *copyApp) UserID(_ context.Context, subject string) (string, error) {
+	if err := a.fails("UserID"); err != nil {
+		return "", err
+	}
+	if _, ok := a.users[subject]; !ok {
+		return "", social.ErrNotFound
+	}
+	return "app-" + subject, nil
+}
+
+func (a *copyApp) Subjects(context.Context) ([]string, error) {
+	if err := a.fails("Subjects"); err != nil {
+		return nil, err
+	}
+	var out []string
+	for s := range a.users {
+		out = append(out, s)
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+func (a *copyApp) Cursor(context.Context) (client.Cursor, error) { return a.cursor, a.fails("Cursor") }
+
+func (a *copyApp) SetCursor(_ context.Context, c client.Cursor) error {
+	if err := a.fails("SetCursor"); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.cursor = c
+	a.cursors++
+	if a.set != nil {
+		a.set <- struct{}{}
+	}
+	return nil
+}
+
+func (a *copyApp) setCursors() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.cursors
+}
+
+var t0 = time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC)
