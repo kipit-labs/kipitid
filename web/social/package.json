@@ -1,0 +1,69 @@
+{
+  "name": "@kipit-labs/social",
+  "version": "0.1.0",
+  "description": "kipit-labs friends, kudos and comments: React components and TanStack Query hooks on the shared /api/social routes.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kipit-labs/kipitid.git",
+    "directory": "web/social"
+  },
+  "type": "module",
+  "packageManager": "pnpm@10.34.5",
+  "files": [
+    "dist",
+    "social.css"
+  ],
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./social.css": "./social.css"
+  },
+  "scripts": {
+    "kipitidy": "rm -rf .kipitidy && mkdir .kipitidy && cd ${KIPITIDY:-../../../kipitidy} && cp -r package.json dist theme.css \"$OLDPWD/.kipitidy/\"",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src",
+    "test": "vitest run",
+    "types": "cd ../../social && go run github.com/gzuidhof/tygo@v0.2.21 --config ../web/social/tygo.yaml generate",
+    "types:check": "pnpm types && git diff --exit-code -- src/types.gen.ts",
+    "prepack": "pnpm build"
+  },
+  "devDependencies": {
+    "@kipit-labs/kipitidy": "file:.kipitidy",
+    "@tanstack/react-query": "^5.108.4",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.13",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "i18next": "^26.7.2",
+    "jsdom": "^31.0.1",
+    "oxlint": "^1.95.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-i18next": "^17.1.13",
+    "sonner": "^2.0.8",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "peerDependencies": {
+    "@kipit-labs/kipitidy": "^0.4.0",
+    "@tanstack/react-query": "^5.104.0",
+    "i18next": "^26.4.2",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-i18next": "^17.0.15",
+    "sonner": "^2.0.0"
+  },
+  "dependencies": {
+    "lucide-react": "^1.48.0"
+  }
+}
