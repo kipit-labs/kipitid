@@ -13,7 +13,9 @@ nothing else:
 - `web/social/`: `@kipit-labs/social`, the React UI on those routes; its JSON types are generated from `social` (tygo),
   so a changed JSON field means `pnpm types` there. Done when its `typecheck`, `lint`, `test`, `build` and
   `types:check` scripts pass.
-- `client/`: connecting an app to kipitid (later).
+- `client/`: connecting an app to kipitid: the sign-in handlers and sign-out URL (`client`), a fake provider for the
+  apps' tests (`clienttest`). go-oidc and `golang.org/x/oauth2` only (depguard); the root module `replace`s it with
+  `./client`, so `cmd/kipitid/journey_client_test.go` signs in to an app with it through the real `wire()`.
 
 ## Server rules
 - Clean architecture, dependencies point inward: `internal/domain` (entities, ports, errors) has no framework imports;
@@ -75,7 +77,7 @@ nothing else:
 
 ## Testing
 A change is done when `make cover`, `make e2e` and `make lint` pass, run, not assumed (they cover the server and the
-`social` module; `web/social` has its own scripts).
+`social` and `client` modules; `web/social` has its own scripts).
 
 Server, five layers, each one required for what it covers:
 
@@ -109,11 +111,12 @@ Social module:
   it in its own commit and say why in the PR.
 - Tests are deterministic: no sleeps, no real network; time comes from an injected clock; races are staged by
   wrapping the fake.
-- `COVERAGE_FLOOR` and `SOCIAL_COVERAGE_FLOOR` (Makefile) only go up: raise them when coverage does.
+- `COVERAGE_FLOOR`, `SOCIAL_COVERAGE_FLOOR` and `CLIENT_COVERAGE_FLOOR` (Makefile) only go up: raise them when
+  coverage does.
 - Frontend logic (formatting, parsing) gets vitest tests next to it.
 - A new e2e test runs repeated before it is trusted: `make e2e ARGS="--repeat-each 5"`; `retries: 0`.
 
 ## Commands
 `make dev-mail` / `make dev-api` / `make dev-web` / `make test` / `make cover` / `make lint` / `make e2e` (Playwright in
-its Docker image; `ARGS=` passes options) / `make build` / `make docker`. Each of test, cover and lint has a `-server`
-and a `-social` half. `go:embed` needs `web/app/dist`: `make ui-stub` makes a placeholder.
+its Docker image; `ARGS=` passes options) / `make build` / `make docker`. Each of test, cover and lint has a `-server`,
+a `-social` and a `-client` part. `go:embed` needs `web/app/dist`: `make ui-stub` makes a placeholder.

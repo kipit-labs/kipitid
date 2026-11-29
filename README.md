@@ -14,9 +14,10 @@
 kipitid will be an OpenID Connect provider that holds what the apps of one deployment share: who people are and who
 their friends are. Each app keeps its own data.
 
-**Status: phase 1.** The server runs: accounts, invites, sessions, password resets, bans, admins, passkeys,
-authenticator apps (TOTP) with recovery codes, second factors required of admins, an audit log, and OpenID Connect
-for the apps. Outside providers and the friends sync come next. See
+**Status: phase 2.** Phase 1 is done: the server runs accounts, invites, sessions, password resets, bans, admins,
+passkeys, authenticator apps (TOTP) with recovery codes, second factors required of admins, an audit log, and OpenID
+Connect for the apps. Phase 2, under way: the `client` module apps sign in with. Outside providers and the friends sync
+come next. See
 [docs/design.md](docs/design.md).
 
 ## The server
@@ -249,6 +250,46 @@ its backup; keep the secret key apart from it, and safe: without it the keys can
 (`docker compose exec kipitid /kipitid keys rotate`) adds a key that signs from the next token, without a restart; the
 old one stays in the JWKS for 11 minutes, until what it signed has expired. A lost or changed secret key stops
 kipitid at start: rotate, and the new key signs. Rotating the secret key itself isn't supported yet.
+
+## The `client` module
+
+```sh
+go get github.com/kipit-labs/kipitid/client
+```
+
+An app signing in with kipitid, or with any OpenID Connect provider for sign-in only. Go 1.25 or later; it pulls in
+go-oidc and `golang.org/x/oauth2`, nothing else.
+
+| Package | What |
+|---|---|
+| `client` | `New(Config, App)`; `Start` and `Callback`, the handlers of the code flow on `StartPath` (`/api/auth/oidc/start`) and `CallbackPath` (`/api/auth/oidc/callback`); `SignOutURL` |
+| `clienttest` | `New(t, id, secret)`: a fake provider on `httptest` (code flow, PKCE, RS256 ID tokens, sign-out), for an app's journeys |
+
+```go
+c := client.New(client.Config{Issuer: "https://id.example.com", ClientID: "kipitfit", ClientSecret: secret,
+	AppURL: "https://fit.example.com", SecureCookies: true}, app)
+mux.HandleFunc("GET "+client.StartPath, c.Start)       // ?next=/page to come back to
+mux.HandleFunc("GET "+client.CallbackPath, c.Callback)
+```
+
+- **The flow:** PKCE `S256`, `state` and `nonce`, kept in a `kipitid_flow` cookie of the browser that started it (10
+  minutes, used once), so the app stores nothing between the two steps and a link with someone else's code signs no
+  one in. The callback checks `iss` (RFC 9207: a response naming another issuer, or none when the provider says it
+  sends one, is refused), redeems the code and verifies the ID token (signature, issuer, audience, expiry, nonce).
+  Scopes: `openid profile email groups`.
+- **The app** implements `App`: `SignIn(w, r, Identity)` finds the user by `Identity.Subject` or creates them, sets
+  their admin rights to `Identity.Admin` (the `groups` claim holds `admin` or `<client id>:admin`), and starts its
+  session; the browser then lands on `next`. `Failed(w, r, err)` answers a sign-in that didn't finish: `err` wraps
+  `ErrUnavailable`, `ErrExpired` or `ErrRefused` (each a `*client.Error` with a `Code` in `client.Codes` to
+  translate), or is what `SignIn` returned. `Identity.EmailVerified` is `false` from kipitid: never link an existing
+  account by email.
+- **Signing out everywhere:** the app keeps `Identity.IDToken` with its session. Its sign-out ends that session, then
+  sends the browser to `SignOutURL(ctx, idToken)`: kipitid's `end_session_endpoint` with `id_token_hint`, `client_id`
+  and `post_logout_redirect_uri` `AppURL + "/"`. It is `""` without an ID token or an endpoint.
+- **At kipitid:** the app's client has `redirectURIs` `[AppURL + "/api/auth/oidc/callback"]` and
+  `postLogoutRedirectURIs` `[AppURL + "/"]`.
+- The provider is discovered on first use, and again after a failure, so an app starts while kipitid is down.
+- Telling kipitid from another provider (its `kipitid_changes_endpoint`) comes with the friends sync.
 
 ## The `social` module
 

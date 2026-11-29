@@ -242,9 +242,12 @@ the client (needs a kipitid admin API) and sets the env.
    unchanged (the proof nothing broke). Useful on its own: it ends the copy before kipitid exists.
 1. **kipitid core.** Repo from kipitfit's skeleton. Accounts, setup token, invites, sessions, admin panel (from
    kipitfit/kipitrek auth); passkeys + TOTP (from kipitiny); OIDC provider with static clients; profile. Site: slot 0.
-   Done: accounts, admin, audit, the OIDC provider. Next: passkeys, TOTP and admin MFA.
+   Done.
 2. **kipitfit signs in with kipitid.** The client package (login half), `users.subject`, groups → admin,
    `LOCAL_LOGIN`. kipitfit first: still a skeleton, fewest users.
+   In progress: the `client` module's login half (start, callback, sign-out URL) and `clienttest`, its fake
+   provider, with a journey against the real `wire()`; kipitfit's side in its own repo. The iOS PWA spike is still to
+   run.
 3. **kipitrek signs in with kipitid**, with linking of existing accounts.
 4. **Shared friends and profile.** Event log, changes + snapshot API, pokes, the puller, write calls, friendship import.
    Both apps' friend features switch to kipitid when connected.
