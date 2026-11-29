@@ -401,8 +401,8 @@ module (standard library only), nothing else.
 
 | Package | What |
 |---|---|
-| `client` | `New(Config, App)`; `Start` and `Callback`, the handlers of the code flow on `StartPath` (`/api/auth/oidc/start`) and `CallbackPath` (`/api/auth/oidc/callback`); `SignOutURL`; `HoldLink`, `PendingLink`, `ClaimLink`, `DropLink`; `IsKipitid`, `Puller` and the writes ([sync](#syncing-people-and-friendships)); the JSON of `/api/v1` (`api.go`); `HoldLink`, `PendingLink`, `ClaimLink`, `DropLink` for linking an existing account |
-| `clienttest` | `New(t, id, secret)`: a fake provider on `httptest` (code flow, PKCE, RS256 ID tokens, sign-out), for an app's journeys |
+| `client` | `New(Config, App)`; `Start` and `Callback`, the handlers of the code flow on `StartPath` (`/api/auth/oidc/start`) and `CallbackPath` (`/api/auth/oidc/callback`); `SignOutURL`; `HoldLink`, `PendingLink`, `ClaimLink`, `DropLink`; `IsKipitid`, `Puller`, `Friends` and the writes ([sync](#syncing-people-and-friendships)); the JSON of `/api/v1` (`api.go`); `HoldLink`, `PendingLink`, `ClaimLink`, `DropLink` for linking an existing account |
+| `clienttest` | `New(t, id, secret)`: a fake provider on `httptest` (code flow, PKCE, RS256 ID tokens, sign-out), for an app's journeys; `NewKipitid(t, id, secret)`: the same with kipitid's `/api/v1` ([below](#testing-connected-mode)) |
 
 ```go
 c := client.New(client.Config{Issuer: "https://id.example.com", ClientID: "kipitfit", ClientSecret: secret,
@@ -457,7 +457,8 @@ go puller.Run(ctx, func(err error) { log.Warn("kipitid sync", "err", err) })
   not, by `User.Subject`), `DeleteUser` (the user and their data, as the app's own account deletion), `RevokeSessions(ctx,
   subject, before)` (ends the sessions made before `before`: on `user.banned` and `user.sessions_revoked`, at the
   event's time, and in a snapshot for a banned user or one with `sessionsRevokedAt`), `UserID` (the app's id of a subject, which its `social.Repo` takes;
-  `social.ErrNotFound` for none), `Subjects` (every subject it has, so a snapshot deletes the ones kipitid names
+  `social.ErrNotFound` for none), `Subject` (the reverse: the subject of the app's user, `social.ErrNotFound` for one
+  of its own not linked yet), `Subjects` (every subject it has, so a snapshot deletes the ones kipitid names
   deleted), `Cursor` / `SetCursor` (kept in the app's storage). Friendships are written through the app's `social.Repo`,
   so its feeds stay plain SQL joins; connected, the sync is the only writer of that table.
 - **`Run`** syncs at start, on each poke (`Poke` answers 202 at once) and every 5 minutes (`PullInterval`), until its
@@ -474,10 +475,51 @@ go puller.Run(ctx, func(err error) { log.Warn("kipitid sync", "err", err) })
   `kipitid_changes_endpoint` on the issuer's own scheme and host, reads 64 MiB of an answer at most, and stops with
   an error when a page says `more` without moving the cursor.
 - **The writes**, as the acting user's subject: `AddFriend(ctx, from, to)` (a `social.Relation`), `AcceptFriend`,
-  `RemoveFriend`, `UpdateProfile(ctx, subject, ProfileRequest)`, `ImportFriendships(ctx, []Friendship)` (once on the
-  first sync, then for each person as they link; it returns how many kipitid merged). The app applies the result
-  from the sync, like any change. kipitid's refusals come back as `social.ErrSelfFriend`, wrapped `social.ErrNotFound`
-  / `social.ErrConflict`, or an `*APIError` with its `Status` and `Code` (`user_banned`, `invalid_unit`…).
+  `RemoveFriend`, `UpdateProfile(ctx, subject, ProfileRequest)`, `ImportFriendships(ctx, []Friendship)` (it returns
+  how many kipitid merged). The app applies the result from the sync, like any change. kipitid's refusals come back
+  as `social.ErrSelfFriend`, wrapped `social.ErrNotFound` / `social.ErrConflict`, or an `*APIError` with its `Status`
+  and `Code` (`user_banned`, `invalid_unit`…). An app calls them through the helpers below, by its own user ids.
+
+#### Friends, profile and import
+
+The app's handlers take a `socialhttp.Service` (`social` v0.2.0); `main` picks it from the config:
+
+```go
+svc := social.NewService(store, time.Now) // reads, CanView, Interactions: the app's own copy either way
+var friends socialhttp.Service = svc      // alone, or with another provider
+if connected {                            // c.IsKipitid(ctx)
+	friends = puller.Friends(svc) // *client.Friends: social.Service with AddFriend, RemoveFriend sent to kipitid
+}
+socialhttp.Mount(mux, friends, opts)
+```
+
+- **`Puller.Friends(svc)`** embeds `svc` and replaces only `AddFriend` and `RemoveFriend`: they map the app's ids to
+  subjects (`People.Subject`; signed out is `social.ErrUnauthorized`, a user without a subject `social.ErrNotFound`),
+  call kipitid, then **pull** (`Sync`) before returning. The UI refetches right after a click, before kipitid's poke
+  arrives, and finds the change in the copy; the sync stays its only writer, so nothing is applied twice or out of
+  order. A pull that fails after kipitid took the write doesn't fail the write: it goes to `Puller.Log`, and the next
+  poke or tick brings it.
+- **`Puller.UpdateProfile(ctx, userID, ProfileRequest)`** is the profile settings' write: whichever of `name`,
+  `language`, `unit`, `visibility` the app has (nil fields stay), sent as the user's subject, then pulled, so the
+  settings page reads the new values back from the copy. It returns kipitid's user, or its refusal (`invalid_unit`…).
+- **Import.** The very first sync (no cursor saved yet) pushes the friendships between the app's linked users
+  (`Subjects`) to kipitid before its snapshot, which would otherwise drop them; kipitid merges (accepted wins over
+  pending, pending both ways is accepted). Friends with someone not linked stay in the app. When the app links an
+  existing user to their subject later (its link step), it calls **`Puller.Linked(ctx, userID)`**, which pushes
+  that user's friendships with linked users and pulls; it says how many kipitid merged. One request, so 5000
+  friendships at most.
+
+#### Testing connected mode
+
+`clienttest.NewKipitid(t, id, secret)` is the fake provider (`*clienttest.Provider` embedded: `SignIn`, `URL`…) whose
+discovery names `kipitid_changes_endpoint`, so `IsKipitid` is true, serving `/api/v1` on a world the test sets up:
+`SetUser(client.User)` (`user.upserted`, or `user.banned` when it bans them), `DeleteUser` (their friendships, a
+tombstone in `deleted`, `user.deleted`), `SignOutEverywhere` (`sessionsRevokedAt`, `user.sessions_revoked`),
+`Befriend(requester, addressee, accepted)`, `NewEpoch` (kipitid restored: the app snapshots), and `User`,
+`Friendships` to check what the app wrote. The writes and the import run `social.Service` over `socialtest.Fake` and
+kipitid's checks (`unknown_user`, `user_banned`, the profile's fields, `import_too_large`). Every change is an event;
+pages are 500. It pokes only when the test calls `Poke()` (a POST to `PokeURL`), so the test decides when the app
+pulls; `Now` sets the events' clock (`time.Now` by default, which the app compares its sessions to).
 
 ## The `social` module
 
@@ -491,7 +533,7 @@ Standard library only, Go 1.22 or later.
 |---|---|
 | `social` | `Visibility`, `Relation`, `CanView`, `EffectiveVisibility`; `Service` (friend requests, profiles, who sees what) over the app's `Repo`; `Interactions` (kudos, comments) over its `InteractionRepo` |
 | `socialtest` | `Run` and `RunInteractions`, the contract every adapter passes; `VisibilityCases` for feed SQL tests (`InFeed()` keeps a feed's); `Fake`, an in-memory store |
-| `socialhttp` | `Mount`: `/api/social/*`; `MountItems`: kudos and comments under an app's item route; `Routes`, `ItemRoutes(pattern)` |
+| `socialhttp` | `Mount`: `/api/social/*`, on a `Service` (a `*social.Service`, or kipitid's `client.Friends` when connected); `MountItems`: kudos and comments under an app's item route; `Routes`, `ItemRoutes(pattern)` |
 
 The JSON types and error codes are all in `social/wire.go`, which the UI generates its TypeScript from.
 
