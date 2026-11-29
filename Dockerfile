@@ -14,6 +14,8 @@ FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS api
 ARG TARGETOS TARGETARCH VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
+# go.mod replaces the client module with ./client (for a test); the binary doesn't import it.
+COPY client/go.mod client/go.sum client/
 RUN go mod download
 COPY cmd/ cmd/
 COPY internal/ internal/
