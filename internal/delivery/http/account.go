@@ -14,7 +14,7 @@ type credentials struct {
 }
 
 func (a *API) authState(w http.ResponseWriter, r *http.Request) {
-	st, err := a.auth.AuthState(r.Context(), sessionToken(r))
+	st, err := a.auth.AuthState(r.Context(), a.sessionToken(r))
 	reply(a, w, http.StatusOK, st, err)
 }
 
@@ -34,7 +34,7 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 	}
 	a.limited(w, r, &b, func() (domain.User, string, error) {
-		return a.auth.Login(r.Context(), b.Email, b.Password, cookie(r, deviceCookie))
+		return a.auth.Login(r.Context(), b.Email, b.Password, a.cookie(r, deviceCookie))
 	}, http.StatusOK)
 }
 
@@ -57,7 +57,7 @@ func (a *API) acceptInvite(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) logout(w http.ResponseWriter, r *http.Request) {
-	if err := a.auth.Logout(r.Context(), sessionToken(r)); err != nil {
+	if err := a.auth.Logout(r.Context(), a.sessionToken(r)); err != nil {
 		a.fail(w, err)
 		return
 	}
