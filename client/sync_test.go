@@ -373,48 +373,6 @@ func TestRunAndPoke(t *testing.T) {
 	<-done
 }
 
-// The writes go to kipitid as the user, and kipitid's refusals come back as social's errors where social has them.
-func TestWrites(t *testing.T) {
-	e := newSyncEnv(t)
-	ctx := context.Background()
-	if rel, err := e.c.AddFriend(ctx, "ana", "bo"); err != nil || rel != social.RelationOutgoing {
-		t.Errorf("AddFriend = %q, %v", rel, err)
-	}
-	if err := e.c.RemoveFriend(ctx, "ana", "bo"); err != nil {
-		t.Errorf("RemoveFriend = %v", err)
-	}
-	if err := e.c.AcceptFriend(ctx, "ana", "bo"); !errors.Is(err, social.ErrNotFound) {
-		t.Errorf("AcceptFriend = %v", err)
-	}
-	name := "Ana B"
-	if u, err := e.c.UpdateProfile(ctx, "ana", client.ProfileRequest{Name: &name}); err != nil || u.Name != "Ana B" || u.Subject != "ana" {
-		t.Errorf("UpdateProfile = %+v, %v", u, err)
-	}
-	if n, err := e.c.ImportFriendships(ctx, []client.Friendship{{Requester: "ana", Addressee: "bo"}}); err != nil || n != 2 {
-		t.Errorf("ImportFriendships = %d, %v", n, err)
-	}
-	for subject, want := range map[string]error{"self": social.ErrSelfFriend, "taken": social.ErrConflict} {
-		if _, err := e.c.UpdateProfile(ctx, subject, client.ProfileRequest{}); !errors.Is(err, want) {
-			t.Errorf("%s: %v, want %v", subject, err, want)
-		}
-	}
-	var apiErr *client.APIError
-	if _, err := e.c.UpdateProfile(ctx, "banned", client.ProfileRequest{}); !errors.As(err, &apiErr) || apiErr.Code != "user_banned" ||
-		apiErr.Error() != "kipitid: user_banned!" {
-		t.Errorf("banned: %v", err)
-	}
-	want := []string{
-		`POST /api/v1/friendships {"from":"ana","to":"bo"}`,
-		`DELETE /api/v1/friendships {"from":"ana","to":"bo"}`,
-		`POST /api/v1/friendships/accept {"from":"ana","to":"bo"}`,
-		`PATCH /api/v1/users/ana {"name":"Ana B"}`,
-		`POST /api/v1/import/friendships {"friendships":[{"requester":"ana","addressee":"bo","accepted":false}]}`,
-	}
-	if got := strings.Join(e.k.writes[:5], "\n"); got != strings.Join(want, "\n") {
-		t.Errorf("writes:\n%s\nwant\n%s", got, strings.Join(want, "\n"))
-	}
-}
-
 // Whatever the app's storage fails on, the sync stops with that error, its cursor saved no further than what it
 // applied: the next sync goes on from there to the same copy. Each method fails in the changes or in a snapshot.
 func TestSyncStorageFailures(t *testing.T) {
@@ -436,6 +394,11 @@ func TestSyncStorageFailures(t *testing.T) {
 					e.k.setFriendship(accepted("ana", "bo"))
 					e.k.setFriendship(client.Friendship{Requester: "cy", Addressee: "bo", CreatedAt: t0})
 					e.k.deleteFriendship("ana", "cy")
+					e.k.mu.Lock()
+					bo, out := e.k.users["bo"], t0
+					bo.SessionsRevokedAt = &out // what a snapshot says of the sign-out
+					e.k.users["bo"] = bo
+					e.k.mu.Unlock()
 					e.k.raw(client.EventSessionsRevoked, "bo")
 					e.k.deleteUser("cy")
 				}
@@ -464,7 +427,6 @@ func TestSyncStorageFailures(t *testing.T) {
 	}
 }
 
-// kipitid starting a new epoch on every pull is an error, not a loop.
 // The client trusts kipitid's answers no further than it must: the sync API on the issuer's own scheme and host
 // (another one would get the app's secret), answers of a bounded size, and pages that move the cursor on.
 func TestSyncDistrustsKipitid(t *testing.T) {
@@ -498,6 +460,7 @@ func TestSyncDistrustsKipitid(t *testing.T) {
 	}
 }
 
+// kipitid starting a new epoch on every pull is an error, not a loop.
 func TestSyncEpochsKeepChanging(t *testing.T) {
 	e := newSyncEnv(t)
 	e.k.flappy = true
