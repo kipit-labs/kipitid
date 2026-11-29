@@ -1,0 +1,4 @@
+node_modules/
+dist/
+# The unreleased kipitidy, copied by pnpm kipitidy.
+.kipitidy/
