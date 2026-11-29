@@ -102,7 +102,14 @@ func AccessTokenScopes(id string) []string {
 	return strings.Fields(scopes)
 }
 
-// Claims is what an app learns of a person.
+// The scopes beyond OpenID Connect's: groups, and what only kipit apps use. Any OIDC app can sign in with the
+// standard ones alone.
+const (
+	ScopeGroups = "groups"
+	ScopeKipit  = "kipit"
+)
+
+// Claims is what an app learns of a person, by scope.
 type Claims struct {
 	// Subject is the user id: stable, never reused.
 	Subject string
@@ -110,10 +117,12 @@ type Claims struct {
 	// accounts by an unverified email.
 	Email         string
 	EmailVerified bool
-	// Name, Locale ("" until picked) and Unit come with the profile scope.
-	Name, Locale, Unit string
-	// Groups always come: "admin", "<client>:admin".
+	// Name and Locale ("" until picked) come with the profile scope.
+	Name, Locale string
+	// Groups ("admin", "<client>:admin") come with the groups scope.
 	Groups []string
+	// Unit (kipitid_unit) comes with the kipit scope.
+	Unit string
 }
 
 // Claims are the claims of user id for scopes; refused once the user is banned or deleted.
@@ -122,12 +131,18 @@ func (s *Service) Claims(ctx context.Context, id string, scopes []string) (Claim
 	if err != nil {
 		return Claims{}, err
 	}
-	c := Claims{Subject: u.ID, Groups: u.Groups}
+	c := Claims{Subject: u.ID}
 	if slices.Contains(scopes, "email") {
 		c.Email = u.Email
 	}
 	if slices.Contains(scopes, "profile") {
-		c.Name, c.Locale, c.Unit = u.Name, u.Language, string(u.Unit)
+		c.Name, c.Locale = u.Name, u.Language
+	}
+	if slices.Contains(scopes, ScopeGroups) {
+		c.Groups = u.Groups
+	}
+	if slices.Contains(scopes, ScopeKipit) {
+		c.Unit = string(u.Unit)
 	}
 	return c, nil
 }
