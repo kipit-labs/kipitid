@@ -9,6 +9,7 @@ import (
 
 	"github.com/zitadel/oidc/v3/pkg/client/rp"
 
+	kipitid "github.com/kipit-labs/kipitid/client"
 	"github.com/kipit-labs/kipitid/client/clienttest"
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/usecase/provider"
@@ -212,5 +213,42 @@ func TestJourneyExternalFreshness(t *testing.T) {
 	idp.Tamper(nil)
 	if _, e := exchange(t, party, code(t, zoe.viaProvider(start, map[string]any{"page": page.RequestURI()}), f), f); e != "" {
 		t.Fatal(e)
+	}
+}
+
+// The apps learn of the people a provider brings as of any other: an account a provider makes is a user.upserted,
+// one it refuses writes nothing, and deleting it (once confirmed at the provider) is a user.deleted and a tombstone.
+func TestJourneyExternalPeopleSync(t *testing.T) {
+	app := newTestApp(t, withClients)
+	admin := app.setUp(t)
+	trek := app.trek(t)
+	idp := clienttest.New(t, "kipitid", idpSecret)
+	id := addProvider(t, admin, idp, "Home", "create", "home.test")
+	start := "/api/auth/external/" + id + "/start"
+	var snap kipitid.Snapshot
+	want(t, "snapshot", trek.do("GET", "/api/v1/snapshot", nil, &snap), http.StatusOK)
+
+	idp.SignIn(&clienttest.User{Subject: "eve-sub", Email: "eve@elsewhere.test", EmailVerified: true})
+	if at := app.browser(t).viaProvider(start, map[string]string{"page": "/"}); at.Query().Get("external_error") != "external_domain" {
+		t.Fatalf("another domain: back to %s", at)
+	}
+	zoe := app.browser(t)
+	idp.SignIn(&clienttest.User{Subject: "zoe-sub", Email: "zoe@home.test", EmailVerified: true, Name: "Zoé"})
+	zoe.viaProvider(start, map[string]string{"page": "/"})
+	zoeID := zoe.me().ID
+	es, cursor, _ := changes(t, trek, snap.Cursor)
+	if kinds(es) != "user.upserted" || es[0].Subject != zoeID || es[0].User == nil || es[0].User.Name != "Zoé" {
+		t.Fatalf("after the sign-ins: %+v", es)
+	}
+
+	want(t, "delete unconfirmed", zoe.do("DELETE", "/api/me", map[string]string{"password": ""}, nil), http.StatusForbidden, "confirm_required")
+	zoe.viaProvider("/api/me/confirm", map[string]string{"provider": id})
+	want(t, "delete", zoe.do("DELETE", "/api/me", map[string]string{"password": ""}, nil), http.StatusNoContent)
+	if es, _, _ = changes(t, trek, cursor); kinds(es) != "user.deleted" || es[0].Subject != zoeID {
+		t.Fatalf("after the deletion: %+v", es)
+	}
+	want(t, "snapshot", trek.do("GET", "/api/v1/snapshot", nil, &snap), http.StatusOK)
+	if !slices.Contains(snap.Deleted, zoeID) || slices.ContainsFunc(snap.Users, func(u kipitid.User) bool { return u.Subject == zoeID }) {
+		t.Errorf("snapshot = %+v", snap)
 	}
 }
