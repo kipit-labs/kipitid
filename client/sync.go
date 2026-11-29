@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -147,6 +148,9 @@ func (p *Puller) Sync(ctx context.Context) error {
 			continue
 		case err != nil:
 			return err
+		}
+		if ch.More && ch.Cursor <= cur.Seq {
+			return fmt.Errorf("kipitid's changes after %d say more but don't move the cursor", cur.Seq)
 		}
 		for _, e := range ch.Events {
 			if err := p.apply(ctx, e); err != nil {
