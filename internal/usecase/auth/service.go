@@ -26,6 +26,7 @@ type Repos interface {
 	domain.ResetRepository
 	domain.AuditRepository
 	domain.MFARepository
+	domain.ExternalRepository
 }
 
 // Options are the hoster's settings.
@@ -42,8 +43,11 @@ type Options struct {
 	Passkeys domain.WebAuthn
 	// Now is the clock, time.Now when nil.
 	Now func() time.Time
-	// Secrets seals the TOTP secrets as stored (KIPITID_SECRET_KEY); nil turns authenticator apps off.
+	// Secrets seals the TOTP secrets and the providers' client secrets as stored (KIPITID_SECRET_KEY); nil turns
+	// authenticator apps off, and adding providers.
 	Secrets domain.Encryption
+	// Federation signs people in at external providers.
+	Federation domain.Federation
 }
 
 // Service signs people up and in: the first admin, invites, sessions, passwords, and each user's own settings.
@@ -61,8 +65,10 @@ type Service struct {
 	setupMu    sync.Mutex
 	setupToken string
 	// ceremonies are the passkey ceremonies under way, by ID; pending the sign-ins waiting for a second factor, by
-	// their token's hash; totpSetups the TOTP secrets waiting for a first code, by user.
+	// their token's hash; totpSetups the TOTP secrets waiting for a first code, by user; externals the sign-ins at a
+	// provider, by their state's hash.
 	ceremonies *expiring[ceremony]
+	externals  *expiring[externalFlow]
 	pending    *expiring[pendingSignIn]
 	totpSetups *expiring[string]
 	// verifying counts the second-factor checks under way, by user ID (verify).
@@ -92,6 +98,7 @@ func NewService(repos Repos, hasher domain.PasswordHasher, mailer domain.Mailer,
 	}
 	clock := func() time.Time { return s.now() }
 	s.ceremonies, s.pending, s.totpSetups = newExpiring[ceremony](clock), newExpiring[pendingSignIn](clock), newExpiring[string](clock)
+	s.externals = newExpiring[externalFlow](clock)
 	s.verifying = map[string]int{}
 	return s
 }
@@ -138,6 +145,8 @@ type AuthState struct {
 	User     *domain.User `json:"user,omitempty"`
 	// MFA lists how the sign-in waiting for its second step can finish ("totp", "passkey"), when one is.
 	MFA []string `json:"mfa,omitempty"`
+	// Providers are the external providers to sign in with.
+	Providers []ProviderButton `json:"providers,omitempty"`
 }
 
 // EmailEnabled reports whether a mail server is set.
@@ -172,6 +181,7 @@ func (s *Service) AuthState(ctx context.Context, sessionToken string) (AuthState
 	if n == 0 {
 		return st, nil
 	}
+	st.Providers = s.buttons(ctx)
 	u, _, err := s.Authenticate(ctx, sessionToken)
 	if errors.Is(err, domain.ErrUnauthorized) {
 		return st, nil

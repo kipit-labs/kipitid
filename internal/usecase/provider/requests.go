@@ -98,12 +98,16 @@ func Methods(sess domain.Session) []string {
 const (
 	ACRMFA      = "kipitid:mfa"      // a second factor passed: a passkey, or a password and a code
 	ACRPassword = "kipitid:password" // a password alone
+	ACRExternal = "kipitid:external" // an external provider alone (amr "ext"), which kipitid can't vouch for
 )
 
 // ACR is the acr claim for amr.
 func ACR(amr []string) string {
-	if slices.Contains(amr, "mfa") {
+	switch {
+	case slices.Contains(amr, "mfa"):
 		return ACRMFA
+	case slices.Contains(amr, "ext"):
+		return ACRExternal
 	}
 	return ACRPassword
 }

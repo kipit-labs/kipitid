@@ -171,13 +171,13 @@ func TestInviteNeedsAnAdmin(t *testing.T) {
 	for _, h := range []string{"one", "two"} {
 		_, _ = s.CreateInvite(ctx, domain.Invite{TokenHash: h, Email: h + "@b.c", CreatedBy: bo.ID, ExpiresAt: time.Now().Add(time.Hour)})
 	}
-	if _, err := s.AcceptInvite(ctx, "one", domain.User{PasswordHash: "h"}); err != nil {
+	if _, err := s.AcceptInvite(ctx, "one", domain.User{PasswordHash: "h"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SetGroup(ctx, bo.ID, "admin", false); err != nil {
 		t.Fatal(err)
 	}
-	_, err := s.AcceptInvite(ctx, "two", domain.User{PasswordHash: "h"})
+	_, err := s.AcceptInvite(ctx, "two", domain.User{PasswordHash: "h"}, nil)
 	is(t, "maker no longer admin", err, domain.ErrNotFound)
 }
 
@@ -246,16 +246,16 @@ func TestInvites(t *testing.T) {
 	if list, _ := s.ListInvites(ctx); len(list) != 2 || list[0].ID != later.ID {
 		t.Fatalf("invites = %+v", list)
 	}
-	ana, err := s.AcceptInvite(ctx, "live", domain.User{Name: "Ana", PasswordHash: "h", Groups: []string{"admin"}})
+	ana, err := s.AcceptInvite(ctx, "live", domain.User{Name: "Ana", PasswordHash: "h", Groups: []string{"admin"}}, nil)
 	if err != nil || ana.Email != "ana@b.c" || ana.IsAdmin() {
 		t.Fatalf("accepted = %+v, %v", ana, err)
 	}
-	_, err = s.AcceptInvite(ctx, "live", domain.User{Name: "Eve", PasswordHash: "h"})
+	_, err = s.AcceptInvite(ctx, "live", domain.User{Name: "Eve", PasswordHash: "h"}, nil)
 	is(t, "twice", err, domain.ErrNotFound)
-	_, err = s.AcceptInvite(ctx, "old", domain.User{PasswordHash: "h"})
+	_, err = s.AcceptInvite(ctx, "old", domain.User{PasswordHash: "h"}, nil)
 	is(t, "expired", err, domain.ErrNotFound)
 	dup, _ := s.CreateInvite(ctx, domain.Invite{TokenHash: "dup", Email: "ana@b.c", CreatedBy: admin.ID, ExpiresAt: time.Now().Add(time.Hour)})
-	_, err = s.AcceptInvite(ctx, "dup", domain.User{PasswordHash: "h"})
+	_, err = s.AcceptInvite(ctx, "dup", domain.User{PasswordHash: "h"}, nil)
 	is(t, "email taken", err, domain.ErrConflict)
 	if list, _ := s.ListInvites(ctx); len(list) != 2 {
 		t.Errorf("a failed accept used its invite: %+v", list)

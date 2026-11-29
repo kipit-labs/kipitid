@@ -343,6 +343,8 @@ func TestMethodsAndACR(t *testing.T) {
 		{[]string{"pwd"}, []string{"pwd"}, ACRPassword},
 		{[]string{"pwd", "otp", "mfa"}, []string{"pwd", "otp", "mfa"}, ACRMFA},
 		{[]string{"swk", "mfa"}, []string{"swk", "mfa"}, ACRMFA},
+		{[]string{"ext"}, []string{"ext"}, ACRExternal},
+		{[]string{"ext", "otp", "mfa"}, []string{"ext", "otp", "mfa"}, ACRMFA},
 	} {
 		got := Methods(domain.Session{AMR: c.amr})
 		if !slices.Equal(got, c.want) || ACR(got) != c.acr {

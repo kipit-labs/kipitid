@@ -22,6 +22,7 @@ type env struct {
 	repos  *fakeRepos
 	clock  *clock
 	mailer *fakeMailer
+	fed    *fakeFederation
 }
 
 // newEnv builds the service on fakes; mail on or off.
@@ -41,6 +42,8 @@ func newEnv(t *testing.T, mail bool, opts Options) *env {
 	if opts.Secrets == nil {
 		opts.Secrets = fakeSecrets{}
 	}
+	e.fed = &fakeFederation{}
+	opts.Federation = e.fed
 	e.svc = NewService(repos, fakeHasher{}, m, opts, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	e.svc.now = c.now
 	if err := e.svc.InitAuth(context.Background()); err != nil {

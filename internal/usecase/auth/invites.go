@@ -68,7 +68,7 @@ func (s *Service) AcceptInvite(ctx context.Context, token, name, password string
 	if err != nil {
 		return domain.User{}, "", err
 	}
-	u, err = s.repos.AcceptInvite(ctx, hashToken(token), u)
+	u, err = s.repos.AcceptInvite(ctx, hashToken(token), u, nil)
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
 		return domain.User{}, "", ErrInvalidInvite

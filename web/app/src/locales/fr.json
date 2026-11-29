@@ -244,7 +244,12 @@
       "step_up": "Identité confirmée",
       "passkey_cloned": "Clé d'accès refusée : elle a peut-être été copiée",
       "sign_in_pending": "Bon mot de passe, en attente du second facteur",
-      "passkey_renamed": "Clé d'accès renommée"
+      "passkey_renamed": "Clé d'accès renommée",
+      "provider_added": "Fournisseur de connexion ajouté",
+      "provider_removed": "Fournisseur de connexion retiré",
+      "external_linked": "Fournisseur lié",
+      "external_unlinked": "Fournisseur délié",
+      "external_refused": "Connexion par fournisseur refusée"
     }
   },
   "errors": {
@@ -305,6 +310,24 @@
     "conflict": "Ça existe déjà.",
     "invalid": "Saisie invalide.",
     "internal": "Une erreur est survenue sur le serveur.",
-    "totp_needs_key": "Les applications d'authentification sont désactivées sur ce serveur : son admin doit définir KIPITID_SECRET_KEY."
+    "totp_needs_key": "Les applications d'authentification sont désactivées sur ce serveur : son admin doit définir KIPITID_SECRET_KEY.",
+    "provider_name": "Nommez le fournisseur, en {{max}} caractères au plus.",
+    "provider_issuer": "L'émetteur est l'adresse HTTPS du fournisseur.",
+    "provider_client": "Saisissez l'identifiant et le secret client que le fournisseur vous a donnés.",
+    "provider_policy": "Choisissez liaison seule ou création de comptes.",
+    "provider_domains": "Listez au plus {{max}} domaines d'e-mail, comme example.com.",
+    "provider_taken": "Un fournisseur avec cet émetteur existe déjà.",
+    "provider_in_use": "Des comptes ne se connectent qu'avec ce fournisseur : il leur faut d'abord un autre moyen.",
+    "providers_need_key": "Les fournisseurs ont besoin de KIPITID_SECRET_KEY pour sceller leurs secrets : demandez à votre admin.",
+    "provider_unavailable": "Le fournisseur est injoignable ou mal configuré : réessayez plus tard.",
+    "external_expired": "La connexion a expiré ou a été lancée ailleurs : recommencez.",
+    "provider_refused": "Le fournisseur ne vous a pas connecté.",
+    "external_not_linked": "Aucun compte n'utilise cette connexion : connectez-vous autrement et liez-la depuis votre compte, ou demandez une invitation.",
+    "external_unverified": "Le fournisseur n'a pas confirmé votre adresse e-mail.",
+    "external_domain": "Ce fournisseur ne crée des comptes que pour certains domaines d'e-mail.",
+    "external_email_taken": "Un compte utilise déjà cet e-mail : connectez-vous-y et liez le fournisseur depuis votre compte.",
+    "external_linked_elsewhere": "Cette connexion est déjà liée à un autre compte.",
+    "external_not_fresh": "Le fournisseur n'a pas redemandé vos identifiants : reconnectez-vous chez lui.",
+    "last_sign_in": "C'est votre dernier moyen de connexion : ajoutez d'abord un mot de passe, une clé d'accès ou un autre fournisseur."
   }
 }

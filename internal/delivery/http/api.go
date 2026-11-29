@@ -25,7 +25,7 @@ type API struct {
 	cfg  config.Config
 	log  *slog.Logger
 	// limiter counts failed credential checks per IP; resets counts every reset email asked for; ceremonies every
-	// passkey ceremony started, which the server keeps in memory until it ends.
+	// passkey ceremony and external sign-in started, which the server keeps in memory until it ends.
 	limiter    *failLimiter
 	resets     *failLimiter
 	ceremonies *failLimiter
@@ -76,6 +76,15 @@ func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
 	mux.HandleFunc("POST /api/admin/invites", a.createInvite)
 	mux.HandleFunc("DELETE /api/admin/invites/{id}", a.deleteInvite)
 	mux.HandleFunc("GET /api/admin/audit", a.audit)
+	mux.HandleFunc("POST /api/auth/external/{id}/start", a.startExternal)
+	mux.HandleFunc("POST /api/auth/external/{id}/invite", a.startExternalInvite)
+	mux.HandleFunc("GET "+auth.ExternalCallbackPath, a.externalCallback)
+	mux.HandleFunc("GET /api/me/identities", a.identities)
+	mux.HandleFunc("POST /api/me/identities", a.link)
+	mux.HandleFunc("DELETE /api/me/identities/{id}", a.unlink)
+	mux.HandleFunc("GET /api/admin/providers", a.providers)
+	mux.HandleFunc("POST /api/admin/providers", a.addProvider)
+	mux.HandleFunc("DELETE /api/admin/providers/{id}", a.removeProvider)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such endpoint", nil)
 	})

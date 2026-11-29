@@ -43,7 +43,10 @@ func (s *Service) Login(ctx context.Context, email, password, device string) (do
 		s.record(ctx, domain.AuditEvent{Kind: domain.AuditSignInFailed, Email: email})
 		return domain.User{}, "", ErrWrongCredentials
 	}
-	if s.hasher.Compare(u.PasswordHash, password) != nil {
+	if u.PasswordHash == "" { // an account made by a provider: as slow as any other wrong password
+		_ = s.hasher.Compare(s.dummyHash(), password)
+	}
+	if u.PasswordHash == "" || s.hasher.Compare(u.PasswordHash, password) != nil {
 		s.record(ctx, domain.AuditEvent{Kind: domain.AuditSignInFailed, Email: email})
 		return domain.User{}, "", ErrWrongCredentials
 	}
@@ -52,7 +55,7 @@ func (s *Service) Login(ctx context.Context, email, password, device string) (do
 		return domain.User{}, "", banned(u.BanReason)
 	}
 	if u.MFA {
-		return domain.User{}, "", s.secondStep(ctx, u, "")
+		return domain.User{}, "", s.secondStep(ctx, u, amrPassword, "")
 	}
 	_ = s.repos.DeleteExpiredSessions(ctx)
 	token, err := s.newSession(ctx, u.ID)
@@ -160,10 +163,15 @@ func (s *Service) newSession(ctx context.Context, userID string) (string, error)
 
 // newSessionWith starts a session signed in the ways amr says; with "mfa" among them, its second factor is now.
 func (s *Service) newSessionWith(ctx context.Context, userID string, amr []string) (string, error) {
+	return s.createSession(ctx, userID, amr, s.now())
+}
+
+// createSession starts a session signed in the ways amr says, at signedIn (when the person proved who they are).
+func (s *Service) createSession(ctx context.Context, userID string, amr []string, signedIn time.Time) (string, error) {
 	token := randomToken(32)
 	now, c := s.now(), domain.ClientFrom(ctx)
 	sess := domain.Session{ID: ids.New(), TokenHash: hashToken(token), UserID: userID, UserAgent: truncate(c.UserAgent, maxUserAgentLength),
-		IP: c.IP, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(SessionTTL), AMR: amr}
+		IP: c.IP, CreatedAt: signedIn, LastUsedAt: now, ExpiresAt: now.Add(SessionTTL), AMR: amr}
 	if slices.Contains(amr, amrMFA) {
 		sess.MFAAt = &now
 	}
