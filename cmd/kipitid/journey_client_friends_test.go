@@ -102,6 +102,16 @@ func TestJourneyClientFriends(t *testing.T) {
 		t.Errorf("self = %v", err)
 	}
 
+	// The app restored from an old backup syncs from nothing again: its old copy brings back nothing removed since.
+	befriend(ana, bo, true)
+	people.cursor = kipitid.Cursor{}
+	if err := puller.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := atKipitid(ana, bo); got != "" || relation(ana, bo) != social.RelationNone {
+		t.Errorf("after a lost cursor, kipitid says %q, the app %q", got, relation(ana, bo))
+	}
+
 	name := "Ana B"
 	if u, err := puller.UpdateProfile(ctx, "fit-"+ana, kipitid.ProfileRequest{Name: &name}); err != nil || u.Name != name ||
 		people.users[ana].Name != name {
