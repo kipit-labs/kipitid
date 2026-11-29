@@ -161,15 +161,15 @@ func (s *Service) Import(ctx context.Context, clientID string, fs []social.Frien
 		if f.RequesterID == f.AddresseeID {
 			continue
 		}
-		a, err := may(f.RequesterID)
-		if err != nil {
-			return 0, err
+		both := true
+		for _, id := range []string{f.RequesterID, f.AddresseeID} {
+			yes, err := may(id)
+			if err != nil {
+				return 0, err
+			}
+			both = both && yes
 		}
-		b, err := may(f.AddresseeID)
-		if err != nil {
-			return 0, err
-		}
-		if a && b {
+		if both {
 			merge = append(merge, f)
 		}
 	}

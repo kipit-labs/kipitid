@@ -30,8 +30,9 @@ type fakeRepos struct {
 	atomic     int
 	rolledBack error
 	fail       error
-	// imported are the users whose friendships each app imported.
-	imported map[string]map[string]bool
+	// imported are the users whose friendships each app imported; importsFail fails reading them.
+	imported    map[string]map[string]bool
+	importsFail error
 }
 
 func newFakeRepos() *fakeRepos {
@@ -59,7 +60,7 @@ func (f *fakeRepos) Atomic(ctx context.Context, fn func(context.Context) error) 
 }
 
 func (f *fakeRepos) ImportedUsers(_ context.Context, clientID string) (map[string]bool, error) {
-	return f.imported[clientID], f.fail
+	return f.imported[clientID], f.importsFail
 }
 
 func (f *fakeRepos) MarkImported(_ context.Context, clientID string, ids []string) error {

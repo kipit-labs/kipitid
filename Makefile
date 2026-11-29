@@ -2,9 +2,9 @@ BIN := bin/kipitid
 VERSION ?= dev
 # Only goes up: raise it when coverage does. COVERAGE_FLOOR is the server's, SOCIAL_COVERAGE_FLOOR the social
 # module's, CLIENT_COVERAGE_FLOOR the client module's.
-COVERAGE_FLOOR := 94.9
+COVERAGE_FLOOR := 95.0
 SOCIAL_COVERAGE_FLOOR := 90.7
-CLIENT_COVERAGE_FLOOR := 98.3
+CLIENT_COVERAGE_FLOOR := 98.6
 GOLANGCI_LINT_VERSION := v2.15.0
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 PLAYWRIGHT_VERSION = $(shell node -p "require('./web/app/node_modules/@playwright/test/package.json').version")

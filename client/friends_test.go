@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"strconv"
 	"strings"
 	"testing"
@@ -24,6 +25,17 @@ type friendsEnv struct {
 	p       *client.Puller
 	friends *client.Friends
 	log     *bytes.Buffer
+	// refuse makes kipitid unreachable for imports.
+	refuse bool
+}
+
+type refuseImports struct{ on *bool }
+
+func (r refuseImports) RoundTrip(req *http.Request) (*http.Response, error) {
+	if *r.on && strings.HasSuffix(req.URL.Path, "/import/friendships") {
+		return nil, errors.New("kipitid down")
+	}
+	return http.DefaultTransport.RoundTrip(req)
 }
 
 func newFriendsEnv(t *testing.T, subjects ...string) *friendsEnv {
@@ -33,9 +45,11 @@ func newFriendsEnv(t *testing.T, subjects ...string) *friendsEnv {
 	}
 	repo := socialtest.NewFake()
 	app := &copyApp{repo: repo, add: repo.AddPersonWithID, users: map[string]client.User{}}
-	c := client.New(client.Config{Issuer: k.URL, ClientID: clientID, ClientSecret: secret, AppURL: "http://app.test"}, &fakeApp{})
+	e := &friendsEnv{k: k, app: app, repo: repo, log: &bytes.Buffer{}}
+	c := client.New(client.Config{Issuer: k.URL, ClientID: clientID, ClientSecret: secret, AppURL: "http://app.test",
+		HTTPClient: &http.Client{Transport: refuseImports{&e.refuse}}}, &fakeApp{})
 	store := failRepo{repo, app}
-	e := &friendsEnv{k: k, app: app, repo: repo, p: c.Puller(app, store), log: &bytes.Buffer{}}
+	e.p = c.Puller(app, store)
 	e.p.Log = slog.New(slog.NewTextHandler(e.log, nil))
 	e.friends = e.p.Friends(social.NewService(store, time.Now))
 	return e
@@ -233,7 +247,7 @@ func (e *friendsEnv) friendshipOf(a, b string) string {
 
 // The import stops with the app's storage failing, and the first sync tries again.
 func TestImportFriendshipsFailures(t *testing.T) {
-	for _, method := range []string{"Subjects", "UserID", "Subject", "ListConnections"} {
+	for _, method := range []string{"Subjects", "UserID", "Subject", "Subject app-bo", "ListConnections"} {
 		t.Run(method, func(t *testing.T) {
 			e := newFriendsEnv(t, "ana", "bo")
 			e.linked("ana", "bo")
@@ -322,5 +336,23 @@ func TestImportAfterLostCursor(t *testing.T) {
 	e.befriend(t, "app-bo", "app-ana", false)
 	if n, err := e.p.Linked(ctx, "app-bo"); n != 1 || err != nil || e.kipitid() != "bo>ana" {
 		t.Errorf("Linked = %d, %v; kipitid %q", n, err, e.kipitid())
+	}
+}
+
+// A Linked that failed fails the app's link step, which tries again: nothing went in twice, and it all goes in then.
+func TestLinkedRetried(t *testing.T) {
+	e := newFriendsEnv(t, "ana", "bo")
+	ctx := context.Background()
+	if err := e.p.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.befriend(t, "app-bo", "app-ana", true)
+	e.refuse = true
+	if n, err := e.p.Linked(ctx, "app-bo"); n != 0 || !errors.Is(err, client.ErrUnavailable) {
+		t.Errorf("Linked with kipitid down = %d, %v", n, err)
+	}
+	e.refuse = false
+	if n, err := e.p.Linked(ctx, "app-bo"); n != 1 || err != nil || e.kipitid() != "bo>ana+" {
+		t.Errorf("again = %d, %v; kipitid %q", n, err, e.kipitid())
 	}
 }

@@ -1,6 +1,7 @@
 package client_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -324,7 +325,7 @@ func (a *copyApp) UserID(_ context.Context, subject string) (string, error) {
 }
 
 func (a *copyApp) Subject(_ context.Context, id string) (string, error) {
-	if err := a.fails("Subject"); err != nil {
+	if err := cmp.Or(a.fails("Subject"), a.fails("Subject "+id)); err != nil {
 		return "", err
 	}
 	s, ok := strings.CutPrefix(id, "app-")
