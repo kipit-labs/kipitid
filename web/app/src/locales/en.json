@@ -238,7 +238,8 @@
       "passkey_added": "Passkey added",
       "passkey_removed": "Passkey removed",
       "mfa_failed": "Wrong second factor",
-      "step_up": "Confirmed it's them"
+      "step_up": "Confirmed it's them",
+      "passkey_cloned": "Passkey refused: it may be copied"
     }
   },
   "errors": {

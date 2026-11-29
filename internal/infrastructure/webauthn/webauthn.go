@@ -147,10 +147,15 @@ func (p *Passkeys) FinishLogin(state, response []byte, find func(credentialID, u
 		return domain.Passkey{}, fmt.Errorf("%w: %w", domain.ErrInvalid, err)
 	}
 	for _, s := range stored {
-		if s.CredentialID == credentialID(cred.ID) {
-			s.Credential, err = json.Marshal(cred)
-			return s, err
+		if s.CredentialID != credentialID(cred.ID) {
+			continue
 		}
+		// The library flags it without failing.
+		if cred.Authenticator.CloneWarning {
+			return s, domain.ErrPasskeyCloned
+		}
+		s.Credential, err = json.Marshal(cred)
+		return s, err
 	}
 	return domain.Passkey{}, errors.New("the passkey that signed is not the account's")
 }

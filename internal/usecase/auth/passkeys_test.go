@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -155,6 +156,27 @@ func TestPasskeySignIn(t *testing.T) {
 	c, _ = e.svc.SignInOptions()
 	_, _, err = e.svc.PasskeySignIn(ctx, c.ID, answer(c.Options, "k1", ana.ID))
 	is(t, "banned", err, ErrBanned)
+}
+
+// A passkey whose signature counter went back is held by two devices: refused, and logged.
+func TestClonedPasskey(t *testing.T) {
+	e := newEnv(t, false, Options{Passkeys: &fakeWebAuthn{}})
+	admin := e.admin(t)
+	ana, token := e.member(t, admin, "ana@b.c", "Ana")
+	e.addPasskey(t, token, "k1", "Phone")
+	c, _ := e.svc.SignInOptions()
+	var a fakeAnswer
+	_ = json.Unmarshal(answer(c.Options, "k1", ana.ID), &a)
+	a.Cloned = true
+	cloned, _ := json.Marshal(a)
+	_, _, err := e.svc.PasskeySignIn(ctx, c.ID, cloned)
+	is(t, "cloned", err, ErrPasskeyRefused)
+	if !hasKind(e.repos.audit, domain.AuditPasskeyCloned, "Phone") {
+		t.Errorf("audit = %+v", e.repos.audit)
+	}
+	if p, _ := e.repos.GetPasskeyByCredentialID(ctx, "k1"); p.LastUsedAt != nil {
+		t.Errorf("used: %+v", p)
+	}
 }
 
 func TestPasskeysOff(t *testing.T) {

@@ -146,6 +146,8 @@ type fakeAnswer struct {
 	User      string `json:"user"`
 	Challenge string `json:"challenge"`
 	Synced    bool   `json:"synced,omitempty"`
+	// Cloned is a signature counter gone back.
+	Cloned bool `json:"cloned,omitempty"`
 }
 
 func (w *fakeWebAuthn) challenge() (json.RawMessage, []byte, error) {
@@ -187,6 +189,9 @@ func (w *fakeWebAuthn) FinishLogin(state, response []byte, find func(string, str
 		return domain.Passkey{}, errors.New("bad signature")
 	}
 	for _, p := range ps {
+		if p.CredentialID == a.ID && a.Cloned {
+			return p, domain.ErrPasskeyCloned
+		}
 		if p.CredentialID == a.ID {
 			p.Credential = append(p.Credential, '+')
 			return p, nil

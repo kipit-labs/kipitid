@@ -113,6 +113,27 @@ func TestCeremonies(t *testing.T) {
 	}
 }
 
+// A signature counter that doesn't move forward means two devices hold the key: refused.
+func TestClonedPasskey(t *testing.T) {
+	p, err := New(origin + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ana := domain.User{ID: "01ANA", Email: "ana@example.com"}
+	key := &webauthntest.Authenticator{Origin: origin}
+	pk := register(t, p, key, ana, nil)
+	clone := key.Clone()
+	find := func(string, string) ([]domain.Passkey, error) { return []domain.Passkey{pk}, nil }
+	used, err := login(t, p, key, "", nil, find)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pk = used
+	if _, err = login(t, p, clone, "", nil, find); !errors.Is(err, domain.ErrPasskeyCloned) {
+		t.Errorf("the clone: %v", err)
+	}
+}
+
 func TestNeedsADomain(t *testing.T) {
 	for _, u := range []string{"http://localhost:8080", "https://id.example.com"} {
 		if _, err := New(u); err != nil {
