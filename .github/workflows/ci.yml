@@ -1,0 +1,30 @@
+# Runs on every pull request; merges to main are already checked there.
+name: ci
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  social:
+    name: social module
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: social/go.mod
+          cache-dependency-path: social/go.mod
+
+      # gofmt, vet, the import rules and file length (.golangci.yml).
+      - run: make lint
+
+      # Every test with the race detector, under the coverage floor.
+      - run: make cover
