@@ -97,7 +97,7 @@ func New(svc *provider.Service, authSvc *auth.Service, opts Options) (http.Handl
 	h.mux.Handle(authorizePath, withIss(http.HandlerFunc(h.authorize), opts.Issuer))
 	h.mux.Handle("GET "+loginPath, withIss(http.HandlerFunc(h.login), opts.Issuer))
 	h.mux.HandleFunc("POST "+tokenPath, h.token)
-	h.mux.Handle(userinfoPath, p)
+	h.mux.HandleFunc(userinfoPath, h.userinfo)
 	h.mux.HandleFunc(endSessionPath, h.endSession)
 	h.mux.Handle("GET "+keysPath, p)
 	return h, nil
@@ -177,16 +177,21 @@ func (h *handler) fail(w http.ResponseWriter, err error) {
 // audit log: a wrong secret, code or verifier is either a broken app or someone trying.
 func (h *handler) token(w http.ResponseWriter, r *http.Request) {
 	if !h.tokens.Allow(r) {
-		tokenError(w, http.StatusTooManyRequests, "too many refused requests from this address, try again later")
+		oauthError(w, http.StatusTooManyRequests, "invalid_request", "too many refused requests from this address, try again later")
 		return
 	}
 	if err := r.ParseForm(); err != nil { // op reads the same form
 		h.tokens.Fail(r)
-		tokenError(w, http.StatusBadRequest, "unreadable form")
+		oauthError(w, http.StatusBadRequest, "invalid_request", "unreadable form")
 		return
 	}
 	rec := &recorder{ResponseWriter: w}
-	h.op.ServeHTTP(rec, r)
+	// The other grants op knows (JWT profile, token exchange...) never reach it: kipitid has nothing behind them.
+	if g := r.PostForm.Get("grant_type"); g != "" && g != string(zoidc.GrantTypeCode) {
+		oauthError(rec, http.StatusBadRequest, "unsupported_grant_type", "only authorization_code is supported")
+	} else {
+		h.op.ServeHTTP(rec, r)
+	}
 	if rec.status < 400 {
 		h.tokens.Pass(r)
 		return
@@ -205,10 +210,19 @@ func (h *handler) token(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func tokenError(w http.ResponseWriter, status int, description string) {
+func oauthError(w http.ResponseWriter, status int, code, description string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid_request", "error_description": description})
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": code, "error_description": description})
+}
+
+// userinfo is op's, refusing an access token in the URL (RFC 6750 2.3), where logs and Referer headers keep it.
+func (h *handler) userinfo(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Has("access_token") {
+		oauthError(w, http.StatusBadRequest, "invalid_request", "send the access token in the Authorization header")
+		return
+	}
+	h.op.ServeHTTP(w, r)
 }
 
 type sessionKey struct{}
