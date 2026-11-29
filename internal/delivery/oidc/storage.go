@@ -94,20 +94,21 @@ func (s *storage) DeleteAuthRequest(ctx context.Context, id string) error {
 }
 
 func (s *storage) CreateAccessToken(_ context.Context, r op.TokenRequest) (string, time.Time, error) {
-	id, exp := s.svc.NewAccessToken(r.GetScopes())
+	id, exp := s.svc.NewAccessToken(r.GetAudience()[0], r.GetScopes()) // the code's request: its audience is the app
 	return id, exp, nil
 }
 
 func (s *storage) SetUserinfoFromRequest(ctx context.Context, info *zoidc.UserInfo, r op.IDTokenRequest, scopes []string) error {
-	return s.userinfo(ctx, info, r.GetSubject(), scopes)
+	return s.userinfo(ctx, info, r.GetClientID(), r.GetSubject(), scopes)
 }
 
 func (s *storage) SetUserinfoFromToken(ctx context.Context, info *zoidc.UserInfo, tokenID, subject, _ string) error {
-	return s.userinfo(ctx, info, subject, provider.AccessTokenScopes(tokenID))
+	clientID, scopes := provider.AccessTokenGrant(tokenID)
+	return s.userinfo(ctx, info, clientID, subject, scopes)
 }
 
-func (s *storage) userinfo(ctx context.Context, info *zoidc.UserInfo, subject string, scopes []string) error {
-	c, err := s.svc.Claims(ctx, subject, scopes)
+func (s *storage) userinfo(ctx context.Context, info *zoidc.UserInfo, clientID, subject string, scopes []string) error {
+	c, err := s.svc.Claims(ctx, clientID, subject, scopes)
 	if err != nil {
 		return err
 	}
