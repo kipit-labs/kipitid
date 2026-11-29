@@ -111,6 +111,9 @@ func passwordOf(me domain.User, password string) *string {
 }
 
 func (s *Service) startExternal(ctx context.Context, f externalFlow) (ExternalStart, error) {
+	if s.opts.Secrets == nil {
+		return ExternalStart{}, ErrProviderUnavailable
+	}
 	p, err := s.repos.GetProvider(ctx, f.providerID)
 	if err != nil {
 		return ExternalStart{}, err
@@ -166,6 +169,9 @@ func (s *Service) FinishExternal(ctx context.Context, cookieState string, respon
 
 // claims redeems the response at p and checks the sign-in is as fresh as the flow asked.
 func (s *Service) claims(ctx context.Context, p domain.ExternalProvider, f externalFlow, response url.Values) (domain.ExternalClaims, error) {
+	if s.opts.Secrets == nil {
+		return domain.ExternalClaims{}, ErrProviderUnavailable
+	}
 	secret, err := s.opts.Secrets.Open(p.ClientSecret)
 	if err != nil {
 		s.log.Error("a provider's secret doesn't open: is KIPITID_SECRET_KEY the one it was sealed with?", "provider", p.Name, "err", err)
