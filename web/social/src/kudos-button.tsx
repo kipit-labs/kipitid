@@ -13,22 +13,20 @@ export type KudosButtonProps = {
   /** The item's counts, from the app's own item JSON (social.Counts). */
   kudos: number;
   kudoed: boolean;
-  /** The item's owner: no kudos to yourself. */
-  ownerId: string;
 };
 
 /**
- * Kudos on an item: a toggle, pressed when the viewer gave some. Signed out or on their own item, the viewer only
+ * Kudos on an item, its owner's included: a toggle, pressed when the viewer gave some. Signed out, the viewer only
  * sees the count, and nothing when there is none. The counts come from the app, which refetches them in onChange.
  */
-export function KudosButton({ path, kudos, kudoed, ownerId }: KudosButtonProps) {
+export function KudosButton({ path, kudos, kudoed }: KudosButtonProps) {
   const { t } = useTranslation("social");
   const { viewerId } = useSocial();
   const errorMessage = useErrorMessage();
   const toggle = useKudos(path);
   const label = t("kudos.count", { count: kudos });
 
-  if (viewerId === undefined || viewerId === ownerId) {
+  if (viewerId === undefined) {
     if (kudos === 0) return null;
     return (
       <span className="inline-flex items-center gap-1 px-2 text-sm text-muted-foreground tabular-nums">

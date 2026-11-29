@@ -119,7 +119,7 @@ Inside kipitidy's `TooltipProvider` and with its `Toaster` mounted (errors and c
 | `ConnectionsList` | the viewer's requests, friends and sent requests |
 | `ProfileHeader` `{profile, meta?, actions?}` | avatar, name, friend action, why the posts are hidden |
 | `VisibilityPicker` `{value, onChange, of, legend?, disabled?}` | only me / friends / everyone; saving is the app's |
-| `KudosButton` `{path, kudos, kudoed, ownerId}` | the item's kudos toggle; counts come from the app's item |
+| `KudosButton` `{path, kudos, kudoed}` | the item's kudos toggle, its owner's too; counts come from the app's item |
 | `CommentsPanel` `{path, ownerId, id?}` | the item's comments and a box to add one (Enter sends) |
 | `useConnections`, `useProfile(id)`, `useAddFriend`, `useRemoveFriend`, `useKudos(path)`, `useComments(path)`, `usePostComment(path)`, `useDeleteComment(path)` | the hooks behind them; `socialKeys` for invalidating |
 | `ApiError`, `useErrorMessage` | the app's error JSON (`{error, code, params}`) and its message: the `social` catalog's, else the app's `errors.<code>` |
