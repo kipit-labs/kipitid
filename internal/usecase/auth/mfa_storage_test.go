@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"encoding/base64"
+	"errors"
 	"testing"
 	"time"
 
@@ -125,4 +127,32 @@ func TestCodeWithoutApp(t *testing.T) {
 	if step := e.secondStep(t, "ana@b.c"); step.Error() == "" {
 		t.Error("a second step says nothing")
 	}
+}
+
+// otherKey opens nothing: KIPITID_SECRET_KEY changed or lost.
+type otherKey struct{ fakeSecrets }
+
+func (otherKey) Open([]byte) ([]byte, error) { return nil, errors.New("wrong key") }
+
+// The authenticator app's secret is stored sealed, and needs the key: none, no app; a key that doesn't open it, no
+// code passes, while recovery codes still do.
+func TestTOTPSecretSealed(t *testing.T) {
+	m := newMFAUsers(t)
+	stored, _ := m.e.repos.GetUser(ctx, m.ana.ID)
+	if sealed, err := base64.StdEncoding.DecodeString(stored.TOTPSecret); err != nil || string(sealed) != "sealed:"+m.secret {
+		t.Fatalf("stored secret = %q, %v", stored.TOTPSecret, err)
+	}
+
+	m.e.svc.opts.Secrets = otherKey{}
+	_, _, err := m.e.svc.FinishSignIn(ctx, m.e.secondStep(t, "ana@b.c").Token, m.code())
+	is(t, "a code under another key", err, ErrWrongCode)
+	if _, _, err := m.e.svc.FinishSignIn(ctx, m.e.secondStep(t, "ana@b.c").Token, Proof{Code: m.codes[0]}); err != nil {
+		t.Errorf("a recovery code under another key: %v", err)
+	}
+
+	m.e.svc.opts.Secrets = nil
+	_, err = m.e.svc.BeginTOTP(ctx, m.bo, pw)
+	is(t, "no key", err, ErrTOTPNeedsKey)
+	_, _, err = m.e.svc.FinishSignIn(ctx, m.e.secondStep(t, "ana@b.c").Token, m.code())
+	is(t, "a code without the key", err, ErrWrongCode)
 }

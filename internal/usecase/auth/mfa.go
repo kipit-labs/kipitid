@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -38,7 +39,21 @@ var (
 	ErrTOTPOn           = domain.Coded(domain.ErrConflict, "totp_on", "the authenticator app is already set up")
 	ErrTOTPOff          = domain.Coded(domain.ErrConflict, "totp_off", "no authenticator app is set up")
 	ErrTOTPSetupExpired = domain.Coded(domain.ErrInvalid, "totp_setup_expired", "the setup expired: start again")
+	ErrTOTPNeedsKey     = domain.Coded(domain.ErrInvalid, "totp_needs_key", "authenticator apps need KIPITID_SECRET_KEY on the server")
 )
+
+// openTOTP is u's authenticator app secret, unsealed.
+func (s *Service) openTOTP(u domain.User) (string, error) {
+	if s.opts.Secrets == nil {
+		return "", errors.New("no KIPITID_SECRET_KEY")
+	}
+	sealed, err := base64.StdEncoding.DecodeString(u.TOTPSecret)
+	if err != nil {
+		return "", err
+	}
+	plain, err := s.opts.Secrets.Open(sealed)
+	return string(plain), err
+}
 
 // Proof is a second factor: a Code (the authenticator app's, or a recovery code), or a passkey's answer (Credential)
 // to the ceremony started for it.
@@ -124,7 +139,11 @@ func (s *Service) checkProof(ctx context.Context, u domain.User, p Proof) (strin
 	if u.TOTPSecret == "" {
 		return "", ErrWrongCode
 	}
-	if step, ok := totpMatch(u.TOTPSecret, p.Code, s.now()); ok {
+	// A secret that doesn't open (KIPITID_SECRET_KEY gone or changed) passes no code: recovery codes still work.
+	secret, err := s.openTOTP(u)
+	if err != nil {
+		s.log.Error("authenticator app secret doesn't open: is KIPITID_SECRET_KEY the one it was sealed with?", "user", u.ID, "err", err)
+	} else if step, ok := totpMatch(secret, p.Code, s.now()); ok {
 		if err := s.repos.UseTOTPStep(ctx, u.ID, step); errors.Is(err, domain.ErrConflict) {
 			return "", ErrCodeUsed
 		} else if err != nil {
@@ -201,6 +220,9 @@ func (s *Service) BeginTOTP(ctx context.Context, me domain.User, password string
 	if me.TOTPSecret != "" {
 		return TOTPSetup{}, ErrTOTPOn
 	}
+	if s.opts.Secrets == nil {
+		return TOTPSetup{}, ErrTOTPNeedsKey
+	}
 	if err := s.checkCurrentPassword(ctx, me, password); err != nil {
 		return TOTPSetup{}, err
 	}
@@ -221,8 +243,12 @@ func (s *Service) EnableTOTP(ctx context.Context, me domain.User, sess domain.Se
 		s.totpSetups.put(me.ID, secret, exp)
 		return nil, ErrWrongCode
 	}
+	sealed, err := s.opts.Secrets.Seal([]byte(secret))
+	if err != nil {
+		return nil, err
+	}
 	codes, hashes := newRecoveryCodes()
-	if err := s.repos.SetTOTP(ctx, me.ID, secret, hashes); err != nil {
+	if err := s.repos.SetTOTP(ctx, me.ID, base64.StdEncoding.EncodeToString(sealed), hashes); err != nil {
 		return nil, err
 	}
 	// The code that turned it on doesn't sign in again.

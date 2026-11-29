@@ -11,8 +11,8 @@ import (
 	"github.com/kipit-labs/kipitid/internal/ids"
 )
 
-// shortcut: TOTP secrets are stored in the clear, as the database's backups hold them; encrypt them with a key in the
-// data directory (as device.key) if backups go where the data directory doesn't.
+// SetTOTP stores the authenticator app's secret, sealed by the use case, and its recovery codes' hashes; "" turns it
+// off.
 func (s *Store) SetTOTP(ctx context.Context, userID, secret string, recoveryHashes []string) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if err := affected(tx.NewUpdate().Model((*userRow)(nil)).Set("totp_secret = ?, totp_step = 0", secret).

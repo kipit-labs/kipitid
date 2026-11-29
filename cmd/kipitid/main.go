@@ -190,6 +190,15 @@ func deviceKey(path string) ([]byte, error) {
 func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domain.Mailer, deviceKey []byte, now func() time.Time,
 	log *slog.Logger) (http.Handler, *auth.Service, error) {
 	opts := auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled, DeviceKey: deviceKey, Now: now}
+	if cfg.SecretKey == "" {
+		log.Info("authenticator apps off: no KIPITID_SECRET_KEY to seal their secrets")
+	} else {
+		secrets, err := age.New(cfg.SecretKey)
+		if err != nil {
+			return nil, nil, err
+		}
+		opts.Secrets = secrets
+	}
 	if pk, err := webauthn.New(cfg.AppURL); err != nil {
 		log.Warn("passkeys off", "err", err)
 	} else {

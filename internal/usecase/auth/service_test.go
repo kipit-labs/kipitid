@@ -38,6 +38,9 @@ func newEnv(t *testing.T, mail bool, opts Options) *env {
 		opts.SetupToken = "setup"
 	}
 	opts.AppURL = "https://id.example/"
+	if opts.Secrets == nil {
+		opts.Secrets = fakeSecrets{}
+	}
 	e.svc = NewService(repos, fakeHasher{}, m, opts, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	e.svc.now = c.now
 	if err := e.svc.InitAuth(context.Background()); err != nil {

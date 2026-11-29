@@ -18,6 +18,7 @@ import (
 
 	"github.com/kipit-labs/kipitid/internal/config"
 	"github.com/kipit-labs/kipitid/internal/domain"
+	"github.com/kipit-labs/kipitid/internal/infrastructure/age"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/security"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/sqlite"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/webauthn"
@@ -58,7 +59,12 @@ func newAPI(t *testing.T, cfg config.Config, m *mails) *API {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := auth.NewService(st, security.NewBcryptHasher(4), mailer, auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Passkeys: pk}, log)
+	secrets, err := age.New(age.NewIdentity())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := auth.NewService(st, security.NewBcryptHasher(4), mailer,
+		auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Passkeys: pk, Secrets: secrets}, log)
 	if err := svc.InitAuth(context.Background()); err != nil {
 		t.Fatal(err)
 	}

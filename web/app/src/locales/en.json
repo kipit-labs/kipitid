@@ -291,6 +291,7 @@
     "not_found": "Not found.",
     "conflict": "That already exists.",
     "invalid": "Invalid input.",
-    "internal": "Something went wrong on the server."
+    "internal": "Something went wrong on the server.",
+    "totp_needs_key": "Authenticator apps are off on this server: its admin must set KIPITID_SECRET_KEY."
   }
 }

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -200,4 +201,19 @@ func answer(options json.RawMessage, id, user string) []byte {
 	_ = json.Unmarshal(options, &o)
 	b, _ := json.Marshal(fakeAnswer{ID: id, User: user, Challenge: o.Challenge})
 	return b
+}
+
+// fakeSecrets seals by prefixing "sealed:", and opens only what it sealed.
+type fakeSecrets struct{}
+
+func (fakeSecrets) Seal(plain []byte) ([]byte, error) {
+	return append([]byte("sealed:"), plain...), nil
+}
+
+func (fakeSecrets) Open(sealed []byte) ([]byte, error) {
+	plain, ok := bytes.CutPrefix(sealed, []byte("sealed:"))
+	if !ok {
+		return nil, errors.New("not sealed by this key")
+	}
+	return plain, nil
 }
