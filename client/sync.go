@@ -17,6 +17,8 @@ const (
 	PokePath = "/api/kipitid/poke"
 	// PullInterval is how often Run pulls without a poke, so a lost poke only delays.
 	PullInterval = 5 * time.Minute
+	// PokeEvery is how often pokes make Run pull at most: anyone may poke, a flood costs a pull a second.
+	PokeEvery = time.Second
 	// maxSnapshots bounds the snapshots of one Sync: kipitid starting epochs over and over is an error, not a loop.
 	maxSnapshots = 3
 )
@@ -60,6 +62,8 @@ type Puller struct {
 	// Log gets what the app should know of, though no error: a snapshot lacking a user it never deleted.
 	// slog.Default() unless set before Run.
 	Log *slog.Logger
+	// after is time.After, for tests.
+	after func(time.Duration) <-chan time.Time
 	// mu makes the syncs one at a time.
 	mu sync.Mutex
 }
@@ -67,7 +71,8 @@ type Puller struct {
 // Puller keeps people's copy, and the friendships in repo, the app's social.Repo. Connected, the sync is the only
 // writer of repo's friendships: the app's friend buttons call AddFriend and the others.
 func (c *Client) Puller(people People, repo social.Repo) *Puller {
-	return &Puller{c: c, people: people, repo: repo, kick: make(chan struct{}, 1), Log: slog.Default()}
+	return &Puller{c: c, people: people, repo: repo, kick: make(chan struct{}, 1), Log: slog.Default(),
+		after: time.After}
 }
 
 // Poke is the handler of PokePath: kipitid saying people changed. It answers at once and Run pulls; a poke carries
@@ -80,20 +85,36 @@ func (p *Puller) Poke(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
-// Run syncs at once, then on each poke and every PullInterval, until ctx ends. A failed sync goes to failed (the
-// app's log) and is tried again on the next poke or tick.
+// Run syncs at once, then on each poke and every PullInterval, until ctx ends: a poke less than PokeEvery after the
+// last sync waits for the rest of it, and the pokes meanwhile add nothing. A failed sync goes to failed (the app's
+// log) and is tried again on the next poke or tick.
 func (p *Puller) Run(ctx context.Context, failed func(error)) {
 	t := time.NewTicker(PullInterval)
 	defer t.Stop()
 	for {
+		select { // this sync covers the pokes so far
+		case <-p.kick:
+		default:
+		}
+		last := p.c.now()
 		if err := p.Sync(ctx); err != nil && ctx.Err() == nil {
 			failed(err)
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		case <-p.kick:
+		var wait <-chan time.Time
+		for pull := false; !pull; {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				pull = true
+			case <-wait:
+				pull = true
+			case <-p.kick:
+				d := last.Add(PokeEvery).Sub(p.c.now())
+				if pull = d <= 0; !pull && wait == nil {
+					wait = p.after(d)
+				}
+			}
 		}
 	}
 }

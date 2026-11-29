@@ -393,7 +393,8 @@ go puller.Run(ctx, func(err error) { log.Warn("kipitid sync", "err", err) })
   deleted), `Cursor` / `SetCursor` (kept in the app's storage). Friendships are written through the app's `social.Repo`,
   so its feeds stay plain SQL joins; connected, the sync is the only writer of that table.
 - **`Run`** syncs at start, on each poke (`Poke` answers 202 at once) and every 5 minutes (`PullInterval`), until its
-  context ends; a failed sync goes to the callback and is tried again on the next poke or tick. `Sync` is one pull,
+  context ends. Anyone may poke, so pokes pull once a second at most (`PokeEvery`): one too soon waits for the rest
+  of the second, and the pokes meanwhile add nothing; a failed sync goes to the callback and is tried again on the next poke or tick. `Sync` is one pull,
   one at a time.
 - **A sync** takes a snapshot when the app has no cursor, when kipitid's `epoch` changed, or when kipitid answers
   `410`. It deletes the users the snapshot names in `deleted`, never one only missing from it (kipitid may be empty,

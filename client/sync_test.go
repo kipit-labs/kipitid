@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -253,8 +254,79 @@ func TestSyncFailures(t *testing.T) {
 
 // Run syncs at start, then on each poke (and every 5 minutes), until its context ends; the poke handler answers at
 // once.
+// clock is a test's time, moved by hand.
+type clock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *clock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *clock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+// Pokes sync at most once a PokeEvery: anyone may poke, and a flood of them costs one pull a second. A poke too
+// soon after a sync waits for the rest of it, and the pokes meanwhile add nothing.
+func TestRunCoalescesPokes(t *testing.T) {
+	e := newSyncEnv(t)
+	clk := &clock{now: t0}
+	client.SetNow(e.c, clk.Now)
+	waits, fire := make(chan time.Duration, 10), make(chan time.Time)
+	client.SetAfter(e.p, func(d time.Duration) <-chan time.Time { waits <- d; return fire })
+	e.app.set = make(chan struct{}, 100)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go e.p.Run(ctx, func(err error) { t.Error(err) })
+	synced := func(what string) {
+		t.Helper()
+		select {
+		case <-e.app.set:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: no sync", what)
+		}
+	}
+	poke := func() { e.p.Poke(httptest.NewRecorder(), httptest.NewRequest("POST", client.PokePath, nil)) }
+	synced("at start")
+	synced("at start") // the snapshot, then the changes
+	clk.advance(300 * time.Millisecond)
+	poke()
+	select {
+	case d := <-waits:
+		if d != 700*time.Millisecond {
+			t.Errorf("waits %v", d)
+		}
+	case <-e.app.set:
+		t.Fatal("a poke too soon synced at once")
+	}
+	for range 50 {
+		poke()
+	}
+	if n := e.app.setCursors(); n != 2 {
+		t.Fatalf("%d cursors set before the wait is over", n)
+	}
+	fire <- clk.Now() // the wait is over; the clock stays, so a poke Run reads late doesn't pull on its own
+	synced("after the wait")
+	select {
+	case d := <-waits:
+		t.Errorf("waits again %v: the pokes during the wait made another", d)
+	default:
+	}
+	clk.advance(client.PokeEvery)
+	poke()
+	synced("a poke a second later")
+}
+
 func TestRunAndPoke(t *testing.T) {
 	e := newSyncEnv(t)
+	clk := &clock{now: t0}
+	client.SetNow(e.c, clk.Now)
 	e.k.setUser(user("ana", "Ana"))
 	e.app.set = make(chan struct{}, 100)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -276,6 +348,7 @@ func TestRunAndPoke(t *testing.T) {
 	}
 	waitCursors(1)
 	e.k.setUser(user("bo", "Bo"))
+	clk.advance(client.PokeEvery)
 	w := httptest.NewRecorder()
 	e.p.Poke(w, httptest.NewRequest("POST", client.PokePath, nil))
 	if w.Code != http.StatusAccepted {
@@ -285,6 +358,7 @@ func TestRunAndPoke(t *testing.T) {
 	e.k.mu.Lock()
 	e.k.status = http.StatusInternalServerError
 	e.k.mu.Unlock()
+	clk.advance(client.PokeEvery)
 	e.p.Poke(httptest.NewRecorder(), httptest.NewRequest("POST", client.PokePath, nil))
 	select {
 	case err := <-errs:
