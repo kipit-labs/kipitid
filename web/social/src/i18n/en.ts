@@ -1,5 +1,5 @@
 export const en = {
-  person: { noName: "No name" },
+  person: { noName: "No name", notJoined: "Not on {{app}} yet" },
   friends: {
     add: "Add friend",
     accept: "Accept",

@@ -4,7 +4,7 @@ import { PersonRow } from "@kipit-labs/kipitidy/person-row";
 import { Section } from "@kipit-labs/kipitidy/section";
 
 import { useErrorMessage } from "./errors.js";
-import { useNamed } from "./context.js";
+import { useNamed, useNotJoined } from "./context.js";
 import { FriendButton } from "./friend-button.js";
 import { useConnections } from "./hooks.js";
 import { PersonLink } from "./person-link.js";
@@ -39,6 +39,7 @@ export function ConnectionsList() {
 
 function People({ title, people, relation, empty }: { title: string; people: Person[]; relation: Relation; empty?: string }) {
   const named = useNamed();
+  const notJoined = useNotJoined();
   return (
     <Section title={title}>
       {people.length === 0 ? (
@@ -48,7 +49,7 @@ function People({ title, people, relation, empty }: { title: string; people: Per
           {people.map((p) => (
             <li key={p.id} className="flex items-center gap-3 py-1.5">
               <PersonLink person={p} className="min-w-0 flex-1 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-                <PersonRow person={named(p)} />
+                <PersonRow person={named(p)} meta={notJoined(p)} />
               </PersonLink>
               <FriendButton person={p} relation={relation} />
             </li>

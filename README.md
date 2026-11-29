@@ -583,6 +583,11 @@ Standard library only, Go 1.22 or later.
 
 The JSON types and error codes are all in `social/wire.go`, which the UI generates its TypeScript from.
 
+A `Person`'s `Joined` says whether they signed in to the app yet: the app's store fills it (`false` for a person of the
+world who never did, and the UI says "not on <app> yet"); left `nil`, the JSON leaves `joined` out and the UI shows
+them as joined. kipitid's own store leaves it `nil`: everyone there has an account. `socialtest.Run` checks it when the
+fixture's `NewNotJoined` adds such people; `Fake.SetJoined` sets it.
+
 ```go
 svc := social.NewService(store, time.Now)
 socialhttp.Mount(mux, svc, socialhttp.Options{CurrentUser: currentUser, WriteError: writeError})
@@ -674,6 +679,7 @@ Inside kipitidy's `TooltipProvider` and with its `Toaster` mounted (errors and c
 | `VisibilityPicker` `{value, onChange, of, legend?, disabled?, describe?}` | only me / friends / everyone, `describe="all"` to describe each option; saving is the app's |
 | `KudosButton` `{path, kudos, kudoed}` | the item's kudos toggle, its owner's too; counts come from the app's item |
 | `CommentsPanel` `{path, ownerId, id?, plain?, className?}` | the item's comments and a box to add one (Enter sends); `plain` drops the card and title for the app's own container, where a `className` height keeps the box below a scrolling thread |
+| `useNotJoined` | `(person) => "Not on <appName> yet"` when `person.joined === false`, else `undefined`: `ConnectionsList` and `ProfileHeader` show it, the app's own pickers of people too (`PersonRow`'s `meta`) |
 | `useConnections`, `useProfile(id)`, `useAddFriend`, `useRemoveFriend`, `useKudos(path)`, `useComments(path)`, `usePostComment(path)`, `useDeleteComment(path)` | the hooks behind them; `socialKeys` for invalidating |
 | `ApiError`, `useErrorMessage` | the app's error JSON (`{error, code, params}`) and its message: the `social` catalog's, else the app's `errors.<code>` |
 | `Person`, `Profile`, `Connections`, `Comment`, `Counts`, `Visibility`, `Relation`, `MaxComment` | the JSON, generated from the Go structs |
