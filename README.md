@@ -272,8 +272,8 @@ mux.HandleFunc("GET "+client.StartPath, c.Start)       // ?next=/page to come ba
 mux.HandleFunc("GET "+client.CallbackPath, c.Callback)
 ```
 
-- **The flow:** PKCE `S256`, `state` and `nonce`, kept in a `kipitid_flow` cookie of the browser that started it (10
-  minutes, used once), so the app stores nothing between the two steps and a link with someone else's code signs no
+- **The flow:** PKCE `S256`, `state` and `nonce`, kept in a `kipitid_flow` cookie of the browser that started it
+  (`__Host-kipitid_flow` with secure cookies, so a sibling subdomain can't plant one; 10 minutes, used once), so the app stores nothing between the two steps and a link with someone else's code signs no
   one in. The callback checks `iss` (RFC 9207: a response naming another issuer, or none when the provider says it
   sends one, is refused), redeems the code and verifies the ID token (signature, issuer, audience, expiry, nonce).
   Scopes: `openid profile email groups`.

@@ -370,3 +370,28 @@ func TestSignInSeesUserChanges(t *testing.T) {
 		t.Errorf("signed in %+v, user %+v", e.app.signedIn, u)
 	}
 }
+
+// With secure cookies the sign-in's cookie is __Host-: a sibling subdomain can't plant one, and the plain name is
+// ignored.
+func TestSecureFlowCookie(t *testing.T) {
+	e := newEnv(t)
+	e.idp.SignIn(&ana)
+	c := client.New(client.Config{Issuer: e.idp.URL, ClientID: clientID, ClientSecret: secret, AppURL: e.appURL, SecureCookies: true}, e.app)
+	start := httptest.NewRecorder()
+	c.Start(start, httptest.NewRequest("GET", e.appURL+client.StartPath, nil))
+	cookies := start.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Name != "__Host-kipitid_flow" || cookies[0].Path != "/" || !cookies[0].Secure ||
+		cookies[0].Domain != "" {
+		t.Fatalf("cookies = %+v", cookies)
+	}
+	_, location := get(t, browser(t, true), start.Header().Get("Location"))
+	for _, name := range []string{"kipitid_flow", "__Host-kipitid_flow"} {
+		cb := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", location, nil)
+		r.AddCookie(&http.Cookie{Name: name, Value: cookies[0].Value})
+		c.Callback(cb, r)
+		if signedIn := len(e.app.signedIn) == 1; signedIn != (name == "__Host-kipitid_flow") {
+			t.Errorf("%s: signed in %+v, failed %v", name, e.app.signedIn, e.app.failed)
+		}
+	}
+}
