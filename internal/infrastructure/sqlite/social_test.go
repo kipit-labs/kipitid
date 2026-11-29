@@ -65,6 +65,9 @@ func TestFriendshipImports(t *testing.T) {
 	}); err == nil {
 		t.Fatal("no error")
 	}
+	if err := s.MarkImported(ctx, "fit", []string{"nobody"}); err == nil {
+		t.Error("an unknown user recorded")
+	}
 	must(t, s.DeleteUser(ctx, bo.ID))
 	for client, want := range map[string][]string{"fit": {ana.ID}, "trek": nil, "none": nil} {
 		got, err := s.ImportedUsers(ctx, client)

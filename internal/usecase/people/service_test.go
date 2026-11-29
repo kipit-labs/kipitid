@@ -198,6 +198,10 @@ func TestImportOnce(t *testing.T) {
 	if n, err := s.Import(ctx, "trek", ab, nil, ""); n != 1 || err != nil {
 		t.Errorf("another app's = %d, %v", n, err)
 	}
+	repos.importsFail = errStorage
+	if _, err := s.Import(ctx, "fit", ab, nil, ""); !errors.Is(err, errStorage) {
+		t.Errorf("the record failing = %v", err)
+	}
 	repos.fail = errStorage
 	if _, err := s.Import(ctx, "fit", nil, []string{"ana"}, ""); !errors.Is(err, errStorage) {
 		t.Errorf("storage failing = %v", err)

@@ -261,12 +261,14 @@ func TestKipitidChanges(t *testing.T) {
 	if status := get(t, k, "/snapshot", "guess", nil); status != http.StatusUnauthorized {
 		t.Errorf("wrong secret = %d", status)
 	}
-	req, _ := http.NewRequest(http.MethodPost, k.URL+"/api/v1/friendships", strings.NewReader(`{"from":"ana","too":"bo"}`))
-	req.SetBasicAuth("fit", "fit-secret")
-	if res, err := http.DefaultClient.Do(req); err != nil || res.StatusCode != http.StatusBadRequest {
-		t.Errorf("unknown field = %v, %v", res, err)
-	} else {
-		_ = res.Body.Close()
+	for _, path := range []string{"/friendships", "/import/friendships"} {
+		req, _ := http.NewRequest(http.MethodPost, k.URL+"/api/v1"+path, strings.NewReader(`{"from":"ana","too":"bo"}`))
+		req.SetBasicAuth("fit", "fit-secret")
+		if res, err := http.DefaultClient.Do(req); err != nil || res.StatusCode != http.StatusBadRequest {
+			t.Errorf("%s with an unknown field = %v, %v", path, res, err)
+		} else {
+			_ = res.Body.Close()
+		}
 	}
 	if _, ok := k.User("cy"); ok {
 		t.Error("the deleted are found")
