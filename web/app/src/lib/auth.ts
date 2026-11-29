@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
-import { api, type AuthState, type SignedIn, type User } from "./api";
+import { ApiError, api, type AuthState, type SignedIn, type User } from "./api";
 
 /** Pages only for the signed out, which the router leaves to App. */
 export const signedOutPaths = ["/invite", "/register", "/forgot-password", "/reset-password"];
@@ -71,4 +71,33 @@ export function useLinkToken(): string {
 export function useMFAChanged() {
   const qc = useQueryClient();
   return () => Promise.all([qc.invalidateQueries({ queryKey: ["mfa"] }), qc.invalidateQueries({ queryKey: ["auth"] })]);
+}
+
+/** The code of a failed provider sign-in kipitid sent the browser back with (?external_error=), and the query
+ * without it. */
+export function externalError(search: string): { code: string | null; search: string } {
+  const q = new URLSearchParams(search);
+  const code = q.get("external_error");
+  q.delete("external_error");
+  const rest = q.toString();
+  return { code, search: rest && `?${rest}` };
+}
+
+/** Why the provider sign-in that sent the browser here failed, if it did; taken off the address bar once read. */
+export function useExternalError(): ApiError | null {
+  const [error] = useState(() => {
+    const { code } = externalError(window.location.search);
+    return code ? new ApiError(400, code, code) : null;
+  });
+  useEffect(() => {
+    const { code, search } = externalError(window.location.search);
+    const { pathname, hash } = window.location;
+    if (code) window.history.replaceState(window.history.state, "", pathname + search + hash);
+  }, []);
+  return error;
+}
+
+/** Sends the browser to the provider page start answers with. */
+export function useStartExternal<T>(start: (v: T) => Promise<{ url: string }>) {
+  return useMutation({ meta: { error: false }, mutationFn: start, onSuccess: ({ url }) => window.location.assign(url) });
 }

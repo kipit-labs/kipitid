@@ -1,4 +1,5 @@
 import { expect, heading, inviteLink, navLink, test } from "./fixtures";
+import { addProvider } from "./idp";
 
 // Every page opens, with data in it: a component that throws while rendering blanks its page, and fails only a test
 // that opens it (fixtures.ts fails it on the uncaught error).
@@ -26,6 +27,10 @@ test("opens every admin page", async ({ admin, baseURL }) => {
   await admin.getByRole("button", { name: `Revoke the invite of ${email}` }).click();
   await admin.getByRole("alertdialog").getByRole("button", { name: "Revoke" }).click();
   await expect(admin.getByText("Invite revoked.")).toBeVisible();
+  const idp = await addProvider(baseURL, "link");
+  await navLink(admin, "Providers").click();
+  await expect(admin.getByRole("list", { name: "Sign-in providers" })).toContainText(idp.name);
+  await idp.remove();
   await navLink(admin, "Audit log").click();
   await expect(admin.getByRole("list", { name: "Audit log" })).toContainText(`Invite revoked ${email}`);
 });

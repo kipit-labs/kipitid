@@ -74,8 +74,37 @@ export type AuthState = {
   emailEnabled: boolean;
   passkeys?: boolean;
   mfa?: Method[];
+  /** The external providers to sign in with. */
+  providers?: ProviderButton[];
   user?: User;
 };
+
+export type ProviderButton = { id: string; name: string };
+
+/** What a provider's sign-in does for someone no account is linked to: refuse them, or make them an account. */
+export type ExternalPolicy = "link" | "create";
+
+export type ExternalProvider = {
+  id: string;
+  name: string;
+  issuer: string;
+  clientId: string;
+  policy: ExternalPolicy;
+  /** The email domains create is limited to; none is any. */
+  domains: string[] | null;
+  createdAt: string;
+};
+
+export type ProviderInput = Omit<ExternalProvider, "id" | "createdAt" | "domains"> & { clientSecret: string; domains: string[] };
+
+/** An identity at a provider linked to the account; provider is its name, or its issuer once removed. */
+export type LinkedIdentity = { id: string; issuer: string; provider: string; email: string; createdAt: string; lastUsedAt?: string };
+
+/** password: the account has one, which changes to how it signs in ask for. */
+export type Identities = { password: boolean; identities: LinkedIdentity[] };
+
+/** The provider's page to send the browser to. */
+export type ExternalStart = { url: string };
 
 /** A passkey ceremony the server started: options go to the browser, ceremony comes back with its answer. */
 export type Ceremony<O> = { ceremony: string; options: O };
@@ -122,7 +151,12 @@ export type AuditKind =
   | "passkey_added"
   | "passkey_removed"
   | "mfa_failed"
-  | "step_up";
+  | "step_up"
+  | "provider_added"
+  | "provider_removed"
+  | "external_linked"
+  | "external_unlinked"
+  | "external_refused";
 
 export type AuditEvent = {
   id: string;
@@ -148,6 +182,9 @@ export const api = {
   register: (b: { email: string; name: string; password: string }) => send<User>("POST", "/auth/register", b),
   logout: () => send<void>("POST", "/auth/logout"),
   acceptInvite: (b: { token: string; name: string; password: string }) => send<User>("POST", "/invites/accept", b),
+  startExternal: (id: string, b: { page: string; fresh: boolean }) => send<ExternalStart>("POST", `/auth/external/${encodeURIComponent(id)}/start`, b),
+  startExternalInvite: (id: string, b: { token: string; name: string }) =>
+    send<ExternalStart>("POST", `/auth/external/${encodeURIComponent(id)}/invite`, b),
   forgotPassword: (email: string) => send<void>("POST", "/auth/password/forgot", { email }),
   resetPassword: (b: { token: string; password: string }) => send<SignedIn>("POST", "/auth/password/reset", b),
   updateMe: (b: Profile) => send<User>("PATCH", "/me", b),
@@ -166,6 +203,9 @@ export const api = {
   addPasskey: (b: { ceremony: string; name: string; credential: unknown }) => send<Passkey>("POST", "/me/passkeys", b),
   renamePasskey: (id: string, name: string) => send<void>("PATCH", `/me/passkeys/${encodeURIComponent(id)}`, { name }),
   deletePasskey: (id: string, password: string) => send<void>("DELETE", `/me/passkeys/${encodeURIComponent(id)}`, { password }),
+  identities: () => request<Identities>("/me/identities"),
+  link: (provider: string, password: string) => send<ExternalStart>("POST", "/me/identities", { provider, password }),
+  unlink: (id: string, password: string) => send<void>("DELETE", `/me/identities/${encodeURIComponent(id)}`, { password }),
   users: () => request<User[]>("/admin/users"),
   passwordLink: (id: string) => send<Link>("POST", `/admin/users/${encodeURIComponent(id)}/password-link`, {}),
   ban: (id: string, reason: string) => send<void>("PUT", `/admin/users/${encodeURIComponent(id)}/ban`, { reason }),
@@ -175,5 +215,8 @@ export const api = {
   invites: () => request<Invite[]>("/admin/invites"),
   createInvite: (email: string, send_: boolean) => send<Invite & Link>("POST", "/admin/invites", { email, send: send_ }),
   deleteInvite: (id: string) => send<void>("DELETE", `/admin/invites/${encodeURIComponent(id)}`),
+  providers: () => request<ExternalProvider[]>("/admin/providers"),
+  addProvider: (b: ProviderInput) => send<ExternalProvider>("POST", "/admin/providers", b),
+  removeProvider: (id: string) => send<void>("DELETE", `/admin/providers/${encodeURIComponent(id)}`),
   audit: (before = "") => request<AuditEvent[]>(`/admin/audit${before ? `?before=${encodeURIComponent(before)}` : ""}`),
 };

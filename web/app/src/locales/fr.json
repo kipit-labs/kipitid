@@ -49,7 +49,8 @@
     "backToLogin": "Retour à la connexion",
     "resetTitle": "Choisir un nouveau mot de passe",
     "resetSubtitle": "Il vous déconnecte partout ailleurs.",
-    "resetSubmit": "Enregistrer et se connecter"
+    "resetSubmit": "Enregistrer et se connecter",
+    "continueWith": "Continuer avec {{name}}"
   },
   "account": {
     "title": "Compte",
@@ -154,6 +155,22 @@
     "browserOn": "{{browser}} sur {{os}}",
     "unknownDevice": "Appareil inconnu"
   },
+  "external": {
+    "title": "Fournisseurs de connexion",
+    "description": "Vos comptes ailleurs qui vous connectent ici.",
+    "none": "Aucun lié pour l'instant.",
+    "link": "Lier {{name}}",
+    "linkTitle": "Lier {{name}}",
+    "linkDescription": "Confirmez votre mot de passe, puis connectez-vous chez {{name}} : ce compte vous connectera aussi ici.",
+    "continue": "Continuer",
+    "linked": "lié {{when}}",
+    "used": "utilisé {{when}}",
+    "unlink": "Délier",
+    "unlinkOf": "Délier {{name}}",
+    "unlinkTitle": "Délier {{name}} ?",
+    "unlinkDescription": "Il ne vous connecte plus à ce compte.",
+    "unlinked": "{{name}} délié."
+  },
   "admin": {
     "pages": "Pages admin",
     "users": "Personnes",
@@ -209,7 +226,32 @@
     "linkEmailDescription": "On lui envoie par e-mail un lien pour choisir un nouveau mot de passe, quand on a oublié le sien. Il marche une fois, pendant 24 heures.",
     "emailLink": "Lui envoyer le lien",
     "linkSent": "Envoyé à {{email}}.",
-    "mfa": "2FA"
+    "mfa": "2FA",
+    "providers": "Fournisseurs",
+    "providerTitle": "Ajouter un fournisseur de connexion",
+    "providerDescription": "Un fournisseur OpenID Connect (Google, Authentik, Pocket ID…) avec lequel on se connecte à kipitid. Enregistrez-y kipitid comme client, avec cette URI de redirection.",
+    "redirectURI": "URI de redirection",
+    "copyRedirectURI": "Copier l'URI de redirection",
+    "providerName": "Nom sur le bouton",
+    "issuer": "URL de l'émetteur",
+    "clientId": "Identifiant client",
+    "clientSecret": "Secret client",
+    "policy": "Quelqu'un sans compte",
+    "policyLink": "Liaison seule",
+    "policyCreate": "Crée des comptes",
+    "policyLinkHint": "Il faut un compte ou une invitation : on lie le fournisseur depuis sa page de compte.",
+    "policyCreateHint": "La première connexion crée un compte, avec l'e-mail que le fournisseur a vérifié.",
+    "domains": "Domaines d'e-mail",
+    "domainsHint": "Des comptes seulement pour ceux-ci, comme example.com, séparés par des espaces. Vide : tous.",
+    "addProvider": "Ajouter le fournisseur",
+    "providerList": "Fournisseurs de connexion",
+    "noProviders": "Aucun fournisseur pour l'instant.",
+    "createsFor": "Crée des comptes pour {{domains}}",
+    "removeProvider": "Retirer",
+    "removeProviderOf": "Retirer {{name}}",
+    "removeProviderTitle": "Retirer {{name}} ?",
+    "removeProviderDescription": "Son bouton disparaît et il ne connecte plus personne. Les liaisons restent : ajouter de nouveau le même émetteur les ramène.",
+    "providerRemoved": "{{name}} retiré."
   },
   "audit": {
     "kinds": {

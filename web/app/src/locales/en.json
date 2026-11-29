@@ -49,7 +49,8 @@
     "backToLogin": "Back to sign in",
     "resetTitle": "Choose a new password",
     "resetSubtitle": "It signs you out everywhere else.",
-    "resetSubmit": "Save and sign in"
+    "resetSubmit": "Save and sign in",
+    "continueWith": "Continue with {{name}}"
   },
   "account": {
     "title": "Account",
@@ -153,6 +154,22 @@
     "browserOn": "{{browser}} on {{os}}",
     "unknownDevice": "Unknown device"
   },
+  "external": {
+    "title": "Sign-in providers",
+    "description": "Accounts you have elsewhere that sign you in here.",
+    "none": "None linked yet.",
+    "link": "Link {{name}}",
+    "linkTitle": "Link {{name}}",
+    "linkDescription": "Confirm your password, then sign in at {{name}}: that account will sign you in here too.",
+    "continue": "Continue",
+    "linked": "linked {{when}}",
+    "used": "used {{when}}",
+    "unlink": "Unlink",
+    "unlinkOf": "Unlink {{name}}",
+    "unlinkTitle": "Unlink {{name}}?",
+    "unlinkDescription": "It no longer signs you in to this account.",
+    "unlinked": "{{name}} unlinked."
+  },
   "admin": {
     "pages": "Admin pages",
     "users": "People",
@@ -208,7 +225,32 @@
     "linkEmailDescription": "We email them a link to choose a new password, for when they forgot theirs. It works once, for 24 hours.",
     "emailLink": "Email them the link",
     "linkSent": "Emailed to {{email}}.",
-    "mfa": "2FA"
+    "mfa": "2FA",
+    "providers": "Providers",
+    "providerTitle": "Add a sign-in provider",
+    "providerDescription": "An OpenID Connect provider (Google, Authentik, Pocket ID…) people sign in to kipitid with. Register kipitid there as a client, with this redirect URI.",
+    "redirectURI": "Redirect URI",
+    "copyRedirectURI": "Copy the redirect URI",
+    "providerName": "Name on the button",
+    "issuer": "Issuer URL",
+    "clientId": "Client ID",
+    "clientSecret": "Client secret",
+    "policy": "Someone with no account",
+    "policyLink": "Link only",
+    "policyCreate": "Creates accounts",
+    "policyLinkHint": "Needs an account or an invite: people link the provider from their account page.",
+    "policyCreateHint": "Their first sign-in makes them an account, from the email the provider verified.",
+    "domains": "Email domains",
+    "domainsHint": "Accounts only for these, like example.com, separated by spaces. Empty: any.",
+    "addProvider": "Add the provider",
+    "providerList": "Sign-in providers",
+    "noProviders": "No provider yet.",
+    "createsFor": "Creates accounts for {{domains}}",
+    "removeProvider": "Remove",
+    "removeProviderOf": "Remove {{name}}",
+    "removeProviderTitle": "Remove {{name}}?",
+    "removeProviderDescription": "Its button goes away and it signs no one in. Links stay: adding the same issuer again brings them back.",
+    "providerRemoved": "{{name}} removed."
   },
   "audit": {
     "kinds": {

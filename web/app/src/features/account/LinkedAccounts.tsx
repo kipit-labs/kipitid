@@ -1,0 +1,143 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link2, Unlink } from "lucide-react";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import { Button } from "@kipit-labs/kipitidy/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@kipit-labs/kipitidy/dialog";
+import { Section } from "@kipit-labs/kipitidy/section";
+
+import { api, type LinkedIdentity, type ProviderButton } from "@/lib/api";
+import { authQuery, useExternalError, useStartExternal } from "@/lib/auth";
+import { errorMessage } from "@/lib/errors";
+import { formatRelative } from "@/lib/format";
+
+import { ConfirmPassword } from "./ConfirmPassword";
+
+const identitiesQuery = { queryKey: ["identities"], queryFn: api.identities } as const;
+
+type Open = { action: "link"; provider: ProviderButton } | { action: "unlink"; identity: LinkedIdentity };
+
+/** The accounts at external providers that sign in to this one. Linking and unlinking take the password, when the
+ * account has one, and a recent second factor, when it has one. */
+export function LinkedAccounts() {
+  const { t } = useTranslation();
+  const providers = useQuery(authQuery).data?.providers ?? [];
+  const ids = useQuery(identitiesQuery);
+  const returned = useExternalError();
+  const [open, setOpen] = useState<Open | null>(null);
+  const link = useStartExternal(({ provider, password }: { provider: string; password: string }) => api.link(provider, password));
+  if (!ids.data || (!providers.length && !ids.data.identities.length)) return null;
+  const { password, identities } = ids.data;
+  return (
+    <Section title={t("external.title")} description={t("external.description")}>
+      {identities.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t("external.none")}</p>
+      ) : (
+        <ul aria-label={t("external.title")} className="divide-y rounded-lg border">
+          {identities.map((i) => (
+            <li key={i.id} className="flex items-center gap-3 px-3 py-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{i.provider}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {i.email && `${i.email} · `}
+                  {i.lastUsedAt ? t("external.used", { when: formatRelative(i.lastUsedAt) }) : t("external.linked", { when: formatRelative(i.createdAt) })}
+                </p>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("external.unlinkOf", { name: i.provider })}
+                className="text-muted-foreground hover:text-destructive"
+                onClick={() => setOpen({ action: "unlink", identity: i })}
+              >
+                <Unlink />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {providers.map((p) => (
+          <Button
+            key={p.id}
+            size="sm"
+            variant="outline"
+            loading={link.isPending && link.variables.provider === p.id}
+            onClick={() => (password ? setOpen({ action: "link", provider: p }) : link.mutate({ provider: p.id, password: "" }))}
+          >
+            <Link2 data-icon="inline-start" />
+            {t("external.link", { name: p.name })}
+          </Button>
+        ))}
+      </div>
+      {(returned ?? (open === null && link.error)) && (
+        <p role="alert" className="text-sm text-destructive">
+          {errorMessage(returned ?? link.error)}
+        </p>
+      )}
+      <Dialog open={open !== null} onOpenChange={(o) => !o && setOpen(null)}>
+        <DialogContent className="sm:max-w-md">
+          {open?.action === "link" && (
+            <ConfirmPassword
+              title={t("external.linkTitle", { name: open.provider.name })}
+              description={t("external.linkDescription", { name: open.provider.name })}
+              submit={t("external.continue")}
+              pending={link.isPending}
+              error={link.isError ? errorMessage(link.error) : null}
+              onSubmit={(pw) => link.mutate({ provider: open.provider.id, password: pw })}
+            />
+          )}
+          {open?.action === "unlink" && <UnlinkIdentity identity={open.identity} password={password} onDone={() => setOpen(null)} />}
+        </DialogContent>
+      </Dialog>
+    </Section>
+  );
+}
+
+/** Unlinks identity, with the password when the account has one. */
+function UnlinkIdentity({ identity, password, onDone }: { identity: LinkedIdentity; password: boolean; onDone: () => void }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const unlink = useMutation({
+    meta: { error: false },
+    mutationFn: (pw: string) => api.unlink(identity.id, pw),
+    onSuccess: () => {
+      toast.success(t("external.unlinked", { name: identity.provider }));
+      void qc.invalidateQueries({ queryKey: identitiesQuery.queryKey });
+      onDone();
+    },
+  });
+  const title = t("external.unlinkTitle", { name: identity.provider });
+  const error = unlink.isError ? errorMessage(unlink.error) : null;
+  if (password)
+    return (
+      <ConfirmPassword
+        title={title}
+        description={t("external.unlinkDescription")}
+        submit={t("external.unlink")}
+        destructive
+        pending={unlink.isPending}
+        error={error}
+        onSubmit={(pw) => unlink.mutate(pw)}
+      />
+    );
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>{t("external.unlinkDescription")}</DialogDescription>
+      </DialogHeader>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <DialogFooter>
+        <Button variant="destructive" loading={unlink.isPending} onClick={() => unlink.mutate("")}>
+          {t("external.unlink")}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}

@@ -2,12 +2,13 @@ import { request, type FullConfig } from "@playwright/test";
 
 import { SETUP_TOKEN } from "../playwright.config";
 import { ADMIN, ADMIN_STATE, PASSWORD } from "./fixtures";
+import { startIdP } from "./idp";
 import { startRP } from "./rp";
 import { totp } from "./totp";
 
 // Creates the admin on the run's fresh database, with an authenticator app as admins must, and signs them in with
 // password and code; tests share that session (ADMIN_STATE) and get their accounts from the admin's invites. Serves
-// the app that signs in through kipitid for the whole run.
+// the app that signs in through kipitid, and the provider kipitid signs people in through, for the whole run.
 // shortcut: admin pages need the second factor within 15 minutes, so a run longer than that fails its admin tests;
 // sign the admin in per test (each with a code of its own step) if runs get that long.
 export default async function globalSetup(config: FullConfig) {
@@ -27,6 +28,6 @@ export default async function globalSetup(config: FullConfig) {
   await ok("second step", api.post("/api/auth/mfa", { data: { code: totp(secret, 1) } }));
   await api.storageState({ path: ADMIN_STATE });
   await api.dispose();
-  const rp = await startRP(baseURL);
-  return () => new Promise<void>((resolve) => rp.close(() => resolve()));
+  const servers = [await startRP(baseURL), await startIdP()];
+  return () => Promise.all(servers.map((s) => new Promise<void>((resolve) => s.close(() => resolve()))));
 }
