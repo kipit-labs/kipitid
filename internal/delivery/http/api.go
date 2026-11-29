@@ -86,6 +86,8 @@ func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
 	mux.HandleFunc("GET /api/admin/providers", a.providers)
 	mux.HandleFunc("POST /api/admin/providers", a.addProvider)
 	mux.HandleFunc("DELETE /api/admin/providers/{id}", a.removeProvider)
+	mux.HandleFunc("PUT /api/admin/providers/{id}/sign-in-off", a.providerSignIn(false))
+	mux.HandleFunc("DELETE /api/admin/providers/{id}/sign-in-off", a.providerSignIn(true))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such endpoint", nil)
 	})

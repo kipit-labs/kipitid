@@ -254,7 +254,9 @@
     "removeProviderOf": "Retirer {{name}}",
     "removeProviderTitle": "Retirer {{name}} ?",
     "removeProviderDescription": "Son bouton disparaît et il ne connecte plus personne. Les liaisons restent : ajouter de nouveau le même émetteur les ramène.",
-    "providerRemoved": "{{name}} retiré."
+    "providerRemoved": "{{name}} retiré.",
+    "signInThrough": "Connexion via {{name}}",
+    "signInOff": "Connexion coupée : les liens restent"
   },
   "audit": {
     "kinds": {
@@ -294,7 +296,9 @@
       "provider_removed": "Fournisseur de connexion retiré",
       "external_linked": "Fournisseur lié",
       "external_unlinked": "Fournisseur délié",
-      "external_refused": "Connexion par fournisseur refusée"
+      "external_refused": "Connexion par fournisseur refusée",
+      "provider_sign_in_off": "Connexion via un fournisseur coupée",
+      "provider_sign_in_on": "Connexion via un fournisseur rétablie"
     }
   },
   "errors": {
@@ -375,6 +379,7 @@
     "external_not_fresh": "Le fournisseur n'a pas redemandé vos identifiants : reconnectez-vous chez lui.",
     "last_sign_in": "C'est votre dernier moyen de connexion : ajoutez d'abord un mot de passe, une clé d'accès ou un autre fournisseur.",
     "confirm_required": "Confirmez d'abord que c'est vous : reconnectez-vous chez l'un de vos fournisseurs.",
-    "external_not_yours": "Ce compte chez le fournisseur n'est pas celui lié au vôtre."
+    "external_not_yours": "Ce compte chez le fournisseur n'est pas celui lié au vôtre.",
+    "provider_sign_in_off": "La connexion via ce fournisseur est coupée."
   }
 }

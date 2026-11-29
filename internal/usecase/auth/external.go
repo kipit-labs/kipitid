@@ -26,14 +26,15 @@ const (
 )
 
 var (
-	ErrProviderName     = domain.Coded(domain.ErrInvalid, "provider_name", fmt.Sprintf("name the provider, in at most %d characters", maxProviderName))
-	ErrProviderIssuer   = domain.Coded(domain.ErrInvalid, "provider_issuer", "the issuer is an https URL, like https://auth.example.com/application/o/kipitid/")
-	ErrProviderClient   = domain.Coded(domain.ErrInvalid, "provider_client", "enter the client ID and secret the provider gave")
-	ErrProviderPolicy   = domain.Coded(domain.ErrInvalid, "provider_policy", "the policy is link or create")
-	ErrProviderDomains  = domain.Coded(domain.ErrInvalid, "provider_domains", fmt.Sprintf("domains are names like example.com, at most %d", maxDomains))
-	ErrProviderTaken    = domain.Coded(domain.ErrConflict, "provider_taken", "a provider with this issuer exists")
-	ErrProviderInUse    = domain.Coded(domain.ErrConflict, "provider_in_use", "some accounts sign in only through this provider: give them a password link first")
-	ErrProvidersNeedKey = domain.Coded(domain.ErrInvalid, "providers_need_key", "providers need KIPITID_SECRET_KEY on the server, to seal their secrets")
+	ErrProviderName      = domain.Coded(domain.ErrInvalid, "provider_name", fmt.Sprintf("name the provider, in at most %d characters", maxProviderName))
+	ErrProviderIssuer    = domain.Coded(domain.ErrInvalid, "provider_issuer", "the issuer is an https URL, like https://auth.example.com/application/o/kipitid/")
+	ErrProviderClient    = domain.Coded(domain.ErrInvalid, "provider_client", "enter the client ID and secret the provider gave")
+	ErrProviderPolicy    = domain.Coded(domain.ErrInvalid, "provider_policy", "the policy is link or create")
+	ErrProviderDomains   = domain.Coded(domain.ErrInvalid, "provider_domains", fmt.Sprintf("domains are names like example.com, at most %d", maxDomains))
+	ErrProviderTaken     = domain.Coded(domain.ErrConflict, "provider_taken", "a provider with this issuer exists")
+	ErrProviderSignInOff = domain.Coded(domain.ErrForbidden, "provider_sign_in_off", "sign-in through this provider is turned off")
+	ErrProviderInUse     = domain.Coded(domain.ErrConflict, "provider_in_use", "some accounts sign in only through this provider: give them a password link first")
+	ErrProvidersNeedKey  = domain.Coded(domain.ErrInvalid, "providers_need_key", "providers need KIPITID_SECRET_KEY on the server, to seal their secrets")
 	// ErrProviderUnavailable is a provider that doesn't answer, or whose secret no longer opens.
 	ErrProviderUnavailable = domain.Coded(domain.ErrInvalid, "provider_unavailable", "the provider can't be reached: try again later")
 )
@@ -75,9 +76,11 @@ func (s *Service) buttons(ctx context.Context) []ProviderButton {
 	if err != nil {
 		s.log.Error("list providers", "err", err)
 	}
-	out := make([]ProviderButton, len(ps))
-	for i, p := range ps {
-		out[i] = ProviderButton{ID: p.ID, Name: p.Name}
+	out := []ProviderButton{}
+	for _, p := range ps {
+		if !p.SignInOff {
+			out = append(out, ProviderButton{ID: p.ID, Name: p.Name})
+		}
 	}
 	return out
 }
@@ -186,5 +189,23 @@ func (s *Service) RemoveProvider(ctx context.Context, me domain.User, id string)
 		return err
 	}
 	s.record(ctx, domain.AuditEvent{Kind: domain.AuditProviderRemoved, Actor: me.Email, Detail: p.Name})
+	return nil
+}
+
+// SetProviderSignIn turns sign-in through a provider off (on false) or back on: off, no flow there starts or ends,
+// for signing in, linking, accepting an invite or confirming, and its identities stay linked.
+func (s *Service) SetProviderSignIn(ctx context.Context, me domain.User, id string, on bool) error {
+	if !me.IsAdmin() {
+		return ErrNotAdmin
+	}
+	p, err := s.repos.SetProviderSignIn(ctx, id, !on)
+	if err != nil {
+		return err
+	}
+	kind := domain.AuditProviderSignInOn
+	if !on {
+		kind = domain.AuditProviderSignInOff
+	}
+	s.record(ctx, domain.AuditEvent{Kind: kind, Actor: me.Email, Detail: p.Name})
 	return nil
 }

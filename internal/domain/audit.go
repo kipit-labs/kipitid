@@ -51,13 +51,15 @@ const (
 	// AuditSignInPending is a right password (or reset link, detail "reset") waiting for its second factor.
 	AuditSignInPending  AuditKind = "sign_in_pending"
 	AuditPasskeyRenamed AuditKind = "passkey_renamed" // detail: the new name
-	// External providers: added or removed by an admin (detail: its name); an identity at one linked to an account
+	// External providers: added or removed, or sign-in through one turned off or on, by an admin (detail: its name); an identity at one linked to an account
 	// or unlinked (detail: the provider); a sign-in through one refused (detail: "<provider>: <code>").
-	AuditProviderAdded    AuditKind = "provider_added"
-	AuditProviderRemoved  AuditKind = "provider_removed"
-	AuditExternalLinked   AuditKind = "external_linked"
-	AuditExternalUnlinked AuditKind = "external_unlinked"
-	AuditExternalRefused  AuditKind = "external_refused"
+	AuditProviderAdded     AuditKind = "provider_added"
+	AuditProviderRemoved   AuditKind = "provider_removed"
+	AuditProviderSignInOff AuditKind = "provider_sign_in_off"
+	AuditProviderSignInOn  AuditKind = "provider_sign_in_on"
+	AuditExternalLinked    AuditKind = "external_linked"
+	AuditExternalUnlinked  AuditKind = "external_unlinked"
+	AuditExternalRefused   AuditKind = "external_refused"
 )
 
 // AuditKinds is every kind, for the test that each has a label.
@@ -67,7 +69,7 @@ var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPa
 	AuditSessionRevoked, AuditOtherSessionsRevoked, AuditTokenRefused, AuditAppSignedOut, AuditKeyRotated,
 	AuditTOTPEnabled, AuditTOTPDisabled, AuditRecoveryCodeUsed, AuditPasskeyAdded, AuditPasskeyRemoved, AuditMFAFailed,
 	AuditStepUp, AuditPasskeyCloned, AuditSignInPending, AuditPasskeyRenamed, AuditProviderAdded, AuditProviderRemoved,
-	AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused}
+	AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused, AuditProviderSignInOff, AuditProviderSignInOn}
 
 // AuditEvent is one security event. Emails are copied in, so the log outlives the accounts.
 type AuditEvent struct {

@@ -139,12 +139,15 @@ How it holds:
   scheme, `//`, `\` or control character.
 - The client secret is sealed with `KIPITID_SECRET_KEY`: without the key, adding a provider answers
   `providers_need_key`. Removing a provider leaves its identities, dormant (adding the same issuer again wakes them),
-  and is refused when an account would be left with no way to sign in (`provider_in_use`).
+  and is refused when an account would be left with no way to sign in (`provider_in_use`). For a provider that can't
+  be trusted for now, an admin turns its **sign-in off** instead: no sign-in, link, invite or confirm through it starts
+  or ends (`provider_sign_in_off`), its button goes, and its identities stay linked until it is turned back on.
 - **Linking** takes the signed-in session, the password (or, without one, [a confirm](#confirming-without-a-password))
   and, when the account has a second
   factor, one passed within 15 minutes (`step_up_required`), as changing a second factor does; the session must still
   be signed in when the provider sends the browser back. Unlinking takes the same, and never the last way to sign in
-  (`last_sign_in`): an account keeps a password, a passkey or another identity.
+  (`last_sign_in`): an account keeps a password, a passkey or another identity. It signs the account out everywhere
+  else, so whoever was in through the identity is out.
 - **A provider's sign-in is not kipitid's second factor:** the session's `amr` is `["ext"]`. An account with a second
   factor (every admin has one) still passes it after the provider (`["ext","otp","mfa"]`), so an admin's rights never
   come from a provider alone.
@@ -153,8 +156,8 @@ How it holds:
   `auth_time` must be no older than the start of the flow (a minute of clock skew): `external_not_fresh` otherwise.
   Without them, the session counts from the provider's `auth_time`; a provider that doesn't send one counts as
   signed in 30 days ago, so no app's `max_age` takes it for recent.
-- Starting a sign-in counts against the network like a passkey ceremony; every provider added or removed, identity
-  linked or unlinked, sign-in through a provider (`sign_in`, detail `ext <provider>`) and refusal
+- Starting a sign-in counts against the network like a passkey ceremony; every provider added or removed, sign-in
+  through one turned off or on, identity linked or unlinked, sign-in through a provider (`sign_in`, detail `ext <provider>`) and refusal
   (`external_refused`, detail `<provider>: <code>`) is audited.
 - An account made by a provider has no password: it signs in with the provider. *Forgot your password?* (or an
   admin's password link) gives it one.
@@ -219,8 +222,9 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `GET` / `POST /api/admin/invites` | admin | pending invites / `{email, send}` → the invite with `{link, emailSent}`, valid 7 days |
 | `DELETE /api/admin/invites/{id}` | admin | 204 |
 | `GET /api/admin/audit?before={id}` | admin | 100 security events, newest first |
-| `GET` / `POST /api/admin/providers` | admin | `[{id, name, issuer, clientId, policy, domains, createdAt}]` / `{name, issuer, clientId, clientSecret, policy, domains}` → 201, the provider (the issuer's discovery must answer) |
+| `GET` / `POST /api/admin/providers` | admin | `[{id, name, issuer, clientId, policy, domains, signInOff, createdAt}]` / `{name, issuer, clientId, clientSecret, policy, domains}` → 201, the provider (the issuer's discovery must answer) |
 | `DELETE /api/admin/providers/{id}` | admin | 204 |
+| `PUT` / `DELETE /api/admin/providers/{id}/sign-in-off` | admin | 204: sign-in through the provider turned off / back on |
 
 Every `admin` route also needs the admin's second factor within 15 minutes ([second factors](#second-factors)).
 Passkey ceremonies and provider sign-ins starting count against the network (30 in 15 minutes), as the server keeps each in memory until it

@@ -28,7 +28,9 @@ type ExternalProvider struct {
 	ClientSecret []byte         `json:"-"`
 	Policy       ExternalPolicy `json:"policy"`
 	// Domains limit ExternalCreate to emails of these domains; none is any.
-	Domains   []string  `json:"domains"`
+	Domains []string `json:"domains"`
+	// SignInOff stops every sign-in through the provider; its identities stay linked.
+	SignInOff bool      `json:"signInOff"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 
@@ -55,6 +57,8 @@ type ExternalRepository interface {
 	// DeleteProvider deletes the provider and returns it; ErrConflict, and nothing deleted, when an account would be
 	// left with no way to sign in (no password, no passkey, no identity at another provider).
 	DeleteProvider(ctx context.Context, id string) (ExternalProvider, error)
+	// SetProviderSignIn turns sign-in through the provider off or back on, and returns it.
+	SetProviderSignIn(ctx context.Context, id string, off bool) (ExternalProvider, error)
 	// LinkIdentity stores i; ErrConflict when its (issuer, subject) is linked already, ErrProviderGone when no provider
 	// has its issuer. CreateExternalUser and AcceptInvite (with an identity) write nothing on either.
 	LinkIdentity(ctx context.Context, i ExternalIdentity) (ExternalIdentity, error)

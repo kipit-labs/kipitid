@@ -253,7 +253,9 @@
     "removeProviderOf": "Remove {{name}}",
     "removeProviderTitle": "Remove {{name}}?",
     "removeProviderDescription": "Its button goes away and it signs no one in. Links stay: adding the same issuer again brings them back.",
-    "providerRemoved": "{{name}} removed."
+    "providerRemoved": "{{name}} removed.",
+    "signInThrough": "Sign-in through {{name}}",
+    "signInOff": "Sign-in off: links stay"
   },
   "audit": {
     "kinds": {
@@ -293,7 +295,9 @@
       "provider_removed": "Sign-in provider removed",
       "external_linked": "Provider linked",
       "external_unlinked": "Provider unlinked",
-      "external_refused": "Provider sign-in refused"
+      "external_refused": "Provider sign-in refused",
+      "provider_sign_in_off": "Sign-in through a provider turned off",
+      "provider_sign_in_on": "Sign-in through a provider turned back on"
     }
   },
   "errors": {
@@ -374,6 +378,7 @@
     "external_not_fresh": "The provider didn't ask for your credentials again: sign in there again.",
     "last_sign_in": "It's your last way to sign in: add a password, a passkey or another provider first.",
     "confirm_required": "Confirm it's you first: sign in again at one of your providers.",
-    "external_not_yours": "That account at the provider isn't the one linked to yours."
+    "external_not_yours": "That account at the provider isn't the one linked to yours.",
+    "provider_sign_in_off": "Sign-in through this provider is turned off."
   }
 }

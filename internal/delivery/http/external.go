@@ -175,3 +175,10 @@ func (a *API) addProvider(w http.ResponseWriter, r *http.Request) {
 func (a *API) removeProvider(w http.ResponseWriter, r *http.Request) {
 	noContent(a, w, a.auth.RemoveProvider(r.Context(), user(r), r.PathValue("id")))
 }
+
+// providerSignIn turns sign-in through a provider off (PUT sign-in-off) or back on (DELETE).
+func (a *API) providerSignIn(on bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		noContent(a, w, a.auth.SetProviderSignIn(r.Context(), user(r), r.PathValue("id"), on))
+	}
+}

@@ -92,10 +92,12 @@ export type ExternalProvider = {
   policy: ExternalPolicy;
   /** The email domains create is limited to; none is any. */
   domains: string[] | null;
+  /** Sign-in through it is turned off; its identities stay linked. */
+  signInOff: boolean;
   createdAt: string;
 };
 
-export type ProviderInput = Omit<ExternalProvider, "id" | "createdAt" | "domains"> & { clientSecret: string; domains: string[] };
+export type ProviderInput = Omit<ExternalProvider, "id" | "createdAt" | "domains" | "signInOff"> & { clientSecret: string; domains: string[] };
 
 /** An identity at a provider linked to the account; provider is its name, or its issuer once removed. */
 export type LinkedIdentity = {
@@ -163,6 +165,8 @@ export type AuditKind =
   | "step_up"
   | "provider_added"
   | "provider_removed"
+  | "provider_sign_in_off"
+  | "provider_sign_in_on"
   | "external_linked"
   | "external_unlinked"
   | "external_refused";
@@ -227,6 +231,8 @@ export const api = {
   deleteInvite: (id: string) => send<void>("DELETE", `/admin/invites/${encodeURIComponent(id)}`),
   providers: () => request<ExternalProvider[]>("/admin/providers"),
   addProvider: (b: ProviderInput) => send<ExternalProvider>("POST", "/admin/providers", b),
+  setProviderSignIn: (id: string, on: boolean) =>
+    send<void>(on ? "DELETE" : "PUT", `/admin/providers/${encodeURIComponent(id)}/sign-in-off`),
   removeProvider: (id: string) => send<void>("DELETE", `/admin/providers/${encodeURIComponent(id)}`),
   audit: (before = "") => request<AuditEvent[]>(`/admin/audit${before ? `?before=${encodeURIComponent(before)}` : ""}`),
 };

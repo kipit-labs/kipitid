@@ -193,3 +193,25 @@ func TestExternalCallbackLimited(t *testing.T) {
 		t.Fatalf("11th: %d %v", w.Code, w.Header())
 	}
 }
+
+// An admin turns sign-in through a provider off, and back on.
+func TestProviderSignInOffRoutes(t *testing.T) {
+	a, admin, _, p := withProvider(t, config.Config{})
+	off := "/api/admin/providers/" + p.ID + "/sign-in-off"
+	if w := do(a, req{method: "PUT", path: off, cookie: admin}); w.Code != http.StatusNoContent {
+		t.Fatalf("off: %d %s", w.Code, w.Body)
+	}
+	want(t, "start", do(a, req{method: "POST", path: "/api/auth/external/" + p.ID + "/start", body: `{"page":"/"}`}),
+		http.StatusForbidden, "provider_sign_in_off")
+	if w := do(a, req{method: "GET", path: "/api/auth/state"}); strings.Contains(w.Body.String(), p.ID) {
+		t.Errorf("state: %s", w.Body)
+	}
+	if w := do(a, req{method: "GET", path: "/api/admin/providers", cookie: admin}); !strings.Contains(w.Body.String(), `"signInOff":true`) {
+		t.Errorf("providers: %s", w.Body)
+	}
+	if w := do(a, req{method: "DELETE", path: off, cookie: admin}); w.Code != http.StatusNoContent {
+		t.Fatalf("on: %d %s", w.Code, w.Body)
+	}
+	start(t, a, "/api/auth/external/"+p.ID+"/start", `{"page":"/"}`, "")
+	want(t, "unknown", do(a, req{method: "PUT", path: "/api/admin/providers/nope/sign-in-off", cookie: admin}), http.StatusNotFound, "not_found")
+}
