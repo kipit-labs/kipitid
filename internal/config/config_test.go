@@ -37,8 +37,12 @@ func TestLoadSMTP(t *testing.T) {
 	}
 	t.Setenv("KIPITID_SMTP_FROM", "kipitid <id@example.com>")
 	c, err := Load()
-	if err != nil || c.SMTP == nil || c.SMTP.Port != 587 || c.SMTP.From != "kipitid <id@example.com>" {
+	if err != nil || c.SMTP == nil || c.SMTP.Port != 587 || c.SMTP.From != "kipitid <id@example.com>" || c.SMTP.Insecure {
 		t.Fatalf("smtp = %+v, %v", c.SMTP, err)
+	}
+	t.Setenv("KIPITID_SMTP_INSECURE", "true")
+	if c, _ := Load(); !c.SMTP.Insecure {
+		t.Error("KIPITID_SMTP_INSECURE ignored")
 	}
 	t.Setenv("KIPITID_SMTP_PORT", "smtp")
 	if _, err := Load(); err == nil {

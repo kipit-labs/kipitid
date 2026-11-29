@@ -12,6 +12,8 @@ services:
       KIPITID_SMTP_HOST: mailpit
       KIPITID_SMTP_PORT: "1025"
       KIPITID_SMTP_FROM: kipitid <id@kipitid.localhost>
+      # Mailpit has no TLS; it runs next to kipitid here.
+      KIPITID_SMTP_INSECURE: "true"
     volumes:
       - kipitid-data:/data
     depends_on:
