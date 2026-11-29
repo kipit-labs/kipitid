@@ -107,6 +107,13 @@ func TestEventsRecordChanges(t *testing.T) {
 	got, cursor = since(t, s, cursor)
 	revoked := seen{domain.EventSessionsRevoked, ana.ID, "", true}
 	expect(t, "sessions", got, revoked, revoked, revoked)
+	// The apps revoke what was signed in before it, from a snapshot too.
+	if u, err := s.GetUser(ctx, ana.ID); err != nil || u.SessionsRevokedAt == nil || time.Since(*u.SessionsRevokedAt) > time.Minute {
+		t.Errorf("sessions revoked at = %v, %v", u.SessionsRevokedAt, err)
+	}
+	if u, _ := s.GetUser(ctx, bo.ID); u.SessionsRevokedAt != nil {
+		t.Errorf("Bo's sessions revoked at %v", u.SessionsRevokedAt)
+	}
 
 	must(t, s.DeleteUser(ctx, bo.ID))
 	got, _ = since(t, s, cursor)
@@ -128,6 +135,11 @@ func TestChangesCarryCurrentRows(t *testing.T) {
 	ch, err := s.Changes(ctx, cursor, 100)
 	if err != nil || len(ch.Events) != 5 || ch.More || ch.Epoch == "" || ch.Cursor != ch.Events[4].Seq {
 		t.Fatalf("changes = %+v, %v", ch, err)
+	}
+	for _, e := range ch.Events {
+		if !e.At.Equal(time.UnixMicro(e.Seq)) {
+			t.Errorf("event %d at %v", e.Seq, e.At)
+		}
 	}
 	if u := ch.Events[0].User; u == nil || u.Name != "Ana B" || u.Language != "fr" || u.Unit != domain.UnitLb || u.Visibility != social.VisibilityPublic {
 		t.Errorf("first event's user = %+v", u)

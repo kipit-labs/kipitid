@@ -116,6 +116,28 @@ func TestAppsChangesAndSnapshot(t *testing.T) {
 		t.Errorf("snapshot: %d %s", w.Code, w.Body)
 	}
 	want(t, "a cursor from the future", call(h, "GET", "/api/v1/changes?after="+itoa(ch.Cursor+1), ""), http.StatusGone, "cursor_gone")
+
+	// What an app must still do after a snapshot: sign out the banned, and what was signed in before a sign-out.
+	at, ctx := time.Now(), context.Background()
+	if st.SetBan(ctx, bo, &at, "spam") != nil ||
+		st.CreateSession(ctx, domain.Session{ID: "s", TokenHash: "s", UserID: ana, ExpiresAt: at.Add(time.Hour)}) != nil ||
+		st.DeleteSession(ctx, "s") != nil {
+		t.Fatal("ban and sign out")
+	}
+	w = call(h, "GET", "/api/v1/changes?after="+itoa(ch.Cursor), "")
+	if json.Unmarshal(w.Body.Bytes(), &ch) != nil || len(ch.Events) != 2 || ch.Events[1].Kind != kipitid.EventSessionsRevoked ||
+		ch.Events[1].At.IsZero() || ch.Events[1].User.SessionsRevokedAt == nil {
+		t.Errorf("revoked: %d %s", w.Code, w.Body)
+	}
+	w = call(h, "GET", "/api/v1/snapshot", "")
+	if json.Unmarshal(w.Body.Bytes(), &snap) != nil || len(snap.Users) != 2 {
+		t.Fatalf("snapshot: %d %s", w.Code, w.Body)
+	}
+	for _, u := range snap.Users {
+		if banned, revoked := u.Subject == bo, u.Subject == ana; u.Banned != banned || (u.SessionsRevokedAt != nil) != revoked {
+			t.Errorf("snapshot user %+v", u)
+		}
+	}
 	for _, after := range []string{"", "x", "-1"} {
 		want(t, "after="+after, call(h, "GET", "/api/v1/changes?after="+after, ""), http.StatusBadRequest, "invalid")
 	}

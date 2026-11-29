@@ -30,7 +30,9 @@ type Friendship struct {
 // user is gone), Friendship for the friendship ones (nil once it is gone). UserID is the user, or the friendship's
 // requester; OtherID its addressee.
 type Event struct {
-	Seq        int64
+	Seq int64
+	// At is when it happened: an app signs out what was signed in before a user.sessions_revoked.
+	At         time.Time
 	Kind       EventKind
 	UserID     string
 	OtherID    string

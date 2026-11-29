@@ -13,6 +13,9 @@ CREATE TABLE friendships (
 CREATE UNIQUE INDEX friendships_pair ON friendships (min(requester_id, addressee_id), max(requester_id, addressee_id));
 CREATE INDEX friendships_addressee ON friendships (addressee_id);
 
+-- The last time the user's sessions were revoked: an app taking a snapshot signs out what was signed in before.
+ALTER TABLE users ADD COLUMN sessions_revoked_at TEXT;
+
 -- The changes the apps copy. seq is a time in microseconds, made strictly increasing: a restored database never hands
 -- out a seq an app already holds, so an app's cursor naming no event is how kipitid finds it was restored. No foreign
 -- key: a user's deletion is an event too. user_id is the user, or the friendship's requester; other_id its addressee.
@@ -90,3 +93,4 @@ DROP VIEW next_seq;
 DROP TABLE epochs;
 DROP TABLE events;
 DROP TABLE friendships;
+ALTER TABLE users DROP COLUMN sessions_revoked_at;

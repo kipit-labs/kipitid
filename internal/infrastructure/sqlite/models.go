@@ -24,10 +24,12 @@ type userRow struct {
 	Visibility   social.Visibility
 	BannedAt     *time.Time
 	BanReason    string
-	CreatedAt    time.Time
-	TOTPSecret   string     `bun:"totp_secret"`
-	MFA          bool       `bun:"mfa,scanonly"`
-	Groups       []groupRow `bun:"rel:has-many,join:id=user_id"`
+	// SessionsRevokedAt is written by revoke only.
+	SessionsRevokedAt *time.Time
+	CreatedAt         time.Time
+	TOTPSecret        string     `bun:"totp_secret"`
+	MFA               bool       `bun:"mfa,scanonly"`
+	Groups            []groupRow `bun:"rel:has-many,join:id=user_id"`
 }
 
 type groupRow struct {
@@ -50,7 +52,7 @@ func (r userRow) domain() domain.User {
 	}
 	return domain.User{ID: r.ID, Email: r.Email, Name: r.Name, PasswordHash: r.PasswordHash, Groups: groups,
 		Language: r.Language, Unit: r.Unit, Visibility: r.Visibility, BannedAt: r.BannedAt, BanReason: r.BanReason,
-		CreatedAt: r.CreatedAt, TOTPSecret: r.TOTPSecret, MFA: r.MFA}
+		SessionsRevokedAt: r.SessionsRevokedAt, CreatedAt: r.CreatedAt, TOTPSecret: r.TOTPSecret, MFA: r.MFA}
 }
 
 type sessionRow struct {
