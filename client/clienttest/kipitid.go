@@ -342,34 +342,38 @@ func (k *Kipitid) updateUser(w http.ResponseWriter, r *http.Request) {
 	if !k.decode(w, r, &p, func() string { return subject }) {
 		return
 	}
-	u := k.users[subject]
-	var err error
-	if p.Name != nil {
-		if u.Name = strings.TrimSpace(*p.Name); utf8.RuneCountInString(u.Name) > maxNameLength {
-			err = invalid("name_too_long", "name must be at most 80 characters")
-		}
-	}
-	if p.Language != nil {
-		if u.Language = *p.Language; u.Language != "" && u.Language != "en" && u.Language != "fr" {
-			err = invalid("invalid_language", "language must be en or fr")
-		}
-	}
-	if p.Unit != nil {
-		if u.Unit = *p.Unit; u.Unit != "kg" && u.Unit != "lb" {
-			err = invalid("invalid_unit", "unit must be kg or lb")
-		}
-	}
-	if p.Visibility != nil {
-		if u.Visibility = *p.Visibility; !u.Visibility.Valid() {
-			err = invalid("invalid_visibility", "visibility must be private, friends or public")
-		}
-	}
+	u, err := applyProfile(k.users[subject], p)
 	if err == nil {
 		k.users[subject] = u
 		k.repo.AddPersonWithID(subject, u.Name, u.Visibility)
 		k.event(client.EventUserUpserted, subject, "")
 	}
 	k.reply(w, u, err)
+}
+
+// applyProfile is auth.Profile.Apply: the fields in its order, the first bad one refused.
+func applyProfile(u client.User, p client.ProfileRequest) (client.User, error) {
+	if p.Name != nil {
+		if u.Name = strings.TrimSpace(*p.Name); utf8.RuneCountInString(u.Name) > maxNameLength {
+			return u, invalid("name_too_long", "name must be at most 80 characters")
+		}
+	}
+	if p.Language != nil {
+		if u.Language = *p.Language; u.Language != "" && u.Language != "en" && u.Language != "fr" {
+			return u, invalid("invalid_language", "language must be en or fr")
+		}
+	}
+	if p.Unit != nil {
+		if u.Unit = *p.Unit; u.Unit != "kg" && u.Unit != "lb" {
+			return u, invalid("invalid_unit", "unit must be kg or lb")
+		}
+	}
+	if p.Visibility != nil {
+		if u.Visibility = *p.Visibility; !u.Visibility.Valid() {
+			return u, invalid("invalid_visibility", "visibility must be private, friends or public")
+		}
+	}
+	return u, nil
 }
 
 // importFriendships merges as kipitid does: accepted wins over pending, a pair pending both ways is accepted, pairs

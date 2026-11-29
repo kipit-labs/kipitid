@@ -108,7 +108,10 @@ func TestKipitidWrites(t *testing.T) {
 	}
 	long, de, everyone, empty := strings.Repeat("é", 81), "de", social.Visibility("everyone"), ""
 	for want, p := range map[string]client.ProfileRequest{
-		"name_too_long": {Name: &long}, "invalid_language": {Language: &de}, "invalid_unit": {Unit: &de},
+		// The first bad field is the one refused, in auth.Profile.Apply's order.
+		"name_too_long":      {Name: &long, Language: &de, Unit: &de, Visibility: &everyone},
+		"invalid_language":   {Language: &de, Unit: &de, Visibility: &everyone},
+		"invalid_unit":       {Unit: &de, Visibility: &everyone},
 		"invalid_visibility": {Visibility: &everyone},
 	} {
 		if _, err := c.UpdateProfile(ctx, "ana", p); code(err) != want {
