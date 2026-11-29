@@ -61,7 +61,7 @@ func (a *API) protect(mux *http.ServeMux) http.Handler {
 			mux.ServeHTTP(w, r)
 			return
 		}
-		u, sess, err := a.auth.Authenticate(r.Context(), sessionToken(r))
+		u, sess, err := a.auth.Authenticate(r.Context(), a.sessionToken(r))
 		if err != nil {
 			a.fail(w, err)
 			return
@@ -89,10 +89,19 @@ func sameOrigin(r *http.Request) bool {
 	return err == nil && u.Host == r.Host
 }
 
-func sessionToken(r *http.Request) string { return cookie(r, sessionCookie) }
+func (a *API) sessionToken(r *http.Request) string { return a.cookie(r, sessionCookie) }
 
-func cookie(r *http.Request, name string) string {
-	c, err := r.Cookie(name)
+// cookieName is name with the __Host- prefix over HTTPS: the browser then keeps the cookie to this host, Secure, on
+// every path, so a sibling subdomain can't plant one (a session of the attacker's, or a forged device).
+func (a *API) cookieName(name string) string {
+	if a.cfg.CookieSecure {
+		return "__Host-" + name
+	}
+	return name
+}
+
+func (a *API) cookie(r *http.Request, name string) string {
+	c, err := r.Cookie(a.cookieName(name))
 	if err != nil {
 		return ""
 	}
@@ -107,7 +116,7 @@ func (a *API) setSessionCookie(w http.ResponseWriter, token string, maxAge int) 
 
 func (a *API) setCookie(w http.ResponseWriter, name, value string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     name,
+		Name:     a.cookieName(name),
 		Value:    value,
 		Path:     "/",
 		MaxAge:   maxAge,

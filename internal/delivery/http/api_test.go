@@ -80,7 +80,7 @@ func do(a *API, r req) *httptest.ResponseRecorder {
 		hr.RemoteAddr = r.remote
 	}
 	if r.cookie != "" {
-		hr.AddCookie(&http.Cookie{Name: sessionCookie, Value: r.cookie})
+		hr.AddCookie(&http.Cookie{Name: a.cookieName(sessionCookie), Value: r.cookie})
 	}
 	w := httptest.NewRecorder()
 	a.ServeHTTP(w, hr)
@@ -103,7 +103,7 @@ func want(t *testing.T, what string, w *httptest.ResponseRecorder, status int, c
 func sessionOf(t *testing.T, w *httptest.ResponseRecorder) *http.Cookie {
 	t.Helper()
 	for _, c := range w.Result().Cookies() {
-		if c.Name == sessionCookie {
+		if strings.TrimPrefix(c.Name, "__Host-") == sessionCookie {
 			return c
 		}
 	}
@@ -161,8 +161,18 @@ func TestSessionCookie(t *testing.T) {
 		a := newAPI(t, config.Config{CookieSecure: secure}, nil)
 		w := do(a, req{method: "POST", path: "/api/auth/setup", body: `{"setupToken":"setup","email":"admin@b.c","password":"` + pw + `"}`})
 		c := sessionOf(t, w)
-		if !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.Secure != secure || c.Path != "/" || c.MaxAge != int(auth.SessionTTL.Seconds()) {
+		if !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.Secure != secure || c.Path != "/" || c.Domain != "" || c.MaxAge != int(auth.SessionTTL.Seconds()) {
 			t.Errorf("secure %v: cookie = %+v", secure, c)
+		}
+		// Over HTTPS the browser keeps a __Host- cookie to this host alone: a sibling subdomain can't plant one.
+		for _, c := range w.Result().Cookies() {
+			if secure != strings.HasPrefix(c.Name, "__Host-") {
+				t.Errorf("secure %v: cookie name %s", secure, c.Name)
+			}
+		}
+		if secure {
+			planted := do(a, req{method: "GET", path: "/api/me", header: map[string]string{"Cookie": sessionCookie + "=" + c.Value}})
+			want(t, "unprefixed cookie over HTTPS", planted, http.StatusUnauthorized, "signed_out")
 		}
 		if w.Header().Get("Cache-Control") != "no-store" {
 			t.Errorf("API answer cacheable: %v", w.Header())
