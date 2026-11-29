@@ -207,10 +207,11 @@ func (s *Service) checkProof(ctx context.Context, u domain.User, p Proof) (strin
 	return amrOTP, nil
 }
 
-// Recovery codes: 10 letters and digits of an unambiguous alphabet, shown as xxxxx-xxxxx (about 50 bits each).
+// Recovery codes: 16 letters and digits of an unambiguous alphabet, shown as xxxx-xxxx-xxxx-xxxx (about 80 bits
+// each).
 const (
 	recoveryAlphabet = "abcdefghjkmnpqrstuvwxyz23456789"
-	recoveryCodeLen  = 10
+	recoveryCodeLen  = 16
 )
 
 func newRecoveryCodes() (codes, hashes []string) {
@@ -221,7 +222,7 @@ func newRecoveryCodes() (codes, hashes []string) {
 			b[i] = recoveryAlphabet[int(b[i])%len(recoveryAlphabet)] // 256 % 31 leaves a slight bias, irrelevant here
 		}
 		code := string(b)
-		codes = append(codes, code[:5]+"-"+code[5:])
+		codes = append(codes, code[:4]+"-"+code[4:8]+"-"+code[8:12]+"-"+code[12:])
 		hashes = append(hashes, hashToken(code))
 	}
 	return codes, hashes

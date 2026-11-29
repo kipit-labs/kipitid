@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -83,7 +84,8 @@ func TestTOTPEnrollAndSignIn(t *testing.T) {
 	_, err = e.svc.EnableTOTP(ctx, ana, sess, "000000")
 	is(t, "wrong first code", err, ErrWrongCode)
 	codes, err := e.svc.EnableTOTP(ctx, ana, sess, TOTPCode(setup.Secret, e.clock.now()))
-	if err != nil || len(codes) != recoveryCodeCount || len(codes[0]) != 11 {
+	// 16 characters of 31 (about 80 bits), shown as xxxx-xxxx-xxxx-xxxx.
+	if err != nil || len(codes) != recoveryCodeCount || !regexp.MustCompile(`^([a-z2-9]{4}-){3}[a-z2-9]{4}$`).MatchString(codes[0]) {
 		t.Fatalf("codes = %v, %v", codes, err)
 	}
 	// Turning it on is a second factor passed: this session can act as admin, should Ana become one.
