@@ -3,6 +3,7 @@ package config
 import (
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -66,5 +67,33 @@ func TestLoadSMTP(t *testing.T) {
 	t.Setenv("KIPITID_SMTP_PORT", "smtp")
 	if _, err := Load(); err == nil {
 		t.Error("a bad port was accepted")
+	}
+}
+
+// KIPITID_SECRET_KEY is checked at start, in either form, whether or not clients need it.
+func TestLoadSecretKey(t *testing.T) {
+	const hexKey = "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+	for _, c := range []struct {
+		name, key string
+		ok        bool
+	}{
+		{"none", "", true},
+		{"age key", "AGE-SECRET-KEY-1QYPQXPQ9QCRSSZG2PVXQ6RS0ZQG3YYC5Z5TPWXQERGD3C8G7RUSQGPQYEE", true},
+		{"hex", hexKey, true},
+		{"hex with spaces around", " " + hexKey + "\n", true},
+		{"wrong length", hexKey[:60], false},
+		{"not hex", strings.Repeat("z", 64), false},
+		{"mixed case", "AB" + hexKey[2:], false},
+		{"zeros", strings.Repeat("0", 64), false},
+		{"not a key", "AGE-SECRET-KEY-1X", false},
+	} {
+		t.Setenv("KIPITID_SECRET_KEY", c.key)
+		_, err := Load()
+		if c.ok != (err == nil) {
+			t.Errorf("%s: err = %v", c.name, err)
+		}
+		if err != nil && !strings.Contains(err.Error(), "KIPITID_SECRET_KEY") {
+			t.Errorf("%s: %v doesn't name the setting", c.name, err)
+		}
 	}
 }

@@ -89,7 +89,7 @@ The image is `ghcr.io/kipit-labs/kipitid`, distroless, running as a non-root use
 | `KIPITID_SMTP_USERNAME`, `KIPITID_SMTP_PASSWORD` | | sent only over TLS, or to localhost |
 | `KIPITID_SMTP_FROM` | | the sender, e.g. `kipitid <id@example.com>`; required with a host |
 | `KIPITID_CLIENTS` | | the apps signing in through kipitid, JSON (see [Apps](#apps-openid-connect)); empty turns OpenID Connect off |
-| `KIPITID_SECRET_KEY` | | an age secret key (`AGE-SECRET-KEY-1…`) sealing the token signing keys and the authenticator apps' secrets in the database; required with clients, for authenticator apps (without it only passkeys are second factors) and for [sign-in providers](#sign-in-providers) (their client secrets). Keep it: a lost key strands them |
+| `KIPITID_SECRET_KEY` | | an age secret key (`AGE-SECRET-KEY-1…`, uppercase as age prints it), or the same key's 32 bytes as 64 hex characters (all lowercase or all uppercase, e.g. `openssl rand -hex 32`); both forms are one key, so either replaces the other. Wrong lengths, other characters, mixed case and all zeros stop kipitid at start. It seals the token signing keys and the authenticator apps' secrets in the database; required with clients, for authenticator apps (without it only passkeys are second factors) and for [sign-in providers](#sign-in-providers) (their client secrets). Keep it: a lost key strands them |
 
 Behind a reverse proxy, set `KIPITID_REAL_IP_HEADER` and `KIPITID_TRUSTED_PROXIES` to the proxy's own addresses
 (the narrowest range that holds them): without them every client counts as the proxy's IP in the sign-in limits,
@@ -271,6 +271,7 @@ for confidential clients. The issuer is `KIPITID_APP_URL`; apps find everything 
 
 ```sh
 kipitid secret-key                 # prints a new KIPITID_SECRET_KEY (or: age-keygen | grep AGE-SECRET-KEY)
+kipitid secret-key --hex           # the same, as 64 hex characters (or: openssl rand -hex 32)
 openssl rand -base64 32            # a client secret
 ```
 

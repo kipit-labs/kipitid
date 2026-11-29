@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
+	"github.com/kipit-labs/kipitid/internal/infrastructure/age"
 )
 
 type Config struct {
@@ -36,8 +37,8 @@ type Config struct {
 	SMTP *SMTP
 	// Clients are the apps signing in through kipitid (KIPITID_CLIENTS); none turns OpenID Connect off.
 	Clients []domain.OIDCClient
-	// SecretKey is the age identity sealing the token signing keys and the authenticator apps' secrets, required with
-	// Clients; without it, authenticator apps are off.
+	// SecretKey is the age identity (AGE-SECRET-KEY-1…, or its 32 bytes as 64 hex characters) sealing the token
+	// signing keys and the authenticator apps' secrets, required with Clients; without it, authenticator apps are off.
 	SecretKey string
 
 	// Version is the running build (set by main, not the environment).
@@ -80,6 +81,11 @@ func Load() (Config, error) {
 	c.SecretKey = strings.TrimSpace(env("KIPITID_SECRET_KEY", ""))
 	if len(c.Clients) > 0 && c.SecretKey == "" {
 		return c, errors.New("KIPITID_CLIENTS needs KIPITID_SECRET_KEY, which seals the token signing keys: make one with `kipitid secret-key`")
+	}
+	if c.SecretKey != "" {
+		if _, err := age.New(c.SecretKey); err != nil {
+			return c, err
+		}
 	}
 	if host := env("KIPITID_SMTP_HOST", ""); host != "" {
 		port, err := strconv.Atoi(env("KIPITID_SMTP_PORT", "587"))

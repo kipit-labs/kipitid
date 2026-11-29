@@ -51,6 +51,9 @@ func run(args []string) error {
 	case "secret-key":
 		fmt.Println(age.NewIdentity())
 		return nil
+	case "secret-key --hex":
+		fmt.Println(age.NewHexKey())
+		return nil
 	case "keys rotate":
 		cfg, err := config.Load()
 		if err != nil {
@@ -64,7 +67,7 @@ func run(args []string) error {
 		}
 		return newEpoch(context.Background(), cfg, os.Stdout)
 	}
-	return errors.New("usage: kipitid [secret-key | keys rotate | epoch new]")
+	return errors.New("usage: kipitid [secret-key [--hex] | keys rotate | epoch new]")
 }
 
 // newEpoch starts a new epoch of the event log: every app takes a snapshot on its next pull. For the operator, after

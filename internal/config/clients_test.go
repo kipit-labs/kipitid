@@ -52,9 +52,10 @@ func TestLoadClients(t *testing.T) {
 	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "KIPITID_SECRET_KEY") {
 		t.Errorf("clients without a secret key: %v", err)
 	}
-	t.Setenv("KIPITID_SECRET_KEY", " AGE-SECRET-KEY-1X ")
+	key := "AGE-SECRET-KEY-1QYPQXPQ9QCRSSZG2PVXQ6RS0ZQG3YYC5Z5TPWXQERGD3C8G7RUSQGPQYEE"
+	t.Setenv("KIPITID_SECRET_KEY", " "+key+" ")
 	c, err := Load()
-	if err != nil || len(c.Clients) != 1 || c.SecretKey != "AGE-SECRET-KEY-1X" {
+	if err != nil || len(c.Clients) != 1 || c.SecretKey != key {
 		t.Errorf("config = %+v, %v", c, err)
 	}
 	t.Setenv("KIPITID_CLIENTS", "[")
