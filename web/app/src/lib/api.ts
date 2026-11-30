@@ -67,8 +67,12 @@ export type Method = "totp" | "recovery" | "passkey";
 /** A right password on an account with a second factor: the sign-in waits for one of methods. */
 export type SecondStep = { mfa: Method[] };
 
-/** What a sign-in answers: the user, or the second step it waits for. */
-export type SignedIn = User | SecondStep;
+/** What a sign-in answers: the user (with the recovery codes a passkey just made brought), or the second step it
+ * waits for. */
+export type SignedIn = (User & { recoveryCodes?: string[] }) | SecondStep;
+
+/** A passkey made for an account the request makes (newAccountPasskey). */
+export type NewPasskeyFields = { ceremony?: string; passkeyName?: string; credential?: unknown };
 
 /** registrationOpen: anyone may sign up; emailEnabled: the server sends reset links itself; passkeys: it takes
  * passkeys; mfa: the second step a sign-in from this browser waits for. */
@@ -77,6 +81,8 @@ export type AuthState = {
   registrationOpen: boolean;
   emailEnabled: boolean;
   passkeys?: boolean;
+  /** Passkey-only: no password signs in or is asked for. */
+  passwordsOff?: boolean;
   /** Whether kipit apps share this kipitid: unit and visibility mean something only then. */
   world?: boolean;
   mfa?: Method[];
@@ -201,19 +207,22 @@ type Profile = Partial<Pick<User, "name" | "language" | "unit" | "visibility">>;
 
 export const api = {
   authState: () => request<AuthState>("/auth/state"),
-  setup: (b: { setupToken: string; email: string; name: string; username: string; password: string }) => send<User>("POST", "/auth/setup", b),
+  setup: (b: { setupToken: string; email: string; name: string; username: string; password: string } & NewPasskeyFields) =>
+    send<SignedIn>("POST", "/auth/setup", b),
+  newAccountOptions: (b: { label: string; name: string }) => send<Ceremony<CreationOptions>>("POST", "/auth/new-account/options", b),
   login: (b: { email: string; password: string }) => send<SignedIn>("POST", "/auth/login", b),
   finishSignIn: (p: Proof) => send<User>("POST", "/auth/mfa", p),
   secondStepOptions: () => send<Ceremony<RequestOptions>>("POST", "/auth/mfa/options", {}),
   passkeySignIn: (p: Proof) => send<User>("POST", "/auth/passkey", p),
   passkeySignInOptions: () => send<Ceremony<RequestOptions>>("POST", "/auth/passkey/options", {}),
-  register: (b: { email: string; name: string; username: string; password: string }) => send<User>("POST", "/auth/register", b),
+  register: (b: { email: string; name: string; username: string; password: string } & NewPasskeyFields) => send<SignedIn>("POST", "/auth/register", b),
   /** With email, the same route mails a link instead of making the account. */
   signUp: (b: { email: string; name: string; username: string; password: string }) => send<{ verify: true }>("POST", "/auth/register", b),
-  verifySignUp: (token: string) => send<User>("POST", "/auth/register/verify", { token }),
+  verifySignUp: (b: { token: string } & NewPasskeyFields) => send<SignedIn>("POST", "/auth/register/verify", b),
   logout: () => send<void>("POST", "/auth/logout"),
   previewInvite: (token: string) => send<{ email: string }>("POST", "/invites/preview", { token }),
-  acceptInvite: (b: { token: string; name: string; username: string; password: string }) => send<User>("POST", "/invites/accept", b),
+  acceptInvite: (b: { token: string; name: string; username: string; password: string } & NewPasskeyFields) =>
+    send<SignedIn>("POST", "/invites/accept", b),
   startExternal: (id: string, b: { page: string }) => send<ExternalStart>("POST", `/auth/external/${encodeURIComponent(id)}/start`, b),
   startExternalInvite: (id: string, b: { token: string; name: string; username: string }) =>
     send<ExternalStart>("POST", `/auth/external/${encodeURIComponent(id)}/invite`, b),
@@ -222,7 +231,7 @@ export const api = {
   /** A reset link adds a passkey instead; `code` says the account's second factor must pass too. */
   recoverOptions: (token: string) => send<Ceremony<CreationOptions> & { code: boolean }>("POST", "/auth/recover/options", { token }),
   recover: (b: { token: string; code: string; ceremony: string; name: string; credential: unknown }) =>
-    send<{ user: User; recoveryCodes?: string[] }>("POST", "/auth/recover", b),
+    send<SignedIn>("POST", "/auth/recover", b),
   updateMe: (b: Profile) => send<User>("PATCH", "/me", b),
   deleteMe: (password: string) => send<void>("DELETE", "/me", { password }),
   changePassword: (b: { currentPassword: string; password: string }) => send<void>("PUT", "/me/password", b),

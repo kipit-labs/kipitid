@@ -34,6 +34,7 @@ export function Account() {
   const me = useMe();
   const qc = useQueryClient();
   const logout = useMutation({ mutationFn: api.logout, onSuccess: () => qc.resetQueries() });
+  const passwordsOff = useQuery(authQuery).data?.passwordsOff;
   return (
     <div className="space-y-6">
       <BackToApp />
@@ -51,7 +52,7 @@ export function Account() {
         <div className="space-y-4">
           <Profile me={me} />
           <UsernameCard me={me} />
-          <PasswordCard />
+          {!passwordsOff && <PasswordCard />}
         </div>
         <div className="space-y-4">
           <SecondFactors />

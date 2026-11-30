@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 import { MAIL_APP, SMTP_PORT } from "./e2e/mail";
+import { PASSKEY_APP } from "./e2e/passkeys";
 import { E2E_PORT as port, RP, RP_CLIENT, RP_MFA_CLIENT, RP_OIDC_CLIENT, RP_RESTRICTED_CLIENT } from "./e2e/rp";
 
 export const SETUP_TOKEN = "e2e-setup-token";
@@ -69,6 +70,24 @@ export default defineConfig({
       KIPITID_SMTP_HOST: "127.0.0.1",
       KIPITID_SMTP_PORT: String(SMTP_PORT),
       KIPITID_SMTP_FROM: "kipitid@e2e.test",
+      KIPITID_SECRET_KEY: "AGE-SECRET-KEY-1DS9GU848SK2K0Q34SV3975MSWNHNQ7CMD9VTN9ADDTDDARF4DE7QTL5D9R",
+    },
+  }, {
+    // Passkey-only (e2e/passkeys.ts), without email: accounts are made with a passkey and sign in with it.
+    command: "rm -rf e2e-passkey-data && exec ../../bin/kipitid",
+    url: `${PASSKEY_APP}/api/health`,
+    reuseExistingServer: false,
+    timeout: 120_000,
+    env: {
+      KIPITID_ADDR: `:${new URL(PASSKEY_APP).port}`,
+      KIPITID_DATA_DIR: "e2e-passkey-data",
+      KIPITID_APP_URL: PASSKEY_APP,
+      KIPITID_PASSWORDS: "false",
+      KIPITID_SETUP_TOKEN: SETUP_TOKEN,
+      KIPITID_REGISTRATION_ENABLED: "true",
+      KIPITID_REAL_IP_HEADER: "X-Real-IP",
+      KIPITID_TRUSTED_PROXIES: "127.0.0.1,::1",
+      KIPITID_SMTP_HOST: "",
       KIPITID_SECRET_KEY: "AGE-SECRET-KEY-1DS9GU848SK2K0Q34SV3975MSWNHNQ7CMD9VTN9ADDTDDARF4DE7QTL5D9R",
     },
   }],

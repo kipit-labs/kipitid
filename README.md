@@ -81,6 +81,7 @@ The image is `ghcr.io/kipit-labs/kipitid`, distroless, running as a non-root use
 | `KIPITID_APP_URL` | `http://localhost:<port>` | the public URL, in the links kipitid hands out; its host is the passkeys' relying party ID and its origin the only one they answer: at an IP address, passkeys are off (logged at start). Passkeys are bound to it: changing the host strands them |
 | `KIPITID_SETUP_TOKEN` | random, logged | the token that creates the first admin; one set here is never logged |
 | `KIPITID_REGISTRATION_ENABLED` | `false` | `true` lets anyone sign up; off, only invites let people in. With email on, a sign-up gets a link by email and the account exists once it is opened, its email verified |
+| `KIPITID_PASSWORDS` | `true` | `false` makes kipitid passkey-only: accounts are made with a passkey (which brings recovery codes), sign in with one, and a lost one comes back with the reset link (*Lost your passkey?*); password sign-in, change and reset answer `passwords_off`. Passwords already set are kept, unused. Needs passkeys (`KIPITID_APP_URL` on a host name): kipitid refuses to start without them. Changes confirmed by a password take a second factor passed in the last 15 minutes |
 | `KIPITID_COOKIE_SECURE` | `true` when `KIPITID_APP_URL` is `https://` | Secure `__Host-` cookies and HSTS |
 | `KIPITID_REAL_IP_HEADER` | | the header a reverse proxy puts the client IP in; `X-Forwarded-For` recommended (see below) |
 | `KIPITID_TRUSTED_PROXIES` | | IPs or CIDRs allowed to set that header, comma separated; required with it |
@@ -160,6 +161,15 @@ about at start.
   `403 step_up_required` when theirs last passed more than 15 minutes ago: `POST /api/me/mfa` passes it again. The app
   asks for both on the admin pages; the setup ends there, so the first admin adds a second factor first.
 
+#### New account's passkey
+
+On a passkey-only server (`KIPITID_PASSWORDS=false`), setup, sign-up (or its emailed link) and an invite make the
+account with a passkey instead of a password: the browser first asks `POST /api/auth/new-account/options`, makes the
+passkey, then sends `{ceremony, passkeyName, credential}` in place of `password`. The account takes the ID the passkey
+holds; it comes signed in with a second factor passed (`amr` `hwk`/`swk` and `mfa`), and its `recoveryCodes`, shown
+once. A password there answers `403 passwords_off`; a refused passkey `passkey_refused`, leaving an emailed link to try
+again. Passkeys work this way with passwords on too.
+
 ### Sign-in providers
 
 People can sign in to kipitid through an OpenID Connect provider (Google, Authentik, Pocket ID…), kipitid being its
@@ -229,22 +239,23 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | Route | Who | Answer |
 |---|---|---|
 | `GET /api/health` | anyone | 204 |
-| `GET /api/auth/state` | anyone | `{setupRequired, registrationOpen, emailEnabled, passkeys, world, mfa?, providers?, user?}`: `passkeys` when they work here; `world` when a `kipit` client is configured (the account page shows unit and visibility only then); `mfa`, the methods a sign-in from this browser waits for; `providers`, `[{id, name}]` to sign in with |
-| `POST /api/auth/setup` | anyone, once | `{setupToken, email, name, username, password}` → the admin, signed in |
+| `GET /api/auth/state` | anyone | `{setupRequired, registrationOpen, emailEnabled, passkeys, passwordsOff?, world, mfa?, providers?, user?}`: `passkeys` when they work here; `passwordsOff` on a passkey-only server; `world` when a `kipit` client is configured (the account page shows unit and visibility only then); `mfa`, the methods a sign-in from this browser waits for; `providers`, `[{id, name}]` to sign in with |
+| `POST /api/auth/setup` | anyone, once | `{setupToken, email, name, username, password}` → the admin, signed in. Or, instead of `password`, a [new account's passkey](#new-accounts-passkey), and the user comes with `recoveryCodes` (shown once) |
+| `POST /api/auth/new-account/options` | anyone | `{label, name}` → `{ceremony, options}`: a ceremony making a passkey for the account the next request makes (setup, sign-up, its emailed link, an invite); `label` is how the device lists it (the email; the name, else `kipitid`, when empty) |
 | `POST /api/auth/login` | anyone | `{email, password}` → the user, signed in, or `202 {mfa}`: the [second step](#second-factors); locks under [sign-in protection](#sign-in-protection) |
 | `POST /api/auth/mfa` | the browser on its second step | `{code}` or `{ceremony, credential}` → the user, signed in |
 | `POST /api/auth/mfa/options` | the browser on its second step | `{}` → `{ceremony, options}`: a passkey ceremony for the account's passkeys |
 | `POST /api/auth/passkey/options` | anyone | `{}` → `{ceremony, options}`: a ceremony for any passkey of this site |
 | `POST /api/auth/passkey` | anyone | `{ceremony, credential}` → the user, signed in |
-| `POST /api/auth/register` | anyone, when registration is on | `{email, name, username, password}` → the user, signed in. With email on, `202 {verify: true}` whatever the address instead: a link to `/verify-email#token=` goes out (it works once, for a day; a new sign-up replaces it), or, to an address with an account, an email saying so; 5 per network per 15 minutes |
-| `POST /api/auth/register/verify` | anyone with a link | `{token}` → the user, signed in, its email verified; `invalid_signup` for a link used, replaced or expired |
+| `POST /api/auth/register` | anyone, when registration is on | `{email, name, username, password}` (or a [new account's passkey](#new-accounts-passkey)) → the user, signed in. With email on, `202 {verify: true}` whatever the address instead (no password when passwords are off: the link makes the passkey): a link to `/verify-email#token=` goes out (it works once, for a day; a new sign-up replaces it), or, to an address with an account, an email saying so; 5 per network per 15 minutes |
+| `POST /api/auth/register/verify` | anyone with a link | `{token}` (and a [new account's passkey](#new-accounts-passkey) when passwords are off) → the user, signed in, its email verified; `invalid_signup` for a link used, replaced or expired |
 | `POST /api/auth/logout` | anyone | 204; drops a sign-in waiting for its second step too |
 | `POST /api/auth/password/forgot` | anyone, when email is on | `{email}` → 204, the same whether the account exists or not |
 | `POST /api/auth/recover/options` | anyone with a reset link | `{token}` → `{ceremony, options, code}`: a ceremony to add a passkey with the link; `code` says the account's second factor must pass too |
-| `POST /api/auth/recover` | anyone with a reset link | `{token, code, ceremony, name, credential}` → `{user, recoveryCodes?}`, signed in with the new passkey, every other session signed out; the recovery codes come when the account had none |
+| `POST /api/auth/recover` | anyone with a reset link | `{token, code, ceremony, name, credential}` → the user (with `recoveryCodes`, shown once, when the account had none), signed in with the new passkey, every other session signed out; the recovery codes come when the account had none |
 | `POST /api/auth/password/reset` | anyone with a link | `{token, password}` → the user, signed in, every other session signed out; with a second factor `202 {mfa}`, and the new password is set (and the sessions signed out) once it passes |
 | `POST /api/invites/preview` | anyone with a link | `{token}` → `{email}`: whom the invite is for, shown before the account is made; `invalid_invite` for any invite it can't accept (unknown, used, expired, revoked), `email_taken` once the email has an account. A wrong token counts as a failed sign-in for the network ([sign-in protection](#sign-in-protection)); each opening is audited (`invite_opened`) |
-| `POST /api/invites/accept` | anyone with a link | `{token, name, username, password}` → the user, signed in; `username_taken` leaves the invite to try another |
+| `POST /api/invites/accept` | anyone with a link | `{token, name, username, password}` (or a [new account's passkey](#new-accounts-passkey)) → the user, signed in; `username_taken` leaves the invite to try another |
 | `POST /api/auth/external/{id}/start` | anyone | `{page}` → `{url}`: the provider's page to send the browser to; back on `page` (a path, `/` by default) once done. When `page` resumes an app's request (`?authRequest=`) wanting a more recent sign-in than the browser's session, the provider is asked again |
 | `POST /api/auth/external/{id}/invite` | anyone with a link | `{token, name, username}` → `{url}`: accepts the invite with the provider instead of a password |
 | `GET /api/auth/external/callback` | the browser back from the provider | 303: signed in, to `page` (or on to the app's request); to `page` with the cookie of the [second step](#second-factors) when the account has a second factor; to `page?external_error=<code>` when refused |

@@ -11,13 +11,23 @@ import { authQuery, signedOutPaths, signInAgain } from "@/lib/auth";
 import { AcceptInvite, Login, Register, Setup, VerifyEmail } from "./features/auth/Auth";
 import { AppSecondFactor } from "./features/auth/AppSecondFactor";
 import { Consent, NoAccess } from "./features/auth/Consent";
+import { NewRecoveryCodes } from "./features/auth/NewRecoveryCodes";
 import { ForgotPassword, ResetPassword } from "./features/auth/Password";
 import { SecondStep } from "./features/auth/SecondStep";
 import { SignOut } from "./features/auth/SignOut";
 import { Layout } from "./features/layout/Layout";
 
-/** Shows the sign-in screen the auth state calls for, else the app. */
+/** Shows the sign-in screen the auth state calls for, else the app; the recovery codes a sign-in brought over it. */
 export function App() {
+  return (
+    <>
+      <Screen />
+      <NewRecoveryCodes />
+    </>
+  );
+}
+
+function Screen() {
   const { t } = useTranslation();
   const auth = useQuery(authQuery);
   const { pathname, search } = useLocation();

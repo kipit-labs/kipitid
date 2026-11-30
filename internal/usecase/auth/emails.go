@@ -14,6 +14,8 @@ type emailSet struct {
 	passwordReset, adminReset, invite email
 	// recoveryLink is an admin's link for whoever lost every second factor.
 	recoveryLink email
+	// passkeyReset and adminPasskeyReset replace the reset emails with passwords off: the link adds a passkey.
+	passkeyReset, adminPasskeyReset email
 	// signUp holds a sign-up's link; signUpTaken answers a sign-up with an address that has an account (%s: the
 	// forgotten password page).
 	signUp, signUpTaken email
@@ -38,6 +40,20 @@ The link expires in 1 hour. If you did not ask for this, ignore this email; your
 
 The link expires in 24 hours. Your current password works until you use it.
 `},
+		passkeyReset: email{"Add a passkey to your kipitid account", `Someone asked for a way back into your kipitid account.
+
+Add a passkey on this device by opening this link:
+
+%s
+
+The link expires in 1 hour. If you did not ask for this, ignore this email: nothing changes.
+`},
+		adminPasskeyReset: email{"Add a passkey to your kipitid account", `An admin of kipitid sent you a link to add a passkey to your account:
+
+%s
+
+The link expires in 24 hours.
+`},
 		recoveryLink: email{"Get back into your kipitid account", `An admin of kipitid sent you a recovery link, for when you lost your passkeys and recovery codes:
 
 %s
@@ -48,7 +64,7 @@ changes until the link is used.
 `},
 		invite: email{"You're invited to kipitid", `You have been invited to kipitid, one account for every kipit-labs app.
 
-Choose a password to finish creating your account:
+Open this link to finish creating your account:
 
 %s
 
@@ -87,6 +103,20 @@ Le lien expire dans 1 heure. Si vous n'avez rien demandé, ignorez cet e-mail ; 
 
 Le lien expire dans 24 heures. Votre mot de passe actuel fonctionne jusqu'à ce que vous l'utilisiez.
 `},
+		passkeyReset: email{"Ajoutez une clé d'accès à votre compte kipitid", `Quelqu'un a demandé un moyen de revenir dans votre compte kipitid.
+
+Ouvrez ce lien là où vous voulez votre nouvelle clé d'accès :
+
+%s
+
+Le lien expire dans 1 heure. Si vous n'avez rien demandé, ignorez cet e-mail : rien ne change.
+`},
+		adminPasskeyReset: email{"Ajoutez une clé d'accès à votre compte kipitid", `Un administrateur de kipitid vous a envoyé un lien pour ajouter une clé d'accès à votre compte :
+
+%s
+
+Le lien expire dans 24 heures.
+`},
 		recoveryLink: email{"Retrouvez l'accès à votre compte kipitid", `Un administrateur de kipitid vous a envoyé un lien de récupération, pour quand vous avez perdu vos clés d'accès et vos codes de secours :
 
 %s
@@ -97,7 +127,7 @@ n'avez rien demandé, prévenez votre administrateur : rien ne change tant que l
 `},
 		invite: email{"Vous êtes invité sur kipitid", `Vous avez été invité sur kipitid, un seul compte pour toutes les applis kipit-labs.
 
-Choisissez un mot de passe pour finir de créer votre compte :
+Ouvrez ce lien pour finir de créer votre compte :
 
 %s
 

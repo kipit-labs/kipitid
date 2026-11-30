@@ -25,6 +25,9 @@ type Config struct {
 	SetupToken string
 	// RegistrationEnabled lets anyone create an account once the admin exists. Off, only invites let people in.
 	RegistrationEnabled bool
+	// PasswordsOff makes the instance passkey-only (KIPITID_PASSWORDS=false): accounts sign in and are made with a
+	// passkey or a provider. Password hashes are kept, unused.
+	PasswordsOff bool
 	// AppURL is the public URL, used in the links kipitid hands out.
 	AppURL string
 	// CookieSecure marks the cookies Secure (__Host-) and turns on HSTS: on by default when AppURL is https.
@@ -66,6 +69,7 @@ func Load() (Config, error) {
 		LogLevel:            env("KIPITID_LOG_LEVEL", "info"),
 		SetupToken:          env("KIPITID_SETUP_TOKEN", ""),
 		RegistrationEnabled: env("KIPITID_REGISTRATION_ENABLED", "false") == "true",
+		PasswordsOff:        env("KIPITID_PASSWORDS", "true") == "false",
 		AppURL:              appURL,
 		CookieSecure:        env("KIPITID_COOKIE_SECURE", strconv.FormatBool(strings.HasPrefix(appURL, "https://"))) == "true",
 		RealIPHeader:        strings.TrimSpace(env("KIPITID_REAL_IP_HEADER", "")),

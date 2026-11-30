@@ -21,6 +21,9 @@ import (
 // anywhere lock it for every browser but the account's known devices. Neither lets anyone lock the owner out of the
 // browsers they use.
 func (s *Service) Login(ctx context.Context, email, password, device string) (domain.User, string, error) {
+	if s.opts.PasswordsOff {
+		return domain.User{}, "", ErrPasswordsOff
+	}
 	email, err := normalizeEmail(email)
 	if err != nil {
 		return domain.User{}, "", ErrWrongCredentials

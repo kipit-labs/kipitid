@@ -50,10 +50,10 @@ func TestRecoverRoutes(t *testing.T) {
 	want(t, "another link", do(a, req{method: "POST", path: "/api/auth/recover", body: body("nope")}), http.StatusBadRequest, "invalid_reset")
 	w = do(a, req{method: "POST", path: "/api/auth/recover", body: body(token)})
 	var got struct {
-		User          struct{ Email string }
+		Email         string
 		RecoveryCodes []string
 	}
-	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusOK || got.User.Email != "ana@b.c" ||
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusOK || got.Email != "ana@b.c" ||
 		len(got.RecoveryCodes) != 10 || cookieOf(w, sessionCookie) == nil || cookieOf(w, deviceCookie) == nil {
 		t.Fatalf("recover: %d %s", w.Code, w.Body)
 	}

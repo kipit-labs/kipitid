@@ -35,10 +35,24 @@ export function signInAgain(search = window.location.search): boolean {
   return q.has("authRequest") && q.get("login") === "1";
 }
 
-/** A credentials form: signs in with the user mutationFn returns, or moves on to the second step it asks for; once
- * signed in, goes back to the app that asked, if one did. */
-export function useSignIn<T>(mutationFn: (v: T) => Promise<SignedIn>) {
+/** Recovery codes a passkey just made brought, with the sign-in they hold up until they are saved (NewRecoveryCodes). */
+export type NewCodes = { codes: string[]; user: User; authRequest: string | null };
+export const newCodesQuery = { queryKey: ["newRecoveryCodes"], queryFn: () => null as NewCodes | null, initialData: null, staleTime: Infinity } as const;
+
+/** Signs user in; once signed in, goes back to the app that asked (authRequest), if one did. */
+export function useFinishSignIn() {
   const setMe = useSetMe();
+  return (user: User, authRequest: string | null) => {
+    // kipitid completes the app's sign-in and sends the browser back to it with its code.
+    if (authRequest) window.location.assign(`/oidc/login?id=${encodeURIComponent(authRequest)}`);
+    else setMe(user);
+  };
+}
+
+/** A credentials form: signs in with the user mutationFn returns, or moves on to the second step it asks for. The
+ * recovery codes a new passkey brought are shown first. */
+export function useSignIn<T>(mutationFn: (v: T) => Promise<SignedIn>) {
+  const finish = useFinishSignIn();
   const qc = useQueryClient();
   return useMutation({
     meta: { error: false },
@@ -46,10 +60,9 @@ export function useSignIn<T>(mutationFn: (v: T) => Promise<SignedIn>) {
     onSuccess: (r) => {
       // A user has an id; a second step only its methods (a user's mfa is a flag).
       if (!("id" in r)) return void qc.setQueryData(authQuery.queryKey, (old?: AuthState) => old && { ...old, mfa: r.mfa });
-      const id = pendingAuthRequest();
-      // kipitid completes the app's sign-in and sends the browser back to it with its code.
-      if (id) window.location.assign(`/oidc/login?id=${encodeURIComponent(id)}`);
-      else setMe(r);
+      const { recoveryCodes, ...user } = r;
+      if (recoveryCodes?.length) return void qc.setQueryData(newCodesQuery.queryKey, { codes: recoveryCodes, user, authRequest: pendingAuthRequest() });
+      finish(user, pendingAuthRequest());
     },
   });
 }

@@ -22,23 +22,24 @@ const (
 
 // publicRoutes are reachable without a session.
 var publicRoutes = map[string]bool{
-	"GET /api/health":                true,
-	"GET /api/auth/state":            true,
-	"POST /api/auth/setup":           true,
-	"POST /api/auth/login":           true,
-	"POST /api/auth/register":        true,
-	"POST /api/auth/register/verify": true, // the link's token is the credential
-	"POST /api/auth/logout":          true,
-	"POST /api/auth/password/forgot": true,
-	"POST /api/auth/password/reset":  true, // the reset token is the credential
-	"POST /api/auth/recover":         true, // the reset token, the passkey and a second factor's code
-	"POST /api/auth/recover/options": true,
-	"POST /api/invites/preview":      true, // the invite token is the credential
-	"POST /api/invites/accept":       true, // the invite token is the credential
-	"POST /api/auth/mfa":             true, // the pending sign-in's cookie and the second factor are the credentials
-	"POST /api/auth/mfa/options":     true,
-	"POST /api/auth/passkey":         true, // the passkey is the credential
-	"POST /api/auth/passkey/options": true,
+	"GET /api/health":                    true,
+	"GET /api/auth/state":                true,
+	"POST /api/auth/setup":               true,
+	"POST /api/auth/login":               true,
+	"POST /api/auth/register":            true,
+	"POST /api/auth/register/verify":     true, // the link's token is the credential
+	"POST /api/auth/logout":              true,
+	"POST /api/auth/password/forgot":     true,
+	"POST /api/auth/password/reset":      true, // the reset token is the credential
+	"POST /api/auth/recover":             true, // the reset token, the passkey and a second factor's code
+	"POST /api/auth/recover/options":     true,
+	"POST /api/invites/preview":          true, // the invite token is the credential
+	"POST /api/invites/accept":           true, // the invite token is the credential
+	"POST /api/auth/mfa":                 true, // the pending sign-in's cookie and the second factor are the credentials
+	"POST /api/auth/mfa/options":         true,
+	"POST /api/auth/passkey":             true, // the passkey is the credential
+	"POST /api/auth/passkey/options":     true,
+	"POST /api/auth/new-account/options": true, // a passkey for an account the next request makes, which checks its token
 	// The provider's sign-in is the credential, the invite token for an invite.
 	"POST /api/auth/external/{id}/start":  true,
 	"POST /api/auth/external/{id}/invite": true,
@@ -150,7 +151,21 @@ func (a *API) setCookie(w http.ResponseWriter, name, value string, maxAge int) {
 // limited runs a credential check under the per-IP failure limiter: check returns the user signed in and the session
 // token to set, and its failures count against the IP. The browser becomes one of the user's known devices. A right
 // password on an account with a second factor answers 202 {mfa: methods} instead, the pending sign-in in a cookie.
-func (a *API) limited(w http.ResponseWriter, r *http.Request, body any, check func() (domain.User, string, error), status int) {
+func (a *API) limited(w http.ResponseWriter, r *http.Request, body any, check func() (domain.User, string, error)) {
+	a.limitedCodes(w, r, body, func() (domain.User, string, []string, error) {
+		u, token, err := check()
+		return u, token, nil, err
+	}, http.StatusOK)
+}
+
+// signedInBody is a sign-in's answer: the user, and the recovery codes a passkey just made brought, shown this once.
+type signedInBody struct {
+	domain.User
+	RecoveryCodes []string `json:"recoveryCodes,omitempty"`
+}
+
+// limitedCodes is limited for a check that may bring recovery codes.
+func (a *API) limitedCodes(w http.ResponseWriter, r *http.Request, body any, check func() (domain.User, string, []string, error), status int) {
 	ip := clientNet(r)
 	if !a.limiter.allow(r.Context(), ip) {
 		tooMany(w)
@@ -159,7 +174,7 @@ func (a *API) limited(w http.ResponseWriter, r *http.Request, body any, check fu
 	if !decode(w, r, body) {
 		return
 	}
-	v, token, err := check()
+	v, token, codes, err := check()
 	var step *auth.SecondStep
 	if errors.As(err, &step) {
 		a.limiter.pass(r.Context(), ip)
@@ -174,7 +189,7 @@ func (a *API) limited(w http.ResponseWriter, r *http.Request, body any, check fu
 		a.fail(w, err)
 		return
 	}
-	a.signIn(w, r, ip, v.ID, token, status, v)
+	a.signIn(w, r, ip, v.ID, token, status, signedInBody{v, codes})
 }
 
 // signIn ends a credential check that passed for userID: its new session's cookie, the device's, and body.

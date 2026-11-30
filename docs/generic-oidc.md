@@ -415,7 +415,12 @@ updated with it.
     password; the admin's is emailed only (`recovery_needs_email` without email), `kipitid recovery-link` prints one.
 12. **Passkey-only: passwords off.** `KIPITID_PASSWORDS=false`; setup, invites and sign-up with a passkey;
     `passwords_off`; password step-ups replaced. Journeys on a passkey-only `wire()`, Playwright on Chromium (virtual
-    authenticator).
+    authenticator). Done: `auth.Options.PasswordsOff`; a new account's passkey is made before the account
+    (`NewAccountOptions`, `/api/auth/new-account/options`), which takes the ID it holds, and brings recovery codes;
+    password sign-in, change and reset answer `passwords_off` (the hashes stay); a confirmation takes a second factor
+    passed within `ConfirmWindow`; the reset link adds a passkey; `wire()` refuses passwords off without passkeys. The
+    UI's forms make the passkey, and a sign-in's recovery codes show at the root (`NewRecoveryCodes`). Playwright runs a
+    third, passkey-only server whose admin `global-setup.ts` makes in Chromium.
 13. **Branding: name and accent.** The `branding` row, the admin page, `/api/auth/state`, the contrast check, emails.
 14. **Branding: logo.** Upload, decode, re-encode, limits, `/api/branding/logo`; the sign-in pages show it.
 15. **Recipes.** `docs/apps.md`: Immich, Jellyfin, Gitea, Grafana, each with the client JSON, the app's settings, and

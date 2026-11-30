@@ -29,7 +29,10 @@ func (s *Store) CreateUser(ctx context.Context, u domain.User) (domain.User, err
 
 // createUser inserts u and its groups; tx is the caller's transaction.
 func createUser(ctx context.Context, tx bun.Tx, u domain.User) (domain.User, error) {
-	u.ID, u.CreatedAt = ids.New(), now()
+	if u.ID == "" { // else the ID a passkey made for the account holds
+		u.ID = ids.New()
+	}
+	u.CreatedAt = now()
 	if u.Unit == "" {
 		u.Unit = domain.UnitKg
 	}

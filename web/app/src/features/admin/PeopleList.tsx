@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { Ellipsis } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@kipit-labs/kipitidy/badge";
@@ -8,6 +9,7 @@ import { PersonRow } from "@kipit-labs/kipitidy/person-row";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@kipit-labs/kipitidy/table";
 
 import { isAdmin, type User } from "@/lib/api";
+import { authQuery } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 
 import { lastSignIn } from "./people";
@@ -129,6 +131,7 @@ export function Status({ user }: { user: User }) {
 /** The menu of what an admin may do to someone; "You" on their own row. */
 function PersonActions({ user: u, meID, onAction }: { user: User; meID: string; onAction: (u: User, a: Action) => void }) {
   const { t } = useTranslation();
+  const passwordsOff = useQuery(authQuery).data?.passwordsOff;
   if (u.id === meID) return <span className="px-2 text-xs text-muted-foreground">{t("admin.you")}</span>;
   const pick = (a: Action) => () => onAction(u, a);
   return (
@@ -139,7 +142,7 @@ function PersonActions({ user: u, meID, onAction }: { user: User; meID: string; 
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {!u.bannedAt && !isAdmin(u) && <DropdownMenuItem onSelect={pick("link")}>{t("admin.passwordLink")}</DropdownMenuItem>}
+        {!u.bannedAt && !isAdmin(u) && <DropdownMenuItem onSelect={pick("link")}>{t(passwordsOff ? "admin.passkeyLink" : "admin.passwordLink")}</DropdownMenuItem>}
         {!u.bannedAt && <DropdownMenuItem onSelect={pick("recover")}>{t("admin.recoveryLink")}</DropdownMenuItem>}
         {isAdmin(u) ? (
           <DropdownMenuItem onSelect={pick("revoke")}>{t("admin.revoke")}</DropdownMenuItem>

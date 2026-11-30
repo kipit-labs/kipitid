@@ -8,11 +8,23 @@ import (
 	"github.com/kipit-labs/kipitid/internal/usecase/auth"
 )
 
+// credentials make an account: a password, or with a ceremony a passkey (auth.PasskeyAnswer).
 type credentials struct {
 	Email    string `json:"email"`
 	Name     string `json:"name"`
 	Username string `json:"username"`
 	Password string `json:"password"`
+	auth.PasskeyAnswer
+}
+
+// orPasskey makes the account with the passkey when the request brings one, else with the password.
+func orPasskey(p auth.PasskeyAnswer, password func() (domain.User, string, error),
+	passkey func(auth.PasskeyAnswer) (domain.User, string, []string, error)) (domain.User, string, []string, error) {
+	if p.Ceremony != "" {
+		return passkey(p)
+	}
+	u, token, err := password()
+	return u, token, nil, err
 }
 
 func (a *API) authState(w http.ResponseWriter, r *http.Request) {
@@ -29,8 +41,12 @@ func (a *API) setup(w http.ResponseWriter, r *http.Request) {
 		credentials
 		SetupToken string `json:"setupToken"`
 	}
-	a.limited(w, r, &b, func() (domain.User, string, error) {
-		return a.auth.Setup(r.Context(), b.SetupToken, b.Email, b.Name, b.Username, b.Password)
+	a.limitedCodes(w, r, &b, func() (domain.User, string, []string, error) {
+		return orPasskey(b.PasskeyAnswer, func() (domain.User, string, error) {
+			return a.auth.Setup(r.Context(), b.SetupToken, b.Email, b.Name, b.Username, b.Password)
+		}, func(p auth.PasskeyAnswer) (domain.User, string, []string, error) {
+			return a.auth.SetupWithPasskey(r.Context(), b.SetupToken, b.Email, b.Name, b.Username, p)
+		})
 	}, http.StatusCreated)
 }
 
@@ -41,7 +57,7 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 	}
 	a.limited(w, r, &b, func() (domain.User, string, error) {
 		return a.auth.Login(r.Context(), b.Email, b.Password, a.cookie(r, deviceCookie))
-	}, http.StatusOK)
+	})
 }
 
 // register makes the account at once, or, on a server sending email, mails its link and answers 202 {verify: true}
@@ -49,8 +65,12 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 func (a *API) register(w http.ResponseWriter, r *http.Request) {
 	var b credentials
 	if !a.auth.EmailEnabled() {
-		a.limited(w, r, &b, func() (domain.User, string, error) {
-			return a.auth.Register(r.Context(), b.Email, b.Name, b.Username, b.Password)
+		a.limitedCodes(w, r, &b, func() (domain.User, string, []string, error) {
+			return orPasskey(b.PasskeyAnswer, func() (domain.User, string, error) {
+				return a.auth.Register(r.Context(), b.Email, b.Name, b.Username, b.Password)
+			}, func(p auth.PasskeyAnswer) (domain.User, string, []string, error) {
+				return a.auth.RegisterWithPasskey(r.Context(), b.Email, b.Name, b.Username, p)
+			})
 		}, http.StatusCreated)
 		return
 	}
@@ -73,19 +93,27 @@ func (a *API) register(w http.ResponseWriter, r *http.Request) {
 func (a *API) verifySignUp(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Token string `json:"token"`
+		auth.PasskeyAnswer
 	}
-	a.limited(w, r, &b, func() (domain.User, string, error) { return a.auth.VerifySignUp(r.Context(), b.Token) }, http.StatusCreated)
+	a.limitedCodes(w, r, &b, func() (domain.User, string, []string, error) {
+		return orPasskey(b.PasskeyAnswer, func() (domain.User, string, error) { return a.auth.VerifySignUp(r.Context(), b.Token) },
+			func(p auth.PasskeyAnswer) (domain.User, string, []string, error) {
+				return a.auth.VerifySignUpWithPasskey(r.Context(), b.Token, p)
+			})
+	}, http.StatusCreated)
 }
 
 func (a *API) acceptInvite(w http.ResponseWriter, r *http.Request) {
 	var b struct {
-		Token    string `json:"token"`
-		Name     string `json:"name"`
-		Username string `json:"username"`
-		Password string `json:"password"`
+		Token string `json:"token"`
+		credentials
 	}
-	a.limited(w, r, &b, func() (domain.User, string, error) {
-		return a.auth.AcceptInvite(r.Context(), b.Token, b.Name, b.Username, b.Password)
+	a.limitedCodes(w, r, &b, func() (domain.User, string, []string, error) {
+		return orPasskey(b.PasskeyAnswer, func() (domain.User, string, error) {
+			return a.auth.AcceptInvite(r.Context(), b.Token, b.Name, b.Username, b.Password)
+		}, func(p auth.PasskeyAnswer) (domain.User, string, []string, error) {
+			return a.auth.AcceptInviteWithPasskey(r.Context(), b.Token, b.Name, b.Username, p)
+		})
 	}, http.StatusCreated)
 }
 
@@ -151,7 +179,7 @@ func (a *API) resetPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	a.limited(w, r, &b, func() (domain.User, string, error) {
 		return a.auth.ResetPassword(r.Context(), b.Token, b.Password)
-	}, http.StatusOK)
+	})
 }
 
 func (a *API) me(w http.ResponseWriter, r *http.Request) {

@@ -239,7 +239,8 @@ func deviceKey(path string) ([]byte, error) {
 // the clock.
 func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domain.Mailer, deviceKey []byte, now func() time.Time,
 	log *slog.Logger) (http.Handler, *auth.Service, error) {
-	opts := auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled, DeviceKey: deviceKey, Now: now,
+	opts := auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled, PasswordsOff: cfg.PasswordsOff,
+		DeviceKey: deviceKey, Now: now,
 		Federation: federation.New(nil), World: provider.World(cfg.Clients)}
 	// OpenID Connect needs the key its signing keys are sealed with; with it, admins can add apps in the panel.
 	var svc *provider.Service
@@ -259,7 +260,9 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 		}
 		opts.Secrets = secrets
 	}
-	if pk, err := webauthn.New(cfg.AppURL); err != nil {
+	if pk, err := webauthn.New(cfg.AppURL); err != nil && cfg.PasswordsOff {
+		return nil, nil, fmt.Errorf("KIPITID_PASSWORDS=false needs passkeys, which need KIPITID_APP_URL at a host name: %w", err)
+	} else if err != nil {
 		log.Warn("passkeys off", "err", err)
 	} else {
 		opts.Passkeys = pk

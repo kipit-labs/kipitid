@@ -12,6 +12,9 @@ import (
 // ChangePassword replaces the signed-in user's password once they give the current one, and signs out their other
 // sessions.
 func (s *Service) ChangePassword(ctx context.Context, me domain.User, current domain.Session, old, password string) error {
+	if s.opts.PasswordsOff {
+		return ErrPasswordsOff
+	}
 	if err := s.confirmIdentity(ctx, me, current, old); err != nil {
 		return err
 	}
@@ -63,7 +66,12 @@ func (s *Service) sendReset(ctx context.Context, email string) error {
 	}
 	set := emailsIn(u.Language)
 	subject, body := set.passwordReset.render(link)
-	if err := s.mailer.Send(ctx, u.Email, subject, set.withProviders(body, s.passwordlessVia(ctx, u))); err != nil {
+	if s.opts.PasswordsOff {
+		subject, body = set.passkeyReset.render(link)
+	} else {
+		body = set.withProviders(body, s.passwordlessVia(ctx, u))
+	}
+	if err := s.mailer.Send(ctx, u.Email, subject, body); err != nil {
 		// An undelivered link must not hold the cooldown.
 		_ = s.repos.DeleteResets(ctx, u.ID)
 		return err
@@ -90,7 +98,12 @@ func (s *Service) PasswordLink(ctx context.Context, me domain.User, id string) (
 	if s.mailer != nil {
 		set := emailsIn(u.Language)
 		subject, body := set.adminReset.render(link)
-		if err := s.mailer.Send(ctx, u.Email, subject, set.withProviders(body, s.passwordlessVia(ctx, u))); err != nil {
+		if s.opts.PasswordsOff {
+			subject, body = set.adminPasskeyReset.render(link)
+		} else {
+			body = set.withProviders(body, s.passwordlessVia(ctx, u))
+		}
+		if err := s.mailer.Send(ctx, u.Email, subject, body); err != nil {
 			_ = s.repos.DeleteResets(context.WithoutCancel(ctx), u.ID)
 			return "", false, err
 		}
@@ -115,6 +128,9 @@ func (s *Service) issueReset(ctx context.Context, userID string, ttl time.Durati
 // ResetPassword consumes a reset link, sets the new password, signs out every session and signs the user in. With a
 // second factor, all of that waits for it to pass (FinishSignIn): the link proves the email, not the second factor.
 func (s *Service) ResetPassword(ctx context.Context, token, password string) (domain.User, string, error) {
+	if s.opts.PasswordsOff { // the link adds a passkey instead (RecoverWithPasskey)
+		return domain.User{}, "", ErrPasswordsOff
+	}
 	// Checked first, so a rejected password doesn't burn the link.
 	if err := checkPassword(password); err != nil {
 		return domain.User{}, "", err
