@@ -82,7 +82,7 @@
     "usePassword": "Application perdue ? Utilisez votre mot de passe",
     "adminTitle": "Les admins ont besoin d'un second facteur",
     "adminDescription": "Ajoutez une clé d'accès ou une application d'authentification pour utiliser les pages d'admin.",
-    "appTitle": "{{app}} demande votre second facteur",
+    "appAsks": "{{app}} demande votre second facteur",
     "appStepUp": "Confirmez que c'est vous avec une clé d'accès ou votre application d'authentification pour vous connecter à {{app}}.",
     "appSetUp": "{{app}} n'accepte que les connexions avec un second facteur : ajoutez une clé d'accès ou une application d'authentification, puis continuez.",
     "appContinue": "Continuer vers {{app}}",

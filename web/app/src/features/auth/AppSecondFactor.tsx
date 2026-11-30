@@ -28,7 +28,7 @@ export function AppSecondFactor() {
   if (enrolling)
     return (
       <div className="mx-auto max-w-2xl space-y-6 p-4">
-        <PageHeader title={t("mfa.appTitle", { app })} description={t("mfa.appSetUp", { app })} />
+        <PageHeader title={t("mfa.appAsks", { app })} description={t("mfa.appSetUp", { app })} />
         <SecondFactors />
         <Button size="lg" className="h-11 w-full rounded-xl" disabled={!me.mfa} onClick={resume}>
           {t("mfa.appContinue", { app })}
@@ -39,7 +39,7 @@ export function AppSecondFactor() {
   if (mfa.data?.totp) methods.push("totp");
   if (mfa.data?.passkeys.length) methods.push("passkey");
   return (
-    <Shell title={t("mfa.appTitle", { app })} subtitle={t("mfa.appStepUp", { app })}>
+    <Shell title={t("mfa.appAsks", { app })} subtitle={t("mfa.appStepUp", { app })}>
       {mfa.isPending ? (
         <Loading className="py-4" />
       ) : (
