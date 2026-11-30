@@ -78,6 +78,7 @@ func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
 	mux.HandleFunc("DELETE /api/me/passkeys/{id}", a.deletePasskey)
 	mux.HandleFunc("GET /api/admin/users", a.users)
 	mux.HandleFunc("POST /api/admin/users/{id}/password-link", a.passwordLink)
+	mux.HandleFunc("POST /api/admin/users/{id}/recovery-link", a.recoveryLink)
 	mux.HandleFunc("PUT /api/admin/users/{id}/ban", a.ban)
 	mux.HandleFunc("DELETE /api/admin/users/{id}/ban", a.unban)
 	mux.HandleFunc("GET /api/admin/groups", a.groups)

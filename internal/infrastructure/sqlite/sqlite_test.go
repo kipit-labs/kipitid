@@ -338,13 +338,13 @@ func TestResets(t *testing.T) {
 	is(t, "none", err, domain.ErrNotFound)
 	created := time.Now()
 	_ = s.ReplaceReset(ctx, domain.PasswordReset{TokenHash: "first", UserID: u.ID, CreatedAt: created, ExpiresAt: time.Now().Add(time.Hour)})
-	_ = s.ReplaceReset(ctx, domain.PasswordReset{TokenHash: "second", UserID: u.ID, CreatedAt: created, ExpiresAt: time.Now().Add(time.Hour)})
+	_ = s.ReplaceReset(ctx, domain.PasswordReset{TokenHash: "second", UserID: u.ID, CreatedAt: created, ExpiresAt: time.Now().Add(time.Hour), Recovery: true})
 	if r, err := s.GetReset(ctx, u.ID); err != nil || r.TokenHash != "second" || !r.CreatedAt.Equal(ts(created)) {
 		t.Fatalf("reset = %+v, %v", r, err)
 	}
 	_, err = s.ConsumeReset(ctx, "first")
 	is(t, "replaced", err, domain.ErrNotFound)
-	if r, err := s.FindReset(ctx, "second"); err != nil || r.UserID != u.ID {
+	if r, err := s.FindReset(ctx, "second"); err != nil || r.UserID != u.ID || !r.Recovery {
 		t.Fatalf("find = %+v, %v", r, err)
 	}
 	_, err = s.FindReset(ctx, "first")

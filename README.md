@@ -135,6 +135,13 @@ about at start.
   app's or a recovery code, counted as at the second step), and without one left it answers `403
   recovery_needs_admin`. The new passkey signs out every other session, signs in, and is audited
   (`passkey_recovered`).
+- **Lost everything** (passkeys and recovery codes): an admin emails a **recovery link** (the people page's menu,
+  step-up as every admin action, audited `recovery_link`). It goes to the account's address alone, never to the
+  admin, so another admin may get one; it works once, for 24 hours. Opened, it removes the account's passkeys,
+  authenticator app and recovery codes (`second_factors_removed`), then adds a passkey or sets a new password, with
+  no code asked. Without email (`400 recovery_needs_email`), or for the last admin, the server prints one:
+  `kipitid recovery-link <email>` (`docker compose exec kipitid /kipitid recovery-link ana@example.com`). Whoever has
+  a shell there owns the database anyway.
 - **Changing the second factors** (adding, renaming or removing one, turning the app off with the password) takes,
   once the account has one, a second factor passed within the last 15 minutes too (`step_up_required`, then
   `POST /api/me/mfa`), so a stolen session and password can't swap one in. The first factor added signs out the other
@@ -266,6 +273,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/me/confirm` | signed in | `{provider}` → `{url}`: a [confirm](#confirming-without-a-password) at the provider, which sends the browser back to `/` |
 | `DELETE /api/me/identities/{id}` | signed in | `{password}` → 204; never the last way to sign in |
 | `GET /api/admin/users` | admin | every user, with groups, ban, `mfa` (has a second factor) and `lastSignInAt` (from the audit log; absent if never) |
+| `POST /api/admin/users/{id}/recovery-link` | admin | `{}` → 204: a recovery link, valid 24 h, emailed to the user alone (admins too, not banned users); without email `400 recovery_needs_email` |
 | `POST /api/admin/users/{id}/password-link` | admin | `{}` → `{link?, emailSent}`: a link valid 24 h, emailed to the user when email is on (and then not returned); not for admins or banned users |
 | `PUT` / `DELETE /api/admin/users/{id}/ban` | admin | `{reason}` → 204: bans and signs out everywhere / lifts it |
 | `GET /api/admin/groups` | admin | the groups an admin may put people in: `admin`, then each app's `<client>:<name>` for the names its client declares (`groups`) |

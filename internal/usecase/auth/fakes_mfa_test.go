@@ -28,6 +28,19 @@ func (f *fakeRepos) withMFA(u domain.User) domain.User {
 	return u
 }
 
+func (f *fakeRepos) RemoveSecondFactors(_ context.Context, userID string) error {
+	if err := f.err("RemoveSecondFactors"); err != nil {
+		return err
+	}
+	for id, p := range f.mfa.passkeys {
+		if p.UserID == userID {
+			delete(f.mfa.passkeys, id)
+		}
+	}
+	f.mfa.recovery[userID] = map[string]bool{}
+	return f.update(userID, func(u *domain.User) { u.TOTPSecret = "" })
+}
+
 func (f *fakeRepos) SetTOTP(_ context.Context, userID, secret string, hashes []string) error {
 	if err := f.err("SetTOTP"); err != nil {
 		return err

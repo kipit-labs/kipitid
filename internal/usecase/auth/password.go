@@ -57,7 +57,7 @@ func (s *Service) sendReset(ctx context.Context, email string) error {
 	if err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return err
 	}
-	link, err := s.issueReset(ctx, u.ID, ResetTTL)
+	link, err := s.issueReset(ctx, u.ID, ResetTTL, false)
 	if err != nil {
 		return err
 	}
@@ -84,7 +84,7 @@ func (s *Service) PasswordLink(ctx context.Context, me domain.User, id string) (
 	case u.IsAdmin():
 		return "", false, ErrAdminUser
 	}
-	if link, err = s.issueReset(ctx, u.ID, AdminResetTTL); err != nil {
+	if link, err = s.issueReset(ctx, u.ID, AdminResetTTL, false); err != nil {
 		return "", false, err
 	}
 	if s.mailer != nil {
@@ -100,11 +100,13 @@ func (s *Service) PasswordLink(ctx context.Context, me domain.User, id string) (
 	return link, emailed, nil
 }
 
-// issueReset stores a new reset token for the user, replacing any earlier one, and returns its link. The token rides
-// in the fragment, which browsers never send: it stays out of access logs and Referer headers.
-func (s *Service) issueReset(ctx context.Context, userID string, ttl time.Duration) (string, error) {
+// issueReset stores a new reset token for the user, replacing any earlier one, and returns its link; a recovery one
+// removes the second factors when used. The token rides in the fragment, which browsers never send: it stays out of
+// access logs and Referer headers.
+func (s *Service) issueReset(ctx context.Context, userID string, ttl time.Duration, recovery bool) (string, error) {
 	token, now := randomToken(32), s.now()
-	if err := s.repos.ReplaceReset(ctx, domain.PasswordReset{TokenHash: hashToken(token), UserID: userID, CreatedAt: now, ExpiresAt: now.Add(ttl)}); err != nil {
+	r := domain.PasswordReset{TokenHash: hashToken(token), UserID: userID, CreatedAt: now, ExpiresAt: now.Add(ttl), Recovery: recovery}
+	if err := s.repos.ReplaceReset(ctx, r); err != nil {
 		return "", err
 	}
 	return s.opts.AppURL + "/reset-password#token=" + url.QueryEscape(token), nil
@@ -137,6 +139,12 @@ func (s *Service) ResetPassword(ctx context.Context, token, password string) (do
 	hash, err := s.hash(password)
 	if err != nil {
 		return domain.User{}, "", err
+	}
+	if r.Recovery {
+		if err := s.removeSecondFactors(ctx, u); err != nil {
+			return domain.User{}, "", err
+		}
+		u.MFA = false
 	}
 	if u.MFA {
 		return domain.User{}, "", s.secondStep(ctx, u, amrPassword, hash)

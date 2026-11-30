@@ -80,6 +80,10 @@ const (
 	AuditUsernameChanged AuditKind = "username_changed"
 	// AuditPasskeyRecovered is a passkey added with a reset link, by whoever lost theirs; detail: its name.
 	AuditPasskeyRecovered AuditKind = "passkey_recovered"
+	// AuditRecoveryLink is a recovery link sent by an admin (Actor) or printed on the server (detail: the command);
+	// AuditSecondFactorsRemoved is one used: the account's passkeys, authenticator app and recovery codes are gone.
+	AuditRecoveryLink         AuditKind = "recovery_link"
+	AuditSecondFactorsRemoved AuditKind = "second_factors_removed"
 )
 
 // AuditKinds is every kind, for the test that each has a label.
@@ -92,7 +96,7 @@ var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPa
 	AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused, AuditProviderSignInOff, AuditProviderSignInOn,
 	AuditConsentGranted, AuditConsentRevoked, AuditInviteOpened, AuditAppRefused,
 	AuditClientCreated, AuditClientUpdated, AuditClientSecretRotated, AuditClientDeleted, AuditRefreshReused, AuditUsernameChanged,
-	AuditPasskeyRecovered}
+	AuditPasskeyRecovered, AuditRecoveryLink, AuditSecondFactorsRemoved}
 
 // AuditEvent is one security event. Emails are copied in, so the log outlives the accounts.
 type AuditEvent struct {

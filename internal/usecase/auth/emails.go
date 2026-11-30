@@ -12,6 +12,8 @@ type email struct {
 
 type emailSet struct {
 	passwordReset, adminReset, invite email
+	// recoveryLink is an admin's link for whoever lost every second factor.
+	recoveryLink email
 	// signUp holds a sign-up's link; signUpTaken answers a sign-up with an address that has an account (%s: the
 	// forgotten password page).
 	signUp, signUpTaken email
@@ -35,6 +37,14 @@ The link expires in 1 hour. If you did not ask for this, ignore this email; your
 %s
 
 The link expires in 24 hours. Your current password works until you use it.
+`},
+		recoveryLink: email{"Get back into your kipitid account", `An admin of kipitid sent you a recovery link, for when you lost your passkeys and recovery codes:
+
+%s
+
+Opening it removes your account's second factors (passkeys, authenticator app, recovery codes): add a passkey or
+choose a new password there. The link expires in 24 hours. If you did not ask for this, tell your admin: nothing
+changes until the link is used.
 `},
 		invite: email{"You're invited to kipitid", `You have been invited to kipitid, one account for every kipit-labs app.
 
@@ -76,6 +86,14 @@ Le lien expire dans 1 heure. Si vous n'avez rien demandé, ignorez cet e-mail ; 
 %s
 
 Le lien expire dans 24 heures. Votre mot de passe actuel fonctionne jusqu'à ce que vous l'utilisiez.
+`},
+		recoveryLink: email{"Retrouvez l'accès à votre compte kipitid", `Un administrateur de kipitid vous a envoyé un lien de récupération, pour quand vous avez perdu vos clés d'accès et vos codes de secours :
+
+%s
+
+L'ouvrir retire les seconds facteurs de votre compte (clés d'accès, application d'authentification, codes de
+secours) : ajoutez-y une clé d'accès ou choisissez un nouveau mot de passe. Le lien expire dans 24 heures. Si vous
+n'avez rien demandé, prévenez votre administrateur : rien ne change tant que le lien n'est pas utilisé.
 `},
 		invite: email{"Vous êtes invité sur kipitid", `Vous avez été invité sur kipitid, un seul compte pour toutes les applis kipit-labs.
 

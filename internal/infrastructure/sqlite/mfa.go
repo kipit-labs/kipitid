@@ -103,6 +103,19 @@ func (s *Store) DeletePasskey(ctx context.Context, userID, id string) (domain.Pa
 	return r.domain(), err
 }
 
+func (s *Store) RemoveSecondFactors(ctx context.Context, userID string) error {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := affected(tx.NewUpdate().Model((*userRow)(nil)).Set("totp_secret = '', totp_step = 0").Where("id = ?", userID).Exec(ctx)); err != nil {
+			return err
+		}
+		if _, err := tx.NewDelete().Model((*passkeyRow)(nil)).Where("user_id = ?", userID).Exec(ctx); err != nil {
+			return mapErr(err)
+		}
+		_, err := tx.NewDelete().Model((*recoveryRow)(nil)).Where("user_id = ?", userID).Exec(ctx)
+		return mapErr(err)
+	})
+}
+
 // AddRecoveryCodes stores hashes as the user's recovery codes when it has none, in one statement: two passkeys
 // added at once can't both.
 func (s *Store) AddRecoveryCodes(ctx context.Context, userID string, hashes []string) (bool, error) {

@@ -13,7 +13,7 @@ import { formatDate } from "@/lib/format";
 import { lastSignIn } from "./people";
 
 /** What an admin may do to someone, each in a dialog. */
-export type Action = "ban" | "unban" | "grant" | "revoke" | "link";
+export type Action = "ban" | "unban" | "grant" | "revoke" | "link" | "recover";
 
 type ListProps = { users: User[]; meID: string; onOpen: (u: User) => void; onAction: (u: User, a: Action) => void };
 
@@ -140,6 +140,7 @@ function PersonActions({ user: u, meID, onAction }: { user: User; meID: string; 
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {!u.bannedAt && !isAdmin(u) && <DropdownMenuItem onSelect={pick("link")}>{t("admin.passwordLink")}</DropdownMenuItem>}
+        {!u.bannedAt && <DropdownMenuItem onSelect={pick("recover")}>{t("admin.recoveryLink")}</DropdownMenuItem>}
         {isAdmin(u) ? (
           <DropdownMenuItem onSelect={pick("revoke")}>{t("admin.revoke")}</DropdownMenuItem>
         ) : (

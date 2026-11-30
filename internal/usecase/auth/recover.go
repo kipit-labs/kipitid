@@ -24,16 +24,18 @@ type RecoveryStart struct {
 }
 
 // RecoverOptions starts adding a passkey with a reset link (token), for whoever lost theirs. The link is the first
-// step only, as for a new password: an account with a second factor gives a code too.
+// step only, as for a new password: an account with a second factor gives a code too, unless it is a recovery link,
+// which removes them.
 func (s *Service) RecoverOptions(ctx context.Context, token string) (RecoveryStart, error) {
 	if s.opts.Passkeys == nil {
 		return RecoveryStart{}, ErrPasskeysOff
 	}
-	u, err := s.resetUser(ctx, token)
+	r, u, err := s.resetUser(ctx, token)
 	if err != nil {
 		return RecoveryStart{}, err
 	}
-	if u.MFA {
+	code := u.MFA && !r.Recovery
+	if code {
 		methods := s.methods(ctx, u)
 		if !slices.Contains(methods, "totp") && !slices.Contains(methods, "recovery") {
 			return RecoveryStart{}, ErrRecoveryNeedsAdmin
@@ -45,7 +47,7 @@ func (s *Service) RecoverOptions(ctx context.Context, token string) (RecoverySta
 	}
 	options, state, err := s.opts.Passkeys.BeginRegistration(u, existing)
 	c, err := s.begin(purposeRecover, u.ID, options, state, err)
-	return RecoveryStart{Ceremony: c, Code: u.MFA}, err
+	return RecoveryStart{Ceremony: c, Code: code}, err
 }
 
 // RecoverWithPasskey consumes a reset link (token) by adding the passkey the browser made for the ceremony, once the
@@ -56,7 +58,7 @@ func (s *Service) RecoverWithPasskey(ctx context.Context, token, code, ceremonyI
 	if name == "" || utf8.RuneCountInString(name) > maxPasskeyName {
 		return domain.User{}, "", NewPasskey{}, ErrPasskeyName
 	}
-	u, err := s.resetUser(ctx, token)
+	r, u, err := s.resetUser(ctx, token)
 	if err != nil {
 		return domain.User{}, "", NewPasskey{}, err
 	}
@@ -73,15 +75,20 @@ func (s *Service) RecoverWithPasskey(ctx context.Context, token, code, ceremonyI
 		s.log.Info("passkey refused", "err", err)
 		return domain.User{}, "", NewPasskey{}, ErrPasskeyRefused
 	}
-	if u.MFA {
+	if u.MFA && !r.Recovery {
 		if _, err := s.verify(ctx, u, Proof{Code: code}); err != nil {
 			return domain.User{}, "", NewPasskey{}, err
 		}
 	}
-	if _, err := s.repos.ConsumeReset(ctx, hashToken(token)); errors.Is(err, domain.ErrNotFound) {
+	if r, err = s.repos.ConsumeReset(ctx, hashToken(token)); errors.Is(err, domain.ErrNotFound) {
 		return domain.User{}, "", NewPasskey{}, ErrInvalidReset
 	} else if err != nil {
 		return domain.User{}, "", NewPasskey{}, err
+	}
+	if r.Recovery {
+		if err := s.removeSecondFactors(ctx, u); err != nil {
+			return domain.User{}, "", NewPasskey{}, err
+		}
 	}
 	p.Name = name
 	if p, err = s.repos.CreatePasskey(ctx, p); errors.Is(err, domain.ErrConflict) {
@@ -113,22 +120,22 @@ func (s *Service) RecoverWithPasskey(ctx context.Context, token, code, ceremonyI
 	return u, session, added, nil
 }
 
-// resetUser is the account of an unexpired reset link (token), not banned. The link stays for ConsumeReset.
-func (s *Service) resetUser(ctx context.Context, token string) (domain.User, error) {
+// resetUser is an unexpired reset link (token) and its account, not banned. The link stays for ConsumeReset.
+func (s *Service) resetUser(ctx context.Context, token string) (domain.PasswordReset, domain.User, error) {
 	r, err := s.repos.FindReset(ctx, hashToken(token))
 	if errors.Is(err, domain.ErrNotFound) {
-		return domain.User{}, ErrInvalidReset
+		return r, domain.User{}, ErrInvalidReset
 	} else if err != nil {
-		return domain.User{}, err
+		return r, domain.User{}, err
 	}
 	u, err := s.repos.GetUser(ctx, r.UserID)
 	if errors.Is(err, domain.ErrNotFound) {
-		return domain.User{}, ErrInvalidReset
+		return r, domain.User{}, ErrInvalidReset
 	} else if err != nil {
-		return domain.User{}, err
+		return r, domain.User{}, err
 	}
 	if u.BannedAt != nil {
-		return domain.User{}, banned(u.BanReason)
+		return r, domain.User{}, banned(u.BanReason)
 	}
-	return u, nil
+	return r, u, nil
 }

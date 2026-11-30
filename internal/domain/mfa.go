@@ -41,6 +41,8 @@ type MFARepository interface {
 	SetTOTP(ctx context.Context, userID, secret string, recoveryHashes []string) error
 	// AddRecoveryCodes stores hashes as the user's recovery codes when it has none; false when it has some.
 	AddRecoveryCodes(ctx context.Context, userID string, hashes []string) (bool, error)
+	// RemoveSecondFactors removes the user's passkeys, authenticator app and recovery codes, all at once.
+	RemoveSecondFactors(ctx context.Context, userID string) error
 	// UseTOTPStep records the time step of a code just accepted; ErrConflict when it or a later one already was, so a
 	// code signs in once.
 	UseTOTPStep(ctx context.Context, userID string, step int64) error

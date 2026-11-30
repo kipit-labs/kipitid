@@ -1,4 +1,6 @@
-import { adminAPI, expect, heading, PASSWORD, path, test } from "./fixtures";
+import { execFileSync } from "node:child_process";
+
+import { adminAPI, enrollApp, expect, heading, navLink, PASSWORD, path, test } from "./fixtures";
 
 // Chromium only: the virtual authenticator is a Chrome DevTools Protocol feature, which WebKit lacks.
 test("a lost passkey: the reset link adds a new one once a recovery code passes", async ({ page, account, baseURL, browserName }) => {
@@ -65,4 +67,26 @@ test("the reset link adds a first passkey to an account without a second factor,
   await expect(heading(page, "Account")).toBeVisible();
   await expect(page.getByRole("main").getByText(account.email)).toBeVisible();
   await expect(page.getByRole("list", { name: "Passkeys" })).toContainText("Laptop");
+});
+
+// Ana lost every second factor. Without email the admin can't send her a recovery link: the operator prints one on
+// the server, where a new password signs her in without the authenticator app she lost.
+test("a recovery link from the server removes every second factor", async ({ admin, member, guest, baseURL }) => {
+  const { account } = member;
+  await enrollApp(member.page);
+  await navLink(admin, "People").click();
+  await admin.getByRole("button", { name: `Actions for ${account.name}` }).click();
+  await admin.getByRole("menuitem", { name: "Recovery link" }).click();
+  await admin.getByRole("dialog", { name: `Email ${account.name} a recovery link?` }).getByRole("button", { name: "Email them the link" }).click();
+  await expect(admin.getByText("This server sends no email: run kipitid recovery-link <email> on the server.")).toBeVisible();
+
+  const out = execFileSync("../../bin/kipitid", ["recovery-link", account.email], {
+    env: { ...process.env, KIPITID_DATA_DIR: "e2e-data", KIPITID_APP_URL: baseURL, KIPITID_SMTP_HOST: "" },
+  }).toString();
+  await guest.goto(path(out.split("\n")[0]));
+  await guest.getByLabel("New password").fill("a password from the server");
+  await guest.getByRole("button", { name: "Save and sign in" }).click();
+  await expect(heading(guest, "Account")).toBeVisible();
+  account.password = "a password from the server";
+  await expect(guest.getByRole("button", { name: "Turn on" })).toBeVisible();
 });
