@@ -22,6 +22,8 @@ import (
 // Repos is the storage the provider runs on.
 type Repos interface {
 	GetUser(ctx context.Context, id string) (domain.User, error)
+	// GetSessionByID returns session id while it is live: ErrNotFound once signed out, revoked or expired.
+	GetSessionByID(ctx context.Context, id string) (domain.Session, error)
 	domain.AuthRequestRepository
 	domain.SigningKeyRepository
 	domain.GrantRepository
@@ -58,6 +60,7 @@ var (
 	ErrRequestGone   = fmt.Errorf("%w: this sign-in request is unknown, used or expired", domain.ErrNotFound)
 	ErrCodeInvalid   = errors.New("the code is unknown, used or expired")
 	ErrUserGone      = errors.New("the account is banned or deleted")
+	ErrSessionEnded  = errors.New("the kipitid session that signed in has ended")
 	errNoBrowser     = errors.New("a sign-in request needs its browser's value")
 	ErrRequestTooBig = fmt.Errorf("%w: state and nonce take up to 512 bytes, code_challenge 43 to 128 base64url characters", domain.ErrInvalid)
 	ErrBusy          = errors.New("too many sign-in requests waiting, try again later")

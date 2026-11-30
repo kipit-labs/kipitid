@@ -239,6 +239,13 @@ func TestSessions(t *testing.T) {
 	}
 	_, err = s.GetSession(ctx, "old-hash")
 	is(t, "expired", err, domain.ErrNotFound)
+	if got, err := s.GetSessionByID(ctx, "laptop"); err != nil || got.TokenHash != "laptop-hash" {
+		t.Errorf("by id = %+v, %v", got, err)
+	}
+	for _, id := range []string{"old", "nope"} {
+		_, err = s.GetSessionByID(ctx, id)
+		is(t, "by id: "+id, err, domain.ErrNotFound)
+	}
 	if err := s.TouchSession(ctx, "phone-hash", time.Now(), "198.51.100.7"); err != nil {
 		t.Fatal(err)
 	}

@@ -21,6 +21,7 @@ var errStorage = errors.New("storage down")
 // code is consumed once.
 type fakeRepos struct {
 	users    map[string]domain.User
+	sessions map[string]domain.Session // the live ones, by id
 	requests map[string]domain.AuthRequest
 	keys     []domain.SigningKey     // newest first
 	grants   map[string]domain.Grant // by user and client
@@ -32,7 +33,7 @@ type fakeRepos struct {
 }
 
 func newFakeRepos() *fakeRepos {
-	return &fakeRepos{users: map[string]domain.User{}, requests: map[string]domain.AuthRequest{}, grants: map[string]domain.Grant{},
+	return &fakeRepos{users: map[string]domain.User{}, sessions: map[string]domain.Session{}, requests: map[string]domain.AuthRequest{}, grants: map[string]domain.Grant{},
 		clients: map[string]domain.OIDCClient{}, refresh: map[string]domain.RefreshToken{}, fail: map[string]bool{}}
 }
 
@@ -52,6 +53,17 @@ func (f *fakeRepos) GetUser(_ context.Context, id string) (domain.User, error) {
 		return domain.User{}, domain.ErrNotFound
 	}
 	return u, nil
+}
+
+func (f *fakeRepos) GetSessionByID(_ context.Context, id string) (domain.Session, error) {
+	if err := f.err("GetSessionByID"); err != nil {
+		return domain.Session{}, err
+	}
+	sess, ok := f.sessions[id]
+	if !ok {
+		return domain.Session{}, domain.ErrNotFound
+	}
+	return sess, nil
 }
 
 func (f *fakeRepos) CreateAuthRequest(_ context.Context, r domain.AuthRequest) error {
@@ -228,6 +240,7 @@ func newService(t *testing.T) (*Service, *fakeRepos, *clock) {
 	s.now = c.now
 	repos.users["u1"] = domain.User{ID: "u1", Email: "ana@b.c", Name: "Ana", Username: "ana", Language: "fr", Unit: domain.UnitLb,
 		Groups: []string{"admin", "fit:admin", "trek:admin", "trekker:admin"}}
+	repos.sessions["s1"] = domain.Session{ID: "s1", UserID: "u1"}
 	return s, repos, c
 }
 

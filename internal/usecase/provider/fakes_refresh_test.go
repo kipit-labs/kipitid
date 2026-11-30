@@ -8,11 +8,15 @@ import (
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
 
-// The refresh tokens, by hash, as the SQLite store keeps them: swapped once, and gone with their grant.
+// The refresh tokens, by hash, as the SQLite store keeps them: started from a session still there, swapped once, and
+// gone with their grant.
 
 func (f *fakeRepos) CreateRefreshToken(_ context.Context, t domain.RefreshToken) error {
 	if err := f.err("CreateRefreshToken"); err != nil {
 		return err
+	}
+	if _, ok := f.sessions[t.SessionID]; !ok {
+		return domain.ErrNotFound
 	}
 	f.refresh[t.TokenHash] = t
 	return nil

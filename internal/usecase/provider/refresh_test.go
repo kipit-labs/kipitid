@@ -69,6 +69,22 @@ func TestRefresh(t *testing.T) {
 	isErr(t, "unknown", err, ErrRefreshInvalid)
 }
 
+// A family starts only from a session still there: one signed out while its code was exchanged gives none. Once
+// started, it outlives the session running out (offline_access); a sign-out ends it in the store (sqlite's revoke).
+func TestRefreshSessionEnded(t *testing.T) {
+	s, repos, _, r := refreshSetUp(t)
+	token, err := s.NewRefreshToken(ctx, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delete(repos.sessions, "s1")
+	if _, err := s.Refresh(ctx, token); err != nil {
+		t.Errorf("its session ran out: %v", err)
+	}
+	_, err = s.NewRefreshToken(ctx, r)
+	isErr(t, "its session ended", err, ErrRefreshInvalid)
+}
+
 // A used token coming back was copied: its whole family ends, the next use of the current token too, and the audit
 // log says so. Two uses at once are the same.
 func TestRefreshReused(t *testing.T) {

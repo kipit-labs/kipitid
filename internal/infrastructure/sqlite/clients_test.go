@@ -48,6 +48,9 @@ func TestClients(t *testing.T) {
 	}
 
 	ana := user(t, s, "ana@b.c")
+	if err := s.CreateSession(ctx, domain.Session{ID: "s1", TokenHash: "s1-hash", UserID: ana.ID, ExpiresAt: at.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []string{"vault", "gitea"} {
 		if err := s.SaveGrant(ctx, domain.Grant{UserID: ana.ID, ClientID: c, Scopes: []string{"openid"}, At: at}); err != nil {
 			t.Fatal(err)
@@ -57,8 +60,8 @@ func TestClients(t *testing.T) {
 		if err := s.CreateAuthRequest(ctx, r); err != nil {
 			t.Fatal(err)
 		}
-		rt := domain.RefreshToken{ID: c + "-rt", TokenHash: c + "-rt", Family: c + "-rt", UserID: ana.ID, ClientID: c, AuthTime: at, CreatedAt: at,
-			ExpiresAt: at.Add(time.Hour)}
+		rt := domain.RefreshToken{ID: c + "-rt", TokenHash: c + "-rt", Family: c + "-rt", UserID: ana.ID, ClientID: c, SessionID: "s1", AuthTime: at,
+			CreatedAt: at, ExpiresAt: at.Add(time.Hour)}
 		if err := s.CreateRefreshToken(ctx, rt); err != nil {
 			t.Fatal(err)
 		}
