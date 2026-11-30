@@ -83,7 +83,12 @@ func (s *Service) PreviewInvite(ctx context.Context, token string) (string, erro
 	} else if !errors.Is(err, domain.ErrNotFound) {
 		return "", err
 	}
-	s.record(ctx, domain.AuditEvent{Kind: domain.AuditInviteOpened, Email: i.Email})
+	// Logged once: a reload, or a leaked link opened over and over, adds nothing.
+	if first, err := s.repos.OpenInvite(ctx, i.ID); err != nil {
+		return "", err
+	} else if first {
+		s.record(ctx, domain.AuditEvent{Kind: domain.AuditInviteOpened, Email: i.Email})
+	}
 	return i.Email, nil
 }
 

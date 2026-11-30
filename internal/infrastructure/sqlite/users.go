@@ -80,7 +80,7 @@ func (s *Store) UpdatePassword(ctx context.Context, id, hash string) error {
 
 func (s *Store) ListUsers(ctx context.Context) ([]domain.User, error) {
 	var rows []userRow
-	// The audit log keeps the email, not the account: audit_events_email serves the lookup.
+	// The audit log keeps the email, not the account: audit_events_email_kind_at serves the lookup.
 	q := s.users(&rows).ColumnExpr("(SELECT max(at) FROM audit_events WHERE email = u.email AND kind IN (?)) AS last_sign_in_at",
 		bun.List(domain.SignInKinds))
 	if err := q.OrderExpr("lower(u.name), u.id").Scan(ctx); err != nil {

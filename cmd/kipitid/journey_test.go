@@ -337,6 +337,17 @@ func TestJourneyAccounts(t *testing.T) {
 	if preview.Email != "ana@kipitid.test" {
 		t.Fatalf("preview = %+v", preview)
 	}
+	// Opened again, as on a reload: the log keeps the first opening only.
+	want(t, "preview again", ana.do("POST", "/api/invites/preview", map[string]string{"token": token}, nil), http.StatusOK)
+	opened := 0
+	for _, e := range audit(t, admin) {
+		if e.Kind == "invite_opened" && e.Email == "ana@kipitid.test" {
+			opened++
+		}
+	}
+	if opened != 1 {
+		t.Errorf("invite_opened logged %d times, want 1", opened)
+	}
 	want(t, "short password", ana.do("POST", "/api/invites/accept", map[string]string{"token": token, "name": "Ana", "password": "short"}, nil),
 		http.StatusBadRequest, "password_too_short")
 	want(t, "accept", ana.do("POST", "/api/invites/accept", map[string]string{"token": token, "name": "Ana", "password": password}, nil), http.StatusCreated)
