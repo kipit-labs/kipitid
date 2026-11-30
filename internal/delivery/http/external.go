@@ -26,11 +26,12 @@ func (a *API) startExternal(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) startExternalInvite(w http.ResponseWriter, r *http.Request) {
 	var b struct {
-		Token string `json:"token"`
-		Name  string `json:"name"`
+		Token    string `json:"token"`
+		Name     string `json:"name"`
+		Username string `json:"username"`
 	}
 	a.external(w, r, &b, func() (auth.ExternalStart, error) {
-		return a.auth.StartExternalInvite(r.Context(), r.PathValue("id"), b.Token, b.Name)
+		return a.auth.StartExternalInvite(r.Context(), r.PathValue("id"), b.Token, b.Name, b.Username)
 	})
 }
 

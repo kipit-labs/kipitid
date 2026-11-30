@@ -157,13 +157,22 @@ func TestExternalInvite(t *testing.T) {
 		t.Fatal(err)
 	}
 	token := tokenOf(t, inv.Link)
-	_, err = e.svc.StartExternalInvite(ctx, e.link.ID, token, strings.Repeat("a", maxNameLength+1))
+	_, err = e.svc.StartExternalInvite(ctx, e.link.ID, token, strings.Repeat("a", maxNameLength+1), fresh())
 	is(t, "long name", err, ErrNameTooLong)
-	_, err = e.svc.StartExternalInvite(ctx, "nope", token, "Zoé")
+	_, err = e.svc.StartExternalInvite(ctx, "nope", token, "Zoé", fresh())
 	is(t, "unknown provider", err, domain.ErrNotFound)
+	_, err = e.svc.StartExternalInvite(ctx, e.link.ID, token, "Zoé", "")
+	is(t, "no username", err, ErrInvalidUsername)
+	st, err := e.svc.StartExternalInvite(ctx, e.link.ID, token, "Zoé", e.admin.Username)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.fed.claims = domain.ExternalClaims{Subject: "zoe-sub"}
+	_, err = e.finish(t, st)
+	is(t, "the admin's username", err, domain.ErrUsernameTaken)
 
 	// The identity has an account: no second one.
-	st, err := e.svc.StartExternalInvite(ctx, e.link.ID, token, "Zoé")
+	st, err = e.svc.StartExternalInvite(ctx, e.link.ID, token, "Zoé", fresh())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,11 +183,11 @@ func TestExternalInvite(t *testing.T) {
 		t.Errorf("page %q", done.Page)
 	}
 
-	st, _ = e.svc.StartExternalInvite(ctx, e.link.ID, token, " Zoé ")
+	st, _ = e.svc.StartExternalInvite(ctx, e.link.ID, token, " Zoé ", "Zoe")
 	e.fed.claims = domain.ExternalClaims{Subject: "zoe-sub", Email: "zoe@gmail.test"}
 	done, err = e.finish(t, st)
 	sess := e.signedIn(t, done, err)
-	if done.User.Email != "zoe@b.c" || done.User.Name != "Zoé" || done.User.PasswordHash != "" || done.Next != "/" ||
+	if done.User.Email != "zoe@b.c" || done.User.Name != "Zoé" || done.User.Username != "zoe" || done.User.PasswordHash != "" || done.Next != "/" ||
 		sess.AMR[0] != "ext" {
 		t.Fatalf("accepted %+v", done)
 	}
@@ -186,13 +195,13 @@ func TestExternalInvite(t *testing.T) {
 		t.Errorf("audit %+v", ev)
 	}
 
-	st, _ = e.svc.StartExternalInvite(ctx, e.link.ID, token, "Zoé")
+	st, _ = e.svc.StartExternalInvite(ctx, e.link.ID, token, "Zoé", fresh())
 	e.fed.claims = domain.ExternalClaims{Subject: "zoe-2"}
 	_, err = e.finish(t, st)
 	is(t, "used", err, ErrInvalidInvite)
 
 	inv, _ = e.svc.CreateInvite(ctx, e.admin, "yan@b.c", false)
-	st, _ = e.svc.StartExternalInvite(ctx, e.link.ID, tokenOf(t, inv.Link), "Yan")
+	st, _ = e.svc.StartExternalInvite(ctx, e.link.ID, tokenOf(t, inv.Link), "Yan", fresh())
 	e.clock.advance(time.Minute)
 	e.repos.fail["CreateUser"] = true
 	e.fed.claims = domain.ExternalClaims{Subject: "yan-sub"}
@@ -224,7 +233,7 @@ func TestExternalStorage(t *testing.T) {
 				st, err = e.svc.StartLink(ctx, e.ana, sess, e.link.ID, pw)
 			case "invite":
 				inv, _ := e.svc.CreateInvite(ctx, e.admin, "bo@b.c", false)
-				st, err = e.svc.StartExternalInvite(ctx, e.link.ID, tokenOf(t, inv.Link), "Bo")
+				st, err = e.svc.StartExternalInvite(ctx, e.link.ID, tokenOf(t, inv.Link), "Bo", fresh())
 			case "create":
 				st, err = e.svc.StartExternal(ctx, e.make.ID, "/", "")
 			default:
@@ -262,7 +271,7 @@ func TestProviderRemovedMeanwhile(t *testing.T) {
 				st, _ = e.svc.StartLink(ctx, e.ana, sess, p.ID, pw)
 			case "invite":
 				inv, _ := e.svc.CreateInvite(ctx, e.admin, "zoe@home.test", false)
-				st, _ = e.svc.StartExternalInvite(ctx, p.ID, tokenOf(t, inv.Link), "Zoé")
+				st, _ = e.svc.StartExternalInvite(ctx, p.ID, tokenOf(t, inv.Link), "Zoé", fresh())
 			}
 			e.fed.claims = domain.ExternalClaims{Subject: "new-sub", Email: "zoe@home.test", EmailVerified: true}
 			e.repos.ext.racing = func() { delete(e.repos.ext.providers, p.ID) }

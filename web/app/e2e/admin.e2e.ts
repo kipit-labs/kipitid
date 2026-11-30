@@ -25,7 +25,8 @@ test("invites someone, who joins; a pending invite can be revoked", async ({ adm
   await expect(heading(guest, "You're invited")).toBeVisible();
   await expect(guest).toHaveURL(/\/invite$/);
   await expect(guest.getByLabel("Email")).toHaveValue(email);
-  await guest.getByLabel("Name").fill("Eve");
+  await guest.getByLabel("Name", { exact: true }).fill("Eve");
+  await guest.getByLabel("Username").fill(`eve${email.slice(4, 12)}`);
   await guest.getByLabel("Password").fill(PASSWORD);
   await guest.getByRole("button", { name: "Create account" }).click();
   await expect(heading(guest, "Account")).toBeVisible();

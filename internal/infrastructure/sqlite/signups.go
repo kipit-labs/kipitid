@@ -17,13 +17,14 @@ type signUpRow struct {
 	TokenHash    string `bun:"token_hash,pk"`
 	Email        string
 	Name         string
+	Username     string
 	PasswordHash string
 	CreatedAt    time.Time
 	ExpiresAt    time.Time
 }
 
 func (s *Store) ReplaceSignUp(ctx context.Context, su domain.SignUp) error {
-	row := signUpRow{TokenHash: su.TokenHash, Email: su.Email, Name: su.Name, PasswordHash: su.PasswordHash,
+	row := signUpRow{TokenHash: su.TokenHash, Email: su.Email, Name: su.Name, Username: su.Username, PasswordHash: su.PasswordHash,
 		CreatedAt: ts(su.CreatedAt), ExpiresAt: ts(su.ExpiresAt)}
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.NewDelete().Model((*signUpRow)(nil)).Where("email = ? OR expires_at <= ?", su.Email, now()).Exec(ctx); err != nil {
@@ -38,6 +39,6 @@ func (s *Store) ConsumeSignUp(ctx context.Context, tokenHash string) (domain.Sig
 	var r signUpRow
 	// One statement: two clicks on the link can't both find it.
 	res, err := s.db.NewDelete().Model(&r).Where("token_hash = ? AND expires_at > ?", tokenHash, now()).Returning("*").Exec(ctx)
-	return domain.SignUp{TokenHash: r.TokenHash, Email: r.Email, Name: r.Name, PasswordHash: r.PasswordHash, CreatedAt: r.CreatedAt,
+	return domain.SignUp{TokenHash: r.TokenHash, Email: r.Email, Name: r.Name, Username: r.Username, PasswordHash: r.PasswordHash, CreatedAt: r.CreatedAt,
 		ExpiresAt: r.ExpiresAt}, affected(res, err)
 }

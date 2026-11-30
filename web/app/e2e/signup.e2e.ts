@@ -5,7 +5,9 @@ import { linkMailedTo, MAIL_APP } from "./mail";
 test("signing up verifies the email by a link", async ({ guest }) => {
   const email = `e2e-${crypto.randomUUID()}@e2e.test`;
   await guest.goto(`${MAIL_APP}/register`);
-  await guest.getByLabel("Name").fill("Cy");
+  const username = `cy${email.slice(4, 12)}`;
+  await guest.getByLabel("Name", { exact: true }).fill("Cy");
+  await guest.getByLabel("Username").fill(username.toUpperCase());
   await guest.getByLabel("Email").fill(email);
   await guest.getByLabel("Password").fill(PASSWORD);
   await guest.getByRole("button", { name: "Create account" }).click();
@@ -18,6 +20,7 @@ test("signing up verifies the email by a link", async ({ guest }) => {
   expect(new URL(guest.url()).hash).toBe("");
   await guest.getByRole("button", { name: "Confirm and sign in" }).click();
   await expect(heading(guest, "Account")).toBeVisible();
+  await expect(guest.getByRole("textbox", { name: "Username" })).toHaveValue(username);
   await expect(guest.getByRole("main").getByText(email)).toBeVisible();
 
   const res = await guest.request.delete(`${MAIL_APP}/api/me`, { data: { password: PASSWORD } });

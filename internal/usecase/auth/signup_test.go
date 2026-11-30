@@ -12,19 +12,22 @@ import (
 func TestSignUp(t *testing.T) {
 	off := newEnv(t, false, Options{Registration: true})
 	off.admin(t)
-	is(t, "no mail server", off.svc.SignUp(ctx, "zoe@b.c", "Zoé", pw), ErrEmailDisabled)
+	is(t, "no mail server", off.svc.SignUp(ctx, "zoe@b.c", "Zoé", fresh(), pw), ErrEmailDisabled)
 
 	e := newEnv(t, true, Options{Registration: true})
-	is(t, "before setup", e.svc.SignUp(ctx, "zoe@b.c", "Zoé", pw), ErrRegistrationClosed)
+	is(t, "before setup", e.svc.SignUp(ctx, "zoe@b.c", "Zoé", fresh(), pw), ErrRegistrationClosed)
 	e.admin(t)
-	_, _, err := e.svc.Register(ctx, "zoe@b.c", "Zoé", pw)
+	_, _, err := e.svc.Register(ctx, "zoe@b.c", "Zoé", fresh(), pw)
 	is(t, "Register with a mail server", err, errVerifyFirst)
-	is(t, "bad email", e.svc.SignUp(ctx, "nope", "Zoé", pw), ErrInvalidEmail)
-	is(t, "short password", e.svc.SignUp(ctx, "zoe@b.c", "Zoé", "short"), errPasswordShort)
+	is(t, "bad email", e.svc.SignUp(ctx, "nope", "Zoé", fresh(), pw), ErrInvalidEmail)
+	is(t, "short password", e.svc.SignUp(ctx, "zoe@b.c", "Zoé", fresh(), "short"), errPasswordShort)
 
+	is(t, "no username", e.svc.SignUp(ctx, "zoe@b.c", "Zoé", "", pw), ErrInvalidUsername)
+
+	username := "zoe"
 	signUp := func(email string) {
 		t.Helper()
-		if err := e.svc.SignUp(ctx, email, " Zoé ", pw); err != nil {
+		if err := e.svc.SignUp(ctx, email, " Zoé ", username, pw); err != nil {
 			t.Fatal(err)
 		}
 		e.svc.Wait()
@@ -44,7 +47,7 @@ func TestSignUp(t *testing.T) {
 	_, _, err = e.svc.VerifySignUp(ctx, tokenOf(t, first))
 	is(t, "the replaced link", err, ErrInvalidSignUp)
 	u, session, err := e.svc.VerifySignUp(ctx, tokenOf(t, link))
-	if err != nil || u.Email != "zoe@b.c" || u.Name != "Zoé" || u.EmailVerifiedAt == nil || u.IsAdmin() || session == "" {
+	if err != nil || u.Email != "zoe@b.c" || u.Name != "Zoé" || u.Username != "zoe" || u.EmailVerifiedAt == nil || u.IsAdmin() || session == "" {
 		t.Fatalf("verified = %+v, %v", u, err)
 	}
 	if ev := e.repos.audit[len(e.repos.audit)-1]; ev.Kind != domain.AuditRegistered || ev.Detail != "email verified" {
@@ -69,6 +72,18 @@ func TestSignUp(t *testing.T) {
 		t.Errorf("a banned account got %+v", e.mailer.sent[n:])
 	}
 
+	// A username taken since the sign-up: the link works once, so the account comes without one.
+	username = "dan"
+	signUp("dan@b.c")
+	dan := linkIn(e.mailer.sent[len(e.mailer.sent)-1].body)
+	if _, err := e.repos.CreateUser(ctx, domain.User{Email: "other@b.c", Username: "dan"}); err != nil {
+		t.Fatal(err)
+	}
+	if u, _, err := e.svc.VerifySignUp(ctx, tokenOf(t, dan)); err != nil || u.Username != "" {
+		t.Errorf("username taken since: %+v, %v", u, err)
+	}
+	username = fresh()
+
 	// An expired link, a link whose address got an account since, and registration closed since.
 	signUp("bo@b.c")
 	e.clock.advance(SignUpTTL)
@@ -92,14 +107,14 @@ func TestSignUpFailing(t *testing.T) {
 	e.admin(t)
 	for _, method := range []string{"ReplaceSignUp", "GetUserByEmail"} {
 		e.repos.fail[method] = true
-		if err := e.svc.SignUp(ctx, "zoe@b.c", "Zoé", pw); err != nil {
+		if err := e.svc.SignUp(ctx, "zoe@b.c", "Zoé", fresh(), pw); err != nil {
 			t.Fatal(err)
 		}
 		e.svc.Wait()
 		e.repos.fail[method] = false
 	}
 	e.mailer.failing = true
-	if err := e.svc.SignUp(ctx, "zoe@b.c", "Zoé", pw); err != nil {
+	if err := e.svc.SignUp(ctx, "zoe@b.c", "Zoé", fresh(), pw); err != nil {
 		t.Fatal(err)
 	}
 	e.svc.Wait()

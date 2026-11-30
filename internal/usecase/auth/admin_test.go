@@ -167,7 +167,7 @@ func TestGroupsAndUsers(t *testing.T) {
 func TestAuditedEvents(t *testing.T) {
 	e := newEnv(t, false, Options{Registration: true})
 	admin := e.admin(t)
-	if _, _, err := e.svc.Register(ctx, "zoe@b.c", "Zoé", pw); err != nil {
+	if _, _, err := e.svc.Register(ctx, "zoe@b.c", "Zoé", fresh(), pw); err != nil {
 		t.Fatal(err)
 	}
 	inv, _ := e.svc.CreateInvite(ctx, admin, "ana@b.c", false)
@@ -175,7 +175,7 @@ func TestAuditedEvents(t *testing.T) {
 	if err := e.svc.DeleteInvite(ctx, admin, other.ID); err != nil {
 		t.Fatal(err)
 	}
-	ana, token, _ := e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), "Ana", pw)
+	ana, token, _ := e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), "Ana", fresh(), pw)
 	_, phone, _ := e.svc.Login(ctx, "ana@b.c", pw, "")
 	_, here, _ := e.svc.Authenticate(ctx, token)
 	_, phoneSess, _ := e.svc.Authenticate(ctx, phone)

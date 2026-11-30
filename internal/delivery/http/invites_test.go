@@ -47,7 +47,7 @@ func TestPreviewInvite(t *testing.T) {
 	// An invite whose email got an account since is a right token: it counts for nothing against the network.
 	first, _ := a.auth.CreateInvite(context.Background(), admin, "bo@b.c", false)
 	second, _ := a.auth.CreateInvite(context.Background(), admin, "bo@b.c", false)
-	if _, _, err := a.auth.AcceptInvite(context.Background(), tokenOf(first.Link), "Bo", "a long enough password"); err != nil {
+	if _, _, err := a.auth.AcceptInvite(context.Background(), tokenOf(first.Link), "Bo", "bo.b", "a long enough password"); err != nil {
 		t.Fatal(err)
 	}
 	taken := `{"token":"` + tokenOf(second.Link) + `"}`

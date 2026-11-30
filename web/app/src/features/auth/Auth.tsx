@@ -14,13 +14,13 @@ import { passkeysSupported } from "@/lib/webauthn";
 
 import { ProviderButtons } from "./ProviderButtons";
 import { PasskeySignIn } from "./SecondStep";
-import { Form, OrDivider, PasswordInput, Shell, Switch } from "./Shell";
+import { Form, OrDivider, PasswordInput, Shell, Switch, UsernameInput } from "./Shell";
 
 /** Creates the first admin, who goes on to the admin pages: they ask for a second factor first. */
 export function Setup() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [f, setF] = useState({ setupToken: "", email: "", name: "", password: "" });
+  const [f, setF] = useState({ setupToken: "", email: "", name: "", username: "", password: "" });
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
   const setup = useSignIn(api.setup);
   return (
@@ -35,6 +35,7 @@ export function Setup() {
           onChange={(e) => set("setupToken")(e.target.value)}
         />
         <FloatingInput label={t("auth.name")} autoComplete="name" value={f.name} onChange={(e) => set("name")(e.target.value)} />
+        <UsernameInput value={f.username} onChange={set("username")} />
         <FloatingInput label={t("auth.email")} type="email" required autoComplete="email" value={f.email} onChange={(e) => set("email")(e.target.value)} />
         <PasswordInput isNew value={f.password} onChange={set("password")} />
       </Form>
@@ -74,7 +75,7 @@ export function Login() {
 export function Register() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [f, setF] = useState({ email: "", name: "", password: "" });
+  const [f, setF] = useState({ email: "", name: "", username: "", password: "" });
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
   const emailEnabled = useQuery(authQuery).data?.emailEnabled;
   const register = useSignIn(api.register);
@@ -100,6 +101,7 @@ export function Register() {
         submit={t("auth.registerSubmit")}
       >
         <FloatingInput label={t("auth.name")} autoFocus autoComplete="name" value={f.name} onChange={(e) => set("name")(e.target.value)} />
+        <UsernameInput value={f.username} onChange={set("username")} />
         <FloatingInput label={t("auth.email")} type="email" required autoComplete="email" value={f.email} onChange={(e) => set("email")(e.target.value)} />
         <PasswordInput isNew value={f.password} onChange={set("password")} />
       </Form>
@@ -127,6 +129,7 @@ export function AcceptInvite() {
   const navigate = useNavigate();
   const [token, forget] = useLinkToken();
   const [name, setName] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const accept = useSignIn(api.acceptInvite);
   // Asked once, not again on focus; a wrong token counts against the network like a wrong password.
@@ -161,7 +164,7 @@ export function AcceptInvite() {
   return (
     <Shell title={t("auth.inviteTitle")} subtitle={t("auth.inviteSubtitle")}>
       <Form
-        onSubmit={() => accept.mutate({ token, name, password }, { onSuccess: () => (forget(), navigate("/", { replace: true })) })}
+        onSubmit={() => accept.mutate({ token, name, username, password }, { onSuccess: () => (forget(), navigate("/", { replace: true })) })}
         pending={accept.isPending}
         error={accept.error}
         submit={t("auth.inviteSubmit")}
@@ -169,10 +172,11 @@ export function AcceptInvite() {
         {/* For the password manager too, which saves the new password under it. */}
         <FloatingInput label={t("auth.email")} type="email" readOnly autoComplete="username" value={preview.data.email} />
         <FloatingInput label={t("auth.name")} autoFocus autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
+        <UsernameInput value={username} onChange={setUsername} />
         <PasswordInput isNew value={password} onChange={setPassword} />
       </Form>
       {providers.length > 0 && <OrDivider />}
-      <ProviderButtons start={(id) => api.startExternalInvite(id, { token, name })} />
+      <ProviderButtons start={(id) => api.startExternalInvite(id, { token, name, username })} />
     </Shell>
   );
 }

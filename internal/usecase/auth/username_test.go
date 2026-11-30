@@ -42,6 +42,7 @@ func TestSetUsername(t *testing.T) {
 	e := newEnv(t, false, Options{})
 	admin := e.admin(t)
 	ana, _ := e.member(t, admin, "ana@b.c", "Ana")
+	ana.Username = "" // an account from before usernames
 	me, err := e.svc.SetUsername(ctx, ana, " Ana ")
 	if err != nil || me.Username != "ana" || e.repos.users[ana.ID].Username != "ana" {
 		t.Fatalf("set: %+v, %v", me, err)

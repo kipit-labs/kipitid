@@ -14,7 +14,7 @@ func TestSignUps(t *testing.T) {
 	created, later := time.Now(), time.Now().Add(time.Hour)
 	for _, su := range []domain.SignUp{
 		{TokenHash: "first", Email: "zoe@b.c", Name: "Zoé", PasswordHash: "h1", CreatedAt: created, ExpiresAt: later},
-		{TokenHash: "second", Email: "zoe@b.c", Name: "Zoé", PasswordHash: "h2", CreatedAt: created, ExpiresAt: later},
+		{TokenHash: "second", Email: "zoe@b.c", Name: "Zoé", Username: "zoe", PasswordHash: "h2", CreatedAt: created, ExpiresAt: later},
 		{TokenHash: "old", Email: "bo@b.c", CreatedAt: created, ExpiresAt: time.Now().Add(-time.Minute)},
 	} {
 		if err := s.ReplaceSignUp(ctx, su); err != nil {
@@ -26,7 +26,7 @@ func TestSignUps(t *testing.T) {
 	_, err = s.ConsumeSignUp(ctx, "old")
 	is(t, "expired", err, domain.ErrNotFound)
 	su, err := s.ConsumeSignUp(ctx, "second")
-	if err != nil || su.Email != "zoe@b.c" || su.Name != "Zoé" || su.PasswordHash != "h2" || !su.CreatedAt.Equal(ts(created)) || !su.ExpiresAt.Equal(ts(later)) {
+	if err != nil || su.Email != "zoe@b.c" || su.Name != "Zoé" || su.Username != "zoe" || su.PasswordHash != "h2" || !su.CreatedAt.Equal(ts(created)) || !su.ExpiresAt.Equal(ts(later)) {
 		t.Fatalf("consume = %+v, %v", su, err)
 	}
 	_, err = s.ConsumeSignUp(ctx, "second")

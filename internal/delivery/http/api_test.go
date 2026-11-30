@@ -130,7 +130,7 @@ func sessionOf(t *testing.T, w *httptest.ResponseRecorder) *http.Cookie {
 // setUp creates the admin and returns their session token.
 func setUp(t *testing.T, a *API) string {
 	t.Helper()
-	w := do(a, req{method: "POST", path: "/api/auth/setup", body: `{"setupToken":"setup","email":"admin@b.c","name":"Admin","password":"` + pw + `"}`})
+	w := do(a, req{method: "POST", path: "/api/auth/setup", body: `{"setupToken":"setup","email":"admin@b.c","username":"admin.b","name":"Admin","password":"` + pw + `"}`})
 	if w.Code != http.StatusCreated {
 		t.Fatalf("setup: %d %s", w.Code, w.Body)
 	}
@@ -175,7 +175,7 @@ func TestJSONOnly(t *testing.T) {
 func TestSessionCookie(t *testing.T) {
 	for _, secure := range []bool{false, true} {
 		a := newAPI(t, config.Config{CookieSecure: secure}, nil)
-		w := do(a, req{method: "POST", path: "/api/auth/setup", body: `{"setupToken":"setup","email":"admin@b.c","password":"` + pw + `"}`})
+		w := do(a, req{method: "POST", path: "/api/auth/setup", body: `{"setupToken":"setup","email":"admin@b.c","username":"admin.b","password":"` + pw + `"}`})
 		c := sessionOf(t, w)
 		if !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.Secure != secure || c.Path != "/" || c.Domain != "" || c.MaxAge != int(auth.SessionTTL.Seconds()) {
 			t.Errorf("secure %v: cookie = %+v", secure, c)
@@ -297,7 +297,7 @@ func TestLoginLimiterSurvivesSuccess(t *testing.T) {
 // an email: the owner isn't locked out of their own browser.
 func TestDeviceCookie(t *testing.T) {
 	a := newAPI(t, config.Config{}, nil)
-	w := do(a, req{method: "POST", path: "/api/auth/setup", body: `{"setupToken":"setup","email":"admin@b.c","password":"` + pw + `"}`})
+	w := do(a, req{method: "POST", path: "/api/auth/setup", body: `{"setupToken":"setup","email":"admin@b.c","username":"admin.b","password":"` + pw + `"}`})
 	var device *http.Cookie
 	for _, c := range w.Result().Cookies() {
 		if c.Name == deviceCookie {

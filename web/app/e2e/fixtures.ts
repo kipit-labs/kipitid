@@ -125,7 +125,8 @@ async function join(page: Page, baseURL: string | undefined, first: string): Pro
   const id = crypto.randomUUID();
   const account = { email: `e2e-${id}@e2e.test`, name: `${first} ${id.slice(0, 8)}`, password: PASSWORD };
   await page.goto(await inviteLink(baseURL, account.email));
-  await page.getByLabel("Name").fill(account.name);
+  await page.getByLabel("Name", { exact: true }).fill(account.name);
+  await page.getByLabel("Username").fill(`u${id.slice(0, 8)}`);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(heading(page, "Account")).toBeVisible();

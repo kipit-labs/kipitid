@@ -198,21 +198,21 @@ type Profile = Partial<Pick<User, "name" | "language" | "unit" | "visibility">>;
 
 export const api = {
   authState: () => request<AuthState>("/auth/state"),
-  setup: (b: { setupToken: string; email: string; name: string; password: string }) => send<User>("POST", "/auth/setup", b),
+  setup: (b: { setupToken: string; email: string; name: string; username: string; password: string }) => send<User>("POST", "/auth/setup", b),
   login: (b: { email: string; password: string }) => send<SignedIn>("POST", "/auth/login", b),
   finishSignIn: (p: Proof) => send<User>("POST", "/auth/mfa", p),
   secondStepOptions: () => send<Ceremony<RequestOptions>>("POST", "/auth/mfa/options", {}),
   passkeySignIn: (p: Proof) => send<User>("POST", "/auth/passkey", p),
   passkeySignInOptions: () => send<Ceremony<RequestOptions>>("POST", "/auth/passkey/options", {}),
-  register: (b: { email: string; name: string; password: string }) => send<User>("POST", "/auth/register", b),
+  register: (b: { email: string; name: string; username: string; password: string }) => send<User>("POST", "/auth/register", b),
   /** With email, the same route mails a link instead of making the account. */
-  signUp: (b: { email: string; name: string; password: string }) => send<{ verify: true }>("POST", "/auth/register", b),
+  signUp: (b: { email: string; name: string; username: string; password: string }) => send<{ verify: true }>("POST", "/auth/register", b),
   verifySignUp: (token: string) => send<User>("POST", "/auth/register/verify", { token }),
   logout: () => send<void>("POST", "/auth/logout"),
   previewInvite: (token: string) => send<{ email: string }>("POST", "/invites/preview", { token }),
-  acceptInvite: (b: { token: string; name: string; password: string }) => send<User>("POST", "/invites/accept", b),
+  acceptInvite: (b: { token: string; name: string; username: string; password: string }) => send<User>("POST", "/invites/accept", b),
   startExternal: (id: string, b: { page: string }) => send<ExternalStart>("POST", `/auth/external/${encodeURIComponent(id)}/start`, b),
-  startExternalInvite: (id: string, b: { token: string; name: string }) =>
+  startExternalInvite: (id: string, b: { token: string; name: string; username: string }) =>
     send<ExternalStart>("POST", `/auth/external/${encodeURIComponent(id)}/invite`, b),
   forgotPassword: (email: string) => send<void>("POST", "/auth/password/forgot", { email }),
   resetPassword: (b: { token: string; password: string }) => send<SignedIn>("POST", "/auth/password/reset", b),

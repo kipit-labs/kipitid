@@ -11,6 +11,7 @@ import (
 type credentials struct {
 	Email    string `json:"email"`
 	Name     string `json:"name"`
+	Username string `json:"username"`
 	Password string `json:"password"`
 }
 
@@ -29,7 +30,7 @@ func (a *API) setup(w http.ResponseWriter, r *http.Request) {
 		SetupToken string `json:"setupToken"`
 	}
 	a.limited(w, r, &b, func() (domain.User, string, error) {
-		return a.auth.Setup(r.Context(), b.SetupToken, b.Email, b.Name, b.Password)
+		return a.auth.Setup(r.Context(), b.SetupToken, b.Email, b.Name, b.Username, b.Password)
 	}, http.StatusCreated)
 }
 
@@ -49,7 +50,7 @@ func (a *API) register(w http.ResponseWriter, r *http.Request) {
 	var b credentials
 	if !a.auth.EmailEnabled() {
 		a.limited(w, r, &b, func() (domain.User, string, error) {
-			return a.auth.Register(r.Context(), b.Email, b.Name, b.Password)
+			return a.auth.Register(r.Context(), b.Email, b.Name, b.Username, b.Password)
 		}, http.StatusCreated)
 		return
 	}
@@ -62,7 +63,7 @@ func (a *API) register(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &b) {
 		return
 	}
-	if err := a.auth.SignUp(r.Context(), b.Email, b.Name, b.Password); err != nil {
+	if err := a.auth.SignUp(r.Context(), b.Email, b.Name, b.Username, b.Password); err != nil {
 		a.fail(w, err)
 		return
 	}
@@ -80,10 +81,11 @@ func (a *API) acceptInvite(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Token    string `json:"token"`
 		Name     string `json:"name"`
+		Username string `json:"username"`
 		Password string `json:"password"`
 	}
 	a.limited(w, r, &b, func() (domain.User, string, error) {
-		return a.auth.AcceptInvite(r.Context(), b.Token, b.Name, b.Password)
+		return a.auth.AcceptInvite(r.Context(), b.Token, b.Name, b.Username, b.Password)
 	}, http.StatusCreated)
 }
 
