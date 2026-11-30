@@ -33,7 +33,9 @@ func (f *fakeRepos) SetTOTP(_ context.Context, userID, secret string, hashes []s
 		return err
 	}
 	f.mfa.steps[userID] = 0
-	f.mfa.recovery[userID] = map[string]bool{}
+	if secret != "" || !f.hasPasskey(userID) { // off, a passkey's codes stay
+		f.mfa.recovery[userID] = map[string]bool{}
+	}
 	for _, h := range hashes {
 		f.mfa.recovery[userID][h] = true
 	}
@@ -60,6 +62,17 @@ func (f *fakeRepos) UseRecoveryCode(_ context.Context, userID, hash string) erro
 	}
 	delete(f.mfa.recovery[userID], hash)
 	return nil
+}
+
+func (f *fakeRepos) AddRecoveryCodes(_ context.Context, userID string, hashes []string) (bool, error) {
+	if err := f.err("AddRecoveryCodes"); err != nil || len(f.mfa.recovery[userID]) > 0 {
+		return false, err
+	}
+	f.mfa.recovery[userID] = map[string]bool{}
+	for _, h := range hashes {
+		f.mfa.recovery[userID][h] = true
+	}
+	return true, nil
 }
 
 func (f *fakeRepos) CountRecoveryCodes(_ context.Context, userID string) (int, error) {
@@ -113,6 +126,9 @@ func (f *fakeRepos) DeletePasskey(_ context.Context, userID, id string) (domain.
 		return domain.Passkey{}, domain.ErrNotFound
 	}
 	delete(f.mfa.passkeys, id)
+	if !f.hasPasskey(userID) && f.users[userID].TOTPSecret == "" {
+		delete(f.mfa.recovery, userID)
+	}
 	return p, nil
 }
 

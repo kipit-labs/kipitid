@@ -57,7 +57,7 @@ test("an admin without a second factor adds one before the admin pages open", as
 });
 
 // Chromium only: the virtual authenticator is a Chrome DevTools Protocol feature, which WebKit lacks.
-test("adds a passkey, then signs in with it alone and as the second step", async ({ page, account, browserName }) => {
+test("adds a passkey, then signs in with it alone, and with it or a recovery code as the second step", async ({ page, account, browserName }) => {
   test.skip(browserName !== "chromium", "the virtual authenticator needs Chromium (CDP)");
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("WebAuthn.enable");
@@ -71,8 +71,14 @@ test("adds a passkey, then signs in with it alone and as the second step", async
   await dialog.getByLabel("Password").fill(PASSWORD);
   await dialog.getByRole("button", { name: "Add a passkey" }).click();
   await expect(page.getByText("Passkey Laptop added.")).toBeVisible();
+  // The account's first second factor: its recovery codes, shown once.
+  const codes = dialog.getByRole("list", { name: "Recovery codes" }).getByRole("listitem");
+  await expect(codes).toHaveCount(10);
+  const code = await codes.first().textContent();
+  await dialog.getByRole("button", { name: "I saved them" }).click();
   const passkeys = page.getByRole("list", { name: "Passkeys" });
   await expect(passkeys).toContainText("never used");
+  await expect(page.getByText("10 recovery codes left, for when you lose your passkeys.")).toBeVisible();
 
   await signOut(page);
   await page.getByRole("button", { name: "Sign in with a passkey" }).click();
@@ -82,8 +88,16 @@ test("adds a passkey, then signs in with it alone and as the second step", async
   await signOut(page);
   await signIn(page, account.email, PASSWORD);
   await expect(heading(page, "Two-step sign-in")).toBeVisible();
+  await expect(page.getByText("Confirm it's you with your passkey, or enter one of your recovery codes.")).toBeVisible();
   await page.getByRole("button", { name: "Use a passkey" }).click();
   await expect(heading(page, "Account")).toBeVisible();
+
+  await signOut(page);
+  await signIn(page, account.email, PASSWORD);
+  await page.getByLabel("Code").fill(code!);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(heading(page, "Account")).toBeVisible();
+  await expect(page.getByText("9 recovery codes left, for when you lose your passkeys.")).toBeVisible();
 
   await page.getByRole("button", { name: "Rename Laptop" }).click();
   await page.getByRole("dialog").getByLabel("Name").fill("Work laptop");

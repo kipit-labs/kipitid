@@ -146,7 +146,9 @@ func TestPasskeyRoutes(t *testing.T) {
 	body, _ := json.Marshal(map[string]any{"ceremony": c.ID, "name": "Laptop", "credential": json.RawMessage(cred)})
 	w = do(a, req{method: "POST", path: "/api/me/passkeys", body: string(body), cookie: admin})
 	var p struct{ ID, Name string }
-	if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil || w.Code != http.StatusCreated || p.Name != "Laptop" {
+	// The account's first second factor: it brings the recovery codes.
+	if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil || w.Code != http.StatusCreated || p.Name != "Laptop" ||
+		!strings.Contains(w.Body.String(), `"recoveryCodes":["`) {
 		t.Fatalf("add: %d %s", w.Code, w.Body)
 	}
 	want(t, "rename", do(a, req{method: "PATCH", path: "/api/me/passkeys/" + p.ID, body: `{"name":""}`, cookie: admin}), http.StatusBadRequest, "passkey_name")

@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { encode } from "uqr";
 import { Button } from "@kipit-labs/kipitidy/button";
-import { CopyButton, CopyField } from "@kipit-labs/kipitidy/copy-button";
+import { CopyField } from "@kipit-labs/kipitidy/copy-button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@kipit-labs/kipitidy/dialog";
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 import { Section } from "@kipit-labs/kipitidy/section";
@@ -15,6 +15,7 @@ import { useMFAChanged } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 
 import { ConfirmPassword } from "./ConfirmPassword";
+import { RecoveryCodes } from "./RecoveryCodes";
 
 /** The authenticator app (TOTP): turned on with a code it shows, with recovery codes for when it is lost. */
 export function TwoFactor({ state }: { state: MFAState }) {
@@ -126,28 +127,6 @@ function QrCode({ value, label }: { value: string; label: string }) {
     <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label} className="mx-auto size-48 rounded-lg bg-white" shapeRendering="crispEdges">
       <path d={path} fill="#000" />
     </svg>
-  );
-}
-
-/** The recovery codes, shown once: only their hashes are kept. */
-function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle>{t("mfa.codesTitle")}</DialogTitle>
-        <DialogDescription>{t("mfa.codesDescription")}</DialogDescription>
-      </DialogHeader>
-      <ul aria-label={t("mfa.codesList")} className="grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-lg border bg-muted/40 px-4 py-3 font-mono text-sm">
-        {codes.map((c) => (
-          <li key={c}>{c}</li>
-        ))}
-      </ul>
-      <DialogFooter className="sm:justify-between">
-        <CopyButton value={codes.join("\n")} label={t("mfa.copyCodes")} />
-        <Button onClick={onDone}>{t("mfa.savedCodes")}</Button>
-      </DialogFooter>
-    </>
   );
 }
 

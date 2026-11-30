@@ -15,6 +15,7 @@ import { formatRelative } from "@/lib/format";
 import { createPasskey, passkeyError, passkeysSupported } from "@/lib/webauthn";
 
 import { ConfirmPassword } from "./ConfirmPassword";
+import { RecoveryCodes } from "./RecoveryCodes";
 
 /** The server's limit on a passkey's name. */
 const MAX_NAME = 60;
@@ -43,6 +44,12 @@ export function Passkeys({ state }: { state: MFAState }) {
       }
     >
       {!usable && <p className="text-sm text-warning">{t("passkeys.unavailable")}</p>}
+      {/* With the app on, its card counts them. */}
+      {!state.totp && state.passkeys.length > 0 && (
+        <p className={state.recoveryCodes <= 3 ? "text-sm text-warning" : "text-sm text-muted-foreground"}>
+          {t("passkeys.codesLeft", { count: state.recoveryCodes })}
+        </p>
+      )}
       {state.passkeys.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("passkeys.none", { host: window.location.hostname })}</p>
       ) : (
@@ -86,10 +93,12 @@ export function Passkeys({ state }: { state: MFAState }) {
   );
 }
 
-/** Names the passkey, takes the password, then has the browser make one. */
+/** Names the passkey, takes the password, then has the browser make one; the account's first shows its recovery
+ * codes. */
 function AddPasskey({ onDone }: { onDone: () => void }) {
   const { t } = useTranslation();
   const [name, setName] = useState("");
+  const [codes, setCodes] = useState<string[]>();
   const add = useMutation({
     meta: { error: false },
     mutationFn: async (password: string) => {
@@ -98,9 +107,11 @@ function AddPasskey({ onDone }: { onDone: () => void }) {
     },
     onSuccess: (p) => {
       toast.success(t("passkeys.addedToast", { name: p.name }));
-      onDone();
+      if (p.recoveryCodes) setCodes(p.recoveryCodes);
+      else onDone();
     },
   });
+  if (codes) return <RecoveryCodes codes={codes} onDone={onDone} />;
   return (
     <ConfirmPassword
       title={t("passkeys.addTitle")}

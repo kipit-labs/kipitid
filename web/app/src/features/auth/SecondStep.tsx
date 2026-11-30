@@ -78,6 +78,12 @@ export function ProofForm({
   );
 }
 
+function subtitle(methods: Method[]) {
+  if (methods.includes("totp")) return "mfa.subtitle";
+  if (methods.includes("passkey") && passkeysSupported()) return methods.includes("recovery") ? "mfa.subtitlePasskeyRecovery" : "mfa.subtitlePasskey";
+  return methods.includes("recovery") ? "mfa.subtitleRecovery" : "mfa.subtitlePasskey";
+}
+
 /** The sign-in's second step, after a right password on an account with a second factor. */
 export function SecondStep({ methods }: { methods: Method[] }) {
   const { t } = useTranslation();
@@ -88,7 +94,7 @@ export function SecondStep({ methods }: { methods: Method[] }) {
   return (
     <Shell
       title={t("mfa.title")}
-      subtitle={t(methods.includes("totp") ? "mfa.subtitle" : methods.includes("recovery") ? "mfa.subtitleRecovery" : "mfa.subtitlePasskey")}
+      subtitle={t(subtitle(methods))}
       footer={
         <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={() => cancel.mutate()}>
           {t("mfa.otherAccount")}

@@ -12,7 +12,7 @@ import (
 )
 
 // addPasskey registers passkey credential id for the account of token.
-func (e *env) addPasskey(t *testing.T, token, id, name string) domain.Passkey {
+func (e *env) addPasskey(t *testing.T, token, id, name string) NewPasskey {
 	t.Helper()
 	u, sess, err := e.svc.Authenticate(ctx, token)
 	if err != nil {
@@ -130,7 +130,7 @@ func TestPasskeySignIn(t *testing.T) {
 
 	// As the second factor of a password sign-in.
 	step := e.secondStep(t, "ana@b.c")
-	if !slices.Equal(step.Methods, []string{"passkey"}) {
+	if !slices.Equal(step.Methods, []string{"recovery", "passkey"}) {
 		t.Errorf("methods = %v", step.Methods)
 	}
 	_, err = e.svc.SecondStepOptions(ctx, "forged")
@@ -247,4 +247,35 @@ func TestFactorChangesNeedStepUp(t *testing.T) {
 	if err := e.svc.DeletePasskey(ctx, ana, sess, p.ID, pw); err != nil {
 		t.Error(err)
 	}
+}
+
+// The first passkey comes with recovery codes, shown once: they pass the second step as the authenticator app's do.
+func TestPasskeyRecoveryCodes(t *testing.T) {
+	e := newEnv(t, false, Options{Passkeys: &fakeWebAuthn{}})
+	admin := e.admin(t)
+	ana, token := e.member(t, admin, "ana@b.c", "Ana")
+	first := e.addPasskey(t, token, "k1", "Phone")
+	if len(first.RecoveryCodes) != recoveryCodeCount || first.Name != "Phone" {
+		t.Fatalf("first passkey %+v", first)
+	}
+	if second := e.addPasskey(t, token, "k2", "Key"); second.RecoveryCodes != nil {
+		t.Errorf("the second passkey's codes %v", second.RecoveryCodes)
+	}
+	step := e.secondStep(t, "ana@b.c")
+	if !slices.Contains(step.Methods, "recovery") {
+		t.Fatalf("methods %v", step.Methods)
+	}
+	if _, _, err := e.svc.FinishSignIn(ctx, step.Token, Proof{Code: first.RecoveryCodes[0]}); err != nil {
+		t.Fatalf("a recovery code: %v", err)
+	}
+	if st, _ := e.svc.MFAState(ctx, ana); st.RecoveryCodes != recoveryCodeCount-1 {
+		t.Errorf("codes left %d", st.RecoveryCodes)
+	}
+
+	bo, boToken := e.member(t, admin, "bo@b.c", "Bo")
+	_, sess, _ := e.svc.Authenticate(ctx, boToken)
+	c, _ := e.svc.PasskeyOptions(ctx, bo, sess, pw)
+	e.repos.fail["AddRecoveryCodes"] = true
+	_, err := e.svc.AddPasskey(ctx, bo, sess, c.ID, "Phone", answer(c.Options, "k3", bo.ID))
+	is(t, "storage", err, errStorage)
 }

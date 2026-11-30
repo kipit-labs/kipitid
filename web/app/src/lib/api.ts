@@ -232,7 +232,8 @@ export const api = {
   enableTOTP: (code: string) => send<{ recoveryCodes: string[] }>("PUT", "/me/totp", { code }),
   disableTOTP: (b: { password?: string; code?: string }) => send<void>("DELETE", "/me/totp", b),
   passkeyOptions: (password: string) => send<Ceremony<CreationOptions>>("POST", "/me/passkeys/options", { password }),
-  addPasskey: (b: { ceremony: string; name: string; credential: unknown }) => send<Passkey>("POST", "/me/passkeys", b),
+  /** The account's first second factor brings its recovery codes, shown once. */
+  addPasskey: (b: { ceremony: string; name: string; credential: unknown }) => send<Passkey & { recoveryCodes?: string[] }>("POST", "/me/passkeys", b),
   renamePasskey: (id: string, name: string) => send<void>("PATCH", `/me/passkeys/${encodeURIComponent(id)}`, { name }),
   deletePasskey: (id: string, password: string) => send<void>("DELETE", `/me/passkeys/${encodeURIComponent(id)}`, { password }),
   identities: () => request<Identities>("/me/identities"),

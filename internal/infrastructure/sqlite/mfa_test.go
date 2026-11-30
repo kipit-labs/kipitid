@@ -130,3 +130,50 @@ func TestSessionSignInMethods(t *testing.T) {
 		t.Errorf("passkey session = %+v", got)
 	}
 }
+
+// Recovery codes live while the account has a second factor: a passkey's codes stay when TOTP goes, and go with the
+// last passkey when TOTP is off.
+func TestRecoveryCodesWithPasskeys(t *testing.T) {
+	s := newStore(t)
+	u := user(t, s, "a@b.c")
+	count := func(want int, what string) {
+		t.Helper()
+		if n, err := s.CountRecoveryCodes(ctx, u.ID); err != nil || n != want {
+			t.Errorf("%s: %d codes, %v", what, n, err)
+		}
+	}
+	phone, _ := s.CreatePasskey(ctx, domain.Passkey{UserID: u.ID, Name: "Phone", CredentialID: "c1", Credential: []byte("{}")})
+	if added, err := s.AddRecoveryCodes(ctx, u.ID, []string{"p1", "p2"}); err != nil || !added {
+		t.Fatalf("first codes: %v, %v", added, err)
+	}
+	if added, err := s.AddRecoveryCodes(ctx, u.ID, []string{"p3"}); err != nil || added {
+		t.Errorf("codes over codes: %v, %v", added, err)
+	}
+	count(2, "the first passkey's")
+	key, _ := s.CreatePasskey(ctx, domain.Passkey{UserID: u.ID, Name: "Key", CredentialID: "c2", Credential: []byte("{}")})
+	if err := s.SetTOTP(ctx, u.ID, "SECRET", []string{"t1"}); err != nil {
+		t.Fatal(err)
+	}
+	count(1, "TOTP's replace them")
+	if err := s.SetTOTP(ctx, u.ID, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	count(1, "TOTP off, passkeys left")
+	if _, err := s.DeletePasskey(ctx, u.ID, phone.ID); err != nil {
+		t.Fatal(err)
+	}
+	count(1, "a passkey left")
+	if _, err := s.DeletePasskey(ctx, u.ID, key.ID); err != nil {
+		t.Fatal(err)
+	}
+	count(0, "no second factor left")
+
+	if err := s.SetTOTP(ctx, u.ID, "SECRET", []string{"t2"}); err != nil {
+		t.Fatal(err)
+	}
+	last, _ := s.CreatePasskey(ctx, domain.Passkey{UserID: u.ID, Name: "Phone", CredentialID: "c3", Credential: []byte("{}")})
+	if _, err := s.DeletePasskey(ctx, u.ID, last.ID); err != nil {
+		t.Fatal(err)
+	}
+	count(1, "the last passkey gone, TOTP on")
+}

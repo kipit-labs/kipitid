@@ -247,9 +247,13 @@ func TestSecondStepMethods(t *testing.T) {
 	if step := e.secondStep(t, "ana@b.c"); !slices.Equal(step.Methods, []string{"recovery"}) {
 		t.Errorf("without the key: %v", step.Methods)
 	}
-	_, token = e.member(t, admin, "bo@b.c", "Bo")
+	bo, token := e.member(t, admin, "bo@b.c", "Bo")
 	e.addPasskey(t, token, "k1", "Phone")
 	e.svc.opts.Passkeys = nil
+	if step := e.secondStep(t, "bo@b.c"); !slices.Equal(step.Methods, []string{"recovery"}) {
+		t.Errorf("a passkey, passkeys off: %v", step.Methods)
+	}
+	delete(e.repos.mfa.recovery, bo.ID) // used up
 	_, _, err := e.svc.Login(ctx, "bo@b.c", pw, "")
 	is(t, "a passkey alone, passkeys off", err, ErrNoSecondFactor)
 }

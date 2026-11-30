@@ -126,7 +126,10 @@ about at start.
   opens a secret (lost or changed), its codes stop working (logged) while recovery codes still sign in.
 - **Passkeys (WebAuthn):** several per account, each named; adding or removing one takes the password. The device
   must check who holds it (user verification), so a passkey signs in alone (discoverable, no email typed) and also
-  passes as the second step.
+  passes as the second step. A passkey added to an account with no recovery codes brings 10, shown once, as the
+  authenticator app's (the same format, hashing and locks), so a lost passkey can be got over. Recovery codes last
+  while the account has a second factor: turning the app off keeps them for its passkeys, removing the last passkey
+  with the app off ends them.
 - **Changing the second factors** (adding, renaming or removing one, turning the app off with the password) takes,
   once the account has one, a second factor passed within the last 15 minutes too (`step_up_required`, then
   `POST /api/me/mfa`), so a stolen session and password can't swap one in. The first factor added signs out the other
@@ -247,7 +250,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `PUT /api/me/totp` | signed in | `{code}` → `{recoveryCodes}`, shown once |
 | `DELETE /api/me/totp` | signed in | `{code}` or `{password}` → 204 |
 | `POST /api/me/passkeys/options` | signed in | `{password}` → `{ceremony, options}` to create a passkey |
-| `POST /api/me/passkeys` | signed in | `{ceremony, name, credential}` → 201, the passkey |
+| `POST /api/me/passkeys` | signed in | `{ceremony, name, credential}` → 201, the passkey, with `recoveryCodes` (shown once) when the account had none |
 | `PATCH /api/me/passkeys/{id}` | signed in | `{name}` → 204 |
 | `DELETE /api/me/passkeys/{id}` | signed in | `{password}` → 204 |
 | `GET /api/me/identities` | signed in | `{password, identities: [{id, issuer, provider, email, createdAt, lastUsedAt?}]}`: whether the account has a password, and its linked identities |

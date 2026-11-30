@@ -143,15 +143,21 @@ func ceremony(t *testing.T, c *client, start string, body any, answer func([]byt
 }
 
 // Bo adds a passkey: it signs him in alone, without his email or password, and finishes a password sign-in as a
-// second factor. As admin, it is his second factor for a step-up too.
+// second factor, as do the recovery codes it came with. As admin, it is his second factor for a step-up too.
 func TestJourneyPasskeys(t *testing.T) {
 	app := newTestApp(t, nil)
 	admin := app.setUp(t)
 	bo := app.join(t, admin, "bo@kipitid.test", "Bo")
 	key := &webauthntest.Authenticator{Origin: "http://kipitid.test", Synced: true}
 	id, cred := ceremony(t, bo, "/api/me/passkeys/options", map[string]string{"password": password}, key.Create)
-	var pk struct{ ID, Name string }
+	var pk struct {
+		ID, Name      string
+		RecoveryCodes []string
+	}
 	want(t, "add", bo.do("POST", "/api/me/passkeys", map[string]any{"ceremony": id, "name": "Phone", "credential": cred}, &pk), http.StatusCreated)
+	if len(pk.RecoveryCodes) != 10 {
+		t.Fatalf("recovery codes %v", pk.RecoveryCodes)
+	}
 	want(t, "sign out", bo.do("POST", "/api/auth/logout", nil, nil), http.StatusNoContent)
 
 	id, cred = ceremony(t, bo, "/api/auth/passkey/options", map[string]any{}, key.Get)
@@ -160,8 +166,12 @@ func TestJourneyPasskeys(t *testing.T) {
 		t.Fatalf("me = %+v", me)
 	}
 
+	tablet := app.client(t)
+	wantSecondStep(t, login(tablet, "bo@kipitid.test"), "recovery", "passkey")
+	want(t, "a recovery code", tablet.do("POST", "/api/auth/mfa", map[string]string{"code": pk.RecoveryCodes[0]}, nil), http.StatusOK)
+
 	laptop := app.client(t)
-	wantSecondStep(t, login(laptop, "bo@kipitid.test"), "passkey")
+	wantSecondStep(t, login(laptop, "bo@kipitid.test"), "recovery", "passkey")
 	id, cred = ceremony(t, laptop, "/api/auth/mfa/options", map[string]any{}, key.Get)
 	want(t, "passkey as second factor", laptop.do("POST", "/api/auth/mfa", map[string]any{"ceremony": id, "credential": cred}, nil), http.StatusOK)
 
@@ -177,6 +187,10 @@ func TestJourneyPasskeys(t *testing.T) {
 	want(t, "remove, long after", bo.do("DELETE", "/api/me/passkeys/"+pk.ID, map[string]string{"password": password}, nil),
 		http.StatusForbidden, "step_up_required")
 	want(t, "remove", laptop.do("DELETE", "/api/me/passkeys/"+pk.ID, map[string]string{"password": password}, nil), http.StatusNoContent)
+	var mfa struct{ RecoveryCodes int }
+	if want(t, "factors", laptop.do("GET", "/api/me/mfa", nil, &mfa), http.StatusOK); mfa.RecoveryCodes != 0 {
+		t.Errorf("%d recovery codes with no second factor", mfa.RecoveryCodes)
+	}
 	id, cred = ceremony(t, app.client(t), "/api/auth/passkey/options", map[string]any{}, key.Get)
 	want(t, "a removed passkey", app.client(t).do("POST", "/api/auth/passkey", map[string]any{"ceremony": id, "credential": cred}, nil),
 		http.StatusBadRequest, "passkey_refused")
