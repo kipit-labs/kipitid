@@ -14,6 +14,9 @@ export function brandStyle({ accent, accentDark }: Branding): string {
   return rule(":root", accent) + rule(".dark", accentDark);
 }
 
+/** The instance's logo, kipitid's when it has none; its URL changes with it (the server keeps it cached for good). */
+export const logoURL = ({ logo }: Branding) => (logo ? `/api/branding/logo?v=${encodeURIComponent(logo)}` : "/logo.svg");
+
 /** Names the instance in the UI strings ({{brand}}) and the tab title. */
 export function applyName(name = defaultName) {
   i18n.options.interpolation!.defaultVariables!.brand = name || defaultName;

@@ -177,6 +177,9 @@ Admin › Branding names the server and picks its accents; each field left empty
 
 - **Name:** up to 40 characters, on one line. It replaces `kipitid` on every page, in the tab title and in the
   emails' subject and body (the sender's display name stays `KIPITID_SMTP_FROM`'s).
+- **Logo:** a PNG or JPEG of at most 256 KB and 1024×1024 pixels, never an SVG. The server decodes it, shrinks it to
+  512 pixels a side at most and encodes it again as a PNG, which drops its metadata and anything that only looked
+  like an image; that PNG is all it keeps and serves.
 - **Accents:** a `#rrggbb` colour for the light theme and one for the dark, for buttons, links and focus rings. Each
   must reach WCAG AA (4.5:1) in its theme: the light one against white (the page, and the buttons' text), the dark one
   against `#171717` (the cards; the page and the buttons' text are darker). One colour can't do both themes. A colour
@@ -300,7 +303,10 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/admin/users/{id}/recovery-link` | admin | `{}` → 204: a recovery link, valid 24 h, emailed to the user alone (admins too, not banned users); without email `400 recovery_needs_email` |
 | `POST /api/admin/users/{id}/password-link` | admin | `{}` → `{link?, emailSent}`: a link valid 24 h, emailed to the user when email is on (and then not returned); not for admins or banned users |
 | `PUT` / `DELETE /api/admin/users/{id}/ban` | admin | `{reason}` → 204: bans and signs out everywhere / lifts it |
-| `PUT /api/admin/branding` | admin | `{name, accent, accentDark}` → the [branding](#branding) saved; `invalid_brand_name`, `invalid_accent`, `accent_unreadable` |
+| `PUT /api/admin/branding` | admin | `{name, accent, accentDark}` → the [branding](#branding) saved (the logo stays); `invalid_brand_name`, `invalid_accent`, `accent_unreadable` |
+| `PUT /api/admin/branding/logo` | admin | the image file as the body → the branding, with `logo`, the new logo's hash; `invalid_logo` for anything but a PNG or JPEG, `logo_too_large` |
+| `DELETE /api/admin/branding/logo` | admin | → the branding, back to kipitid's logo |
+| `GET /api/branding/logo` | anyone | the logo, `image/png`; kept for good by browsers at `?v=<logo>` (the hash in the state), `no-cache` otherwise; `404 no_logo` without one |
 | `GET /api/admin/groups` | admin | the groups an admin may put people in: `admin`, then each app's `<client>:<name>` for the names its client declares (`groups`) |
 | `GET` / `POST /api/admin/clients` | admin | the apps, `[{id, name, profile, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, public, env, secrets, createdAt?}]`, those of `KIPITID_CLIENTS` first (`env`, read-only) / `{id, name, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, public}` → 201 `{client, secret}`: an `oidc` app, its secret shown this once (kipitid keeps its SHA-256); `public` is set here for good, and such an app has no secret (`""`, and `public_client` from `…/secret`). The same rules as `KIPITID_CLIENTS`; `client_taken` for an id in use, `oidc_off` without `KIPITID_SECRET_KEY` |
 | `PUT` / `DELETE /api/admin/clients/{id}` | admin | an app of the panel: `{name, redirectURIs, …}` (all but the id) → the app / 204, deleted with its grants and sign-ins in progress; `env_client` for one of `KIPITID_CLIENTS` |

@@ -23,6 +23,7 @@ const (
 var routeAccess = map[string]access{
 	"GET /api/health":                              public,
 	"GET /api/auth/state":                          public,
+	"GET /api/branding/logo":                       public,
 	"POST /api/auth/setup":                         public,
 	"POST /api/auth/login":                         public,
 	"POST /api/auth/register":                      public,
@@ -74,6 +75,8 @@ var routeAccess = map[string]access{
 	"DELETE /api/admin/users/{id}/ban":             admin,
 	"GET /api/admin/groups":                        admin,
 	"PUT /api/admin/branding":                      admin,
+	"PUT /api/admin/branding/logo":                 admin,
+	"DELETE /api/admin/branding/logo":              admin,
 	"GET /api/admin/clients":                       admin,
 	"POST /api/admin/clients":                      admin,
 	"PUT /api/admin/clients/{id}":                  admin,

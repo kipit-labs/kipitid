@@ -31,6 +31,7 @@ type fakeRepos struct {
 	mfa    fakeMFA
 	ext    fakeExternal
 	brand  domain.Branding
+	logo   []byte
 	n      int
 	// fail makes the named method fail, to test storage errors.
 	fail map[string]bool

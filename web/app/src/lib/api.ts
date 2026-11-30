@@ -19,7 +19,8 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  if (init.body) headers.set("Content-Type", "application/json");
+  // A file (a logo) goes as it is, with its own type.
+  if (typeof init.body === "string") headers.set("Content-Type", "application/json");
   const res = await fetch(`/api${path}`, { ...init, headers, credentials: "same-origin" });
   if (!res.ok) {
     let body: { error?: string; code?: string; params?: Record<string, string | number> } = {};
@@ -76,8 +77,8 @@ export type NewPasskeyFields = { ceremony?: string; passkeyName?: string; creden
 
 /** registrationOpen: anyone may sign up; emailEnabled: the server sends reset links itself; passkeys: it takes
  * passkeys; mfa: the second step a sign-in from this browser waits for. */
-/** The instance's name and its light and dark accents (#rrggbb); kipitid's own where unset. */
-export type Branding = { name?: string; accent?: string; accentDark?: string };
+/** The instance's name, its light and dark accents (#rrggbb) and its logo's hash; kipitid's own where unset. */
+export type Branding = { name?: string; accent?: string; accentDark?: string; logo?: string };
 
 export type AuthState = {
   setupRequired: boolean;
@@ -269,6 +270,8 @@ export const api = {
   /** admin, then the apps' declared `<client>:<name>` groups. */
   groups: () => send<string[]>("GET", "/admin/groups"),
   setBranding: (b: Branding) => send<Branding>("PUT", "/admin/branding", b),
+  setLogo: (file: File) => request<Branding>("/admin/branding/logo", { method: "PUT", body: file }),
+  removeLogo: () => send<Branding>("DELETE", "/admin/branding/logo"),
   setGroup: (id: string, group: string, member: boolean) =>
     send<void>(member ? "PUT" : "DELETE", `/admin/users/${encodeURIComponent(id)}/groups/${encodeURIComponent(group)}`),
   invites: () => request<Invite[]>("/admin/invites"),
