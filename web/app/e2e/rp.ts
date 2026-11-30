@@ -12,7 +12,16 @@ export const RP_OIDC_CLIENT = { id: "e2e-gallery", secret: "e2e-gallery-secret-0
 export const RP_RESTRICTED_CLIENT = { id: "e2e-vault", secret: "e2e-vault-secret-0123456789abcdef0123456789ab" };
 /** And as an oidc client taking only sign-ins with a second factor (/login?as=locker). */
 export const RP_MFA_CLIENT = { id: "e2e-locker", secret: "e2e-locker-secret-0123456789abcdef0123456789a" };
-const clientOf = (as: string | null) => ({ gallery: RP_OIDC_CLIENT, vault: RP_RESTRICTED_CLIENT, locker: RP_MFA_CLIENT })[as ?? ""] ?? RP_CLIENT;
+/** Apps made in the admin panel during a test, by the name /login?as= takes (unique to the test, as tests run side by side): set with registerClient. */
+const panelClients = new Map<string, typeof RP_CLIENT>();
+const clientOf = (as: string | null) =>
+  panelClients.get(as ?? "") ?? ({ gallery: RP_OIDC_CLIENT, vault: RP_RESTRICTED_CLIENT, locker: RP_MFA_CLIENT })[as ?? ""] ?? RP_CLIENT;
+
+/** Has the app sign in as a client made in the admin panel with /login?as=<as>, with the secret it showed. */
+export async function registerClient(as: string, client: typeof RP_CLIENT) {
+  const res = await fetch(`${RP}/e2e/client?${new URLSearchParams({ as, ...client })}`, { method: "POST" });
+  if (!res.ok) throw new Error(`registerClient: ${res.status}`);
+}
 const basic = (c: typeof RP_CLIENT) => `Basic ${btoa(`${c.id}:${c.secret}`)}`;
 
 const b64url = (b: Buffer) => b.toString("base64url");
@@ -116,6 +125,13 @@ async function handle(kipitid: string, req: IncomingMessage, res: ServerResponse
       const session = b64url(Buffer.from(JSON.stringify({ sub: claims.sub, name: claims.name, email: claims.email, sid: claims.sid,
         at: Date.now(), idToken })));
       return redirect(res, "/", [`rp_session=${session}; Path=/; HttpOnly`, "rp_flow=; Path=/; Max-Age=0"]);
+    }
+    case "/e2e/client": {
+      if (req.method !== "POST") break;
+      const q = url.searchParams;
+      panelClients.set(q.get("as")!, { id: q.get("id")!, secret: q.get("secret")! });
+      res.writeHead(204);
+      return res.end();
     }
     case "/api/kipitid/poke": {
       if (req.method !== "POST") break;

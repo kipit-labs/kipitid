@@ -9,12 +9,13 @@ import { stepUpQuery, useMe } from "@/lib/auth";
 import { StepUp } from "@/features/account/StepUp";
 import { EnrollMFA } from "./EnrollMFA";
 
+export { AdminApps } from "./Apps";
 export { AdminAudit } from "./Audit";
 export { AdminInvites } from "./Invites";
 export { AdminProviders } from "./Providers";
 export { AdminUsers } from "./Users";
 
-/** The admin's pages: people, invites, sign-in providers, the audit log. They need a second factor, passed within the last minutes. */
+/** The admin's pages: people, invites, sign-in providers, apps, the audit log. They need a second factor, passed within the last minutes. */
 export function AdminLayout() {
   const { t } = useTranslation();
   const me = useMe();

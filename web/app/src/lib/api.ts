@@ -103,6 +103,26 @@ export type ExternalProvider = {
 
 export type ProviderInput = Omit<ExternalProvider, "id" | "createdAt" | "domains" | "signInOff"> & { clientSecret: string; domains: string[] };
 
+/** An app signing in through kipitid, as the admin panel shows it: never a secret. Env ones (KIPITID_CLIENTS) are read-only. */
+export type AdminApp = AppSettings & {
+  id: string;
+  profile: "kipit" | "oidc";
+  env: boolean;
+  /** How many secrets work: two during a rotation. */
+  secrets: number;
+  createdAt?: string;
+};
+/** What an admin sets of an app made in the panel. */
+export type AppSettings = {
+  name: string;
+  redirectURIs: string[];
+  postLogoutRedirectURIs: string[];
+  groups: string[];
+  skipConsent: boolean;
+  mfa: boolean;
+  restricted: boolean;
+};
+
 /** An identity at a provider linked to the account; provider is its name, or its issuer once removed. */
 export type LinkedIdentity = {
   id: string;
@@ -230,6 +250,12 @@ export const api = {
   setProviderSignIn: (id: string, on: boolean) =>
     send<void>(on ? "DELETE" : "PUT", `/admin/providers/${encodeURIComponent(id)}/sign-in-off`),
   removeProvider: (id: string) => send<void>("DELETE", `/admin/providers/${encodeURIComponent(id)}`),
+  clients: () => request<AdminApp[]>("/admin/clients"),
+  addClient: (b: AppSettings & { id: string }) => send<{ client: AdminApp; secret: string }>("POST", "/admin/clients", b),
+  updateClient: (id: string, b: AppSettings) => send<AdminApp>("PUT", `/admin/clients/${encodeURIComponent(id)}`, b),
+  rotateClientSecret: (id: string) => send<{ secret: string }>("POST", `/admin/clients/${encodeURIComponent(id)}/secret`, {}),
+  endClientRotation: (id: string) => send<void>("DELETE", `/admin/clients/${encodeURIComponent(id)}/old-secret`),
+  removeClient: (id: string) => send<void>("DELETE", `/admin/clients/${encodeURIComponent(id)}`),
   /** A page of the audit log; query holds the filters (kind, email, actor, ip, from, to, q) and before. */
   audit: (query: URLSearchParams) => request<AuditEvent[]>(`/admin/audit?${query}`),
 };
