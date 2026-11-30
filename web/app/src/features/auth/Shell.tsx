@@ -58,7 +58,7 @@ export function Form({
   pending: boolean;
   error: unknown;
   submit: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <form

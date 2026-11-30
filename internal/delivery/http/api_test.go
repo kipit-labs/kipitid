@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/kipit-labs/kipitid/internal/config"
@@ -30,11 +31,14 @@ const pw = "correct horse"
 
 // mails records what the API sends instead of reaching a mail server; failing makes it fail.
 type mails struct {
+	mu      sync.Mutex // background sends may overlap
 	sent    []string
 	failing bool
 }
 
 func (m *mails) Send(_ context.Context, to, subject, body string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.failing {
 		return errors.New("smtp down")
 	}
@@ -65,7 +69,7 @@ func newAPI(t *testing.T, cfg config.Config, m *mails) *API {
 		t.Fatal(err)
 	}
 	svc := auth.NewService(st, security.NewBcryptHasher(4), mailer,
-		auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Passkeys: pk, Secrets: secrets, Federation: federation.New(nil)}, log)
+		auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled, Passkeys: pk, Secrets: secrets, Federation: federation.New(nil)}, log)
 	if err := svc.InitAuth(context.Background()); err != nil {
 		t.Fatal(err)
 	}

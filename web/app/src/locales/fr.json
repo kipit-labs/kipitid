@@ -52,6 +52,10 @@
     "resetTitle": "Choisir un nouveau mot de passe",
     "resetSubtitle": "Il vous déconnecte partout ailleurs.",
     "resetSubmit": "Enregistrer et se connecter",
+    "signUpSent": "Un lien pour terminer votre compte arrive à {{email}}. Il marche une journée.",
+    "verifyTitle": "Confirmer votre e-mail",
+    "verifySubtitle": "Votre compte est créé dès que vous confirmez.",
+    "verifySubmit": "Confirmer et se connecter",
     "continueWith": "Continuer avec {{name}}"
   },
   "account": {
@@ -447,7 +451,8 @@
     "confirm_required": "Confirmez d'abord que c'est vous : reconnectez-vous chez l'un de vos fournisseurs.",
     "external_not_yours": "Ce compte chez le fournisseur n'est pas celui lié au vôtre.",
     "provider_sign_in_off": "La connexion via ce fournisseur est coupée.",
-    "invalid_filter": "Un de ces filtres est inutilisable : vérifiez ce que vous avez saisi."
+    "invalid_filter": "Un de ces filtres est inutilisable : vérifiez ce que vous avez saisi.",
+    "invalid_signup": "Ce lien est invalide, déjà utilisé ou expiré : inscrivez-vous à nouveau."
   },
   "consent": {
     "title": "Se connecter à {{app}} ?",

@@ -52,6 +52,10 @@
     "resetTitle": "Choose a new password",
     "resetSubtitle": "It signs you out everywhere else.",
     "resetSubmit": "Save and sign in",
+    "signUpSent": "A link to finish your account is on its way to {{email}}. It works for a day.",
+    "verifyTitle": "Confirm your email",
+    "verifySubtitle": "Your account is made once you confirm.",
+    "verifySubmit": "Confirm and sign in",
     "continueWith": "Continue with {{name}}"
   },
   "account": {
@@ -444,7 +448,8 @@
     "confirm_required": "Confirm it's you first: sign in again at one of your providers.",
     "external_not_yours": "That account at the provider isn't the one linked to yours.",
     "provider_sign_in_off": "Sign-in through this provider is turned off.",
-    "invalid_filter": "One of these filters can't be used: check what you typed."
+    "invalid_filter": "One of these filters can't be used: check what you typed.",
+    "invalid_signup": "This link is invalid, used or expired: sign up again."
   },
   "consent": {
     "title": "Sign in to {{app}}?",

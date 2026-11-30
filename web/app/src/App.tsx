@@ -8,7 +8,7 @@ import { Loading } from "@kipit-labs/kipitidy/loading";
 import { isLanguage, setLanguage } from "@/i18n";
 import { authQuery, signedOutPaths, signInAgain } from "@/lib/auth";
 
-import { AcceptInvite, Login, Register, Setup } from "./features/auth/Auth";
+import { AcceptInvite, Login, Register, Setup, VerifyEmail } from "./features/auth/Auth";
 import { Consent } from "./features/auth/Consent";
 import { ForgotPassword, ResetPassword } from "./features/auth/Password";
 import { SecondStep } from "./features/auth/SecondStep";
@@ -42,6 +42,7 @@ export function App() {
     if (mfa?.length) return <SecondStep methods={mfa} />;
     if (pathname === "/invite") return <AcceptInvite />;
     if (pathname === "/register" && registrationOpen) return <Register />;
+    if (pathname === "/verify-email") return <VerifyEmail />;
     if (pathname === "/forgot-password") return <ForgotPassword />;
     if (pathname === "/reset-password") return <ResetPassword />;
     return <Login />;

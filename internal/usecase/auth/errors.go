@@ -18,6 +18,7 @@ var (
 	ErrEmailTaken         = domain.Coded(domain.ErrConflict, "email_taken", "an account already uses this email")
 	ErrRegistrationClosed = domain.Coded(domain.ErrForbidden, "registration_closed", "sign-up is by invite only")
 	ErrInvalidInvite      = domain.Coded(domain.ErrInvalid, "invalid_invite", "this invite link is invalid, used or expired")
+	ErrInvalidSignUp      = domain.Coded(domain.ErrInvalid, "invalid_signup", "this link is invalid, used or expired: sign up again")
 	ErrInvalidReset       = domain.Coded(domain.ErrInvalid, "invalid_reset", "this link is invalid, used or expired: ask for a new one")
 	ErrEmailDisabled      = domain.Coded(domain.ErrInvalid, "email_disabled", "this server sends no email: ask an admin for a link")
 	ErrInvalidLanguage    = domain.Coded(domain.ErrInvalid, "invalid_language", "language must be en or fr")

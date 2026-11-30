@@ -80,7 +80,7 @@ The image is `ghcr.io/kipit-labs/kipitid`, distroless, running as a non-root use
 | `KIPITID_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `KIPITID_APP_URL` | `http://localhost:<port>` | the public URL, in the links kipitid hands out; its host is the passkeys' relying party ID and its origin the only one they answer: at an IP address, passkeys are off (logged at start). Passkeys are bound to it: changing the host strands them |
 | `KIPITID_SETUP_TOKEN` | random, logged | the token that creates the first admin; one set here is never logged |
-| `KIPITID_REGISTRATION_ENABLED` | `false` | `true` lets anyone sign up; off, only invites let people in |
+| `KIPITID_REGISTRATION_ENABLED` | `false` | `true` lets anyone sign up; off, only invites let people in. With email on, a sign-up gets a link by email and the account exists once it is opened, its email verified |
 | `KIPITID_COOKIE_SECURE` | `true` when `KIPITID_APP_URL` is `https://` | Secure `__Host-` cookies and HSTS |
 | `KIPITID_REAL_IP_HEADER` | | the header a reverse proxy puts the client IP in; `X-Forwarded-For` recommended (see below) |
 | `KIPITID_TRUSTED_PROXIES` | | IPs or CIDRs allowed to set that header, comma separated; required with it |
@@ -220,7 +220,8 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/auth/mfa/options` | the browser on its second step | `{}` → `{ceremony, options}`: a passkey ceremony for the account's passkeys |
 | `POST /api/auth/passkey/options` | anyone | `{}` → `{ceremony, options}`: a ceremony for any passkey of this site |
 | `POST /api/auth/passkey` | anyone | `{ceremony, credential}` → the user, signed in |
-| `POST /api/auth/register` | anyone, when registration is on | `{email, name, password}` → the user, signed in |
+| `POST /api/auth/register` | anyone, when registration is on | `{email, name, password}` → the user, signed in. With email on, `202 {verify: true}` whatever the address instead: a link to `/verify-email#token=` goes out (it works once, for a day; a new sign-up replaces it), or, to an address with an account, an email saying so; 5 per network per 15 minutes |
+| `POST /api/auth/register/verify` | anyone with a link | `{token}` → the user, signed in, its email verified; `invalid_signup` for a link used, replaced or expired |
 | `POST /api/auth/logout` | anyone | 204; drops a sign-in waiting for its second step too |
 | `POST /api/auth/password/forgot` | anyone, when email is on | `{email}` → 204, the same whether the account exists or not |
 | `POST /api/auth/password/reset` | anyone with a link | `{token, password}` → the user, signed in, every other session signed out; with a second factor `202 {mfa}`, and the new password is set (and the sessions signed out) once it passes |
@@ -343,7 +344,7 @@ from the clients: with at least one `kipit` client, `/api/v1` is served and disc
 | Claim | Scope | What |
 |---|---|---|
 | `sub` | `openid` | the user id: stable, never reused; key local users on it |
-| `email`, `email_verified` | `email` | `email_verified` is `true` once kipitid knows the email reaches its owner: an invite sent by email and accepted, or a provider's verified email making the account. A copied invite link and the first admin's setup verify nothing. Link accounts by email only when it is `true` |
+| `email`, `email_verified` | `email` | `email_verified` is `true` once kipitid knows the email reaches its owner: an invite sent by email and accepted, a sign-up's emailed link opened, or a provider's verified email making the account. A copied invite link and the first admin's setup verify nothing. Link accounts by email only when it is `true` |
 | `name`, `locale` | `profile` | `locale` is `en` or `fr`, absent until picked |
 | `groups` | `groups` | `admin` (admin everywhere) and the app's own `<client>:…` groups, never another app's. `admin` and `<client>:admin` only when the sign-in passed a second factor (`amr` holds `mfa`): an admin who signs in without one is a member in the apps |
 | `kipitid_unit` | `kipit` | `kg` or `lb` |

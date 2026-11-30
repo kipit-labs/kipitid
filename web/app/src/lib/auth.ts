@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ApiError, api, type AuthState, type SignedIn, type User } from "./api";
 
 /** Pages only for the signed out, which the router leaves to App. */
-export const signedOutPaths = ["/invite", "/register", "/forgot-password", "/reset-password"];
+export const signedOutPaths = ["/invite", "/register", "/forgot-password", "/reset-password", "/verify-email"];
 
 export const authQuery = { queryKey: ["auth"], queryFn: api.authState, staleTime: Infinity } as const;
 

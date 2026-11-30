@@ -12,6 +12,9 @@ type email struct {
 
 type emailSet struct {
 	passwordReset, adminReset, invite email
+	// signUp holds a sign-up's link; signUpTaken answers a sign-up with an address that has an account (%s: the
+	// forgotten password page).
+	signUp, signUpTaken email
 	// signsInWith ends a reset email to an account without a password; %s is its providers.
 	signsInWith string
 }
@@ -41,6 +44,22 @@ Choose a password to finish creating your account:
 
 The link expires in 7 days.
 `},
+		signUp: email{"Confirm your email for kipitid", `Someone signed up to kipitid with this email address.
+
+Open this link to confirm it's yours and finish creating your account:
+
+%s
+
+The link expires in 24 hours. If you did not sign up, ignore this email: no account is made.
+`},
+		signUpTaken: email{"You already have a kipitid account", `Someone tried to sign up to kipitid with this email address, which already has an account.
+
+If it was you, sign in instead. Forgot your password? Choose a new one here:
+
+%s
+
+If it wasn't you, ignore this email: nothing changed.
+`},
 		signsInWith: "\nThis account has no password yet and signs in with %s: a password adds a way in, it doesn't replace it.\n",
 	},
 	"fr": {
@@ -65,6 +84,22 @@ Choisissez un mot de passe pour finir de créer votre compte :
 %s
 
 Le lien expire dans 7 jours.
+`},
+		signUp: email{"Confirmez votre e-mail pour kipitid", `Quelqu'un s'est inscrit sur kipitid avec cette adresse e-mail.
+
+Ouvrez ce lien pour confirmer qu'elle est à vous et finir de créer votre compte :
+
+%s
+
+Le lien expire dans 24 heures. Si vous ne vous êtes pas inscrit, ignorez cet e-mail : aucun compte n'est créé.
+`},
+		signUpTaken: email{"Vous avez déjà un compte kipitid", `Quelqu'un a essayé de s'inscrire sur kipitid avec cette adresse e-mail, qui a déjà un compte.
+
+Si c'était vous, connectez-vous plutôt. Mot de passe oublié ? Choisissez-en un nouveau ici :
+
+%s
+
+Si ce n'était pas vous, ignorez cet e-mail : rien n'a changé.
 `},
 		signsInWith: "\nCe compte n'a pas encore de mot de passe et se connecte avec %s : un mot de passe ajoute un moyen d'entrer, il ne le remplace pas.\n",
 	},

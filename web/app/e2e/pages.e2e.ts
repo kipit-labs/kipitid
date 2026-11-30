@@ -10,6 +10,7 @@ test("opens every signed-out page", async ({ guest }) => {
     ["/forgot-password", "Forgot your password?"],
     ["/reset-password#token=x", "Choose a new password"],
     ["/invite#token=x", "You're invited"],
+    ["/verify-email#token=x", "Confirm your email"],
   ]) {
     await guest.goto(url);
     await expect(heading(guest, title)).toBeVisible();

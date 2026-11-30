@@ -20,6 +20,7 @@ type fakeRepos struct {
 	sessions map[string]domain.Session
 	invites  map[string]domain.Invite
 	resets   map[string]domain.PasswordReset
+	signups  map[string]domain.SignUp // by token hash
 	audit    []domain.AuditEvent
 	// filter is the last one ListAudit was asked for.
 	filter domain.AuditFilter
@@ -34,7 +35,7 @@ var errStorage = errors.New("storage down")
 
 func newFakeRepos(now func() time.Time) *fakeRepos {
 	return &fakeRepos{now: now, users: map[string]domain.User{}, sessions: map[string]domain.Session{},
-		invites: map[string]domain.Invite{}, resets: map[string]domain.PasswordReset{}, fail: map[string]bool{},
+		invites: map[string]domain.Invite{}, resets: map[string]domain.PasswordReset{}, signups: map[string]domain.SignUp{}, fail: map[string]bool{},
 		mfa: fakeMFA{passkeys: map[string]domain.Passkey{}, steps: map[string]int64{}, recovery: map[string]map[string]bool{}},
 		ext: fakeExternal{providers: map[string]domain.ExternalProvider{}, identities: map[string]domain.ExternalIdentity{},
 			requests: map[string]domain.AuthRequest{}}}
@@ -445,3 +446,28 @@ type clock struct{ t time.Time }
 func (c *clock) now() time.Time          { return c.t }
 func (c *clock) advance(d time.Duration) { c.t = c.t.Add(d) }
 func newClock() *clock                   { return &clock{t: time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)} }
+
+func (f *fakeRepos) ReplaceSignUp(_ context.Context, s domain.SignUp) error {
+	if err := f.err("ReplaceSignUp"); err != nil {
+		return err
+	}
+	for h, old := range f.signups {
+		if old.Email == s.Email || !old.ExpiresAt.After(f.now()) {
+			delete(f.signups, h)
+		}
+	}
+	f.signups[s.TokenHash] = s
+	return nil
+}
+
+func (f *fakeRepos) ConsumeSignUp(_ context.Context, tokenHash string) (domain.SignUp, error) {
+	if err := f.err("ConsumeSignUp"); err != nil {
+		return domain.SignUp{}, err
+	}
+	s, ok := f.signups[tokenHash]
+	if !ok || !s.ExpiresAt.After(f.now()) {
+		return domain.SignUp{}, domain.ErrNotFound
+	}
+	delete(f.signups, tokenHash)
+	return s, nil
+}

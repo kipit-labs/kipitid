@@ -26,6 +26,7 @@ var routeAccess = map[string]access{
 	"POST /api/auth/setup":                         public,
 	"POST /api/auth/login":                         public,
 	"POST /api/auth/register":                      public,
+	"POST /api/auth/register/verify":               public,
 	"POST /api/auth/logout":                        public,
 	"POST /api/auth/password/forgot":               public,
 	"POST /api/auth/password/reset":                public,

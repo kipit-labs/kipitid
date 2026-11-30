@@ -1,7 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
+import { CardContent } from "@kipit-labs/kipitidy/card";
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 
 import { api } from "@/lib/api";
@@ -63,25 +64,54 @@ export function Login() {
   );
 }
 
-/** Sign-up for anyone, when the hoster turned registration on. */
+/** Sign-up for anyone, when the hoster turned registration on. A server sending email mails a link first: the
+ * account is made when it is opened (VerifyEmail). */
 export function Register() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [f, setF] = useState({ email: "", name: "", password: "" });
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
+  const emailEnabled = useQuery(authQuery).data?.emailEnabled;
   const register = useSignIn(api.register);
+  const signUp = useMutation({ meta: { error: false }, mutationFn: api.signUp });
+  const sent = emailEnabled ? signUp : register;
+  const login = <Switch question={t("auth.haveAccount")} to="/" link={t("auth.loginLink")} />;
+  if (signUp.isSuccess)
+    return (
+      <Shell title={t("auth.forgotSentTitle")} footer={login}>
+        <CardContent>
+          <p role="status" className="text-sm">
+            {t("auth.signUpSent", { email: f.email })}
+          </p>
+        </CardContent>
+      </Shell>
+    );
   return (
-    <Shell title={t("auth.registerTitle")} subtitle={t("auth.registerSubtitle")} footer={<Switch question={t("auth.haveAccount")} to="/" link={t("auth.loginLink")} />}>
+    <Shell title={t("auth.registerTitle")} subtitle={t("auth.registerSubtitle")} footer={login}>
       <Form
-        onSubmit={() => register.mutate(f, { onSuccess: () => navigate("/", { replace: true }) })}
-        pending={register.isPending}
-        error={register.error}
+        onSubmit={() => (emailEnabled ? signUp.mutate(f) : register.mutate(f, { onSuccess: () => navigate("/", { replace: true }) }))}
+        pending={sent.isPending}
+        error={sent.error}
         submit={t("auth.registerSubmit")}
       >
         <FloatingInput label={t("auth.name")} autoFocus autoComplete="name" value={f.name} onChange={(e) => set("name")(e.target.value)} />
         <FloatingInput label={t("auth.email")} type="email" required autoComplete="email" value={f.email} onChange={(e) => set("email")(e.target.value)} />
         <PasswordInput isNew value={f.password} onChange={set("password")} />
       </Form>
+    </Shell>
+  );
+}
+
+/** Opens a sign-up's emailed link: a click (not the page load, which a mail scanner may do) makes the account, its
+ * email verified, and signs in. */
+export function VerifyEmail() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const token = useLinkToken();
+  const verify = useSignIn(api.verifySignUp);
+  return (
+    <Shell title={t("auth.verifyTitle")} subtitle={t("auth.verifySubtitle")} footer={<Switch to="/" link={t("auth.backToLogin")} />}>
+      <Form onSubmit={() => verify.mutate(token, { onSuccess: () => navigate("/", { replace: true }) })} pending={verify.isPending} error={verify.error} submit={t("auth.verifySubmit")} />
     </Shell>
   );
 }
