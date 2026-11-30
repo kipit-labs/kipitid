@@ -36,8 +36,11 @@ func (p Passkey) AMR() string {
 
 // MFARepository keeps the second factors: TOTP, recovery codes and passkeys.
 type MFARepository interface {
-	// SetTOTP turns TOTP on with secret and the hashes of new recovery codes, replacing any, or off with "" and none.
+	// SetTOTP turns TOTP on with secret and the hashes of new recovery codes, replacing any, or off with "" and none:
+	// the codes then stay while the account has a passkey.
 	SetTOTP(ctx context.Context, userID, secret string, recoveryHashes []string) error
+	// AddRecoveryCodes stores hashes as the user's recovery codes when it has none; false when it has some.
+	AddRecoveryCodes(ctx context.Context, userID string, hashes []string) (bool, error)
 	// UseTOTPStep records the time step of a code just accepted; ErrConflict when it or a later one already was, so a
 	// code signs in once.
 	UseTOTPStep(ctx context.Context, userID string, step int64) error
@@ -50,7 +53,8 @@ type MFARepository interface {
 	ListPasskeys(ctx context.Context, userID string) ([]Passkey, error)
 	GetPasskeyByCredentialID(ctx context.Context, credentialID string) (Passkey, error)
 	RenamePasskey(ctx context.Context, userID, id, name string) error
-	// DeletePasskey deletes one of the user's passkeys and returns it, or returns ErrNotFound.
+	// DeletePasskey deletes one of the user's passkeys and returns it, or returns ErrNotFound. The recovery codes go
+	// with it when the account is left with no second factor.
 	DeletePasskey(ctx context.Context, userID, id string) (Passkey, error)
 	// PasskeyUsed stores the passkey's record after a sign-in (its counter moved) and when it was.
 	PasskeyUsed(ctx context.Context, id string, credential []byte, at time.Time) error

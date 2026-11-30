@@ -68,34 +68,47 @@ func (s *Service) PasskeyOptions(ctx context.Context, me domain.User, sess domai
 	return s.begin(purposeRegister, me.ID, options, state, err)
 }
 
+// NewPasskey is a passkey just added, with the recovery codes it brought: shown this once, when the account had none.
+type NewPasskey struct {
+	domain.Passkey
+	RecoveryCodes []string `json:"recoveryCodes,omitempty"`
+}
+
 // AddPasskey saves the passkey the browser made for the ceremony, under name. When it is the account's first factor,
-// the session has just passed it.
-func (s *Service) AddPasskey(ctx context.Context, me domain.User, sess domain.Session, ceremonyID, name string, response []byte) (domain.Passkey, error) {
+// the session has just passed it. An account without recovery codes gets them, so a lost passkey can be got over.
+func (s *Service) AddPasskey(ctx context.Context, me domain.User, sess domain.Session, ceremonyID, name string, response []byte) (NewPasskey, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || utf8.RuneCountInString(name) > maxPasskeyName {
-		return domain.Passkey{}, ErrPasskeyName
+		return NewPasskey{}, ErrPasskeyName
 	}
 	c, _, ok := s.ceremonies.take(ceremonyID)
 	if !ok || c.purpose != purposeRegister || c.userID != me.ID || s.opts.Passkeys == nil {
-		return domain.Passkey{}, ErrPasskeyRefused
+		return NewPasskey{}, ErrPasskeyRefused
 	}
 	existing, err := s.repos.ListPasskeys(ctx, me.ID)
 	if err != nil {
-		return domain.Passkey{}, err
+		return NewPasskey{}, err
 	}
 	p, err := s.opts.Passkeys.FinishRegistration(me, existing, c.state, response)
 	if err != nil {
 		s.log.Info("passkey refused", "err", err)
-		return domain.Passkey{}, ErrPasskeyRefused
+		return NewPasskey{}, ErrPasskeyRefused
 	}
 	p.Name = name
 	if p, err = s.repos.CreatePasskey(ctx, p); errors.Is(err, domain.ErrConflict) {
-		return domain.Passkey{}, ErrPasskeyExists
+		return NewPasskey{}, ErrPasskeyExists
 	} else if err != nil {
-		return domain.Passkey{}, err
+		return NewPasskey{}, err
 	}
 	s.record(ctx, domain.AuditEvent{Kind: domain.AuditPasskeyAdded, Email: me.Email, Detail: name})
-	return p, s.enrolled(ctx, me, sess, p.AMR())
+	added := NewPasskey{Passkey: p}
+	codes, hashes := newRecoveryCodes()
+	if ok, err := s.repos.AddRecoveryCodes(ctx, me.ID, hashes); err != nil {
+		return NewPasskey{}, err
+	} else if ok {
+		added.RecoveryCodes = codes
+	}
+	return added, s.enrolled(ctx, me, sess, p.AMR())
 }
 
 // RenamePasskey renames one of the user's passkeys, in a session that passed a second factor lately.

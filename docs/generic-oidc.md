@@ -405,7 +405,10 @@ updated with it.
     setup, sign-up (kept with the emailed sign-up, `signups.username`, migration 00017; taken since, the account
     comes without one) and invite acceptance, with a password or a provider.
 11. **Passkey-only: recovery codes and recovery links.** Recovery codes with the first passkey; *Lost your passkey?*;
-    the admin's recovery link and `kipitid recovery-link`. Useful with passwords on too.
+    the admin's recovery link and `kipitid recovery-link`. Useful with passwords on too. Done (11a): a passkey added
+    to an account without recovery codes brings them (`AddRecoveryCodes`, one conditional insert); they last while a
+    second factor does (`SetTOTP` off keeps a passkey's, `DeletePasskey` drops them with the last factor, both in the
+    write); a recovery code passes without the app.
 12. **Passkey-only: passwords off.** `KIPITID_PASSWORDS=false`; setup, invites and sign-up with a passkey;
     `passwords_off`; password step-ups replaced. Journeys on a passkey-only `wire()`, Playwright on Chromium (virtual
     authenticator).

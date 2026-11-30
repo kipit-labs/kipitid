@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -19,7 +20,11 @@ func (s *Store) SetTOTP(ctx context.Context, userID, secret string, recoveryHash
 			Where("id = ?", userID).Exec(ctx)); err != nil {
 			return err
 		}
-		if _, err := tx.NewDelete().Model((*recoveryRow)(nil)).Where("user_id = ?", userID).Exec(ctx); err != nil {
+		del := tx.NewDelete().Model((*recoveryRow)(nil)).Where("user_id = ?", userID)
+		if secret == "" { // off: the codes stay while a passkey does
+			del = del.Where("NOT EXISTS (SELECT 1 FROM passkeys WHERE user_id = ?)", userID)
+		}
+		if _, err := del.Exec(ctx); err != nil {
 			return mapErr(err)
 		}
 		if len(recoveryHashes) == 0 {
@@ -83,10 +88,35 @@ func (s *Store) RenamePasskey(ctx context.Context, userID, id, name string) erro
 		Where("user_id = ? AND id = ?", userID, id).Exec(ctx))
 }
 
+// DeletePasskey also deletes the recovery codes when it leaves the account no second factor.
 func (s *Store) DeletePasskey(ctx context.Context, userID, id string) (domain.Passkey, error) {
 	var r passkeyRow
-	res, err := s.db.NewDelete().Model(&r).Where("user_id = ? AND id = ?", userID, id).Returning("*").Exec(ctx)
-	return r.domain(), affected(res, err)
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := affected(tx.NewDelete().Model(&r).Where("user_id = ? AND id = ?", userID, id).Returning("*").Exec(ctx)); err != nil {
+			return err
+		}
+		_, err := tx.NewDelete().Model((*recoveryRow)(nil)).Where("user_id = ?", userID).
+			Where("NOT EXISTS (SELECT 1 FROM passkeys WHERE user_id = ?)", userID).
+			Where("(SELECT totp_secret FROM users WHERE id = ?) = ''", userID).Exec(ctx)
+		return mapErr(err)
+	})
+	return r.domain(), err
+}
+
+// AddRecoveryCodes stores hashes as the user's recovery codes when it has none, in one statement: two passkeys
+// added at once can't both.
+func (s *Store) AddRecoveryCodes(ctx context.Context, userID string, hashes []string) (bool, error) {
+	list, err := json.Marshal(hashes)
+	if err != nil {
+		return false, err
+	}
+	res, err := s.db.NewRaw(`INSERT INTO recovery_codes (user_id, code_hash) SELECT ?, value FROM json_each(?)
+		WHERE NOT EXISTS (SELECT 1 FROM recovery_codes WHERE user_id = ?)`, userID, string(list), userID).Exec(ctx)
+	if err != nil {
+		return false, mapErr(err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 func (s *Store) PasskeyUsed(ctx context.Context, id string, credential []byte, at time.Time) error {

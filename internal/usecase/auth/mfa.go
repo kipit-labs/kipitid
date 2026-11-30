@@ -192,20 +192,19 @@ func (s *Service) checkProof(ctx context.Context, u domain.User, p Proof) (strin
 		})
 		return pk.AMR(), err
 	}
-	if u.TOTPSecret == "" {
-		return "", ErrWrongCode
-	}
-	// A secret that doesn't open (KIPITID_SECRET_KEY gone or changed) passes no code: recovery codes still work.
-	secret, err := s.openTOTP(u)
-	if err != nil {
-		s.log.Error("authenticator app secret doesn't open: is KIPITID_SECRET_KEY the one it was sealed with?", "user", u.ID, "err", err)
-	} else if step, ok := totpMatch(secret, p.Code, s.now()); ok {
-		if err := s.repos.UseTOTPStep(ctx, u.ID, step); errors.Is(err, domain.ErrConflict) {
-			return "", ErrCodeUsed
-		} else if err != nil {
-			return "", err
+	if u.TOTPSecret != "" {
+		// A secret that doesn't open (KIPITID_SECRET_KEY gone or changed) passes no code: recovery codes still work.
+		secret, err := s.openTOTP(u)
+		if err != nil {
+			s.log.Error("authenticator app secret doesn't open: is KIPITID_SECRET_KEY the one it was sealed with?", "user", u.ID, "err", err)
+		} else if step, ok := totpMatch(secret, p.Code, s.now()); ok {
+			if err := s.repos.UseTOTPStep(ctx, u.ID, step); errors.Is(err, domain.ErrConflict) {
+				return "", ErrCodeUsed
+			} else if err != nil {
+				return "", err
+			}
+			return amrOTP, nil
 		}
-		return amrOTP, nil
 	}
 	code := normalizeRecoveryCode(p.Code)
 	if len(code) != recoveryCodeLen {
