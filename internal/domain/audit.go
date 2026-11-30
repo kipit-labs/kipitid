@@ -84,6 +84,8 @@ const (
 	// AuditSecondFactorsRemoved is one used: the account's passkeys, authenticator app and recovery codes are gone.
 	AuditRecoveryLink         AuditKind = "recovery_link"
 	AuditSecondFactorsRemoved AuditKind = "second_factors_removed"
+	// AuditBrandingChanged is the instance's branding set by an admin; detail: its name and accents.
+	AuditBrandingChanged AuditKind = "branding_changed"
 )
 
 // AuditKinds is every kind, for the test that each has a label.
@@ -96,7 +98,7 @@ var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPa
 	AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused, AuditProviderSignInOff, AuditProviderSignInOn,
 	AuditConsentGranted, AuditConsentRevoked, AuditInviteOpened, AuditAppRefused,
 	AuditClientCreated, AuditClientUpdated, AuditClientSecretRotated, AuditClientDeleted, AuditRefreshReused, AuditUsernameChanged,
-	AuditPasskeyRecovered, AuditRecoveryLink, AuditSecondFactorsRemoved}
+	AuditPasskeyRecovered, AuditRecoveryLink, AuditSecondFactorsRemoved, AuditBrandingChanged}
 
 // AuditEvent is one security event. Emails are copied in, so the log outlives the accounts.
 type AuditEvent struct {

@@ -27,7 +27,7 @@ func (s *Service) RecoveryLink(ctx context.Context, me domain.User, id string) e
 	if err != nil {
 		return err
 	}
-	subject, body := emailsIn(u.Language).recoveryLink.render(link)
+	subject, body := emailsIn(u.Language).recoveryLink.render(s.brandName(ctx), link)
 	if err := s.mailer.Send(ctx, u.Email, subject, body); err != nil {
 		_ = s.repos.DeleteResets(context.WithoutCancel(ctx), u.ID)
 		return err

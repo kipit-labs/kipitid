@@ -168,7 +168,7 @@
   },
   "apps": {
     "title": "Applications autorisées",
-    "description": "Les applications qui vous connectent avec kipitid. Retirez-en une : elle redemandera la prochaine fois.",
+    "description": "Les applications qui vous connectent avec {{brand}}. Retirez-en une : elle redemandera la prochaine fois.",
     "since": "Autorisée le {{date}}",
     "skipsConsent": "autorisée sans demander à chaque connexion",
     "revoke": "Retirer",

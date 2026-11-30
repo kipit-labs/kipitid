@@ -3,6 +3,7 @@ package http
 import (
 	"net/http"
 
+	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/usecase/auth"
 )
 
@@ -86,4 +87,13 @@ func (a *API) audit(w http.ResponseWriter, r *http.Request) {
 	evs, err := a.auth.Audit(r.Context(), user(r), auth.AuditQuery{Kinds: q.Get("kind"), Email: q.Get("email"), Actor: q.Get("actor"),
 		IP: q.Get("ip"), From: q.Get("from"), To: q.Get("to"), Q: q.Get("q"), Before: q.Get("before")})
 	reply(a, w, http.StatusOK, evs, err)
+}
+
+func (a *API) setBranding(w http.ResponseWriter, r *http.Request) {
+	var b domain.Branding
+	if !decode(w, r, &b) {
+		return
+	}
+	b, err := a.auth.SetBranding(r.Context(), user(r), b)
+	reply(a, w, http.StatusOK, b, err)
 }

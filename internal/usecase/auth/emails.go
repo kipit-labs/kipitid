@@ -161,9 +161,9 @@ func emailsIn(lang string) emailSet {
 	return emails["en"]
 }
 
-// render fills in the link.
-func (e email) render(link string) (subject, body string) {
-	return e.subject, fmt.Sprintf(e.body, link)
+// render fills in the instance's name (in place of kipitid's) and the link.
+func (e email) render(name, link string) (subject, body string) {
+	return strings.ReplaceAll(e.subject, DefaultBrandName, name), fmt.Sprintf(strings.ReplaceAll(e.body, DefaultBrandName, name), link)
 }
 
 // withProviders adds to a reset email's body the providers an account without a password signs in with, if any.

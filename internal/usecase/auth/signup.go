@@ -68,7 +68,7 @@ func (s *Service) sendSignUp(ctx context.Context, u domain.User) error {
 	case err == nil && owner.BannedAt != nil:
 		return nil
 	case err == nil:
-		subject, body := emailsIn(owner.Language).signUpTaken.render(s.opts.AppURL + "/forgot-password")
+		subject, body := emailsIn(owner.Language).signUpTaken.render(s.brandName(ctx), s.opts.AppURL+"/forgot-password")
 		return s.mailer.Send(ctx, owner.Email, subject, body)
 	case !errors.Is(err, domain.ErrNotFound):
 		return err
@@ -78,7 +78,7 @@ func (s *Service) sendSignUp(ctx context.Context, u domain.User) error {
 		Username: u.Username, PasswordHash: u.PasswordHash, CreatedAt: now, ExpiresAt: now.Add(SignUpTTL)}); err != nil {
 		return err
 	}
-	subject, body := emailsIn("").signUp.render(s.opts.AppURL + "/verify-email#token=" + url.QueryEscape(token))
+	subject, body := emailsIn("").signUp.render(s.brandName(ctx), s.opts.AppURL+"/verify-email#token="+url.QueryEscape(token))
 	return s.mailer.Send(ctx, u.Email, subject, body)
 }
 

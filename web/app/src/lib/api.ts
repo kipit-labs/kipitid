@@ -76,6 +76,9 @@ export type NewPasskeyFields = { ceremony?: string; passkeyName?: string; creden
 
 /** registrationOpen: anyone may sign up; emailEnabled: the server sends reset links itself; passkeys: it takes
  * passkeys; mfa: the second step a sign-in from this browser waits for. */
+/** The instance's name and its light and dark accents (#rrggbb); kipitid's own where unset. */
+export type Branding = { name?: string; accent?: string; accentDark?: string };
+
 export type AuthState = {
   setupRequired: boolean;
   registrationOpen: boolean;
@@ -88,6 +91,7 @@ export type AuthState = {
   mfa?: Method[];
   /** The external providers to sign in with. */
   providers?: ProviderButton[];
+  branding?: Branding;
   user?: User;
 };
 
@@ -176,7 +180,7 @@ export const auditCategories = {
   failure: ["sign_in_failed", "password_check_failed", "locked", "mfa_failed", "passkey_cloned", "external_refused", "token_refused"],
   secondFactor: ["totp_enabled", "totp_disabled", "recovery_code_used", "passkey_added", "passkey_recovered", "second_factors_removed", "passkey_renamed", "passkey_removed"],
   account: ["registered", "password_changed", "password_reset", "external_linked", "external_unlinked", "username_changed", "account_deleted"],
-  admin: ["setup", "banned", "unbanned", "group_added", "group_removed", "password_link", "recovery_link"],
+  admin: ["setup", "banned", "unbanned", "group_added", "group_removed", "password_link", "recovery_link", "branding_changed"],
   invite: ["invite_created", "invite_opened", "invite_deleted", "invite_accepted"],
   provider: ["provider_added", "provider_removed", "provider_sign_in_off", "provider_sign_in_on"],
   app: ["app_signed_out", "key_rotated", "consent_granted", "consent_revoked", "app_refused", "client_created", "client_updated", "client_secret_rotated", "client_deleted", "refresh_reused"],
@@ -264,6 +268,7 @@ export const api = {
   unban: (id: string) => send<void>("DELETE", `/admin/users/${encodeURIComponent(id)}/ban`),
   /** admin, then the apps' declared `<client>:<name>` groups. */
   groups: () => send<string[]>("GET", "/admin/groups"),
+  setBranding: (b: Branding) => send<Branding>("PUT", "/admin/branding", b),
   setGroup: (id: string, group: string, member: boolean) =>
     send<void>(member ? "PUT" : "DELETE", `/admin/users/${encodeURIComponent(id)}/groups/${encodeURIComponent(group)}`),
   invites: () => request<Invite[]>("/admin/invites"),
