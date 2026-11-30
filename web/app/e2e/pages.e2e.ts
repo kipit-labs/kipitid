@@ -26,8 +26,13 @@ test("opens every admin page", async ({ admin, baseURL, isMobile }) => {
   await inviteLink(baseURL, email);
   await admin.goto("/admin");
   await expect(heading(admin, "People")).toBeVisible();
+  // One navigation landmark, whichever the viewport shows: the sidebar or the tab bar.
+  await expect(admin.getByRole("navigation", { name: "Main" })).toHaveCount(1);
+  await expect(admin.getByRole("navigation")).toHaveCount(1);
   await expect(people(admin, isMobile).filter({ hasText: "admin@e2e.test" })).toBeVisible();
   await navLink(admin, "Invites").click();
+  await expect(navLink(admin, "Invites")).toHaveAttribute("aria-current", "page");
+  await expect(navLink(admin, "People")).toHaveAttribute("aria-current", "false");
   await expect(admin.getByRole("list", { name: "Pending invites" })).toContainText(email);
   await admin.getByRole("button", { name: `Revoke the invite of ${email}` }).click();
   await admin.getByRole("alertdialog").getByRole("button", { name: "Revoke" }).click();
