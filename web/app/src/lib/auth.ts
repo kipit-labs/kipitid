@@ -66,14 +66,38 @@ export const mfaQuery = { queryKey: ["mfa"], queryFn: api.mfa } as const;
 export const stepUpQuery = { queryKey: ["stepUp"], queryFn: () => false, initialData: false, staleTime: Infinity } as const;
 
 /** The token of an invite or password link, which rides in the URL fragment (browsers never send it to a server);
- * taken off the address bar once read, so it doesn't stay in history or a shared screen. */
+ * taken off the address bar once read, so it doesn't stay in history or a shared screen. The tab keeps it, so a reload
+ * (or a phone reviving a tab) still has it. */
 export function useLinkToken(): string {
-  const [token] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "");
+  const [token] = useState(() => {
+    let store: Storage | undefined;
+    try {
+      store = window.sessionStorage;
+    } catch {
+      // Blocked site data: the token lasts as long as the page.
+    }
+    return linkToken(window.location.hash, store, window.location.pathname);
+  });
   useEffect(() => {
     if (window.location.hash) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
   }, []);
   return token;
 }
+
+/** The fragment's token, kept in store under path; with none in the fragment, the one kept. */
+export function linkToken(hash: string, store: Pick<Storage, "getItem" | "setItem"> | undefined, path: string): string {
+  const key = `linkToken:${path}`;
+  const fromLink = new URLSearchParams(hash.slice(1)).get("token");
+  try {
+    if (fromLink) store?.setItem(key, fromLink);
+    return fromLink ?? store?.getItem(key) ?? "";
+  } catch {
+    return fromLink ?? "";
+  }
+}
+
+/** Whether /sign-out was opened by an app's end-session request rather than by hand. */
+export const appSignOut = (search: string) => ["client_id", "id_token_hint", "post_logout_redirect_uri"].some((k) => new URLSearchParams(search).has(k));
 
 /** Refetches what changes with a second factor: the account's list, and the user's mfa flag. */
 export function useMFAChanged() {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { externalError, pendingAuthRequest, signInAgain } from "./auth";
+import { appSignOut, externalError, linkToken, pendingAuthRequest, signInAgain } from "./auth";
 
 describe("pendingAuthRequest", () => {
   it("reads the app sign-in kipitid sent the browser here for", () => {
@@ -32,5 +32,42 @@ describe("externalError", () => {
   it("is null otherwise", () => {
     expect(externalError("?authRequest=01JDZ")).toEqual({ code: null, search: "?authRequest=01JDZ" });
     expect(externalError("")).toEqual({ code: null, search: "" });
+  });
+});
+
+describe("linkToken", () => {
+  const store = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+  };
+  it("reads the fragment, and finds it again once the fragment is gone (a reload)", () => {
+    const s = store();
+    expect(linkToken("#token=a%2Bb", s, "/invite")).toBe("a+b");
+    expect(linkToken("", s, "/invite")).toBe("a+b");
+    expect(linkToken("", s, "/reset-password")).toBe("");
+  });
+  it("prefers a new link to the kept one", () => {
+    const s = store();
+    linkToken("#token=old", s, "/invite");
+    expect(linkToken("#token=new", s, "/invite")).toBe("new");
+    expect(linkToken("", s, "/invite")).toBe("new");
+  });
+  it("works without storage, or with storage that throws", () => {
+    expect(linkToken("#token=t", undefined, "/invite")).toBe("t");
+    expect(linkToken("", undefined, "/invite")).toBe("");
+    const broken = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
+    expect(linkToken("#token=t", broken, "/invite")).toBe("t");
+    expect(linkToken("", broken, "/invite")).toBe("");
+  });
+});
+
+describe("appSignOut", () => {
+  it("is an app's end-session request", () => {
+    expect(appSignOut("?id_token_hint=x&post_logout_redirect_uri=https%3A%2F%2Fa")).toBe(true);
+    expect(appSignOut("?client_id=trail")).toBe(true);
+  });
+  it("is not a plain visit, even with a query", () => {
+    expect(appSignOut("")).toBe(false);
+    expect(appSignOut("?lang=fr")).toBe(false);
   });
 });
