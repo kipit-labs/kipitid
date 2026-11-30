@@ -1,0 +1,11 @@
+{
+  "alias": "kipitid",
+  "description": "kipitid, Config OP",
+  "server": {
+    "discoveryUrl": "https://kipitid.test/.well-known/openid-configuration"
+  },
+  "client": {
+    "client_id": "conformance",
+    "client_secret": "conformance-secret-0123456789abcdef0123456789"
+  }
+}
