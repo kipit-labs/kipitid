@@ -179,6 +179,9 @@ export const api = {
   passkeySignIn: (p: Proof) => send<User>("POST", "/auth/passkey", p),
   passkeySignInOptions: () => send<Ceremony<RequestOptions>>("POST", "/auth/passkey/options", {}),
   register: (b: { email: string; name: string; password: string }) => send<User>("POST", "/auth/register", b),
+  /** With email, the same route mails a link instead of making the account. */
+  signUp: (b: { email: string; name: string; password: string }) => send<{ verify: true }>("POST", "/auth/register", b),
+  verifySignUp: (token: string) => send<User>("POST", "/auth/register/verify", { token }),
   logout: () => send<void>("POST", "/auth/logout"),
   acceptInvite: (b: { token: string; name: string; password: string }) => send<User>("POST", "/invites/accept", b),
   startExternal: (id: string, b: { page: string }) => send<ExternalStart>("POST", `/auth/external/${encodeURIComponent(id)}/start`, b),

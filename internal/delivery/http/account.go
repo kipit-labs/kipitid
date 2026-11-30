@@ -42,11 +42,37 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 	}, http.StatusOK)
 }
 
+// register makes the account at once, or, on a server sending email, mails its link and answers 202 {verify: true}
+// whatever the address; each of those counts against the address, as a reset email does.
 func (a *API) register(w http.ResponseWriter, r *http.Request) {
 	var b credentials
-	a.limited(w, r, &b, func() (domain.User, string, error) {
-		return a.auth.Register(r.Context(), b.Email, b.Name, b.Password)
-	}, http.StatusCreated)
+	if !a.auth.EmailEnabled() {
+		a.limited(w, r, &b, func() (domain.User, string, error) {
+			return a.auth.Register(r.Context(), b.Email, b.Name, b.Password)
+		}, http.StatusCreated)
+		return
+	}
+	ip := clientNet(r)
+	if !a.resets.allow(r.Context(), ip) {
+		tooMany(w)
+		return
+	}
+	a.resets.fail(r.Context(), ip)
+	if !decode(w, r, &b) {
+		return
+	}
+	if err := a.auth.SignUp(r.Context(), b.Email, b.Name, b.Password); err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]bool{"verify": true})
+}
+
+func (a *API) verifySignUp(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Token string `json:"token"`
+	}
+	a.limited(w, r, &b, func() (domain.User, string, error) { return a.auth.VerifySignUp(r.Context(), b.Token) }, http.StatusCreated)
 }
 
 func (a *API) acceptInvite(w http.ResponseWriter, r *http.Request) {

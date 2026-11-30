@@ -24,6 +24,7 @@ type Repos interface {
 	domain.SessionRepository
 	domain.InviteRepository
 	domain.ResetRepository
+	domain.SignUpRepository
 	domain.AuditRepository
 	domain.MFARepository
 	domain.ExternalRepository
@@ -231,15 +232,13 @@ func (s *Service) Setup(ctx context.Context, setupToken, email, name, password s
 }
 
 // Register creates an account for anyone when registration is on, once the admin exists, and returns it with a
-// session token.
+// session token; its email is unverified. A server sending email verifies it first: SignUp.
 func (s *Service) Register(ctx context.Context, email, name, password string) (domain.User, string, error) {
-	if !s.opts.Registration {
-		return domain.User{}, "", ErrRegistrationClosed
+	if s.mailer != nil {
+		return domain.User{}, "", errVerifyFirst
 	}
-	if n, err := s.repos.CountUsers(ctx); err != nil {
+	if err := s.registrationOpen(ctx); err != nil {
 		return domain.User{}, "", err
-	} else if n == 0 {
-		return domain.User{}, "", ErrRegistrationClosed
 	}
 	email, err := normalizeEmail(email)
 	if err != nil {

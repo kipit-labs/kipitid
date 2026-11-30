@@ -27,6 +27,7 @@ var publicRoutes = map[string]bool{
 	"POST /api/auth/setup":           true,
 	"POST /api/auth/login":           true,
 	"POST /api/auth/register":        true,
+	"POST /api/auth/register/verify": true, // the link's token is the credential
 	"POST /api/auth/logout":          true,
 	"POST /api/auth/password/forgot": true,
 	"POST /api/auth/password/reset":  true, // the reset token is the credential

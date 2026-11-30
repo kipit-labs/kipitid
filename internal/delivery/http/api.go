@@ -42,6 +42,7 @@ func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
 	mux.HandleFunc("POST /api/auth/setup", a.setup)
 	mux.HandleFunc("POST /api/auth/login", a.login)
 	mux.HandleFunc("POST /api/auth/register", a.register)
+	mux.HandleFunc("POST /api/auth/register/verify", a.verifySignUp)
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
 	mux.HandleFunc("POST /api/auth/password/forgot", a.forgotPassword)
 	mux.HandleFunc("POST /api/auth/password/reset", a.resetPassword)

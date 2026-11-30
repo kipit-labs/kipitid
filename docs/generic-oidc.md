@@ -369,7 +369,8 @@ updated with it.
 4. **Verified emails.** `users.email_verified_at`, set when an invite sent by email is accepted, when a sign-up's
    verification link is opened, or when a provider's `create` makes an account from a verified email; an invite
    link copied by hand verifies nothing. `email_verified` tells the truth from then on. Done: the column, emailed
-   invites (`invites.emailed`) and providers' `create`; the sign-up verification link is next.
+   invites (`invites.emailed`), providers' `create`, and sign-up with email going by a link (`signups`): the
+   account is made when it is opened, and an address with an account gets an email saying so, the same answer.
 5. **Groups per client.** `groups` and `restricted` in the client JSON; the admin panel grants `<client>:<name>` for the
    declared names (`domain.Groups` grows from the clients); a restricted client's refusal is a page, not a code.
 6. **A second factor per client.** `mfa` in the client JSON; the request goes through the second step or enrolment

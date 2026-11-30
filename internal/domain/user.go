@@ -80,6 +80,25 @@ type Invite struct {
 	Emailed bool `json:"emailed"`
 }
 
+// SignUp is a sign-up waiting for its email to be verified: the account is made from it when the link is opened.
+type SignUp struct {
+	TokenHash    string
+	Email        string
+	Name         string
+	PasswordHash string
+	CreatedAt    time.Time
+	ExpiresAt    time.Time
+}
+
+// SignUpRepository keeps the sign-ups waiting for their link.
+type SignUpRepository interface {
+	// ReplaceSignUp keeps s as its email's only sign-up, and forgets the expired ones.
+	ReplaceSignUp(ctx context.Context, s SignUp) error
+	// ConsumeSignUp deletes and returns the unexpired sign-up of the token, so a link works once: ErrNotFound
+	// otherwise.
+	ConsumeSignUp(ctx context.Context, tokenHash string) (SignUp, error)
+}
+
 // PasswordReset is a link to choose a new password; a user has at most one.
 type PasswordReset struct {
 	TokenHash string

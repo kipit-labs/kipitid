@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
+import { MAIL_APP, SMTP_PORT } from "./e2e/mail";
 import { E2E_PORT as port, RP, RP_CLIENT, RP_OIDC_CLIENT } from "./e2e/rp";
 
 export const SETUP_TOKEN = "e2e-setup-token";
@@ -23,7 +24,7 @@ export default defineConfig({
     { name: "iphone", use: { ...devices["iPhone 13"] } },
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
   ],
-  webServer: {
+  webServer: [{
     command: "rm -rf e2e-data && exec ../../bin/kipitid",
     url: `http://localhost:${port}/api/health`,
     reuseExistingServer: false,
@@ -47,5 +48,24 @@ export default defineConfig({
           postLogoutRedirectURIs: [`${RP}/`] }]),
       KIPITID_SECRET_KEY: "AGE-SECRET-KEY-1DS9GU848SK2K0Q34SV3975MSWNHNQ7CMD9VTN9ADDTDDARF4DE7QTL5D9R",
     },
-  },
+  }, {
+    // The same, sending email to e2e/mail.ts: sign-up then goes by an emailed link.
+    command: "rm -rf e2e-mail-data && exec ../../bin/kipitid",
+    url: `${MAIL_APP}/api/health`,
+    reuseExistingServer: false,
+    timeout: 120_000,
+    env: {
+      KIPITID_ADDR: `:${new URL(MAIL_APP).port}`,
+      KIPITID_DATA_DIR: "e2e-mail-data",
+      KIPITID_APP_URL: MAIL_APP,
+      KIPITID_SETUP_TOKEN: SETUP_TOKEN,
+      KIPITID_REGISTRATION_ENABLED: "true",
+      KIPITID_REAL_IP_HEADER: "X-Real-IP",
+      KIPITID_TRUSTED_PROXIES: "127.0.0.1,::1",
+      KIPITID_SMTP_HOST: "127.0.0.1",
+      KIPITID_SMTP_PORT: String(SMTP_PORT),
+      KIPITID_SMTP_FROM: "kipitid@e2e.test",
+      KIPITID_SECRET_KEY: "AGE-SECRET-KEY-1DS9GU848SK2K0Q34SV3975MSWNHNQ7CMD9VTN9ADDTDDARF4DE7QTL5D9R",
+    },
+  }],
 });
