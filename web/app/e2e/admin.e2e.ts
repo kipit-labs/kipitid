@@ -12,7 +12,9 @@ const person = (admin: Page, isMobile: boolean, who: Account) => people(admin, i
 test("invites someone, who joins; a pending invite can be revoked", async ({ admin, guest, isMobile }) => {
   const email = `e2e-${crypto.randomUUID()}@e2e.test`;
   await navLink(admin, "Invites").click();
-  await admin.getByLabel("Email").fill(email);
+  // The People page's search is labelled with "email" too: wait for this page, and match the label exactly.
+  await expect(heading(admin, "Invites")).toBeVisible();
+  await admin.getByLabel("Email", { exact: true }).fill(email);
   await admin.getByRole("button", { name: "Invite", exact: true }).click();
   await expect(admin.getByRole("status")).toHaveText("Copy it now and send it to them: it is shown only once.");
   const link = await admin.locator("code").textContent();
@@ -36,8 +38,9 @@ test("invites someone, who joins; a pending invite can be revoked", async ({ adm
 
   // A second invite, revoked before it is used.
   await navLink(admin, "Invites").click();
+  await expect(heading(admin, "Invites")).toBeVisible();
   const other = `e2e-${crypto.randomUUID()}@e2e.test`;
-  await admin.getByLabel("Email").fill(other);
+  await admin.getByLabel("Email", { exact: true }).fill(other);
   await admin.getByRole("button", { name: "Invite", exact: true }).click();
   await expect(pending).toContainText(other);
   await admin.getByRole("button", { name: `Revoke the invite of ${other}` }).click();
