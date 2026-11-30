@@ -28,7 +28,22 @@ export function LinkedAccounts() {
   if (!ids.data || (!providers.length && !ids.data.identities.length)) return null;
   const { password, identities } = ids.data;
   return (
-    <Section title={t("external.title")} description={t("external.description")}>
+    <Section
+      title={t("external.title")}
+      description={t("external.description")}
+      actions={providers.map((p) => (
+        <Button
+          key={p.id}
+          size="sm"
+          variant="outline"
+          loading={link.isPending && link.variables.provider === p.id}
+          onClick={() => (password ? setOpen({ action: "link", provider: p }) : link.mutate({ provider: p.id, password: "" }))}
+        >
+          <Link2 data-icon="inline-start" />
+          {t("external.link", { name: p.name })}
+        </Button>
+      ))}
+    >
       {identities.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("external.none")}</p>
       ) : (
@@ -55,20 +70,6 @@ export function LinkedAccounts() {
           ))}
         </ul>
       )}
-      <div className="flex flex-wrap gap-2">
-        {providers.map((p) => (
-          <Button
-            key={p.id}
-            size="sm"
-            variant="outline"
-            loading={link.isPending && link.variables.provider === p.id}
-            onClick={() => (password ? setOpen({ action: "link", provider: p }) : link.mutate({ provider: p.id, password: "" }))}
-          >
-            <Link2 data-icon="inline-start" />
-            {t("external.link", { name: p.name })}
-          </Button>
-        ))}
-      </div>
       {(returned ?? (open === null && link.error)) && (
         <p role="alert" className="text-sm text-destructive">
           {errorMessage(returned ?? link.error)}
