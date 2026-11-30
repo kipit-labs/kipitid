@@ -217,7 +217,16 @@ func deviceKey(path string) ([]byte, error) {
 func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domain.Mailer, deviceKey []byte, now func() time.Time,
 	log *slog.Logger) (http.Handler, *auth.Service, error) {
 	opts := auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled, DeviceKey: deviceKey, Now: now,
-		Federation: federation.New(nil), World: provider.World(cfg.Clients), Groups: provider.Groups(cfg.Clients)}
+		Federation: federation.New(nil), World: provider.World(cfg.Clients)}
+	// OpenID Connect needs the key its signing keys are sealed with; with it, admins can add apps in the panel.
+	var svc *provider.Service
+	if cfg.SecretKey != "" {
+		var err error
+		if svc, err = newProvider(cfg, st, log); err != nil {
+			return nil, nil, err
+		}
+		opts.Groups = svc.Groups
+	}
 	if cfg.SecretKey == "" {
 		log.Info("authenticator apps off: no KIPITID_SECRET_KEY to seal their secrets")
 	} else {
@@ -244,17 +253,14 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 	// The event log is written and pruned with no app too: one may come.
 	ppl := people.NewService(st, people.Options{Clients: cfg.Clients, Poker: poke.New(), Now: now, Log: log})
 	go ppl.Run(ctx)
-	if len(cfg.Clients) == 0 {
-		log.Info("OpenID Connect off: no KIPITID_CLIENTS")
+	if svc == nil {
+		log.Info("OpenID Connect off: no KIPITID_SECRET_KEY to seal its signing keys")
 	} else {
-		svc, err := newProvider(cfg, st, log)
-		if err != nil {
-			return nil, nil, err
-		}
 		if err := svc.EnsureKey(ctx); err != nil {
 			return nil, nil, err
 		}
 		api.SetGrants(svc)
+		api.SetClients(svc)
 		h, err := oidcdelivery.New(svc, authSvc, oidcdelivery.Options{Issuer: cfg.AppURL, SessionToken: api.SessionToken,
 			SecureCookies: cfg.CookieSecure, Log: log})
 		if err != nil {

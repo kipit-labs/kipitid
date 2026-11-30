@@ -29,16 +29,16 @@ var (
 
 var errUnsupported = errors.New("not supported by kipitid")
 
-func (s *storage) GetClientByClientID(_ context.Context, id string) (op.Client, error) {
-	c, err := s.svc.Client(id)
+func (s *storage) GetClientByClientID(ctx context.Context, id string) (op.Client, error) {
+	c, err := s.svc.Client(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	return client{c}, nil
 }
 
-func (s *storage) AuthorizeClientIDSecret(_ context.Context, id, secret string) error {
-	return s.svc.CheckSecret(id, secret)
+func (s *storage) AuthorizeClientIDSecret(ctx context.Context, id, secret string) error {
+	return s.svc.CheckSecret(ctx, id, secret)
 }
 
 func (s *storage) CreateAuthRequest(ctx context.Context, r *zoidc.AuthRequest, _ string) (op.AuthRequest, error) {
@@ -157,7 +157,7 @@ func (s *storage) TerminateSessionFromRequest(ctx context.Context, r *op.EndSess
 	case err != nil:
 		return "", err
 	case r.IDTokenHintClaims == nil || r.UserID != u.ID:
-	case !s.known(r.IDTokenHintClaims.AuthorizedParty):
+	case !s.known(ctx, r.IDTokenHintClaims.AuthorizedParty):
 	case !r.IDTokenHintClaims.GetExpiration().After(time.Now()) && ctx.Value(confirmedKey{}) == nil:
 		query, _ := ctx.Value(queryKey{}).(string)
 		return confirmSignOutPath + "?" + query, nil
@@ -170,8 +170,8 @@ func (s *storage) TerminateSessionFromRequest(ctx context.Context, r *op.EndSess
 	return r.RedirectURI, nil
 }
 
-func (s *storage) known(clientID string) bool {
-	_, err := s.svc.Client(clientID)
+func (s *storage) known(ctx context.Context, clientID string) bool {
+	_, err := s.svc.Client(ctx, clientID)
 	return err == nil
 }
 

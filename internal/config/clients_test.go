@@ -1,6 +1,8 @@
 package config
 
 import (
+	"github.com/kipit-labs/kipitid/internal/usecase/provider"
+
 	"fmt"
 	"strings"
 	"testing"
@@ -28,7 +30,7 @@ func TestClients(t *testing.T) {
 	}
 	s, r := `"`+secret+`"`, `"https://a.example.com/cb"`
 	manyGroups := `"g0"`
-	for i := range maxGroups {
+	for i := range provider.MaxGroups {
 		manyGroups += fmt.Sprintf(`,"g%d"`, i+1)
 	}
 	for name, raw := range map[string]string{

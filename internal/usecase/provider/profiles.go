@@ -42,10 +42,15 @@ func (p Profile) Allows(scope string) bool { return slices.Contains(p.Scopes, sc
 // CheckApp accepts the secret of a client that may call /api/v1 (CheckSecret); another client's right secret is
 // domain.ErrFirstPartyOnly, checked after the secret so that only the app itself learns it.
 func (s *Service) CheckApp(id, secret string) error {
-	if err := s.CheckSecret(id, secret); err != nil {
-		return err
+	// Only KIPITID_CLIENTS holds kipit apps: one made in the panel is unknown here.
+	c, ok := s.clients[id]
+	if !ok {
+		return ErrUnknownClient
 	}
-	if !ProfileOf(s.clients[id]).API {
+	if !secretOK(c, secret) {
+		return ErrWrongSecret
+	}
+	if !ProfileOf(c).API {
 		return domain.ErrFirstPartyOnly
 	}
 	return nil

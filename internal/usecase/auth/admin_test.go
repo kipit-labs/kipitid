@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -203,14 +204,14 @@ func TestAuditedEvents(t *testing.T) {
 // With apps declaring groups, an admin grants those too; a group an app no longer declares can still be taken away,
 // but not given.
 func TestAppGroups(t *testing.T) {
-	e := newEnv(t, false, Options{Groups: []string{domain.GroupAdmin, "jellyfin:user"}})
+	e := newEnv(t, false, Options{Groups: func(context.Context) ([]string, error) { return []string{domain.GroupAdmin, "jellyfin:user"}, nil }})
 	admin := e.admin(t)
 	ana, _ := e.member(t, admin, "ana@b.c", "Ana")
-	gs, err := e.svc.AdminGroups(admin)
+	gs, err := e.svc.AdminGroups(ctx, admin)
 	if err != nil || !slices.Equal(gs, []string{domain.GroupAdmin, "jellyfin:user"}) {
 		t.Fatalf("groups = %v, %v", gs, err)
 	}
-	_, err = e.svc.AdminGroups(ana)
+	_, err = e.svc.AdminGroups(ctx, ana)
 	is(t, "member lists the groups", err, ErrNotAdmin)
 	if err := e.svc.SetGroup(ctx, admin, ana.ID, "jellyfin:user", true); err != nil {
 		t.Fatal(err)
@@ -227,4 +228,14 @@ func TestAppGroups(t *testing.T) {
 	if !hasEvent(e.repos.audit, domain.AuditGroupAdded, "ana@b.c", "jellyfin:user") {
 		t.Error("no audit event")
 	}
+}
+
+// The apps' groups come from storage too: when it fails, nobody is put in a group.
+func TestAppGroupsFailing(t *testing.T) {
+	e := newEnv(t, false, Options{Groups: func(context.Context) ([]string, error) { return nil, errStorage }})
+	admin := e.admin(t)
+	ana, _ := e.member(t, admin, "ana@b.c", "Ana")
+	is(t, "grant", e.svc.SetGroup(ctx, admin, ana.ID, domain.GroupAdmin, true), errStorage)
+	_, err := e.svc.AdminGroups(ctx, admin)
+	is(t, "list", err, errStorage)
 }

@@ -89,8 +89,8 @@ The image is `ghcr.io/kipit-labs/kipitid`, distroless, running as a non-root use
 | `KIPITID_SMTP_INSECURE` | `false` | `true` sends in the clear to a server without STARTTLS; never needed on localhost |
 | `KIPITID_SMTP_USERNAME`, `KIPITID_SMTP_PASSWORD` | | sent only over TLS, or to localhost |
 | `KIPITID_SMTP_FROM` | | the sender, e.g. `kipitid <id@example.com>`; required with a host |
-| `KIPITID_CLIENTS` | | the apps signing in through kipitid, JSON (see [Apps](#apps-openid-connect)); empty turns OpenID Connect off |
-| `KIPITID_SECRET_KEY` | | an age secret key (`AGE-SECRET-KEY-1…`, uppercase as age prints it), or the same key's 32 bytes as 64 hex characters (all lowercase or all uppercase, e.g. `openssl rand -hex 32`); both forms are one key, so either replaces the other. Wrong lengths, other characters, mixed case and all zeros stop kipitid at start. It seals the token signing keys and the authenticator apps' secrets in the database; required with clients, for authenticator apps (without it only passkeys are second factors) and for [sign-in providers](#sign-in-providers) (their client secrets). Keep it: a lost key strands them |
+| `KIPITID_CLIENTS` | | the apps signing in through kipitid, JSON (see [Apps](#apps-openid-connect)); admins can add more in the panel |
+| `KIPITID_SECRET_KEY` | | an age secret key (`AGE-SECRET-KEY-1…`, uppercase as age prints it), or the same key's 32 bytes as 64 hex characters (all lowercase or all uppercase, e.g. `openssl rand -hex 32`); both forms are one key, so either replaces the other. Wrong lengths, other characters, mixed case and all zeros stop kipitid at start. It seals the token signing keys and the authenticator apps' secrets in the database; required with clients and turns OpenID Connect on (without it, no app signs in through kipitid), for authenticator apps (without it only passkeys are second factors) and for [sign-in providers](#sign-in-providers) (their client secrets). Keep it: a lost key strands them |
 
 Behind a reverse proxy, set `KIPITID_REAL_IP_HEADER` and `KIPITID_TRUSTED_PROXIES` to the proxy's own addresses
 (the narrowest range that holds them): without them every client counts as the proxy's IP in the sign-in limits,
@@ -256,6 +256,9 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/admin/users/{id}/password-link` | admin | `{}` → `{link?, emailSent}`: a link valid 24 h, emailed to the user when email is on (and then not returned); not for admins or banned users |
 | `PUT` / `DELETE /api/admin/users/{id}/ban` | admin | `{reason}` → 204: bans and signs out everywhere / lifts it |
 | `GET /api/admin/groups` | admin | the groups an admin may put people in: `admin`, then each app's `<client>:<name>` for the names its client declares (`groups`) |
+| `GET` / `POST /api/admin/clients` | admin | the apps, `[{id, name, profile, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, env, secrets, createdAt?}]`, those of `KIPITID_CLIENTS` first (`env`, read-only) / `{id, name, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted}` → 201 `{client, secret}`: an `oidc` app, its secret shown this once (kipitid keeps its SHA-256). The same rules as `KIPITID_CLIENTS`; `client_taken` for an id in use, `oidc_off` without `KIPITID_SECRET_KEY` |
+| `PUT` / `DELETE /api/admin/clients/{id}` | admin | an app of the panel: `{name, redirectURIs, …}` (all but the id) → the app / 204, deleted with its grants and sign-ins in progress; `env_client` for one of `KIPITID_CLIENTS` |
+| `POST /api/admin/clients/{id}/secret` | admin | `{}` → `{secret}`: a new secret, shown once; the last one keeps working until `DELETE /api/admin/clients/{id}/old-secret` (204) |
 | `PUT` / `DELETE /api/admin/users/{id}/groups/{group}` | admin | 204: adds to or removes from one of those groups (`unknown_group` for another); an app's group it no longer declares can still be removed |
 | `GET` / `POST /api/admin/invites` | admin | pending invites / `{email, send}` → the invite with `{link, emailSent, emailed}`, valid 7 days; accepting an `emailed` one verifies the email |
 | `DELETE /api/admin/invites/{id}` | admin | 204 |
@@ -272,8 +275,9 @@ declares.
 
 ## Apps (OpenID Connect)
 
-kipitid is an OpenID Connect provider for the apps listed in `KIPITID_CLIENTS`: the authorization code flow with PKCE,
-for confidential clients. The issuer is `KIPITID_APP_URL`; apps find everything else at
+kipitid is an OpenID Connect provider for the apps listed in `KIPITID_CLIENTS` and those admins add in the panel
+(`oidc` only): the authorization code flow with PKCE, for confidential clients. It is on once `KIPITID_SECRET_KEY` is
+set. The issuer is `KIPITID_APP_URL`; apps find everything else at
 `<issuer>/.well-known/openid-configuration`.
 
 ```sh
@@ -345,7 +349,8 @@ from the clients: with at least one `kipit` client, `/api/v1` is served and disc
   512 bytes, bodies 64 KB.
 - **Audit:** refused token requests of configured apps (`token_refused`), sign-outs from an app (`app_signed_out`),
   grants (`consent_granted`, detail `<client>: <scopes>`, `, skipped` with `skipConsent`) and their removal
-  (`consent_revoked`), sign-ins a restricted app refused (`app_refused`, detail the app), key rotations.
+  (`consent_revoked`), apps added, changed (detail: what), given a new secret or deleted in the panel
+  (`client_created`, `client_updated`, `client_secret_rotated`, `client_deleted`), sign-ins a restricted app refused (`app_refused`, detail the app), key rotations.
 
 | Claim | Scope | What |
 |---|---|---|

@@ -160,7 +160,11 @@
       "provider_sign_in_on": "Sign-in through a provider turned back on",
       "consent_granted": "App allowed",
       "consent_revoked": "App removed",
-      "app_refused": "App sign-in refused"
+      "app_refused": "App sign-in refused",
+      "client_created": "App added",
+      "client_updated": "App changed",
+      "client_secret_rotated": "App secret replaced",
+      "client_deleted": "App deleted"
     },
     "methods": {
       "pwd": "password",

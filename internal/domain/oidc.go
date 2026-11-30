@@ -31,6 +31,26 @@ type OIDCClient struct {
 	Restricted bool `json:"restricted,omitempty"`
 	// MFA gives the app codes only from a session that passed a second factor, for apps that don't check amr.
 	MFA bool `json:"mfa,omitempty"`
+
+	// SecretHashes are the SHA-256 (hex) of the secrets of a client made in the admin panel, which keeps no secret
+	// itself; either is accepted. Never in KIPITID_CLIENTS.
+	SecretHashes []string `json:"-"`
+	// CreatedAt is when an admin made the client in the panel; zero for one in KIPITID_CLIENTS.
+	CreatedAt time.Time `json:"-"`
+}
+
+// ClientRepository keeps the clients admins make in the admin panel; those in KIPITID_CLIENTS aren't in it.
+type ClientRepository interface {
+	// ListClients returns them by id.
+	ListClients(ctx context.Context) ([]OIDCClient, error)
+	// GetClient is ErrNotFound for an id that isn't one.
+	GetClient(ctx context.Context, id string) (OIDCClient, error)
+	// CreateClient is ErrConflict for an id taken.
+	CreateClient(ctx context.Context, c OIDCClient) error
+	// UpdateClient replaces everything but the id and creation time; ErrNotFound when gone.
+	UpdateClient(ctx context.Context, c OIDCClient) error
+	// DeleteClient deletes the client with its grants and pending sign-in requests; ErrNotFound when gone.
+	DeleteClient(ctx context.Context, id string) error
 }
 
 // Group is the app's group called name.

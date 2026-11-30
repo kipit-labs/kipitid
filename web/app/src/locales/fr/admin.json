@@ -162,7 +162,11 @@
       "provider_sign_in_on": "Connexion via un fournisseur rétablie",
       "consent_granted": "Application autorisée",
       "consent_revoked": "Application retirée",
-      "app_refused": "Connexion à une appli refusée"
+      "app_refused": "Connexion à une appli refusée",
+      "client_created": "Appli ajoutée",
+      "client_updated": "Appli modifiée",
+      "client_secret_rotated": "Secret d'appli remplacé",
+      "client_deleted": "Appli supprimée"
     },
     "methods": {
       "pwd": "mot de passe",
