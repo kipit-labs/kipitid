@@ -91,6 +91,9 @@
     "client_taken": "An app already has this id.",
     "env_client": "This app is set in KIPITID_CLIENTS: change it there.",
     "oidc_off": "Apps need KIPITID_SECRET_KEY: set it to add one.",
-    "public_client": "A public app has no secret."
+    "public_client": "A public app has no secret.",
+    "invalid_username": "A username is {{min}} to {{max}} letters, digits, dots, dashes or underscores, beginning and ending with a letter or digit.",
+    "username_reserved": "This username is reserved: pick another.",
+    "username_taken": "This username is taken: pick another."
   }
 }

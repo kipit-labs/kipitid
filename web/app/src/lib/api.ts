@@ -42,6 +42,8 @@ export type User = {
   id: string;
   email: string;
   name: string;
+  /** The name the apps know them by (preferred_username), lower case; absent until picked. */
+  username?: string;
   /** "admin" is an admin of kipitid and every app. */
   groups: string[];
   /** "" until the user picks one. */
@@ -167,7 +169,7 @@ export const auditCategories = {
   signIn: ["sign_in", "sign_in_pending", "step_up", "session_revoked", "other_sessions_revoked"],
   failure: ["sign_in_failed", "password_check_failed", "locked", "mfa_failed", "passkey_cloned", "external_refused", "token_refused"],
   secondFactor: ["totp_enabled", "totp_disabled", "recovery_code_used", "passkey_added", "passkey_renamed", "passkey_removed"],
-  account: ["registered", "password_changed", "password_reset", "external_linked", "external_unlinked", "account_deleted"],
+  account: ["registered", "password_changed", "password_reset", "external_linked", "external_unlinked", "username_changed", "account_deleted"],
   admin: ["setup", "banned", "unbanned", "group_added", "group_removed", "password_link"],
   invite: ["invite_created", "invite_opened", "invite_deleted", "invite_accepted"],
   provider: ["provider_added", "provider_removed", "provider_sign_in_off", "provider_sign_in_on"],
@@ -217,6 +219,7 @@ export const api = {
   updateMe: (b: Profile) => send<User>("PATCH", "/me", b),
   deleteMe: (password: string) => send<void>("DELETE", "/me", { password }),
   changePassword: (b: { currentPassword: string; password: string }) => send<void>("PUT", "/me/password", b),
+  setUsername: (username: string) => send<User>("PUT", "/me/username", { username }),
   sessions: () => request<Session[]>("/me/sessions"),
   revokeSession: (id: string) => send<void>("DELETE", `/me/sessions/${encodeURIComponent(id)}`),
   revokeOtherSessions: () => send<void>("DELETE", "/me/sessions"),

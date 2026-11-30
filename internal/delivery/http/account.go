@@ -165,6 +165,17 @@ func (a *API) updateMe(w http.ResponseWriter, r *http.Request) {
 	reply(a, w, http.StatusOK, u, err)
 }
 
+func (a *API) setUsername(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Username string `json:"username"`
+	}
+	if !decode(w, r, &b) {
+		return
+	}
+	u, err := a.auth.SetUsername(r.Context(), user(r), b.Username)
+	reply(a, w, http.StatusOK, u, err)
+}
+
 // deleteMe deletes the account; wrong passwords count against the IP like failed sign-ins.
 func (a *API) deleteMe(w http.ResponseWriter, r *http.Request) {
 	var b struct {

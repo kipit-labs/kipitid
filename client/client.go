@@ -55,6 +55,9 @@ type Identity struct {
 	// link an existing account by an unverified email.
 	EmailVerified bool
 	Name          string
+	// Username is the preferred_username, kipitid's username with the profile scope; "" until the person picks one.
+	// It changes when they rename themselves: key them on Subject.
+	Username string
 	// Admin is whether the groups claim holds admin (admin everywhere) or <client ID>:admin (admin of this app).
 	Admin bool
 	// IDToken is the raw ID token: keep it with the app's session, SignOutURL needs it.

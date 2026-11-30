@@ -46,8 +46,9 @@ Google / Authentik / Pocket ID …        sign-in methods (optional)
 - **Groups**: `admin` (admin everywhere) and an app's own `<client>:<name>` (`<client>:admin`, admin of one app), for
   the names its client declares. Sent in the `groups` claim; a `restricted` app signs in only admins and its groups'
   members.
-- **Profile**: name, avatar, language (`en`/`fr`), unit (`kg`/`lb`), visibility default. Claims `name`, `picture`,
-  `locale`, plus `kipitid_unit`.
+- **Profile**: name, username, avatar, language (`en`/`fr`), unit (`kg`/`lb`), visibility default. Claims `name`,
+  `preferred_username`, `picture`, `locale`, plus `kipitid_unit`. A username stays with the account that held it, after
+  a rename or a deletion too (`usernames`), so it never passes to someone else.
 - **Friendships**: one row per pair, requested by one side, accepted or pending; blocks later.
 - **External identities**: (issuer, subject) linked to an account, as kipitiny's `sso_identities`.
 

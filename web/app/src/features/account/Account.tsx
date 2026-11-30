@@ -23,6 +23,7 @@ import { PasswordCard } from "./PasswordCard";
 import { Sessions } from "./Sessions";
 import { StepUp } from "./StepUp";
 import { TwoFactor } from "./TwoFactor";
+import { UsernameCard } from "./UsernameCard";
 
 /** The signed-in person's own account: profile and password, then the ways to sign in, side by side from lg; the
  * sessions and the deletion under them. Adding or turning something on sits in a card's header, a form's submit at
@@ -47,6 +48,7 @@ export function Account() {
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
         <div className="space-y-4">
           <Profile me={me} />
+          <UsernameCard me={me} />
           <PasswordCard />
         </div>
         <div className="space-y-4">

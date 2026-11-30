@@ -190,8 +190,8 @@ type Claims struct {
 	// provider's verified email made the account. Apps must not link accounts by an unverified email.
 	Email         string
 	EmailVerified bool
-	// Name and Locale ("" until picked) come with the profile scope.
-	Name, Locale string
+	// Name, Username (preferred_username) and Locale, each "" until picked, come with the profile scope.
+	Name, Username, Locale string
 	// Groups come with the groups scope: "admin" and the app's own ("<client>:admin"), never another app's. Admin
 	// groups need a sign-in that passed a second factor: without one, an admin is a member in the apps.
 	Groups []string
@@ -211,7 +211,7 @@ func (s *Service) Claims(ctx context.Context, clientID, id string, scopes, amr [
 		c.Email, c.EmailVerified = u.Email, u.EmailVerifiedAt != nil
 	}
 	if slices.Contains(scopes, "profile") {
-		c.Name, c.Locale = u.Name, u.Language
+		c.Name, c.Username, c.Locale = u.Name, u.Username, u.Language
 	}
 	if slices.Contains(scopes, ScopeGroups) {
 		mfa := slices.Contains(amr, "mfa")

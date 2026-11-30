@@ -226,7 +226,7 @@ func newService(t *testing.T) (*Service, *fakeRepos, *clock) {
 	c := &clock{t: time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)}
 	s := NewService(repos, fakeCrypt{"k"}, []domain.OIDCClient{trek}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	s.now = c.now
-	repos.users["u1"] = domain.User{ID: "u1", Email: "ana@b.c", Name: "Ana", Language: "fr", Unit: domain.UnitLb,
+	repos.users["u1"] = domain.User{ID: "u1", Email: "ana@b.c", Name: "Ana", Username: "ana", Language: "fr", Unit: domain.UnitLb,
 		Groups: []string{"admin", "fit:admin", "trek:admin", "trekker:admin"}}
 	return s, repos, c
 }

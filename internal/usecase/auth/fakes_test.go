@@ -22,7 +22,9 @@ type fakeRepos struct {
 	opened   map[string]bool // invites whose page showed their email
 	resets   map[string]domain.PasswordReset
 	signups  map[string]domain.SignUp // by token hash
-	audit    []domain.AuditEvent
+	// usernames are the names taken, by whom, kept after a rename or a deletion.
+	usernames map[string]string
+	audit     []domain.AuditEvent
 	// filter is the last one ListAudit was asked for.
 	filter domain.AuditFilter
 	mfa    fakeMFA
@@ -37,7 +39,8 @@ var errStorage = errors.New("storage down")
 func newFakeRepos(now func() time.Time) *fakeRepos {
 	return &fakeRepos{now: now, users: map[string]domain.User{}, sessions: map[string]domain.Session{},
 		invites: map[string]domain.Invite{}, opened: map[string]bool{}, resets: map[string]domain.PasswordReset{}, signups: map[string]domain.SignUp{}, fail: map[string]bool{},
-		mfa: fakeMFA{passkeys: map[string]domain.Passkey{}, steps: map[string]int64{}, recovery: map[string]map[string]bool{}},
+		usernames: map[string]string{},
+		mfa:       fakeMFA{passkeys: map[string]domain.Passkey{}, steps: map[string]int64{}, recovery: map[string]map[string]bool{}},
 		ext: fakeExternal{providers: map[string]domain.ExternalProvider{}, identities: map[string]domain.ExternalIdentity{},
 			requests: map[string]domain.AuthRequest{}}}
 }
@@ -68,6 +71,11 @@ func (f *fakeRepos) CreateUser(_ context.Context, u domain.User) (domain.User, e
 		}
 	}
 	u.ID, u.CreatedAt = f.id(), f.now()
+	if u.Username != "" {
+		if err := f.claim(u.ID, u.Username); err != nil {
+			return domain.User{}, err
+		}
+	}
 	if u.Unit == "" {
 		u.Unit = domain.UnitKg
 	}
@@ -118,6 +126,28 @@ func (f *fakeRepos) UpdateProfile(_ context.Context, u domain.User) error {
 	return f.update(u.ID, func(o *domain.User) {
 		o.Name, o.Language, o.Unit, o.Visibility = u.Name, u.Language, u.Unit, u.Visibility
 	})
+}
+
+// claim takes name for user id, as the store does: ErrUsernameTaken when another account ever had it.
+func (f *fakeRepos) claim(id, name string) error {
+	if o, ok := f.usernames[name]; ok && o != id {
+		return domain.ErrUsernameTaken
+	}
+	f.usernames[name] = id
+	return nil
+}
+
+func (f *fakeRepos) SetUsername(_ context.Context, id, name string) error {
+	if err := f.err("SetUsername"); err != nil {
+		return err
+	}
+	if _, ok := f.users[id]; !ok {
+		return domain.ErrNotFound
+	}
+	if err := f.claim(id, name); err != nil {
+		return err
+	}
+	return f.update(id, func(o *domain.User) { o.Username = name })
 }
 
 func (f *fakeRepos) UpdatePassword(_ context.Context, id, hash string) error {
@@ -259,135 +289,6 @@ func (f *fakeRepos) DeleteExpiredSessions(context.Context) error {
 	return nil
 }
 
-func (f *fakeRepos) CreateInvite(_ context.Context, i domain.Invite) (domain.Invite, error) {
-	i.ID, i.CreatedAt, i.UsedAt = f.id(), f.now(), nil
-	f.invites[i.ID] = i
-	return i, f.err("CreateInvite")
-}
-
-func (f *fakeRepos) ListInvites(context.Context) ([]domain.Invite, error) {
-	out := []domain.Invite{}
-	for _, i := range f.invites {
-		if i.UsedAt == nil && i.ExpiresAt.After(f.now()) {
-			out = append(out, i)
-		}
-	}
-	slices.SortFunc(out, func(a, b domain.Invite) int { return strings.Compare(b.ID, a.ID) })
-	return out, nil
-}
-
-func (f *fakeRepos) MarkInviteEmailed(_ context.Context, id string) error {
-	i, ok := f.invites[id]
-	if !ok {
-		return domain.ErrNotFound
-	}
-	i.Emailed = true
-	f.invites[id] = i
-	return f.err("MarkInviteEmailed")
-}
-
-// live is whether i can still be accepted: unused, unexpired, its maker an unbanned admin.
-func (f *fakeRepos) live(i domain.Invite) bool {
-	maker := f.users[i.CreatedBy]
-	return i.UsedAt == nil && i.ExpiresAt.After(f.now()) && maker.IsAdmin() && maker.BannedAt == nil
-}
-
-func (f *fakeRepos) GetInvite(_ context.Context, tokenHash string) (domain.Invite, error) {
-	if err := f.err("GetInvite"); err != nil {
-		return domain.Invite{}, err
-	}
-	for _, i := range f.invites {
-		if i.TokenHash == tokenHash && f.live(i) {
-			return i, nil
-		}
-	}
-	return domain.Invite{}, domain.ErrNotFound
-}
-
-func (f *fakeRepos) OpenInvite(_ context.Context, id string) (bool, error) {
-	if err := f.err("OpenInvite"); err != nil {
-		return false, err
-	}
-	first := !f.opened[id]
-	f.opened[id] = true
-	return first, nil
-}
-
-func (f *fakeRepos) AcceptInvite(ctx context.Context, tokenHash string, u domain.User, ext *domain.ExternalIdentity) (domain.User, error) {
-	for id, i := range f.invites {
-		if i.TokenHash != tokenHash || !f.live(i) {
-			continue
-		}
-		u.Email, u.Groups = i.Email, nil
-		if i.Emailed {
-			at := f.now()
-			u.EmailVerifiedAt = &at
-		}
-		if ext != nil {
-			if _, err := f.GetIdentity(ctx, ext.Issuer, ext.Subject); err == nil {
-				return domain.User{}, domain.ErrConflict
-			}
-		}
-		created, err := f.CreateUser(ctx, u)
-		if err == nil && ext != nil {
-			ext.UserID = created.ID
-			if _, err = f.LinkIdentity(ctx, *ext); err != nil {
-				delete(f.users, created.ID) // the store's transaction
-			}
-		}
-		if err != nil {
-			return domain.User{}, err
-		}
-		now := f.now()
-		i.UsedAt = &now
-		f.invites[id] = i
-		return created, nil
-	}
-	return domain.User{}, domain.ErrNotFound
-}
-
-func (f *fakeRepos) DeleteInvite(_ context.Context, id string) (domain.Invite, error) {
-	i, ok := f.invites[id]
-	if !ok {
-		return domain.Invite{}, domain.ErrNotFound
-	}
-	delete(f.invites, id)
-	return i, nil
-}
-
-func (f *fakeRepos) ReplaceReset(_ context.Context, r domain.PasswordReset) error {
-	_ = f.DeleteResets(context.Background(), r.UserID)
-	f.resets[r.TokenHash] = r
-	return f.err("ReplaceReset")
-}
-
-func (f *fakeRepos) GetReset(_ context.Context, userID string) (domain.PasswordReset, error) {
-	for _, r := range f.resets {
-		if r.UserID == userID {
-			return r, f.err("GetReset")
-		}
-	}
-	return domain.PasswordReset{}, domain.ErrNotFound
-}
-
-func (f *fakeRepos) ConsumeReset(_ context.Context, tokenHash string) (domain.PasswordReset, error) {
-	r, ok := f.resets[tokenHash]
-	delete(f.resets, tokenHash)
-	if !ok || !r.ExpiresAt.After(f.now()) {
-		return domain.PasswordReset{}, domain.ErrNotFound
-	}
-	return r, f.err("ConsumeReset")
-}
-
-func (f *fakeRepos) DeleteResets(_ context.Context, userID string) error {
-	for h, r := range f.resets {
-		if r.UserID == userID {
-			delete(f.resets, h)
-		}
-	}
-	return nil
-}
-
 func (f *fakeRepos) Record(_ context.Context, e domain.AuditEvent) error {
 	if err := f.err("Record"); err != nil {
 		return err
@@ -473,28 +374,3 @@ type clock struct{ t time.Time }
 func (c *clock) now() time.Time          { return c.t }
 func (c *clock) advance(d time.Duration) { c.t = c.t.Add(d) }
 func newClock() *clock                   { return &clock{t: time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)} }
-
-func (f *fakeRepos) ReplaceSignUp(_ context.Context, s domain.SignUp) error {
-	if err := f.err("ReplaceSignUp"); err != nil {
-		return err
-	}
-	for h, old := range f.signups {
-		if old.Email == s.Email || !old.ExpiresAt.After(f.now()) {
-			delete(f.signups, h)
-		}
-	}
-	f.signups[s.TokenHash] = s
-	return nil
-}
-
-func (f *fakeRepos) ConsumeSignUp(_ context.Context, tokenHash string) (domain.SignUp, error) {
-	if err := f.err("ConsumeSignUp"); err != nil {
-		return domain.SignUp{}, err
-	}
-	s, ok := f.signups[tokenHash]
-	if !ok || !s.ExpiresAt.After(f.now()) {
-		return domain.SignUp{}, domain.ErrNotFound
-	}
-	delete(f.signups, tokenHash)
-	return s, nil
-}

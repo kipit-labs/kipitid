@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"slices"
@@ -38,6 +39,11 @@ func createUser(ctx context.Context, tx bun.Tx, u domain.User) (domain.User, err
 	if u.Groups == nil {
 		u.Groups = []string{}
 	}
+	if u.Username != "" {
+		if err := claimUsername(ctx, tx, u.ID, u.Username); err != nil {
+			return domain.User{}, err
+		}
+	}
 	row := newUserRow(u)
 	if _, err := tx.NewInsert().Model(&row).Exec(ctx); err != nil {
 		return domain.User{}, mapErr(err)
@@ -72,6 +78,34 @@ func (s *Store) GetUserByEmail(ctx context.Context, email string) (domain.User, 
 func (s *Store) UpdateProfile(ctx context.Context, u domain.User) error {
 	row := newUserRow(u)
 	return affected(s.db.NewUpdate().Model(&row).Column("name", "language", "unit", "visibility").WherePK().Exec(ctx))
+}
+
+func (s *Store) SetUsername(ctx context.Context, id, name string) error {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := claimUsername(ctx, tx, id, name); err != nil {
+			return err
+		}
+		return affected(tx.NewUpdate().Model((*userRow)(nil)).Set("username = ?", name).Where("id = ?", id).Exec(ctx))
+	})
+}
+
+// claimUsername writes name down as user id's in usernames, for good; ErrUsernameTaken when it is another account's,
+// even a deleted one.
+func claimUsername(ctx context.Context, tx bun.Tx, id, name string) error {
+	return taken(tx.NewRaw(`INSERT INTO usernames (name, user_id, claimed_at) VALUES (?, ?, ?)
+		ON CONFLICT (name) DO UPDATE SET claimed_at = excluded.claimed_at WHERE user_id = excluded.user_id`,
+		name, id, now()).Exec(ctx))
+}
+
+// taken is ErrUsernameTaken when the claim changed no row.
+func taken(res sql.Result, err error) error {
+	if err != nil {
+		return mapErr(err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return cmp.Or(err, error(domain.ErrUsernameTaken))
+	}
+	return nil
 }
 
 func (s *Store) UpdatePassword(ctx context.Context, id, hash string) error {

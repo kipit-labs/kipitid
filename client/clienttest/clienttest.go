@@ -27,7 +27,9 @@ type User struct {
 	Email         string
 	EmailVerified bool
 	Name          string
-	Groups        []string
+	// Username is their preferred_username; empty leaves it out.
+	Username string
+	Groups   []string
 	// AuthTime is when they last signed in at the provider, as SignIn reads it: zero is then. An authorization with
 	// prompt=login signs them in again, now.
 	AuthTime time.Time
@@ -188,6 +190,9 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 	claims := map[string]any{"iss": p.URL, "sub": g.user.Subject, "aud": p.ClientID, "iat": now.Unix(),
 		"exp": now.Add(10 * time.Minute).Unix(), "nonce": g.nonce, "auth_time": g.authTime.Unix(), "email": g.user.Email,
 		"email_verified": g.user.EmailVerified, "name": g.user.Name, "groups": g.user.Groups}
+	if g.user.Username != "" {
+		claims["preferred_username"] = g.user.Username
+	}
 	if g.user.SID != "" {
 		claims["sid"] = g.user.SID
 	}

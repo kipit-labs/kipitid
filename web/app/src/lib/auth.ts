@@ -65,6 +65,9 @@ export function useHasPassword(): boolean {
 /** The second factors of the signed-in user. */
 export const mfaQuery = { queryKey: ["mfa"], queryFn: api.mfa } as const;
 
+/** The apps the person allowed to sign them in. */
+export const appsQuery = { queryKey: ["apps"], queryFn: api.apps } as const;
+
 /** Whether an admin action was refused for want of a recent second factor (step_up_required): the admin pages ask
  * for one then. Set by the query client's error handler. */
 export const stepUpQuery = { queryKey: ["stepUp"], queryFn: () => false, initialData: false, staleTime: Infinity } as const;

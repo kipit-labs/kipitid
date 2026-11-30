@@ -168,12 +168,14 @@ func (f *Federation) Finish(ctx context.Context, p domain.ExternalProvider, secr
 		Email         string `json:"email"`
 		EmailVerified any    `json:"email_verified"`
 		Name          string `json:"name"`
+		Username      string `json:"preferred_username"`
 		AuthTime      int64  `json:"auth_time"`
 	}
 	if err := idt.Claims(&claims); err != nil {
 		return refused("ID token claims: %v", err)
 	}
 	c := domain.ExternalClaims{Subject: idt.Subject, Email: claims.Email, Name: claims.Name,
+		Username: claims.Username,
 		// Some providers send "true" as a string; anything else is unverified.
 		EmailVerified: claims.EmailVerified == true || claims.EmailVerified == "true"}
 	if claims.AuthTime > 0 {

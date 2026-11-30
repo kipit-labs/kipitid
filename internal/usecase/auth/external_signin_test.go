@@ -192,6 +192,17 @@ func TestExternalCreate(t *testing.T) {
 	done, err = e.finish(t, e.start(t, open.ID, "/"))
 	e.signedIn(t, done, err)
 
+	// The provider's username, when valid and free; none otherwise.
+	for _, c := range []struct{ sub, username, want string }{
+		{"u1", " Yan ", "yan"}, {"u2", "yan", ""}, {"u3", "y a n", ""}, {"u4", "admin", ""},
+	} {
+		e.fed.claims = domain.ExternalClaims{Subject: c.sub, Email: c.sub + "@anywhere.test", EmailVerified: true, Username: c.username}
+		done, err = e.finish(t, e.start(t, open.ID, "/"))
+		if e.signedIn(t, done, err); done.User.Username != c.want {
+			t.Errorf("%q: username %q", c.username, done.User.Username)
+		}
+	}
+
 	e.repos.fail["CreateUser"] = true
 	e.fed.claims = domain.ExternalClaims{Subject: "y", Email: "y@anywhere.test", EmailVerified: true}
 	_, err = e.finish(t, e.start(t, open.ID, "/"))

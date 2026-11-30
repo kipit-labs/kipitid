@@ -98,6 +98,7 @@ func (c *Client) finish(r *http.Request, f flow, ok bool) (Identity, error) {
 		Email         string   `json:"email"`
 		EmailVerified bool     `json:"email_verified"`
 		Name          string   `json:"name"`
+		Username      string   `json:"preferred_username"`
 		Groups        []string `json:"groups"`
 		AuthTime      int64    `json:"auth_time"`
 		SID           string   `json:"sid"`
@@ -106,7 +107,7 @@ func (c *Client) finish(r *http.Request, f flow, ok bool) (Identity, error) {
 		return Identity{}, refused("ID token claims: %v", err)
 	}
 	id := Identity{Subject: idt.Subject, Email: claims.Email, EmailVerified: claims.EmailVerified, Name: claims.Name,
-		Admin: admin(claims.Groups, c.cfg.ClientID), IDToken: raw, SID: claims.SID}
+		Username: claims.Username, Admin: admin(claims.Groups, c.cfg.ClientID), IDToken: raw, SID: claims.SID}
 	if claims.AuthTime > 0 {
 		id.AuthTime = time.Unix(claims.AuthTime, 0)
 	}

@@ -41,7 +41,15 @@
     "deleteConfirmDescription": "C'est définitif. Tapez votre mot de passe pour confirmer.",
     "deleteForever": "Supprimer définitivement",
     "deleteConfirmProvider": "C'est irréversible. Confirmez d'abord que c'est vous chez l'un de vos fournisseurs.",
-    "description": "Votre profil, vos moyens de connexion et où vous êtes connecté."
+    "description": "Votre profil, vos moyens de connexion et où vous êtes connecté.",
+    "username": "Nom d'utilisateur",
+    "usernameDescription": "Le nom sous lequel les applis vous connaissent. Il reste à vous : personne d'autre ne peut le prendre, même après un changement.",
+    "usernameSave": "Enregistrer le nom d'utilisateur",
+    "usernameChange": "Changer de nom d'utilisateur",
+    "usernameSaved": "Nom d'utilisateur enregistré.",
+    "usernameConfirmTitle": "Prendre le nom d'utilisateur {{username}} ?",
+    "usernameConfirm": "Une appli qui reconnaît les gens à leur nom d'utilisateur vous verra comme quelqu'un de nouveau, avec un compte vide. L'ancien nom reste à vous.",
+    "usernameConfirmApps": "Une appli qui reconnaît les gens à leur nom d'utilisateur vous verra comme quelqu'un de nouveau, avec un compte vide. L'ancien nom reste à vous. Vos applis : {{apps}}."
   },
   "mfa": {
     "title": "Connexion en deux étapes",

@@ -108,7 +108,7 @@ func get(t *testing.T, b *http.Client, u string) (at *url.URL, location string) 
 	return res.Request.URL, res.Header.Get("Location")
 }
 
-var ana = clienttest.User{Subject: "ana-sub", Email: "ana@example.com", Name: "Ana", Groups: []string{"other:admin"}, SID: "ana-sid"}
+var ana = clienttest.User{Subject: "ana-sub", Email: "ana@example.com", Name: "Ana", Username: "ana", Groups: []string{"other:admin"}, SID: "ana-sid"}
 
 // Someone signed in at the provider signs in to the app at once and lands on the page they started from.
 func TestSignIn(t *testing.T) {
@@ -122,7 +122,7 @@ func TestSignIn(t *testing.T) {
 		t.Fatalf("signed in %d times, failures %v", len(e.app.signedIn), e.app.failed)
 	}
 	id := e.app.signedIn[0]
-	if id.Subject != "ana-sub" || id.Email != "ana@example.com" || id.Name != "Ana" || id.EmailVerified || id.Admin || id.IDToken == "" ||
+	if id.Subject != "ana-sub" || id.Email != "ana@example.com" || id.Name != "Ana" || id.Username != "ana" || id.EmailVerified || id.Admin || id.IDToken == "" ||
 		id.SID != "ana-sid" {
 		t.Errorf("identity = %+v", id)
 	}

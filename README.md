@@ -157,7 +157,8 @@ client. An admin adds one on the admin pages (*Providers*): a name for its butto
   password.
 - **Create accounts**: their first sign-in makes them an account, from the email the provider says is verified
   (`email_verified`), optionally only for listed email domains. Never by linking to an existing account with that
-  email (`external_email_taken`): its owner signs in and links the provider instead. **The email domains are what
+  email (`external_email_taken`): its owner signs in and links the provider instead. The account takes the
+  provider's `preferred_username` as its [username](#api) when it is a valid one no account has had. **The email domains are what
   keeps strangers out**: with none listed, anyone the provider signs in gets an account (fine for a family's own
   Authentik, not for Google). List the domains you own, or keep the provider link-only.
 
@@ -230,9 +231,10 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/auth/external/{id}/start` | anyone | `{page}` → `{url}`: the provider's page to send the browser to; back on `page` (a path, `/` by default) once done. When `page` resumes an app's request (`?authRequest=`) wanting a more recent sign-in than the browser's session, the provider is asked again |
 | `POST /api/auth/external/{id}/invite` | anyone with a link | `{token, name}` → `{url}`: accepts the invite with the provider instead of a password |
 | `GET /api/auth/external/callback` | the browser back from the provider | 303: signed in, to `page` (or on to the app's request); to `page` with the cookie of the [second step](#second-factors) when the account has a second factor; to `page?external_error=<code>` when refused |
-| `GET` / `PATCH /api/me` | signed in | the user (`emailVerifiedAt` once the email is verified); `{name?, language?, unit?, visibility?}` |
+| `GET` / `PATCH /api/me` | signed in | the user (`emailVerifiedAt` once the email is verified, `username` once picked); `{name?, language?, unit?, visibility?}` |
 | `DELETE /api/me` | signed in | `{password}` → 204; never the last admin |
 | `PUT /api/me/password` | signed in | `{currentPassword, password}` → 204, the other sessions signed out |
+| `PUT /api/me/username` | signed in | `{username}` → the user. 3 to 32 lowercase ASCII letters, digits, `.`, `-`, `_`, a letter or digit at each end, no two punctuation marks in a row; typed upper case is folded (`invalid_username`). A short list (`admin`, `root`, `kipitid`, `support`…) is `username_reserved`. A name stays with the account that held it, after a rename or its deletion too: `username_taken` for anyone else. Audited (`username_changed`, old → new) |
 | `GET /api/me/sessions` | signed in | `[{id, userAgent, ip, createdAt, lastUsedAt, current}]` |
 | `DELETE /api/me/sessions` | signed in | 204: signs out every other session |
 | `GET /api/me/apps` | signed in | `[{id, name, scopes, grantedAt, skipsConsent}]`: the apps allowed, newest first |
@@ -370,7 +372,7 @@ from the clients: with at least one `kipit` client, `/api/v1` is served and disc
 |---|---|---|
 | `sub` | `openid` | the user id: stable, never reused; key local users on it |
 | `email`, `email_verified` | `email` | `email_verified` is `true` once kipitid knows the email reaches its owner: an invite sent by email and accepted, a sign-up's emailed link opened, or a provider's verified email making the account. A copied invite link and the first admin's setup verify nothing. Link accounts by email only when it is `true` |
-| `name`, `locale` | `profile` | `locale` is `en` or `fr`, absent until picked |
+| `name`, `preferred_username`, `locale` | `profile` | `preferred_username` is the person's username (lower case, theirs for good, but it changes when they rename themselves: key on `sub`), `locale` `en` or `fr`; each absent until picked |
 | `groups` | `groups` | `admin` (admin everywhere) and the app's own `<client>:…` groups, never another app's. `admin` and `<client>:admin` only when the sign-in passed a second factor (`amr` holds `mfa`): an admin who signs in without one is a member in the apps |
 | `kipitid_unit` | `kipit` | `kg` or `lb` |
 | `amr`, `auth_time` | | how and when the user signed in, RFC 8176: `pwd`, `otp` (authenticator app or recovery code), `hwk` / `swk` (a passkey on one device / synced), `mfa` once a second factor passed, `ext` for a [sign-in provider](#sign-in-providers) (not registered in RFC 8176); e.g. `["pwd","otp","mfa"]`, `["hwk","mfa"]`, `["ext"]` |
@@ -434,7 +436,7 @@ user is `404 unknown_user`, as a banned one `403 user_banned`; befriending onese
 > **Trust:** an app asserts which user acts. A `kipit` app's secret can act as any user on friendships and the
 > profile, nothing else. Only the operator makes an app `kipit`; any other app (`oidc`) never reaches `/api/v1`.
 
-**What apps learn of people:** `{subject, name, language, unit, visibility, banned, sessionsRevokedAt?}` of everyone in
+**What apps learn of people:** `{subject, name, username?, language, unit, visibility, banned, sessionsRevokedAt?}` of everyone in
 the world, never an email (the signed-in user's own comes in their ID token) nor a ban's reason. `sessionsRevokedAt` is
 the user's last `user.sessions_revoked`: a snapshot carries what the events would have, so an app that takes one signs
 out the banned and what was signed in before it, and misses no sign-out. It doesn't say which session ended, so the
@@ -445,7 +447,7 @@ says so). An app ignores a kind it doesn't know.
 
 | Kind | When | The app |
 |---|---|---|
-| `user.upserted` | an account is made (a provider's sign-in included), or its name, language, unit or visibility changes, or its ban is lifted | makes or updates its row for that person, signed in there yet or not, `banned` included |
+| `user.upserted` | an account is made (a provider's sign-in included), or its name, username, language, unit or visibility changes, or its ban is lifted | makes or updates its row for that person, signed in there yet or not, `banned` included |
 | `user.deleted` | an account is deleted | deletes the user and their data. kipitid keeps the subject forever, and a snapshot names it in `deleted`: an app deletes those, never a user only missing from a snapshot (kipitid may be empty or restored from an old backup), whose sessions it ends instead |
 | `user.banned` | an account is banned | updates its row (`banned`), ends their sessions and refuses them while banned |
 | `user.sessions_revoked` | a kipitid session ends on purpose: a sign-out (from kipitid or an app) or one session signed out from the sessions list, with that session's id in `sid`; signing out other sessions, a new password, a first second factor, unlinking a provider, without one | with `sid`, ends their sessions signed in from that kipitid session (the ID token's `sid`), and those that recorded none; without, all of their sessions made before `at` |
@@ -505,7 +507,8 @@ mux.HandleFunc("GET "+client.CallbackPath, c.Callback)
   session; the browser then lands on `next`. `Failed(w, r, err)` answers a sign-in that didn't finish: `err` wraps
   `ErrUnavailable`, `ErrExpired` or `ErrRefused` (each a `*client.Error` with a `Code` in `client.Codes` to
   translate), or is what `SignIn` returned. `Identity.EmailVerified` is kipitid's `email_verified`: never link an
-  existing account by an unverified email.
+  existing account by an unverified email. `Identity.Username` is the person's username (`preferred_username`), ""
+  until they pick one; it changes when they rename themselves.
 - **Signing out:** the app keeps `Identity.IDToken` and `Identity.SID` (the kipitid session, the `sid` claim) with
   its session. Its sign-out ends that session, then
   sends the browser to `SignOutURL(ctx, idToken)`: kipitid's `end_session_endpoint` with `id_token_hint`, `client_id`
