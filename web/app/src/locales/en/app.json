@@ -11,7 +11,9 @@
     "account": "Account",
     "admin": "Admin",
     "more": "More",
-    "menu": "Account menu"
+    "menu": "Account menu",
+    "label": "Main",
+    "skip": "Skip to content"
   },
   "time": {
     "justNow": "just now",
