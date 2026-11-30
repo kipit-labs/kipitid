@@ -74,6 +74,9 @@ func (s *Service) Complete(ctx context.Context, id, browser string, u domain.Use
 	if !s.Fresh(r, sess) {
 		return domain.AuthRequest{}, ErrSignInAgain
 	}
+	if s.clients[r.ClientID].MFA && !slices.Contains(Methods(sess), "mfa") {
+		return domain.AuthRequest{}, ErrMFARequired
+	}
 	if err := s.consented(ctx, r, u); err != nil {
 		return domain.AuthRequest{}, err
 	}

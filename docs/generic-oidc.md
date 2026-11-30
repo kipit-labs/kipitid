@@ -377,6 +377,10 @@ updated with it.
    `provider.Complete`, before consent, and the page is `/no-access`.
 6. **A second factor per client.** `mfa` in the client JSON; the request goes through the second step or enrolment
    and comes back; `interaction_required` for `prompt=none`. Journeys for each path, Playwright for the enrolment one.
+   Done: the check is in `provider.Complete`, after the session's freshness and before consent; the page is
+   `/second-factor`, which steps up with `/api/me/mfa` or sets a factor up (that passes it) and goes back to
+   `/oidc/login`. Sessions of an account with a second factor all pass it at sign-in, so the step-up there only meets
+   sessions from before `amr` was kept.
 7. **Clients in the admin panel.** `oidc_clients`, `oidc` profile only: create (secret shown once), rotate (two
    secrets), delete (revokes its grants and refresh tokens), the `skipConsent` and `mfa` switches, all audited, behind
    `AdminAccess`. Env clients show read-only; an id taken in env can't be made in the panel. The provider looks

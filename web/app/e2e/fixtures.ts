@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { test as base, expect, request, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
+import { totp } from "./totp";
+
 export { expect };
 
 export const PASSWORD = "correct horse battery";
@@ -182,3 +184,21 @@ export const auditEntries = (page: Page, isMobile: boolean) =>
   isMobile
     ? page.getByRole("region", { name: "Audit log" }).getByRole("listitem")
     : page.getByRole("table", { name: "Audit log" }).getByRole("row").filter({ has: page.getByRole("cell") });
+
+/** Turns the authenticator app on from the account page, with a code computed from the key shown; returns the key
+ * and the recovery codes. */
+export async function enrollApp(page: Page): Promise<{ secret: string; codes: string[] }> {
+  await page.getByRole("button", { name: "Turn on" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Password").fill(PASSWORD);
+  await dialog.getByRole("button", { name: "Continue" }).click();
+  await expect(dialog.getByRole("img", { name: "QR code for the authenticator app" })).toBeVisible();
+  const secret = (await dialog.locator("code").textContent())!.replace(/\s/g, "");
+  await dialog.getByLabel("Code", { exact: true }).fill(totp(secret));
+  await dialog.getByRole("button", { name: "Turn on" }).click();
+  const list = dialog.getByRole("list", { name: "Recovery codes" });
+  await expect(list.getByRole("listitem")).toHaveCount(10);
+  const codes = await list.getByRole("listitem").allTextContents();
+  await dialog.getByRole("button", { name: "I saved them" }).click();
+  return { secret, codes };
+}

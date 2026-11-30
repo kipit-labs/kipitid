@@ -29,6 +29,8 @@ type OIDCClient struct {
 	Groups []string `json:"groups,omitempty"`
 	// Restricted lets only admins and members of one of the app's groups sign in to it.
 	Restricted bool `json:"restricted,omitempty"`
+	// MFA gives the app codes only from a session that passed a second factor, for apps that don't check amr.
+	MFA bool `json:"mfa,omitempty"`
 }
 
 // Group is the app's group called name.
