@@ -6,24 +6,23 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@kipi
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 
 import { errorMessage } from "@/lib/errors";
+import { Wordmark } from "@/features/layout/Logo";
 
 /** The minimum new password length, as the server checks it. */
 export const MIN_PASSWORD = 10;
 
-/** A signed-out page: the logo over one card. */
-export function Shell({ title, subtitle, footer, children }: { title: string; subtitle?: string; footer?: ReactNode; children: ReactNode }) {
+/** A signed-out page: the wordmark over one card. Both hang from the same place on every page, so going from one step
+ * to the next (the second step after the password) changes the card, not where it starts. */
+export function Shell({ title, subtitle, footer, children }: { title: string; subtitle?: ReactNode; footer?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex min-h-svh items-center justify-center bg-muted/40 p-4">
+    <div className="flex min-h-svh justify-center bg-muted/40 px-4 pt-[max(2rem,10svh)] pb-8">
       <div className="w-full max-w-sm space-y-6">
-        <p className="flex items-center justify-center gap-2 font-heading text-2xl font-semibold">
-          <img src="/logo.svg" alt="" className="size-8" />
-          kipitid
-        </p>
+        <Wordmark className="justify-center text-lg" />
         <Card>
           <CardHeader>
             {/* The kit's CardTitle is a div: screen readers need the page's heading. */}
             <CardTitle>
-              <h1>{title}</h1>
+              <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
             </CardTitle>
             {subtitle && <CardDescription>{subtitle}</CardDescription>}
           </CardHeader>
@@ -32,6 +31,18 @@ export function Shell({ title, subtitle, footer, children }: { title: string; su
         {footer && <p className="text-center text-sm text-muted-foreground">{footer}</p>}
       </div>
     </div>
+  );
+}
+
+/** "or", between a card's form and the other ways in (a passkey, the providers). */
+export function OrDivider() {
+  const { t } = useTranslation();
+  return (
+    <CardContent className="flex items-center gap-3 text-xs text-muted-foreground">
+      <span className="h-px flex-1 bg-border" />
+      {t("auth.or")}
+      <span className="h-px flex-1 bg-border" />
+    </CardContent>
   );
 }
 
