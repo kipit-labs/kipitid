@@ -17,8 +17,7 @@ var ErrConsentRequired = errors.New("the person hasn't granted the app what it a
 
 // consented checks that u granted the app of r its scopes, and again since r was made when it asked (prompt=consent).
 // Apps without consent (kipit) need nothing; one that skips it gets its grant recorded here, without asking.
-func (s *Service) consented(ctx context.Context, r domain.AuthRequest, u domain.User) error {
-	c := s.clients[r.ClientID]
+func (s *Service) consented(ctx context.Context, c domain.OIDCClient, r domain.AuthRequest, u domain.User) error {
 	if !ProfileOf(c).Consent {
 		return nil
 	}
@@ -45,9 +44,9 @@ func (s *Service) Consent(ctx context.Context, id, browser string, u domain.User
 	if err != nil {
 		return err
 	}
-	c := s.clients[r.ClientID]
-	if !ProfileOf(c).Consent {
-		return nil
+	c, err := s.Client(ctx, r.ClientID)
+	if err != nil || !ProfileOf(c).Consent {
+		return err
 	}
 	g, err := s.repos.GetGrant(ctx, u.ID, c.ID)
 	if err != nil && !errors.Is(err, domain.ErrNotFound) {
@@ -84,7 +83,8 @@ func (s *Service) ConsentScreen(ctx context.Context, id, browser string) (Consen
 	if u, err := url.Parse(r.RedirectURI); err == nil {
 		host = u.Host
 	}
-	return ConsentScreen{App: s.clients[r.ClientID].DisplayName(), Host: host, Scopes: r.Scopes}, nil
+	c, err := s.Client(ctx, r.ClientID)
+	return ConsentScreen{App: c.DisplayName(), Host: host, Scopes: r.Scopes}, err
 }
 
 // App is an app a person granted, on their account page.
@@ -102,9 +102,11 @@ func (s *Service) Apps(ctx context.Context, u domain.User) ([]App, error) {
 	gs, err := s.repos.ListGrants(ctx, u.ID)
 	apps := make([]App, len(gs))
 	for i, g := range gs {
-		c, ok := s.clients[g.ClientID]
-		if !ok {
+		c, cerr := s.Client(ctx, g.ClientID)
+		if errors.Is(cerr, ErrUnknownClient) {
 			c.ID = g.ClientID
+		} else if cerr != nil {
+			return nil, cerr
 		}
 		apps[i] = App{ID: g.ClientID, Name: c.DisplayName(), Scopes: g.Scopes, At: g.At, SkipsConsent: c.SkipConsent}
 	}

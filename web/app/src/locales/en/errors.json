@@ -82,6 +82,14 @@
     "provider_sign_in_off": "Sign-in through this provider is turned off.",
     "invalid_filter": "One of these filters can't be used: check what you typed.",
     "app_restricted": "This account may not sign in to this app: ask an admin to add you to one of its groups.",
-    "invalid_signup": "This link is invalid, used or expired: sign up again."
+    "invalid_signup": "This link is invalid, used or expired: sign up again.",
+    "invalid_client_id": "An app's id takes lowercase letters, digits, - and _, up to 64.",
+    "redirect_required": "An app needs a redirect URI.",
+    "invalid_redirect": "A redirect URI is a full https address (http only on localhost), without # or a user.",
+    "client_name_too_long": "An app's name takes up to 80 characters.",
+    "invalid_group_name": "A group's name takes lowercase letters, digits, - and _, once each; up to 20 groups.",
+    "client_taken": "An app already has this id.",
+    "env_client": "This app is set in KIPITID_CLIENTS: change it there.",
+    "oidc_off": "Apps need KIPITID_SECRET_KEY: set it to add one."
   }
 }

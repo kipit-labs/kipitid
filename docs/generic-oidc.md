@@ -384,7 +384,9 @@ updated with it.
 7. **Clients in the admin panel.** `oidc_clients`, `oidc` profile only: create (secret shown once), rotate (two
    secrets), delete (revokes its grants and refresh tokens), the `skipConsent` and `mfa` switches, all audited, behind
    `AdminAccess`. Env clients show read-only; an id taken in env can't be made in the panel. The provider looks
-   clients up in env, then the database.
+   clients up in env, then the database. Done so far: the store (`oidc_clients`, secrets as SHA-256), the rules
+   (`provider/clients.go`, `provider.CheckClient` shared with `KIPITID_CLIENTS`) and `/api/admin/clients`;
+   OpenID Connect is on with `KIPITID_SECRET_KEY`, clients or not. The admin page is next.
 8. **Public clients.** `public` (panel and env), `token_endpoint_auth_method` `none`, RFC 8252 redirects, `oidc` only.
 9. **Refresh tokens.** `offline_access` for `oidc` clients with a grant; `refresh_tokens` hashed, rotating, family
    revoked on reuse; revoked by the events listed above; the revocation endpoint (RFC 7009). zitadel's `op` already

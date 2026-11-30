@@ -25,6 +25,7 @@ type Repos interface {
 	domain.AuthRequestRepository
 	domain.SigningKeyRepository
 	domain.GrantRepository
+	domain.ClientRepository
 	Record(ctx context.Context, e domain.AuditEvent) error
 }
 
@@ -82,31 +83,44 @@ func NewService(repos Repos, crypt domain.Encryption, clients []domain.OIDCClien
 	return s
 }
 
-func (s *Service) Client(id string) (domain.OIDCClient, error) {
-	c, ok := s.clients[id]
-	if !ok {
+// Client is client id: one of KIPITID_CLIENTS, else one an admin made in the panel.
+func (s *Service) Client(ctx context.Context, id string) (domain.OIDCClient, error) {
+	if c, ok := s.clients[id]; ok {
+		return c, nil
+	}
+	c, err := s.repos.GetClient(ctx, id)
+	if errors.Is(err, domain.ErrNotFound) {
 		return domain.OIDCClient{}, ErrUnknownClient
 	}
-	return c, nil
+	return c, err
 }
 
-// CheckSecret accepts either secret of the client. Hashes are compared, in constant time, so neither a secret's
-// content nor its length shows in the timing.
-func (s *Service) CheckSecret(id, secret string) error {
-	c, err := s.Client(id)
+// CheckSecret accepts either secret of the client.
+func (s *Service) CheckSecret(ctx context.Context, id, secret string) error {
+	c, err := s.Client(ctx, id)
 	if err != nil {
 		return err
 	}
+	if !secretOK(c, secret) {
+		return ErrWrongSecret
+	}
+	return nil
+}
+
+// secretOK compares hashes, in constant time, so neither a secret's content nor its length shows in the timing. A
+// panel client keeps only its secrets' hashes.
+func secretOK(c domain.OIDCClient, secret string) bool {
 	given := sha256.Sum256([]byte(secret))
 	ok := 0
 	for _, want := range c.Secrets {
 		w := sha256.Sum256([]byte(want))
 		ok |= subtle.ConstantTimeCompare(given[:], w[:])
 	}
-	if ok != 1 {
-		return ErrWrongSecret
+	for _, h := range c.SecretHashes {
+		w, _ := hex.DecodeString(h)
+		ok |= subtle.ConstantTimeCompare(given[:], w)
 	}
-	return nil
+	return ok == 1
 }
 
 // TokenRefused records a refused token request: reason is the OAuth error.

@@ -1,0 +1,230 @@
+package provider
+
+import (
+	"cmp"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
+)
+
+var (
+	ErrClientTaken = domain.Coded(domain.ErrConflict, "client_taken", "an app already has this id")
+	ErrEnvClient   = domain.Coded(domain.ErrForbidden, "env_client", "this app is set in KIPITID_CLIENTS: change it there")
+)
+
+// AdminClient is an app as the admin panel shows it: never a secret.
+type AdminClient struct {
+	ID                     string   `json:"id"`
+	Name                   string   `json:"name"`
+	Profile                string   `json:"profile"`
+	RedirectURIs           []string `json:"redirectURIs"`
+	PostLogoutRedirectURIs []string `json:"postLogoutRedirectURIs"`
+	Groups                 []string `json:"groups"`
+	SkipConsent            bool     `json:"skipConsent"`
+	MFA                    bool     `json:"mfa"`
+	Restricted             bool     `json:"restricted"`
+	// Env is an app set in KIPITID_CLIENTS: the panel shows it, never changes it.
+	Env bool `json:"env"`
+	// Secrets is how many secrets work: two during a rotation.
+	Secrets   int        `json:"secrets"`
+	CreatedAt *time.Time `json:"createdAt,omitempty"`
+}
+
+// ClientSettings is what an admin sets of an app made in the panel; its id is set once, when made.
+type ClientSettings struct {
+	Name                   string   `json:"name"`
+	RedirectURIs           []string `json:"redirectURIs"`
+	PostLogoutRedirectURIs []string `json:"postLogoutRedirectURIs"`
+	Groups                 []string `json:"groups"`
+	SkipConsent            bool     `json:"skipConsent"`
+	MFA                    bool     `json:"mfa"`
+	Restricted             bool     `json:"restricted"`
+}
+
+func (set ClientSettings) apply(c domain.OIDCClient) domain.OIDCClient {
+	c.Name, c.RedirectURIs, c.PostLogoutRedirectURIs, c.Groups = strings.TrimSpace(set.Name), set.RedirectURIs, set.PostLogoutRedirectURIs, set.Groups
+	c.SkipConsent, c.MFA, c.Restricted = set.SkipConsent, set.MFA, set.Restricted
+	return c
+}
+
+func adminClient(c domain.OIDCClient, env bool) AdminClient {
+	a := AdminClient{ID: c.ID, Name: c.DisplayName(), Profile: cmp.Or(c.Profile, "kipit"), RedirectURIs: orEmpty(c.RedirectURIs),
+		PostLogoutRedirectURIs: orEmpty(c.PostLogoutRedirectURIs), Groups: orEmpty(c.Groups), SkipConsent: c.SkipConsent, MFA: c.MFA,
+		Restricted: c.Restricted, Env: env, Secrets: len(c.Secrets) + len(c.SecretHashes)}
+	if !c.CreatedAt.IsZero() {
+		a.CreatedAt = &c.CreatedAt
+	}
+	return a
+}
+
+// AdminClients lists every app for an admin: those of KIPITID_CLIENTS, then those made in the panel, by id.
+func (s *Service) AdminClients(ctx context.Context, me domain.User) ([]AdminClient, error) {
+	if !me.IsAdmin() {
+		return nil, domain.ErrNotAdmin
+	}
+	panel, err := s.repos.ListClients(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []AdminClient
+	for _, id := range slices.Sorted(maps.Keys(s.clients)) {
+		out = append(out, adminClient(s.clients[id], true))
+	}
+	for _, c := range panel {
+		out = append(out, adminClient(c, false))
+	}
+	return out, nil
+}
+
+// Groups are the groups an admin may put people in: admin, then those the apps declare, wherever they are set.
+func (s *Service) Groups(ctx context.Context) ([]string, error) {
+	panel, err := s.repos.ListClients(ctx)
+	return Groups(slices.Concat(slices.Collect(maps.Values(s.clients)), panel)), err
+}
+
+// CreateClient makes an oidc app with id and returns it with its secret, shown this once: kipitid keeps its hash.
+func (s *Service) CreateClient(ctx context.Context, me domain.User, id string, set ClientSettings) (AdminClient, string, error) {
+	if !me.IsAdmin() {
+		return AdminClient{}, "", domain.ErrNotAdmin
+	}
+	c := set.apply(domain.OIDCClient{ID: id, Profile: "oidc", CreatedAt: s.now()})
+	if err := CheckClient(c); err != nil {
+		return AdminClient{}, "", err
+	}
+	if _, env := s.clients[id]; env {
+		return AdminClient{}, "", ErrClientTaken
+	}
+	secret := newSecret()
+	c.SecretHashes = []string{hashSecret(secret)}
+	if err := s.repos.CreateClient(ctx, c); errors.Is(err, domain.ErrConflict) {
+		return AdminClient{}, "", ErrClientTaken
+	} else if err != nil {
+		return AdminClient{}, "", err
+	}
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditClientCreated, Actor: me.Email, Detail: id})
+	return adminClient(c, false), secret, nil
+}
+
+// UpdateClient sets an app made in the panel; the audit log says what changed.
+func (s *Service) UpdateClient(ctx context.Context, me domain.User, id string, set ClientSettings) (AdminClient, error) {
+	old, err := s.panelClient(ctx, me, id)
+	if err != nil {
+		return AdminClient{}, err
+	}
+	c := set.apply(old)
+	if err := CheckClient(c); err != nil {
+		return AdminClient{}, err
+	}
+	if err := s.repos.UpdateClient(ctx, c); err != nil {
+		return AdminClient{}, err
+	}
+	if changed := changes(old, c); changed != "" {
+		s.record(ctx, domain.AuditEvent{Kind: domain.AuditClientUpdated, Actor: me.Email, Detail: id + ": " + changed})
+	}
+	return adminClient(c, false), nil
+}
+
+// RotateClientSecret gives an app made in the panel a new secret, shown this once; its last one keeps working until
+// EndClientRotation, so the app can switch without a gap.
+func (s *Service) RotateClientSecret(ctx context.Context, me domain.User, id string) (string, error) {
+	c, err := s.panelClient(ctx, me, id)
+	if err != nil {
+		return "", err
+	}
+	secret := newSecret()
+	c.SecretHashes = []string{hashSecret(secret), c.SecretHashes[0]}
+	if err := s.repos.UpdateClient(ctx, c); err != nil {
+		return "", err
+	}
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditClientSecretRotated, Actor: me.Email, Detail: id})
+	return secret, nil
+}
+
+// EndClientRotation stops the app's old secret once it uses the new one.
+func (s *Service) EndClientRotation(ctx context.Context, me domain.User, id string) error {
+	c, err := s.panelClient(ctx, me, id)
+	if err != nil || len(c.SecretHashes) < 2 {
+		return err
+	}
+	c.SecretHashes = c.SecretHashes[:1]
+	if err := s.repos.UpdateClient(ctx, c); err != nil {
+		return err
+	}
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditClientUpdated, Actor: me.Email, Detail: id + ": old secret off"})
+	return nil
+}
+
+// DeleteClient deletes an app made in the panel, with every grant people gave it and its sign-ins in progress.
+func (s *Service) DeleteClient(ctx context.Context, me domain.User, id string) error {
+	if _, err := s.panelClient(ctx, me, id); err != nil {
+		return err
+	}
+	if err := s.repos.DeleteClient(ctx, id); err != nil {
+		return err
+	}
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditClientDeleted, Actor: me.Email, Detail: id})
+	return nil
+}
+
+// panelClient loads app id, made in the panel, for an admin to change.
+func (s *Service) panelClient(ctx context.Context, me domain.User, id string) (domain.OIDCClient, error) {
+	if !me.IsAdmin() {
+		return domain.OIDCClient{}, domain.ErrNotAdmin
+	}
+	if _, env := s.clients[id]; env {
+		return domain.OIDCClient{}, ErrEnvClient
+	}
+	return s.repos.GetClient(ctx, id)
+}
+
+// changes names what differs from old to c, for the audit log.
+func changes(old, c domain.OIDCClient) string {
+	var out []string
+	for name, same := range map[string]bool{
+		"name":                   old.Name == c.Name,
+		"redirectURIs":           slices.Equal(old.RedirectURIs, c.RedirectURIs),
+		"postLogoutRedirectURIs": slices.Equal(old.PostLogoutRedirectURIs, c.PostLogoutRedirectURIs),
+		"groups":                 slices.Equal(old.Groups, c.Groups),
+	} {
+		if !same {
+			out = append(out, name)
+		}
+	}
+	for name, on := range map[string][2]bool{"skipConsent": {old.SkipConsent, c.SkipConsent}, "mfa": {old.MFA, c.MFA}, "restricted": {old.Restricted, c.Restricted}} {
+		if on[0] != on[1] {
+			out = append(out, fmt.Sprintf("%s %s", name, map[bool]string{true: "on", false: "off"}[on[1]]))
+		}
+	}
+	slices.Sort(out)
+	return strings.Join(out, ", ")
+}
+
+// orEmpty is l, [] rather than null in JSON.
+func orEmpty(l []string) []string {
+	if l == nil {
+		return []string{}
+	}
+	return l
+}
+
+// newSecret is a client secret: 32 random bytes, 43 characters.
+func newSecret() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func hashSecret(secret string) string {
+	h := sha256.Sum256([]byte(secret))
+	return hex.EncodeToString(h[:])
+}

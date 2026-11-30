@@ -1,0 +1,97 @@
+package http
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
+	"github.com/kipit-labs/kipitid/internal/usecase/provider"
+)
+
+// Clients are the apps admins make in the admin panel: the OpenID Connect provider's, none while it is off.
+type Clients interface {
+	AdminClients(ctx context.Context, me domain.User) ([]provider.AdminClient, error)
+	CreateClient(ctx context.Context, me domain.User, id string, set provider.ClientSettings) (provider.AdminClient, string, error)
+	UpdateClient(ctx context.Context, me domain.User, id string, set provider.ClientSettings) (provider.AdminClient, error)
+	RotateClientSecret(ctx context.Context, me domain.User, id string) (string, error)
+	EndClientRotation(ctx context.Context, me domain.User, id string) error
+	DeleteClient(ctx context.Context, me domain.User, id string) error
+}
+
+// errOIDCOff refuses to add an app while OpenID Connect is off.
+var errOIDCOff = domain.Coded(domain.ErrInvalid, "oidc_off", "OpenID Connect is off: set KIPITID_SECRET_KEY to add apps")
+
+// SetClients serves the admin panel's apps from c; called before serving.
+func (a *API) SetClients(c Clients) { a.clients = c }
+
+func (a *API) listClients(w http.ResponseWriter, r *http.Request) {
+	if a.clients == nil { // protect let only an admin in
+		writeJSON(w, http.StatusOK, []provider.AdminClient{})
+		return
+	}
+	list, err := a.clients.AdminClients(r.Context(), user(r))
+	reply(a, w, http.StatusOK, list, err)
+}
+
+func (a *API) createClient(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		ID string `json:"id"`
+		provider.ClientSettings
+	}
+	if !decode(w, r, &b) {
+		return
+	}
+	if a.clients == nil {
+		a.fail(w, errOIDCOff)
+		return
+	}
+	c, secret, err := a.clients.CreateClient(r.Context(), user(r), b.ID, b.ClientSettings)
+	reply(a, w, http.StatusCreated, struct {
+		Client provider.AdminClient `json:"client"`
+		Secret string               `json:"secret"`
+	}{c, secret}, err)
+}
+
+func (a *API) updateClient(w http.ResponseWriter, r *http.Request) {
+	var b provider.ClientSettings
+	if !decode(w, r, &b) {
+		return
+	}
+	if a.clients == nil {
+		a.fail(w, domain.ErrNotFound)
+		return
+	}
+	c, err := a.clients.UpdateClient(r.Context(), user(r), r.PathValue("id"), b)
+	reply(a, w, http.StatusOK, c, err)
+}
+
+func (a *API) rotateClientSecret(w http.ResponseWriter, r *http.Request) {
+	var b struct{}
+	if !decode(w, r, &b) {
+		return
+	}
+	if a.clients == nil {
+		a.fail(w, domain.ErrNotFound)
+		return
+	}
+	secret, err := a.clients.RotateClientSecret(r.Context(), user(r), r.PathValue("id"))
+	reply(a, w, http.StatusOK, struct {
+		Secret string `json:"secret"`
+	}{secret}, err)
+}
+
+func (a *API) endClientRotation(w http.ResponseWriter, r *http.Request) {
+	if a.clients == nil {
+		a.fail(w, domain.ErrNotFound)
+		return
+	}
+	noContent(a, w, a.clients.EndClientRotation(r.Context(), user(r), r.PathValue("id")))
+}
+
+func (a *API) deleteClient(w http.ResponseWriter, r *http.Request) {
+	if a.clients == nil {
+		a.fail(w, domain.ErrNotFound)
+		return
+	}
+	noContent(a, w, a.clients.DeleteClient(r.Context(), user(r), r.PathValue("id")))
+}

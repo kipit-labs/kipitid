@@ -1,0 +1,72 @@
+package sqlite
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/kipit-labs/kipitid/internal/domain"
+)
+
+// Clients made in the panel are kept whole, listed by id, replaced but for their id and creation time, and deleted
+// with their grants and pending sign-in requests, not another app's.
+func TestClients(t *testing.T) {
+	s := newStore(t)
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	vault := domain.OIDCClient{ID: "vault", Name: "Vault", RedirectURIs: []string{"https://vault.example.com/cb"}, SecretHashes: []string{"h1"},
+		SkipConsent: true, MFA: true, Groups: []string{"user"}, Restricted: true, CreatedAt: at}
+	for _, c := range []domain.OIDCClient{vault, {ID: "gitea", RedirectURIs: []string{"https://git.example.com/cb"}, SecretHashes: []string{"h"}, CreatedAt: at}} {
+		if err := s.CreateClient(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	is(t, "an id taken", s.CreateClient(ctx, vault), domain.ErrConflict)
+	got, err := s.GetClient(ctx, "vault")
+	vault.Profile, vault.PostLogoutRedirectURIs = "oidc", []string{}
+	if err != nil || got.Name != "Vault" || !slices.Equal(got.RedirectURIs, vault.RedirectURIs) || !slices.Equal(got.SecretHashes, []string{"h1"}) ||
+		!got.SkipConsent || !got.MFA || !got.Restricted || !slices.Equal(got.Groups, []string{"user"}) || !got.CreatedAt.Equal(at) ||
+		got.Profile != "oidc" || got.PostLogoutRedirectURIs == nil {
+		t.Fatalf("vault = %+v, %v", got, err)
+	}
+	_, err = s.GetClient(ctx, "nope")
+	is(t, "unknown", err, domain.ErrNotFound)
+
+	vault.Name, vault.SecretHashes, vault.MFA, vault.CreatedAt = "Coffre", []string{"h2", "h1"}, false, at.Add(time.Hour)
+	if err := s.UpdateClient(ctx, vault); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.GetClient(ctx, "vault"); got.Name != "Coffre" || !slices.Equal(got.SecretHashes, []string{"h2", "h1"}) || got.MFA || !got.CreatedAt.Equal(at) {
+		t.Errorf("updated = %+v", got)
+	}
+	is(t, "update a gone one", s.UpdateClient(ctx, domain.OIDCClient{ID: "nope"}), domain.ErrNotFound)
+	list, err := s.ListClients(ctx)
+	if err != nil || len(list) != 2 || list[0].ID != "gitea" || list[1].ID != "vault" {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+
+	ana := user(t, s, "ana@b.c")
+	for _, c := range []string{"vault", "gitea"} {
+		if err := s.SaveGrant(ctx, domain.Grant{UserID: ana.ID, ClientID: c, Scopes: []string{"openid"}, At: at}); err != nil {
+			t.Fatal(err)
+		}
+		r := authRequest(c+"-req", at)
+		r.ClientID = c
+		if err := s.CreateAuthRequest(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.DeleteClient(ctx, "vault"); err != nil {
+		t.Fatal(err)
+	}
+	is(t, "delete twice", s.DeleteClient(ctx, "vault"), domain.ErrNotFound)
+	_, err = s.GetGrant(ctx, ana.ID, "vault")
+	is(t, "its grant", err, domain.ErrNotFound)
+	_, err = s.GetAuthRequest(ctx, "vault-req")
+	is(t, "its request", err, domain.ErrNotFound)
+	if _, err := s.GetGrant(ctx, ana.ID, "gitea"); err != nil {
+		t.Errorf("another app's grant: %v", err)
+	}
+	if _, err := s.GetAuthRequest(ctx, "gitea-req"); err != nil {
+		t.Errorf("another app's request: %v", err)
+	}
+}

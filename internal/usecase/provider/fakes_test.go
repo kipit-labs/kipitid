@@ -23,13 +23,15 @@ type fakeRepos struct {
 	requests map[string]domain.AuthRequest
 	keys     []domain.SigningKey     // newest first
 	grants   map[string]domain.Grant // by user and client
+	clients  map[string]domain.OIDCClient
 	audit    []domain.AuditEvent
 	// fail makes the named method fail, to test storage errors.
 	fail map[string]bool
 }
 
 func newFakeRepos() *fakeRepos {
-	return &fakeRepos{users: map[string]domain.User{}, requests: map[string]domain.AuthRequest{}, grants: map[string]domain.Grant{}, fail: map[string]bool{}}
+	return &fakeRepos{users: map[string]domain.User{}, requests: map[string]domain.AuthRequest{}, grants: map[string]domain.Grant{},
+		clients: map[string]domain.OIDCClient{}, fail: map[string]bool{}}
 }
 
 func (f *fakeRepos) err(method string) error {

@@ -149,7 +149,7 @@ export const auditCategories = {
   admin: ["setup", "banned", "unbanned", "group_added", "group_removed", "password_link"],
   invite: ["invite_created", "invite_opened", "invite_deleted", "invite_accepted"],
   provider: ["provider_added", "provider_removed", "provider_sign_in_off", "provider_sign_in_on"],
-  app: ["app_signed_out", "key_rotated", "consent_granted", "consent_revoked", "app_refused"],
+  app: ["app_signed_out", "key_rotated", "consent_granted", "consent_revoked", "app_refused", "client_created", "client_updated", "client_secret_rotated", "client_deleted"],
 } as const;
 
 export type AuditCategory = keyof typeof auditCategories;

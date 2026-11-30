@@ -38,7 +38,7 @@ func (a *API) unban(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) groups(w http.ResponseWriter, r *http.Request) {
-	gs, err := a.auth.AdminGroups(user(r))
+	gs, err := a.auth.AdminGroups(r.Context(), user(r))
 	reply(a, w, http.StatusOK, gs, err)
 }
 

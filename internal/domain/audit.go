@@ -68,6 +68,12 @@ const (
 	AuditInviteOpened AuditKind = "invite_opened"
 	// AuditAppRefused: a restricted app's sign-in refused to someone in none of its groups; detail: the app.
 	AuditAppRefused AuditKind = "app_refused"
+	// An admin made, changed, gave a new secret to or deleted an app in the admin panel; detail: the app, and what
+	// changed.
+	AuditClientCreated       AuditKind = "client_created"
+	AuditClientUpdated       AuditKind = "client_updated"
+	AuditClientSecretRotated AuditKind = "client_secret_rotated"
+	AuditClientDeleted       AuditKind = "client_deleted"
 )
 
 // AuditKinds is every kind, for the test that each has a label.
@@ -78,7 +84,8 @@ var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPa
 	AuditTOTPEnabled, AuditTOTPDisabled, AuditRecoveryCodeUsed, AuditPasskeyAdded, AuditPasskeyRemoved, AuditMFAFailed,
 	AuditStepUp, AuditPasskeyCloned, AuditSignInPending, AuditPasskeyRenamed, AuditProviderAdded, AuditProviderRemoved,
 	AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused, AuditProviderSignInOff, AuditProviderSignInOn,
-	AuditConsentGranted, AuditConsentRevoked, AuditInviteOpened, AuditAppRefused}
+	AuditConsentGranted, AuditConsentRevoked, AuditInviteOpened, AuditAppRefused,
+	AuditClientCreated, AuditClientUpdated, AuditClientSecretRotated, AuditClientDeleted}
 
 // AuditEvent is one security event. Emails are copied in, so the log outlives the accounts.
 type AuditEvent struct {

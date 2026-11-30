@@ -13,7 +13,7 @@ var (
 	ErrBanned             = domain.Coded(domain.ErrForbidden, "banned", "this account is banned")
 	ErrWrongSetupToken    = domain.Coded(domain.ErrUnauthorized, "wrong_setup_token", "wrong setup token: it is in the server logs")
 	ErrSetupDone          = domain.Coded(domain.ErrInvalid, "setup_done", "setup already completed")
-	ErrNotAdmin           = domain.Coded(domain.ErrForbidden, "admin_only", "only admins can do this")
+	ErrNotAdmin           = domain.ErrNotAdmin
 	ErrInvalidEmail       = domain.Coded(domain.ErrInvalid, "invalid_email", "enter a valid email address")
 	ErrEmailTaken         = domain.Coded(domain.ErrConflict, "email_taken", "an account already uses this email")
 	ErrRegistrationClosed = domain.Coded(domain.ErrForbidden, "registration_closed", "sign-up is by invite only")

@@ -19,6 +19,9 @@ const (
 // client declares (OIDCClient.Groups).
 const GroupAdmin = "admin"
 
+// ErrNotAdmin refuses an admin action to a member.
+var ErrNotAdmin = Coded(ErrForbidden, "admin_only", "only admins can do this")
+
 // Groups are the groups an admin may put people in without any app: the apps' groups come on top
 // (provider.Groups).
 var Groups = []string{GroupAdmin}

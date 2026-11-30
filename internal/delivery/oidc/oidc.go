@@ -299,10 +299,10 @@ func (h *handler) token(w http.ResponseWriter, r *http.Request) {
 		id, secret = r.PostForm.Get("client_id"), r.PostForm.Get("client_secret")
 	}
 	// op checks the code before the secret, so its error doesn't say whether the app proved itself.
-	if h.storage.svc.CheckSecret(id, secret) != nil {
+	if h.storage.svc.CheckSecret(r.Context(), id, secret) != nil {
 		h.tokens.Fail(r)
 	}
-	if _, err := h.storage.svc.Client(id); err == nil { // made-up ids would fill the log with anything
+	if _, err := h.storage.svc.Client(r.Context(), id); err == nil { // made-up ids would fill the log with anything
 		h.storage.svc.TokenRefused(r.Context(), id, e.Error)
 	}
 }

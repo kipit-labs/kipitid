@@ -27,7 +27,7 @@ func (s *Service) NewAuthRequest(ctx context.Context, r domain.AuthRequest, chal
 	if len(r.State) > maxParam || len(r.Nonce) > maxParam || !pkceChallenge.MatchString(r.CodeChallenge) {
 		return domain.AuthRequest{}, ErrRequestTooBig
 	}
-	if _, err := s.Client(r.ClientID); err != nil {
+	if _, err := s.Client(ctx, r.ClientID); err != nil {
 		return domain.AuthRequest{}, err
 	}
 	now := s.now()
@@ -67,17 +67,21 @@ func (s *Service) Complete(ctx context.Context, id, browser string, u domain.Use
 	if u.BannedAt != nil {
 		return domain.AuthRequest{}, ErrUserGone
 	}
-	if c := s.clients[r.ClientID]; !allowed(c, u) {
+	c, err := s.Client(ctx, r.ClientID)
+	if err != nil {
+		return domain.AuthRequest{}, err
+	}
+	if !allowed(c, u) {
 		s.record(ctx, domain.AuditEvent{Kind: domain.AuditAppRefused, Email: u.Email, Detail: c.ID})
 		return domain.AuthRequest{}, ErrRestricted
 	}
 	if !s.Fresh(r, sess) {
 		return domain.AuthRequest{}, ErrSignInAgain
 	}
-	if s.clients[r.ClientID].MFA && !slices.Contains(Methods(sess), "mfa") {
+	if c.MFA && !slices.Contains(Methods(sess), "mfa") {
 		return domain.AuthRequest{}, ErrMFARequired
 	}
-	if err := s.consented(ctx, r, u); err != nil {
+	if err := s.consented(ctx, c, r, u); err != nil {
 		return domain.AuthRequest{}, err
 	}
 	amr := Methods(sess)

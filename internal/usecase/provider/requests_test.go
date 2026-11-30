@@ -32,7 +32,7 @@ func newRequest(t *testing.T, s *Service) domain.AuthRequest {
 func TestCheckSecret(t *testing.T) {
 	s, _, _ := newService(t)
 	for _, sec := range trek.Secrets { // both, during a rotation
-		if err := s.CheckSecret("trek", sec); err != nil {
+		if err := s.CheckSecret(ctx, "trek", sec); err != nil {
 			t.Errorf("secret %q: %v", sec, err)
 		}
 	}
@@ -46,7 +46,7 @@ func TestCheckSecret(t *testing.T) {
 		"another's client": {"fit", secret, ErrUnknownClient},
 		"secrets glued":    {"trek", trek.Secrets[0] + trek.Secrets[1], ErrWrongSecret},
 	} {
-		isErr(t, name, s.CheckSecret(c.id, c.secret), c.want)
+		isErr(t, name, s.CheckSecret(ctx, c.id, c.secret), c.want)
 	}
 }
 
