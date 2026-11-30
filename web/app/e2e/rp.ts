@@ -10,7 +10,9 @@ export const RP_CLIENT = { id: "e2e-trail", secret: "e2e-trail-secret-0123456789
 export const RP_OIDC_CLIENT = { id: "e2e-gallery", secret: "e2e-gallery-secret-0123456789abcdef01234567" };
 /** The same app again as a restricted oidc client: only members of its group "user" may sign in (/login?as=vault). */
 export const RP_RESTRICTED_CLIENT = { id: "e2e-vault", secret: "e2e-vault-secret-0123456789abcdef0123456789ab" };
-const clientOf = (as: string | null) => ({ gallery: RP_OIDC_CLIENT, vault: RP_RESTRICTED_CLIENT })[as ?? ""] ?? RP_CLIENT;
+/** And as an oidc client taking only sign-ins with a second factor (/login?as=locker). */
+export const RP_MFA_CLIENT = { id: "e2e-locker", secret: "e2e-locker-secret-0123456789abcdef0123456789a" };
+const clientOf = (as: string | null) => ({ gallery: RP_OIDC_CLIENT, vault: RP_RESTRICTED_CLIENT, locker: RP_MFA_CLIENT })[as ?? ""] ?? RP_CLIENT;
 const basic = (c: typeof RP_CLIENT) => `Basic ${btoa(`${c.id}:${c.secret}`)}`;
 
 const b64url = (b: Buffer) => b.toString("base64url");

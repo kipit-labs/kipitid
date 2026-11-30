@@ -9,6 +9,7 @@ import { isLanguage, setLanguage } from "@/i18n";
 import { authQuery, signedOutPaths, signInAgain } from "@/lib/auth";
 
 import { AcceptInvite, Login, Register, Setup, VerifyEmail } from "./features/auth/Auth";
+import { AppSecondFactor } from "./features/auth/AppSecondFactor";
 import { Consent, NoAccess } from "./features/auth/Consent";
 import { ForgotPassword, ResetPassword } from "./features/auth/Password";
 import { SecondStep } from "./features/auth/SecondStep";
@@ -53,5 +54,6 @@ export function App() {
   if (pathname === "/sign-out") return <SignOut />;
   if (pathname === "/consent") return <Consent />;
   if (pathname === "/no-access") return <NoAccess />;
+  if (pathname === "/second-factor") return <AppSecondFactor />;
   return <Layout />;
 }

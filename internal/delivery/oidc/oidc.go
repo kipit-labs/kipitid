@@ -39,6 +39,9 @@ const (
 	signInPath = "/?authRequest="
 	// consentScreenPath is the web app's consent screen, which posts to consentPath and comes back to loginPath.
 	consentScreenPath = "/consent?authRequest="
+	// secondFactorPath is the web app's page asking an app's sign-in for a second factor (or one set up first), which
+	// comes back to loginPath.
+	secondFactorPath = "/second-factor?authRequest="
 	// noAccessPath is the web app's page for a restricted app's sign-in refused: the person learns why, the app nothing.
 	noAccessPath = "/no-access?authRequest="
 	// confirmSignOutPath is the web app's page asking whether to sign out, which comes back to endSessionPath.
@@ -172,6 +175,10 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request) {
 		op.AuthRequestError(w, r, authRequest{req}, &zoidc.Error{ErrorType: "consent_required", Description: "the person has not granted this app what it asks"}, h.op)
 	case errors.Is(err, provider.ErrConsentRequired):
 		http.Redirect(w, r, consentScreenPath+url.QueryEscape(id), http.StatusFound)
+	case errors.Is(err, provider.ErrMFARequired) && req.PromptNone:
+		op.AuthRequestError(w, r, authRequest{req}, zoidc.ErrInteractionRequired().WithDescription("this app takes only sign-ins with a second factor"), h.op)
+	case errors.Is(err, provider.ErrMFARequired):
+		http.Redirect(w, r, secondFactorPath+url.QueryEscape(id), http.StatusFound)
 	case errors.Is(err, provider.ErrRestricted) && req.PromptNone: // no page may show
 		op.AuthRequestError(w, r, authRequest{req}, zoidc.ErrAccessDenied().WithDescription("this account may not sign in to this app"), h.op)
 	case errors.Is(err, provider.ErrRestricted):

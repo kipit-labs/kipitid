@@ -4,29 +4,21 @@ import { Button } from "@kipit-labs/kipitidy/button";
 import { CardContent } from "@kipit-labs/kipitidy/card";
 import { Loading } from "@kipit-labs/kipitidy/loading";
 
-import { ApiError } from "@/lib/api";
 import { pendingAuthRequest } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
+import { oidc, screenQuery } from "@/lib/oidc";
 
 import { Shell, Switch } from "./Shell";
 
-type Screen = { app: string; host: string; scopes: string[] };
-
 /** The scopes a consent screen names, in the order it lists them; openid says nothing a person needs to read. */
 const shown = ["profile", "email", "groups", "offline_access"];
-
-async function oidc<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/oidc/${path}`, { ...init, credentials: "same-origin" });
-  if (!res.ok) throw new ApiError(res.status, await res.text());
-  return (await res.json()) as T;
-}
 
 /** Where kipitid sends an app's sign-in the person hasn't allowed yet: the app, where its code goes, what it would
  * know. Allowing or not goes back through kipitid, to the app. */
 export function Consent() {
   const { t } = useTranslation();
   const id = pendingAuthRequest() ?? "";
-  const screen = useQuery({ queryKey: ["consent", id], queryFn: () => oidc<Screen>(`consent?id=${encodeURIComponent(id)}`), retry: false });
+  const screen = useQuery(screenQuery(id));
   const answer = useMutation({
     meta: { error: false },
     mutationFn: (deny: boolean) =>
@@ -77,7 +69,7 @@ export function Consent() {
 export function NoAccess() {
   const { t } = useTranslation();
   const id = pendingAuthRequest() ?? "";
-  const screen = useQuery({ queryKey: ["consent", id], queryFn: () => oidc<Screen>(`consent?id=${encodeURIComponent(id)}`), retry: false });
+  const screen = useQuery(screenQuery(id));
   if (screen.isPending) return <Loading className="min-h-svh items-center" />;
   const app = screen.data?.app;
   return (

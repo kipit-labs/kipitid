@@ -376,7 +376,7 @@ Plan for:
   tell them from ID tokens by `client_id` and the missing `nonce`/`azp`.
 - **`amr` and `acr`** (done). Sessions record how they signed in; `provider.Methods` puts it in `amr`, and `acr` is
   `kipitid:mfa` or `kipitid:password` from it. `acr_values` isn't honoured: an app that needs a second factor checks
-  the claim.
+  the claim, or its client is `mfa` and kipitid asks for one before giving it a code.
 - **The sign-in page resumes an app's request** only from the sign-in form: signing up or accepting an invite
   started from an app ends on kipitid's account page, and the person goes back to the app (already signed in, it
   returns at once).

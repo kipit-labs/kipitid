@@ -13,11 +13,11 @@ func TestClients(t *testing.T) {
 		`"postLogoutRedirectURIs":["https://trek.example.com/"],"poke":"http://trek:8080/api/kipitid/poke"},` +
 		`{"id":"kipitfit","secrets":["` + secret + `"],"redirectURIs":["http://127.0.0.1/cb"],"poke":"http://fit:8080/api/kipitid/poke"},` +
 		`{"id":"grafana","profile":"oidc","name":"Grafana","skipConsent":true,"secrets":["` + secret + `"],"redirectURIs":["https://grafana.example.com/cb"],` +
-		`"groups":["admin","editor"],"restricted":true}]`
+		`"groups":["admin","editor"],"restricted":true,"mfa":true}]`
 	list, err := clients(ok)
 	if err != nil || len(list) != 3 || list[0].ID != "kipitrek" || len(list[0].Secrets) != 2 || list[0].Poke == "" ||
 		list[0].Profile != "kipit" || list[1].Profile != "" || list[2].Profile != "oidc" ||
-		list[2].Name != "Grafana" || !list[2].SkipConsent || strings.Join(list[2].Groups, ",") != "admin,editor" || !list[2].Restricted {
+		list[2].Name != "Grafana" || !list[2].SkipConsent || strings.Join(list[2].Groups, ",") != "admin,editor" || !list[2].Restricted || !list[2].MFA {
 		t.Fatalf("clients = %+v, %v", list, err)
 	}
 	if list, err := clients(""); err != nil || list != nil {

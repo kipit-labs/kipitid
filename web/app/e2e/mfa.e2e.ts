@@ -1,25 +1,7 @@
 import type { Page } from "@playwright/test";
 
-import { adminAPI, auditEntries, expect, heading, navLink, PASSWORD, people, signIn, test } from "./fixtures";
+import { adminAPI, auditEntries, enrollApp, expect, heading, navLink, PASSWORD, people, signIn, test } from "./fixtures";
 import { totp } from "./totp";
-
-/** Turns the authenticator app on from the account page, with a code computed from the key shown; returns the key
- * and the recovery codes. */
-async function enrollApp(page: Page): Promise<{ secret: string; codes: string[] }> {
-  await page.getByRole("button", { name: "Turn on" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Password").fill(PASSWORD);
-  await dialog.getByRole("button", { name: "Continue" }).click();
-  await expect(dialog.getByRole("img", { name: "QR code for the authenticator app" })).toBeVisible();
-  const secret = (await dialog.locator("code").textContent())!.replace(/\s/g, "");
-  await dialog.getByLabel("Code", { exact: true }).fill(totp(secret));
-  await dialog.getByRole("button", { name: "Turn on" }).click();
-  const list = dialog.getByRole("list", { name: "Recovery codes" });
-  await expect(list.getByRole("listitem")).toHaveCount(10);
-  const codes = await list.getByRole("listitem").allTextContents();
-  await dialog.getByRole("button", { name: "I saved them" }).click();
-  return { secret, codes };
-}
 
 const signOut = async (page: Page) => {
   await page.getByRole("button", { name: "Sign out", exact: true }).click();

@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 import { MAIL_APP, SMTP_PORT } from "./e2e/mail";
-import { E2E_PORT as port, RP, RP_CLIENT, RP_OIDC_CLIENT, RP_RESTRICTED_CLIENT } from "./e2e/rp";
+import { E2E_PORT as port, RP, RP_CLIENT, RP_MFA_CLIENT, RP_OIDC_CLIENT, RP_RESTRICTED_CLIENT } from "./e2e/rp";
 
 export const SETUP_TOKEN = "e2e-setup-token";
 
@@ -47,7 +47,9 @@ export default defineConfig({
         { id: RP_OIDC_CLIENT.id, profile: "oidc", name: "Gallery", secrets: [RP_OIDC_CLIENT.secret], redirectURIs: [`${RP}/callback`],
           postLogoutRedirectURIs: [`${RP}/`] },
         { id: RP_RESTRICTED_CLIENT.id, profile: "oidc", name: "Vault", skipConsent: true, restricted: true, groups: ["user"],
-          secrets: [RP_RESTRICTED_CLIENT.secret], redirectURIs: [`${RP}/callback`] }]),
+          secrets: [RP_RESTRICTED_CLIENT.secret], redirectURIs: [`${RP}/callback`] },
+        { id: RP_MFA_CLIENT.id, profile: "oidc", name: "Locker", skipConsent: true, mfa: true, secrets: [RP_MFA_CLIENT.secret],
+          redirectURIs: [`${RP}/callback`] }]),
       KIPITID_SECRET_KEY: "AGE-SECRET-KEY-1DS9GU848SK2K0Q34SV3975MSWNHNQ7CMD9VTN9ADDTDDARF4DE7QTL5D9R",
     },
   }, {

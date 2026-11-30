@@ -304,6 +304,7 @@ KIPITID_CLIENTS='[{"id": "kipitrek", "profile": "kipit", "secrets": ["…"],
 | `skipConsent` | optional, `oidc` only: `true` records the grant at sign-in without the consent screen (logged at start); still listed on the account page and revocable, and the next sign-in records it again |
 | `groups` | optional: the names of the app's groups, up to 20, as `id` is written: `["admin", "editor"]` lets admins put people in `<id>:admin` and `<id>:editor`, which the app sees in the `groups` claim |
 | `restricted` | optional: `true` signs in only admins and members of one of the app's groups; anyone else gets a kipitid page saying they have no access (`/no-access`), and the app nothing (`access_denied` with `prompt=none`), logged as `app_refused` |
+| `mfa` | optional: `true` gives the app codes only from a session that passed kipitid's second factor (`amr` holds `mfa`; a provider's sign-in alone doesn't count), for apps that don't check `acr` or `amr` themselves. A session without one goes to kipitid's second-factor page (`/second-factor`): a passkey or a code, or, for an account without a second factor, setting one up there; then on to the app. `prompt=none` hears `interaction_required` |
 | `poke` | optional, `kipit` only: where kipitid POSTs an empty body after each change of people ([sync](#the-apps-sync-apiv1)); `http` or `https`, on the project network |
 
 A broken list stops kipitid at start. Unknown fields are refused, so a misspelled one doesn't silently drop a setting.
@@ -320,7 +321,7 @@ from the clients: with at least one `kipit` client, `/api/v1` is served and disc
   in the form. No implicit or hybrid flow, no `response_mode` but `query`. The authorization response carries `iss`
   (RFC 9207). Codes work once, for a minute; a code tried with a wrong secret or verifier is spent. `prompt=login` and
   `max_age` are honoured (a signed-in user signs in again, through the second step when the account has one), and `prompt=none` answers `login_required` (or
-  `consent_required`) instead of showing a page; `prompt=consent` shows the consent screen even with a grant. Only `grant_type=authorization_code` is served.
+  `consent_required`, `interaction_required` for an `mfa` app, `access_denied` for a `restricted` one) instead of showing a page; `prompt=consent` shows the consent screen even with a grant. Only `grant_type=authorization_code` is served.
 - **Sign-in:** a signed-out browser goes to kipitid's sign-in page, then back to the app; a signed-in one goes straight
   back. An `oidc` app first goes through the consent screen (`/consent`): it names the app and the host its code goes
   to, and lists what the app would know. Allowed, the grant (person, app, scopes) is kept, so the next sign-ins go

@@ -56,6 +56,7 @@ var (
 	ErrRequestTooBig = fmt.Errorf("%w: state and nonce take up to 512 bytes, code_challenge 43 to 128 base64url characters", domain.ErrInvalid)
 	ErrBusy          = errors.New("too many sign-in requests waiting, try again later")
 	ErrSignInAgain   = errors.New("the app asks for a more recent sign-in")
+	ErrMFARequired   = errors.New("the app takes only sign-ins that passed a second factor")
 )
 
 // Service is kipitid's side of signing people in to apps.
