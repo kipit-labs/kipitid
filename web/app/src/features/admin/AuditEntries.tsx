@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { cn } from "cn";
 
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@kipit-labs/kipitidy/table";
 import type { AuditEvent, AuditKind } from "@/lib/api";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import { currentLanguage } from "@/i18n";

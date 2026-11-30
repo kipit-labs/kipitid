@@ -5,12 +5,12 @@ import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { EmptyState } from "@kipit-labs/kipitidy/empty-state";
+import { PageHeader } from "@kipit-labs/kipitidy/page-header";
 import { Section } from "@kipit-labs/kipitidy/section";
-import { Skeleton } from "@kipit-labs/kipitidy/skeleton";
 import { useIsMobile } from "@kipit-labs/kipitidy/use-mobile";
 
+import { ListState } from "@/features/layout/ListState";
 import { api, type AuditEvent } from "@/lib/api";
-import { errorMessage } from "@/lib/errors";
 
 import { AuditDays, AuditTable, type AddFilter } from "./AuditEntries";
 import { AuditFilterBar, AuditFilterSheet } from "./AuditFilters";
@@ -38,39 +38,34 @@ export function AdminAudit() {
   const Entries = mobile ? AuditDays : AuditTable;
   const filtered = activeFilters(filters) > 0;
   return (
-    <Section title={t("admin.audit")} description={t("admin.auditDescription")}>
-      <Filters filters={filters} set={set} />
-      {audit.isError ? (
-        <p role="alert" className="text-sm text-destructive">
-          {errorMessage(audit.error)}
-        </p>
-      ) : audit.isPending ? (
-        <div className="space-y-3" aria-busy>
-          {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-9 w-full" />
-          ))}
-        </div>
-      ) : events.length === 0 ? (
-        <EmptyState
-          icon={SearchX}
-          title={filtered ? t("audit.nothingMatches") : t("audit.nothingYet")}
-          description={filtered ? t("audit.nothingMatchesHint") : undefined}
-          action={
-            filtered && (
-              <Button variant="outline" onClick={() => set(noFilters)}>
-                {t("audit.clear")}
-              </Button>
-            )
-          }
-        />
-      ) : (
-        <Entries events={events} label={t("admin.audit")} add={add} />
-      )}
-      {audit.hasNextPage && (
-        <Button variant="outline" className="w-full" loading={audit.isFetchingNextPage} onClick={() => audit.fetchNextPage()}>
-          {t("admin.more")}
-        </Button>
-      )}
-    </Section>
+    <div className="space-y-6">
+      <PageHeader title={t("admin.audit")} description={t("admin.auditDescription")} />
+      <Section>
+        <Filters filters={filters} set={set} />
+        {audit.isError || audit.isPending ? (
+          <ListState query={audit} rows={6} />
+        ) : events.length === 0 ? (
+          <EmptyState
+            icon={SearchX}
+            title={filtered ? t("audit.nothingMatches") : t("audit.nothingYet")}
+            description={filtered ? t("audit.nothingMatchesHint") : undefined}
+            action={
+              filtered && (
+                <Button variant="outline" onClick={() => set(noFilters)}>
+                  {t("audit.clear")}
+                </Button>
+              )
+            }
+          />
+        ) : (
+          <Entries events={events} label={t("admin.audit")} add={add} />
+        )}
+        {audit.hasNextPage && (
+          <Button variant="outline" className="w-full" loading={audit.isFetchingNextPage} onClick={() => audit.fetchNextPage()}>
+            {t("admin.more")}
+          </Button>
+        )}
+      </Section>
+    </div>
   );
 }

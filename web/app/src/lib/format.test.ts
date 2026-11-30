@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import i18n from "@/i18n";
 
-import { formatDateTime, formatRelative } from "./format";
+import { formatDate, formatDateTime, formatRelative } from "./format";
 
 describe("formatRelative", () => {
   const now = Date.parse("2026-11-29T12:00:00Z");
@@ -21,6 +21,8 @@ describe("formatRelative", () => {
     void i18n.changeLanguage("fr");
     expect(formatRelative("2026-11-29T11:55:00Z", now)).toBe("il y a 5 minutes");
     expect(formatDateTime("2026-11-29T12:00:00Z")).toMatch(/2026/);
+    expect(formatDate("2026-11-29T12:00:00Z")).toBe("29 nov. 2026");
     void i18n.changeLanguage("en");
+    expect(formatDate("2026-11-29T12:00:00Z")).toBe("Nov 29, 2026");
   });
 });
