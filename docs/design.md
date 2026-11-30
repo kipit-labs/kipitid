@@ -86,7 +86,8 @@ it with go-oidc and `golang.org/x/oauth2`, the rules are in `usecase/auth/extern
 
 Each app is a confidential OIDC client: `client_id`, its profile (`kipit` for a kipit app, `oidc` for any other),
 one or two `client_secret`s (two during a rotation), exact redirect URIs, post-logout redirect URIs, changes-poke URL. Clients come from kipitid's config (env `KIPITID_CLIENTS`,
-JSON), not from a UI: the world template writes them. The README has the fields and the rules they are checked by.
+JSON), which the world template writes, and from the admin pages (`oidc` apps only, kept in `oidc_clients`); the
+config's are read-only there. The README has the fields and the rules they are checked by.
 
 ```json
 [{"id": "kipitrek", "profile": "kipit", "secrets": ["…"], "redirectURIs": ["https://trek.example.com/api/auth/oidc/callback"],

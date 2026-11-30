@@ -1,0 +1,89 @@
+import { type Page } from "@playwright/test";
+
+import { expect, heading, navLink, test, toast } from "./fixtures";
+import { RP, registerClient } from "./rp";
+
+/** The secret the dialog shows once, which it then closes. */
+async function shownSecret(admin: Page, id: string): Promise<string> {
+  const dialog = admin.getByRole("dialog", { name: "Set the app up" });
+  await expect(dialog.getByRole("group", { name: "Client ID" })).toContainText(id);
+  const secret = await dialog.getByRole("group", { name: "Client secret" }).locator("code").textContent();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toHaveCount(0);
+  return secret!;
+}
+
+test("an admin adds an app that signs people in, changes it, gives it a new secret and removes it", async ({ admin, member }) => {
+  const id = `e2e-album-${crypto.randomUUID().slice(0, 8)}`;
+  const name = `Album ${id.slice(-8)}`;
+  const signedIn = member.page.getByText(`Signed in as ${member.account.name} (${member.account.email})`);
+  const signIn = async () => {
+    await member.page.goto(`${RP}/login?as=${id}`);
+    await expect(signedIn).toBeVisible();
+  };
+
+  await navLink(admin, "Apps").click();
+  await expect(heading(admin, "Apps")).toBeVisible();
+  const apps = admin.getByRole("list", { name: "Apps" });
+  // Set in KIPITID_CLIENTS: shown, changed only there.
+  await expect(apps.getByRole("listitem", { name: "Gallery" })).toContainText("KIPITID_CLIENTS");
+  await expect(admin.getByRole("button", { name: "Change Gallery" })).toHaveCount(0);
+
+  await admin.getByRole("button", { name: "Add an app" }).click();
+  const form = admin.getByRole("dialog", { name: "Add an app" });
+  await form.getByLabel("Client ID").fill(id);
+  await form.getByLabel("Name people see").fill(name);
+  await form.getByLabel("Redirect URIs", { exact: true }).fill(`${RP}/callback`);
+  await form.getByLabel("Sign-out redirect URIs").fill(`${RP}/`);
+  await form.getByRole("button", { name: "Add the app" }).click();
+  await registerClient(id, { id, secret: await shownSecret(admin, id) });
+
+  // Any app: asked before the first sign-in.
+  await member.page.goto(`${RP}/login?as=${id}`);
+  await expect(heading(member.page, `Sign in to ${name}?`)).toBeVisible();
+  await member.page.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(signedIn).toBeVisible();
+
+  const renamed = `${name} bis`;
+  await admin.getByRole("button", { name: `Change ${name}` }).click();
+  const edit = admin.getByRole("dialog", { name: `Change ${name}` });
+  await expect(edit.getByLabel("Redirect URIs", { exact: true })).toHaveValue(`${RP}/callback`);
+  await edit.getByLabel("Name people see").fill(renamed);
+  await edit.getByRole("button", { name: "Save" }).click();
+  await toast(admin, "App saved.");
+  const row = apps.getByRole("listitem", { name: renamed });
+  await expect(row).toContainText(id);
+
+  // A new secret: the old one works until it is retired, so the app can switch.
+  await admin.getByRole("button", { name: `New secret for ${renamed}` }).click();
+  await admin.getByRole("alertdialog").getByRole("button", { name: "New secret" }).click();
+  const fresh = await shownSecret(admin, id);
+  await expect(row).toContainText("Two secrets");
+  await signIn();
+  await registerClient(id, { id, secret: fresh });
+  await admin.getByRole("button", { name: `Retire the old secret of ${renamed}` }).click();
+  await admin.getByRole("alertdialog").getByRole("button", { name: "Retire the old secret" }).click();
+  await toast(admin, `Old secret of ${renamed} retired.`);
+  await expect(row).not.toContainText("Two secrets");
+  await signIn();
+
+  await admin.getByRole("button", { name: `Remove ${renamed}` }).click();
+  await admin.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await toast(admin, `${renamed} removed.`);
+  await expect(row).toHaveCount(0);
+});
+
+test("an app's id and redirect URIs are checked", async ({ admin }) => {
+  await admin.goto("/admin/apps");
+  await admin.getByRole("button", { name: "Add an app" }).click();
+  const form = admin.getByRole("dialog", { name: "Add an app" });
+  await form.getByLabel("Client ID").fill("e2e-gallery");
+  await form.getByLabel("Name people see").fill("Twin");
+  await form.getByLabel("Redirect URIs", { exact: true }).fill(`${RP}/callback`);
+  await form.getByRole("button", { name: "Add the app" }).click();
+  await expect(form.getByRole("alert")).toHaveText("An app already has this id.");
+  await form.getByLabel("Client ID").fill(`e2e-twin-${crypto.randomUUID().slice(0, 8)}`);
+  await form.getByLabel("Redirect URIs", { exact: true }).fill("http://photos.example/callback");
+  await form.getByRole("button", { name: "Add the app" }).click();
+  await expect(form.getByRole("alert")).toHaveText("A redirect URI is a full https address (http only on localhost), without # or a user.");
+});

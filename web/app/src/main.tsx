@@ -14,7 +14,7 @@ import { signedOutPaths, stepUpQuery } from "./lib/auth";
 import { ApiError } from "./lib/api";
 import { errorMessage } from "./lib/errors";
 import { Account } from "./features/account/Account";
-import { AdminAudit, AdminInvites, AdminLayout, AdminProviders, AdminUsers } from "./features/admin/Admin";
+import { AdminApps, AdminAudit, AdminInvites, AdminLayout, AdminProviders, AdminUsers } from "./features/admin/Admin";
 
 // A 401 anywhere means the session (or the sign-in waiting for its second step) is gone: re-check auth to show the
 // sign-in. An admin action asking for a fresh second factor turns the admin pages to asking for one.
@@ -57,6 +57,7 @@ const router = createBrowserRouter([
           { index: true, element: <AdminUsers /> },
           { path: "invites", element: <AdminInvites /> },
           { path: "providers", element: <AdminProviders /> },
+          { path: "apps", element: <AdminApps /> },
           { path: "audit", element: <AdminAudit /> },
         ],
       },

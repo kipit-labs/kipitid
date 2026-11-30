@@ -276,8 +276,9 @@ declares.
 ## Apps (OpenID Connect)
 
 kipitid is an OpenID Connect provider for the apps listed in `KIPITID_CLIENTS` and those admins add in the panel
-(`oidc` only): the authorization code flow with PKCE, for confidential clients. It is on once `KIPITID_SECRET_KEY` is
-set. The issuer is `KIPITID_APP_URL`; apps find everything else at
+(`oidc` only, on the admin pages' *Apps*: the client ID, name, redirect URIs, groups and switches; the secret is shown
+once, and *New secret* keeps the old one working until *Retire the old secret*): the authorization code flow with
+PKCE, for confidential clients. It is on once `KIPITID_SECRET_KEY` is set. The issuer is `KIPITID_APP_URL`; apps find everything else at
 `<issuer>/.well-known/openid-configuration`.
 
 ```sh
