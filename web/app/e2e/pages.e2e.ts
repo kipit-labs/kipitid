@@ -1,16 +1,20 @@
-import { auditEntries, expect, heading, inviteLink, navLink, test } from "./fixtures";
+import { auditEntries, expect, heading, inviteLink, navLink, people, test } from "./fixtures";
 import { addProvider } from "./idp";
 
 // Every page opens, with data in it: a component that throws while rendering blanks its page, and fails only a test
 // that opens it (fixtures.ts fails it on the uncaught error).
-test("opens every signed-out page", async ({ guest }) => {
+test("opens every signed-out page", async ({ guest, baseURL }) => {
+  const invite = await inviteLink(baseURL, `e2e-${crypto.randomUUID()}@e2e.test`);
+  // Each path differs from the one before: a change of fragment alone reloads nothing.
   for (const [url, title] of [
+    ["/invite#token=x", "This invite doesn't work"],
     ["/", "Sign in"],
     ["/register", "Create your account"],
     ["/forgot-password", "Forgot your password?"],
     ["/reset-password#token=x", "Choose a new password"],
-    ["/invite#token=x", "You're invited"],
     ["/verify-email#token=x", "Confirm your email"],
+    [invite, "You're invited"],
+    ["/sign-out", "Sign in"],
   ]) {
     await guest.goto(url);
     await expect(heading(guest, title)).toBeVisible();
@@ -21,8 +25,8 @@ test("opens every admin page", async ({ admin, baseURL, isMobile }) => {
   const email = `e2e-${crypto.randomUUID()}@e2e.test`;
   await inviteLink(baseURL, email);
   await admin.goto("/admin");
-  await expect(heading(admin, "Admin")).toBeVisible();
-  await expect(admin.getByRole("list", { name: "People" })).toContainText("admin@e2e.test");
+  await expect(heading(admin, "People")).toBeVisible();
+  await expect(people(admin, isMobile).filter({ hasText: "admin@e2e.test" })).toBeVisible();
   await navLink(admin, "Invites").click();
   await expect(admin.getByRole("list", { name: "Pending invites" })).toContainText(email);
   await admin.getByRole("button", { name: `Revoke the invite of ${email}` }).click();
@@ -39,5 +43,5 @@ test("opens every admin page", async ({ admin, baseURL, isMobile }) => {
 test("a member is sent away from the admin pages", async ({ page, account }) => {
   await page.goto("/admin/audit");
   await expect(heading(page, "Account")).toBeVisible();
-  await expect(page.getByText(account.email)).toBeVisible();
+  await expect(page.getByRole("main").getByText(account.email)).toBeVisible();
 });

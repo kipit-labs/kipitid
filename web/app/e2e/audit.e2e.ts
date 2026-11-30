@@ -22,7 +22,6 @@ test("filters the audit log from the bar and from its rows, in a link that keeps
   }
   await intruder.dispose();
 
-  await navLink(admin, "Admin").click();
   await navLink(admin, "Audit log").click();
   await admin.getByRole("searchbox", { name: "Search" }).fill(email);
   await expect.poll(() => param(admin, "q")).toBe(email);

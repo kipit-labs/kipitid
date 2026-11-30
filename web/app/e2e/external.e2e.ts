@@ -29,7 +29,7 @@ test("a member links a provider from the account page, then signs in with it", a
     await page.getByRole("button", { name: `Continue with ${idp.name}` }).click();
     await atProvider(page, email);
     await expect(heading(page, "Account")).toBeVisible();
-    await expect(page.getByText(account.email)).toBeVisible();
+    await expect(page.getByRole("main").getByText(account.email)).toBeVisible();
   } finally {
     await idp.remove();
   }
@@ -94,7 +94,8 @@ test("an admin adds a provider, shown on the sign-in page, turns its sign-in off
   const name = `IdP ${crypto.randomUUID().slice(0, 6)}`;
   await admin.goto("/admin");
   await navLink(admin, "Providers").click();
-  await expect(admin.getByText("/api/auth/external/callback")).toBeVisible();
+  await admin.getByRole("button", { name: "Add a provider" }).click();
+  await expect(admin.getByRole("dialog").getByText("/api/auth/external/callback")).toBeVisible();
   await admin.getByLabel("Name on the button").fill(name);
   await admin.getByLabel("Issuer URL").fill(issuer());
   await admin.getByLabel("Client ID").fill(IDP_CLIENT.id);

@@ -9,7 +9,7 @@ test("joins by invite, signs out and back in", async ({ page, account }) => {
 
   await signIn(page, account.email, PASSWORD);
   await expect(heading(page, "Account")).toBeVisible();
-  await expect(page.getByText(account.email)).toBeVisible();
+  await expect(page.getByRole("main").getByText(account.email)).toBeVisible();
 });
 
 test("signs up when registration is open", async ({ guest }) => {
@@ -28,18 +28,19 @@ test("signs up when registration is open", async ({ guest }) => {
   await guest.getByRole("button", { name: "Create account" }).click();
   await expect(heading(guest, "Account")).toBeVisible();
   // Not an admin: no admin page.
-  await expect(guest.getByRole("link", { name: "Admin" })).toHaveCount(0);
+  await expect(guest.getByRole("link", { name: "People" })).toHaveCount(0);
 
   const res = await guest.request.delete("/api/me", { data: { password: PASSWORD } });
   expect(res.status()).toBe(204);
 });
 
-test("a used or wrong invite link is refused", async ({ guest }) => {
+test("a wrong invite link says so before any form", async ({ guest }) => {
   await guest.goto("/invite#token=nope");
-  await guest.getByLabel("Name").fill("Di");
-  await guest.getByLabel("Password").fill(PASSWORD);
-  await guest.getByRole("button", { name: "Create account" }).click();
+  await expect(heading(guest, "This invite doesn't work")).toBeVisible();
   await expect(guest.getByRole("alert")).toHaveText("This invite link is invalid, used or expired.");
+  await expect(guest.getByLabel("Password")).toHaveCount(0);
+  await guest.getByRole("link", { name: "Back to sign in" }).click();
+  await expect(heading(guest, "Sign in")).toBeVisible();
 });
 
 test("without email, a forgotten password goes through an admin", async ({ guest }) => {
