@@ -6,7 +6,7 @@ VERSION ?= $(shell cat VERSION)
 
 # Only goes up: raise it when coverage does. COVERAGE_FLOOR is the server's, SOCIAL_COVERAGE_FLOOR the social
 # module's, CLIENT_COVERAGE_FLOOR the client module's.
-COVERAGE_FLOOR := 95.1
+COVERAGE_FLOOR := 95.2
 SOCIAL_COVERAGE_FLOOR := 90.8
 CLIENT_COVERAGE_FLOOR := 98.6
 GOLANGCI_LINT_VERSION := v2.15.0

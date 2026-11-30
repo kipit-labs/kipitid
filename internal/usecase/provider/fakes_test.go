@@ -21,14 +21,15 @@ var errStorage = errors.New("storage down")
 type fakeRepos struct {
 	users    map[string]domain.User
 	requests map[string]domain.AuthRequest
-	keys     []domain.SigningKey // newest first
+	keys     []domain.SigningKey     // newest first
+	grants   map[string]domain.Grant // by user and client
 	audit    []domain.AuditEvent
 	// fail makes the named method fail, to test storage errors.
 	fail map[string]bool
 }
 
 func newFakeRepos() *fakeRepos {
-	return &fakeRepos{users: map[string]domain.User{}, requests: map[string]domain.AuthRequest{}, fail: map[string]bool{}}
+	return &fakeRepos{users: map[string]domain.User{}, requests: map[string]domain.AuthRequest{}, grants: map[string]domain.Grant{}, fail: map[string]bool{}}
 }
 
 func (f *fakeRepos) err(method string) error {
@@ -138,6 +139,47 @@ func (f *fakeRepos) CreateSigningKey(_ context.Context, k domain.SigningKey) err
 
 func (f *fakeRepos) ListSigningKeys(context.Context) ([]domain.SigningKey, error) {
 	return slices.Clone(f.keys), f.err("ListSigningKeys")
+}
+
+func (f *fakeRepos) GetGrant(_ context.Context, userID, clientID string) (domain.Grant, error) {
+	if err := f.err("GetGrant"); err != nil {
+		return domain.Grant{}, err
+	}
+	g, ok := f.grants[userID+" "+clientID]
+	if !ok {
+		return domain.Grant{}, domain.ErrNotFound
+	}
+	return g, nil
+}
+
+func (f *fakeRepos) SaveGrant(_ context.Context, g domain.Grant) error {
+	if err := f.err("SaveGrant"); err != nil {
+		return err
+	}
+	f.grants[g.UserID+" "+g.ClientID] = g
+	return nil
+}
+
+func (f *fakeRepos) ListGrants(_ context.Context, userID string) ([]domain.Grant, error) {
+	var out []domain.Grant
+	for _, g := range f.grants {
+		if g.UserID == userID {
+			out = append(out, g)
+		}
+	}
+	slices.SortFunc(out, func(a, b domain.Grant) int { return b.At.Compare(a.At) })
+	return out, f.err("ListGrants")
+}
+
+func (f *fakeRepos) DeleteGrant(_ context.Context, userID, clientID string) error {
+	if err := f.err("DeleteGrant"); err != nil {
+		return err
+	}
+	if _, ok := f.grants[userID+" "+clientID]; !ok {
+		return domain.ErrNotFound
+	}
+	delete(f.grants, userID+" "+clientID)
+	return nil
 }
 
 func (f *fakeRepos) Record(_ context.Context, e domain.AuditEvent) error {

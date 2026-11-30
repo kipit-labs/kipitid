@@ -9,6 +9,7 @@ import { isLanguage, setLanguage } from "@/i18n";
 import { authQuery, signedOutPaths, signInAgain } from "@/lib/auth";
 
 import { AcceptInvite, Login, Register, Setup } from "./features/auth/Auth";
+import { Consent } from "./features/auth/Consent";
 import { ForgotPassword, ResetPassword } from "./features/auth/Password";
 import { SecondStep } from "./features/auth/SecondStep";
 import { SignOut } from "./features/auth/SignOut";
@@ -49,5 +50,6 @@ export function App() {
   if (signInAgain(search)) return mfa?.length ? <SecondStep methods={mfa} /> : <Login />;
   if (signedOutPaths.includes(pathname)) return <Navigate to="/" replace />;
   if (pathname === "/sign-out") return <SignOut />;
+  if (pathname === "/consent") return <Consent />;
   return <Layout />;
 }

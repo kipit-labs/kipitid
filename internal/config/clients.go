@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/url"
 	"regexp"
+	"unicode/utf8"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/usecase/provider"
@@ -66,6 +67,12 @@ func checkClient(c domain.OIDCClient) error {
 	}
 	if _, ok := provider.Profiles[c.Profile]; !ok && c.Profile != "" {
 		return fmt.Errorf(`profile must be "kipit" or "oidc"`)
+	}
+	if utf8.RuneCountInString(c.Name) > 80 {
+		return fmt.Errorf("name takes up to 80 characters")
+	}
+	if c.SkipConsent && !provider.ProfileOf(c).Consent {
+		return fmt.Errorf("skipConsent is for oidc apps only: kipit apps have no consent screen")
 	}
 	if c.Poke != "" {
 		if u, err := url.Parse(c.Poke); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

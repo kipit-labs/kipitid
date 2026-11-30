@@ -70,6 +70,9 @@ func (s *Service) Complete(ctx context.Context, id, browser string, u domain.Use
 	if !s.Fresh(r, sess) {
 		return domain.AuthRequest{}, ErrSignInAgain
 	}
+	if err := s.consented(ctx, r, u); err != nil {
+		return domain.AuthRequest{}, err
+	}
 	amr := Methods(sess)
 	err = s.repos.CompleteAuthRequest(ctx, id, u.ID, sess.ID, sess.CreatedAt, amr)
 	if errors.Is(err, domain.ErrNotFound) {

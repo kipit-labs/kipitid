@@ -34,8 +34,11 @@ const (
 	userinfoPath   = "/oidc/userinfo"
 	endSessionPath = "/oidc/end_session"
 	keysPath       = "/oidc/keys"
+	consentPath    = "/oidc/consent"
 	// signInPath is the web app's sign-in, which comes back to loginPath once signed in.
 	signInPath = "/?authRequest="
+	// consentScreenPath is the web app's consent screen, which posts to consentPath and comes back to loginPath.
+	consentScreenPath = "/consent?authRequest="
 	// confirmSignOutPath is the web app's page asking whether to sign out, which comes back to endSessionPath.
 	confirmSignOutPath = "/sign-out"
 	// maxBody caps a request's body: a token request's form is well under 1 KB.
@@ -97,6 +100,8 @@ func New(svc *provider.Service, authSvc *auth.Service, opts Options) (http.Handl
 	h.mux.HandleFunc("GET /.well-known/openid-configuration", h.discovery)
 	h.mux.Handle(authorizePath, withIss(http.HandlerFunc(h.authorize), opts.Issuer))
 	h.mux.Handle("GET "+loginPath, withIss(http.HandlerFunc(h.login), opts.Issuer))
+	h.mux.HandleFunc("GET "+consentPath, h.consentScreen)
+	h.mux.HandleFunc("POST "+consentPath, h.consent)
 	h.mux.HandleFunc("POST "+tokenPath, h.token)
 	h.mux.HandleFunc(userinfoPath, h.userinfo)
 	h.mux.HandleFunc(endSessionPath, h.endSession)
@@ -142,7 +147,8 @@ func (h *handler) discovery(w http.ResponseWriter, r *http.Request) {
 // login is where op sends the browser for request id: signed in, the request completes and the browser goes back
 // to the app with its code, in this same response, so only the browser that signed in ever holds the code.
 // Signed out, or signed in too long ago for the app (prompt=login, max_age), it goes to the web app's sign-in, which
-// comes back here; unless the app said prompt=none, which it hears as login_required.
+// comes back here; unless the app said prompt=none, which it hears as login_required. An app not yet granted what it
+// asks goes through the consent screen the same way, or hears consent_required.
 func (h *handler) login(w http.ResponseWriter, r *http.Request) {
 	ctx, id, browser := r.Context(), r.URL.Query().Get("id"), h.browser(r)
 	req, err := h.storage.svc.AuthRequest(ctx, id, browser)
@@ -160,6 +166,10 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case (signedOut || errors.Is(err, provider.ErrSignInAgain)) && req.PromptNone:
 		op.AuthRequestError(w, r, authRequest{req}, zoidc.ErrLoginRequired(), h.op)
+	case errors.Is(err, provider.ErrConsentRequired) && req.PromptNone:
+		op.AuthRequestError(w, r, authRequest{req}, &zoidc.Error{ErrorType: "consent_required", Description: "the person has not granted this app what it asks"}, h.op)
+	case errors.Is(err, provider.ErrConsentRequired):
+		http.Redirect(w, r, consentScreenPath+url.QueryEscape(id), http.StatusFound)
 	case signedOut:
 		http.Redirect(w, r, signInPath+url.QueryEscape(id), http.StatusFound)
 	case errors.Is(err, provider.ErrSignInAgain): // the web app shows its sign-in to the signed in too
@@ -169,6 +179,67 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request) {
 	default:
 		op.AuthResponse(authRequest{done}, h.op, w, r)
 	}
+}
+
+// consentScreen is what the web app's consent screen shows of request id, in JSON, to the signed-in browser that
+// made it.
+func (h *handler) consentScreen(w http.ResponseWriter, r *http.Request) {
+	if _, _, err := h.storage.auth.Authenticate(r.Context(), h.opts.SessionToken(r)); err != nil {
+		h.signedOut(w, err)
+		return
+	}
+	screen, err := h.storage.svc.ConsentScreen(r.Context(), r.URL.Query().Get("id"), h.browser(r))
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(screen)
+}
+
+// consent is the consent screen's answer for request id, from kipitid's own page only (as the sign-out's
+// confirmation): allowed, the grant is recorded and the browser goes back to loginPath for its code; denied
+// (deny=1), to the app with access_denied. Where to go comes back in JSON.
+func (h *handler) consent(w http.ResponseWriter, r *http.Request) {
+	if origin, err := url.Parse(r.Header.Get("Origin")); err != nil || origin.Host != r.Host {
+		http.Error(w, "answer from kipitid's own page", http.StatusForbidden)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "unreadable form", http.StatusBadRequest)
+		return
+	}
+	ctx, id, browser := r.Context(), r.PostForm.Get("id"), h.browser(r)
+	u, _, err := h.storage.auth.Authenticate(ctx, h.opts.SessionToken(r))
+	if err != nil {
+		h.signedOut(w, err)
+		return
+	}
+	if r.PostForm.Get("deny") == "1" {
+		req, err := h.storage.svc.AuthRequest(ctx, id, browser)
+		if err != nil {
+			h.fail(w, err)
+			return
+		}
+		_ = h.storage.svc.DeleteAuthRequest(ctx, id) // its expiry would delete it too
+		op.AuthRequestError(&issWriter{ResponseWriter: &jsonRedirect{ResponseWriter: w}, issuer: h.opts.Issuer},
+			r.WithContext(op.ContextWithIssuer(ctx, h.opts.Issuer)), authRequest{req}, zoidc.ErrAccessDenied(), h.op)
+		return
+	}
+	if err := h.storage.svc.Consent(ctx, id, browser, u); err != nil {
+		h.fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{"redirect": loginPath + "?id=" + url.QueryEscape(id)})
+}
+
+func (h *handler) signedOut(w http.ResponseWriter, err error) {
+	if errors.Is(err, auth.ErrSignedOut) {
+		http.Error(w, "signed out", http.StatusUnauthorized)
+		return
+	}
+	h.fail(w, err)
 }
 
 func (h *handler) fail(w http.ResponseWriter, err error) {

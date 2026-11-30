@@ -11,10 +11,11 @@ func TestClients(t *testing.T) {
 	ok := `[{"id":"kipitrek","profile":"kipit","secrets":["` + secret + `","` + secret + `x"],"redirectURIs":["https://trek.example.com/cb","http://localhost:5173/cb"],` +
 		`"postLogoutRedirectURIs":["https://trek.example.com/"],"poke":"http://trek:8080/api/kipitid/poke"},` +
 		`{"id":"kipitfit","secrets":["` + secret + `"],"redirectURIs":["http://127.0.0.1/cb"],"poke":"http://fit:8080/api/kipitid/poke"},` +
-		`{"id":"grafana","profile":"oidc","secrets":["` + secret + `"],"redirectURIs":["https://grafana.example.com/cb"]}]`
+		`{"id":"grafana","profile":"oidc","name":"Grafana","skipConsent":true,"secrets":["` + secret + `"],"redirectURIs":["https://grafana.example.com/cb"]}]`
 	list, err := clients(ok)
 	if err != nil || len(list) != 3 || list[0].ID != "kipitrek" || len(list[0].Secrets) != 2 || list[0].Poke == "" ||
-		list[0].Profile != "kipit" || list[1].Profile != "" || list[2].Profile != "oidc" {
+		list[0].Profile != "kipit" || list[1].Profile != "" || list[2].Profile != "oidc" ||
+		list[2].Name != "Grafana" || !list[2].SkipConsent {
 		t.Fatalf("clients = %+v, %v", list, err)
 	}
 	if list, err := clients(""); err != nil || list != nil {
@@ -25,24 +26,26 @@ func TestClients(t *testing.T) {
 	}
 	s, r := `"`+secret+`"`, `"https://a.example.com/cb"`
 	for name, raw := range map[string]string{
-		"not JSON":              "kipitrek",
-		"an unknown field":      `[{"id":"a","secret":"` + secret + `","redirectURIs":["https://a.example.com/cb"]}]`,
-		"no id":                 client("", s, r, ""),
-		"an id with a colon":    client("trek:admin", s, r, ""),
-		"no secret":             client("a", "", r, ""),
-		"three secrets":         client("a", s+","+s+","+s, r, ""),
-		"a short secret":        client("a", `"short"`, r, ""),
-		"no redirect":           client("a", s, "", ""),
-		"an http redirect":      client("a", s, `"http://a.example.com/cb"`, ""),
-		"a relative redirect":   client("a", s, `"/cb"`, ""),
-		"a fragment":            client("a", s, `"https://a.example.com/cb#x"`, ""),
-		"a custom scheme":       client("a", s, `"trek://cb"`, ""),
-		"an http logout":        client("a", s, r, `"http://a.example.com/"`),
-		"a bad poke":            `[{"id":"a","secrets":[` + s + `],"redirectURIs":[` + r + `],"poke":"trek"}]`,
-		"an unknown profile":    `[{"id":"a","profile":"admin","secrets":[` + s + `],"redirectURIs":[` + r + `]}]`,
-		"an oidc client's poke": `[{"id":"a","profile":"oidc","secrets":[` + s + `],"redirectURIs":[` + r + `],"poke":"http://a:8080/poke"}]`,
-		"the same id twice":     strings.TrimSuffix(client("a", s, r, ""), "]") + "," + strings.TrimPrefix(client("a", s, r, ""), "["),
-		"a user in the address": client("a", s, `"https://me@a.example.com/cb"`, ""),
+		"not JSON":                        "kipitrek",
+		"an unknown field":                `[{"id":"a","secret":"` + secret + `","redirectURIs":["https://a.example.com/cb"]}]`,
+		"no id":                           client("", s, r, ""),
+		"an id with a colon":              client("trek:admin", s, r, ""),
+		"no secret":                       client("a", "", r, ""),
+		"three secrets":                   client("a", s+","+s+","+s, r, ""),
+		"a short secret":                  client("a", `"short"`, r, ""),
+		"no redirect":                     client("a", s, "", ""),
+		"an http redirect":                client("a", s, `"http://a.example.com/cb"`, ""),
+		"a relative redirect":             client("a", s, `"/cb"`, ""),
+		"a fragment":                      client("a", s, `"https://a.example.com/cb#x"`, ""),
+		"a custom scheme":                 client("a", s, `"trek://cb"`, ""),
+		"an http logout":                  client("a", s, r, `"http://a.example.com/"`),
+		"a bad poke":                      `[{"id":"a","secrets":[` + s + `],"redirectURIs":[` + r + `],"poke":"trek"}]`,
+		"an unknown profile":              `[{"id":"a","profile":"admin","secrets":[` + s + `],"redirectURIs":[` + r + `]}]`,
+		"an oidc client's poke":           `[{"id":"a","profile":"oidc","secrets":[` + s + `],"redirectURIs":[` + r + `],"poke":"http://a:8080/poke"}]`,
+		"a kipit client skipping consent": `[{"id":"a","skipConsent":true,"secrets":[` + s + `],"redirectURIs":[` + r + `]}]`,
+		"a long name":                     `[{"id":"a","profile":"oidc","name":"` + strings.Repeat("n", 81) + `","secrets":[` + s + `],"redirectURIs":[` + r + `]}]`,
+		"the same id twice":               strings.TrimSuffix(client("a", s, r, ""), "]") + "," + strings.TrimPrefix(client("a", s, r, ""), "["),
+		"a user in the address":           client("a", s, `"https://me@a.example.com/cb"`, ""),
 	} {
 		if _, err := clients(raw); err == nil {
 			t.Errorf("%s: accepted", name)

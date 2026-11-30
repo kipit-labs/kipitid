@@ -32,14 +32,14 @@ func TestAuthRequests(t *testing.T) {
 	is(t, "unknown", err, domain.ErrNotFound)
 	hour := time.Hour
 	fresh := authRequest("r2", at)
-	fresh.PromptNone, fresh.MaxAge = true, &hour
+	fresh.PromptNone, fresh.PromptConsent, fresh.MaxAge = true, true, &hour
 	if err := s.CreateAuthRequest(ctx, fresh); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.GetAuthRequest(ctx, "r2"); err != nil || !got.PromptNone || got.MaxAge == nil || *got.MaxAge != hour {
+	if got, err := s.GetAuthRequest(ctx, "r2"); err != nil || !got.PromptNone || !got.PromptConsent || got.MaxAge == nil || *got.MaxAge != hour {
 		t.Errorf("prompt and max_age = %+v, %v", got, err)
 	}
-	if got.PromptNone || got.MaxAge != nil {
+	if got.PromptNone || got.PromptConsent || got.MaxAge != nil {
 		t.Errorf("no prompt nor max_age = %+v", got)
 	}
 

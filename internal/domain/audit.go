@@ -60,6 +60,10 @@ const (
 	AuditExternalLinked    AuditKind = "external_linked"
 	AuditExternalUnlinked  AuditKind = "external_unlinked"
 	AuditExternalRefused   AuditKind = "external_refused"
+	// A person let an app know what it asked (detail "<client>: <scopes>", ", skipped" when the app skips consent),
+	// or took it back from their account page (detail: the client).
+	AuditConsentGranted AuditKind = "consent_granted"
+	AuditConsentRevoked AuditKind = "consent_revoked"
 )
 
 // AuditKinds is every kind, for the test that each has a label.
@@ -69,7 +73,8 @@ var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPa
 	AuditSessionRevoked, AuditOtherSessionsRevoked, AuditTokenRefused, AuditAppSignedOut, AuditKeyRotated,
 	AuditTOTPEnabled, AuditTOTPDisabled, AuditRecoveryCodeUsed, AuditPasskeyAdded, AuditPasskeyRemoved, AuditMFAFailed,
 	AuditStepUp, AuditPasskeyCloned, AuditSignInPending, AuditPasskeyRenamed, AuditProviderAdded, AuditProviderRemoved,
-	AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused, AuditProviderSignInOff, AuditProviderSignInOn}
+	AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused, AuditProviderSignInOff, AuditProviderSignInOn,
+	AuditConsentGranted, AuditConsentRevoked}
 
 // AuditEvent is one security event. Emails are copied in, so the log outlives the accounts.
 type AuditEvent struct {

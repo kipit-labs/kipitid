@@ -364,7 +364,8 @@ updated with it.
 3. **Consent.** `grants` (user, client, scopes, time); the web app's consent page before an `oidc` client's code;
    `prompt=consent` honoured, `prompt=none` without a grant answers `consent_required`; "Apps" on the account page
    lists grants and revokes them; `consent_granted` / `consent_revoked` audited. `name` and `skipConsent` in the
-   client JSON.
+   client JSON. Done: `oidc_grants`; the check is in `provider.Complete`, the screen posts to `/oidc/consent` as
+   the sign-out's confirmation does.
 4. **Verified emails.** `users.email_verified_at`, set when an invite sent by email is accepted, when a sign-up's
    verification link is opened, or when a provider's `create` makes an account from a verified email; an invite
    link copied by hand verifies nothing. `email_verified` tells the truth from then on.
