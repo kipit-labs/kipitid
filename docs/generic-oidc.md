@@ -428,7 +428,11 @@ updated with it.
     `PUT /api/admin/branding`, `branding` in `/api/auth/state`; the emails say the name (`email.render`); the app
     sets the name in its strings (`{{brand}}`), the tab title and the wordmark, the accents on kipitidy's `--primary`
     and `--ring` (`lib/branding.ts`); Admin › Branding. The accent is one per theme (see [Branding](#branding)).
-14. **Branding: logo.** Upload, decode, re-encode, limits, `/api/branding/logo`; the sign-in pages show it.
+14. **Branding: logo.** Upload, decode, re-encode, limits, `/api/branding/logo`; the sign-in pages show it. Done:
+    migration 00020 (`branding.logo`, `logo_hash`); `auth.SetLogo` checks the size from the header before decoding,
+    shrinks (`shrink`, an average of the pixels each one covers) and encodes a PNG, all standard library;
+    `PUT`/`DELETE /api/admin/branding/logo`, `GET /api/branding/logo` (public, immutable at its hash); the wordmark on
+    every page shows it, and Admin › Branding uploads it.
 15. **Recipes.** `docs/apps.md`: Immich, Jellyfin, Gitea, Grafana, each with the client JSON, the app's settings, and
     how its admin maps to groups. After usernames.
 16. **Conformance.** A workflow (schedule and manual, not every PR) runs the OpenID Foundation suite in Docker against

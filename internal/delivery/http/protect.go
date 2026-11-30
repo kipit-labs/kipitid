@@ -24,6 +24,7 @@ const (
 var publicRoutes = map[string]bool{
 	"GET /api/health":                    true,
 	"GET /api/auth/state":                true,
+	"GET /api/branding/logo":             true, // the sign-in pages show it
 	"POST /api/auth/setup":               true,
 	"POST /api/auth/login":               true,
 	"POST /api/auth/register":            true,

@@ -20,6 +20,7 @@ type brandingRow struct {
 	Name       string
 	Accent     string
 	AccentDark string
+	LogoHash   string
 	UpdatedAt  time.Time
 }
 
@@ -29,7 +30,7 @@ func (s *Store) GetBranding(ctx context.Context) (domain.Branding, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Branding{}, nil
 	}
-	return domain.Branding{Name: r.Name, Accent: r.Accent, AccentDark: r.AccentDark}, mapErr(err)
+	return domain.Branding{Name: r.Name, Accent: r.Accent, AccentDark: r.AccentDark, Logo: r.LogoHash}, mapErr(err)
 }
 
 func (s *Store) SetBranding(ctx context.Context, b domain.Branding) error {
@@ -37,4 +38,19 @@ func (s *Store) SetBranding(ctx context.Context, b domain.Branding) error {
 	_, err := s.db.NewInsert().Model(&row).On("CONFLICT (id) DO UPDATE").
 		Set("name = EXCLUDED.name, accent = EXCLUDED.accent, accent_dark = EXCLUDED.accent_dark, updated_at = EXCLUDED.updated_at").Exec(ctx)
 	return mapErr(err)
+}
+
+func (s *Store) SetLogo(ctx context.Context, png []byte, hash string) error {
+	if png == nil {
+		png = []byte{}
+	}
+	_, err := s.db.NewRaw(`INSERT INTO branding (id, name, accent, accent_dark, logo, logo_hash, updated_at) VALUES ('branding', '', '', '', ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET logo = excluded.logo, logo_hash = excluded.logo_hash, updated_at = excluded.updated_at`, png, hash, now()).Exec(ctx)
+	return mapErr(err)
+}
+
+func (s *Store) GetLogo(ctx context.Context) ([]byte, error) {
+	var png []byte
+	err := s.db.NewSelect().Table("branding").Column("logo").Where("id = 'branding' AND logo_hash != ''").Scan(ctx, &png)
+	return png, mapErr(err)
 }
