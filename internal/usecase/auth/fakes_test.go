@@ -30,6 +30,7 @@ type fakeRepos struct {
 	filter domain.AuditFilter
 	mfa    fakeMFA
 	ext    fakeExternal
+	brand  domain.Branding
 	n      int
 	// fail makes the named method fail, to test storage errors.
 	fail map[string]bool

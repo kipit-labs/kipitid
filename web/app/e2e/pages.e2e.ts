@@ -43,6 +43,9 @@ test("opens every admin page", async ({ admin, baseURL, isMobile }) => {
   await idp.remove();
   await navLink(admin, "Apps").click();
   await expect(admin.getByRole("list", { name: "Apps" })).toContainText("Gallery");
+  await navLink(admin, "Branding").click();
+  await expect(heading(admin, "Branding")).toBeVisible();
+  await expect(admin.getByLabel("Accent, dark theme")).toBeVisible();
   await navLink(admin, "Audit log").click();
   await expect(auditEntries(admin, isMobile).filter({ hasText: email }).filter({ hasText: "Invite revoked" })).toBeVisible();
 });

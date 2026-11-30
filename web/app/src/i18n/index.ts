@@ -40,7 +40,8 @@ void i18n.use(initReactI18next).init({
   supportedLngs: languages,
   // The catalogs are bundled, so the first render is already translated.
   initAsync: false,
-  interpolation: { escapeValue: false },
+  // brand: the instance's name (lib/branding.ts).
+  interpolation: { escapeValue: false, defaultVariables: { brand: "kipitid" } },
 });
 
 // Unit tests import this without a DOM.

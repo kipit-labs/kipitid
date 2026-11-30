@@ -28,6 +28,7 @@ type Repos interface {
 	domain.AuditRepository
 	domain.MFARepository
 	domain.ExternalRepository
+	domain.BrandingRepository
 	// GetAuthRequest reads an app's sign-in request, for how recent a sign-in it wants (provider owns the rest).
 	GetAuthRequest(ctx context.Context, id string) (domain.AuthRequest, error)
 }
@@ -153,8 +154,10 @@ type AuthState struct {
 	Passkeys     bool `json:"passkeys"`
 	PasswordsOff bool `json:"passwordsOff,omitempty"`
 	// World is whether kipit apps share this kipitid: the account page shows unit and visibility only then.
-	World bool         `json:"world"`
-	User  *domain.User `json:"user,omitempty"`
+	World bool `json:"world"`
+	// Branding is the instance's name and accents, kipitid's own where empty.
+	Branding domain.Branding `json:"branding"`
+	User     *domain.User    `json:"user,omitempty"`
 	// MFA lists how the sign-in waiting for its second step can finish ("totp", "passkey"), when one is.
 	MFA []string `json:"mfa,omitempty"`
 	// Providers are the external providers to sign in with.
@@ -189,7 +192,7 @@ func (s *Service) AuthState(ctx context.Context, sessionToken string) (AuthState
 		return AuthState{}, err
 	}
 	st := AuthState{SetupRequired: n == 0, RegistrationOpen: s.opts.Registration && n > 0, EmailEnabled: s.EmailEnabled(),
-		Passkeys: s.opts.Passkeys != nil, PasswordsOff: s.opts.PasswordsOff, World: s.opts.World}
+		Passkeys: s.opts.Passkeys != nil, PasswordsOff: s.opts.PasswordsOff, World: s.opts.World, Branding: s.Branding(ctx)}
 	if n == 0 {
 		return st, nil
 	}

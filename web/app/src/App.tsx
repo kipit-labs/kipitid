@@ -12,15 +12,18 @@ import { AcceptInvite, Login, Register, Setup, VerifyEmail } from "./features/au
 import { AppSecondFactor } from "./features/auth/AppSecondFactor";
 import { Consent, NoAccess } from "./features/auth/Consent";
 import { NewRecoveryCodes } from "./features/auth/NewRecoveryCodes";
+import { Brand } from "./features/layout/Brand";
 import { ForgotPassword, ResetPassword } from "./features/auth/Password";
 import { SecondStep } from "./features/auth/SecondStep";
 import { SignOut } from "./features/auth/SignOut";
 import { Layout } from "./features/layout/Layout";
 
-/** Shows the sign-in screen the auth state calls for, else the app; the recovery codes a sign-in brought over it. */
+/** Shows the sign-in screen the auth state calls for, else the app, in the instance's branding; the recovery codes a
+ * sign-in brought over it. */
 export function App() {
   return (
     <>
+      <Brand />
       <Screen />
       <NewRecoveryCodes />
     </>

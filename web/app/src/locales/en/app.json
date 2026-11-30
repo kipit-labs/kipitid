@@ -165,7 +165,7 @@
   },
   "apps": {
     "title": "Apps you allowed",
-    "description": "Apps that sign you in with kipitid. Remove one and it asks again next time.",
+    "description": "Apps that sign you in with {{brand}}. Remove one and it asks again next time.",
     "since": "Allowed {{date}}",
     "skipsConsent": "allowed without asking at each sign-in",
     "revoke": "Remove",

@@ -12,6 +12,7 @@ import { EnrollMFA } from "./EnrollMFA";
 export { AdminApps } from "./Apps";
 export { AdminAudit } from "./Audit";
 export { AdminInvites } from "./Invites";
+export { AdminBranding } from "./Branding";
 export { AdminProviders } from "./Providers";
 export { AdminUsers } from "./Users";
 

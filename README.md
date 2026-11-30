@@ -170,6 +170,19 @@ holds; it comes signed in with a second factor passed (`amr` `hwk`/`swk` and `mf
 once. A password there answers `403 passwords_off`; a refused passkey `passkey_refused`, leaving an emailed link to try
 again. Passkeys work this way with passwords on too.
 
+### Branding
+
+Admin › Branding names the server and picks its accents; each field left empty is kipitid's own. Every page has them
+(from `/api/auth/state`, signed in or not), and so do the emails.
+
+- **Name:** up to 40 characters, on one line. It replaces `kipitid` on every page, in the tab title and in the
+  emails' subject and body (the sender's display name stays `KIPITID_SMTP_FROM`'s).
+- **Accents:** a `#rrggbb` colour for the light theme and one for the dark, for buttons, links and focus rings. Each
+  must reach WCAG AA (4.5:1) in its theme: the light one against white (the page, and the buttons' text), the dark one
+  against `#171717` (the cards; the page and the buttons' text are darker). One colour can't do both themes. A colour
+  goes into the page as a checked value, never as CSS.
+- Every change is audited (`branding_changed`).
+
 ### Sign-in providers
 
 People can sign in to kipitid through an OpenID Connect provider (Google, Authentik, Pocket ID…), kipitid being its
@@ -239,7 +252,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | Route | Who | Answer |
 |---|---|---|
 | `GET /api/health` | anyone | 204 |
-| `GET /api/auth/state` | anyone | `{setupRequired, registrationOpen, emailEnabled, passkeys, passwordsOff?, world, mfa?, providers?, user?}`: `passkeys` when they work here; `passwordsOff` on a passkey-only server; `world` when a `kipit` client is configured (the account page shows unit and visibility only then); `mfa`, the methods a sign-in from this browser waits for; `providers`, `[{id, name}]` to sign in with |
+| `GET /api/auth/state` | anyone | `{setupRequired, registrationOpen, emailEnabled, passkeys, passwordsOff?, world, branding, mfa?, providers?, user?}`: `branding`, the instance's [branding](#branding); `passkeys` when they work here; `passwordsOff` on a passkey-only server; `world` when a `kipit` client is configured (the account page shows unit and visibility only then); `mfa`, the methods a sign-in from this browser waits for; `providers`, `[{id, name}]` to sign in with |
 | `POST /api/auth/setup` | anyone, once | `{setupToken, email, name, username, password}` → the admin, signed in. Or, instead of `password`, a [new account's passkey](#new-accounts-passkey), and the user comes with `recoveryCodes` (shown once) |
 | `POST /api/auth/new-account/options` | anyone | `{label, name}` → `{ceremony, options}`: a ceremony making a passkey for the account the next request makes (setup, sign-up, its emailed link, an invite); `label` is how the device lists it (the email; the name, else `kipitid`, when empty) |
 | `POST /api/auth/login` | anyone | `{email, password}` → the user, signed in, or `202 {mfa}`: the [second step](#second-factors); locks under [sign-in protection](#sign-in-protection) |
@@ -287,6 +300,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/admin/users/{id}/recovery-link` | admin | `{}` → 204: a recovery link, valid 24 h, emailed to the user alone (admins too, not banned users); without email `400 recovery_needs_email` |
 | `POST /api/admin/users/{id}/password-link` | admin | `{}` → `{link?, emailSent}`: a link valid 24 h, emailed to the user when email is on (and then not returned); not for admins or banned users |
 | `PUT` / `DELETE /api/admin/users/{id}/ban` | admin | `{reason}` → 204: bans and signs out everywhere / lifts it |
+| `PUT /api/admin/branding` | admin | `{name, accent, accentDark}` → the [branding](#branding) saved; `invalid_brand_name`, `invalid_accent`, `accent_unreadable` |
 | `GET /api/admin/groups` | admin | the groups an admin may put people in: `admin`, then each app's `<client>:<name>` for the names its client declares (`groups`) |
 | `GET` / `POST /api/admin/clients` | admin | the apps, `[{id, name, profile, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, public, env, secrets, createdAt?}]`, those of `KIPITID_CLIENTS` first (`env`, read-only) / `{id, name, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, public}` → 201 `{client, secret}`: an `oidc` app, its secret shown this once (kipitid keeps its SHA-256); `public` is set here for good, and such an app has no secret (`""`, and `public_client` from `…/secret`). The same rules as `KIPITID_CLIENTS`; `client_taken` for an id in use, `oidc_off` without `KIPITID_SECRET_KEY` |
 | `PUT` / `DELETE /api/admin/clients/{id}` | admin | an app of the panel: `{name, redirectURIs, …}` (all but the id) → the app / 204, deleted with its grants and sign-ins in progress; `env_client` for one of `KIPITID_CLIENTS` |

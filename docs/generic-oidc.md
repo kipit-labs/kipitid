@@ -289,8 +289,10 @@ kipitid that is never branded says `kipitid` with its rose.
   decodes it with the standard library and re-encodes it as a PNG of at most 512×512, which drops metadata and any
   file that only pretends to be an image. It is served from kipitid's origin at `/api/branding/logo`, `image/png`,
   `nosniff`, cacheable by its hash.
-- **Accent:** a `#rrggbb` colour, refused unless text on it and it on the page background both reach WCAG AA
-  (4.5:1) in light and dark themes. It goes in as kipitidy's accent token: a checked value, never CSS.
+- **Accent:** a `#rrggbb` colour per theme, light and dark, each refused unless text on it and it on its page reach
+  WCAG AA (4.5:1). One colour can't reach it against both white and the dark page (it would need a relative luminance
+  under 0.18 and over 0.19), so the dark theme has its own, as kipitid's rose has. It goes in as kipitidy's accent
+  token: a checked value, never CSS.
 - **Sign-in pages** (sign-in, second step, sign-up, invite, *Lost your passkey?*, consent, sign-out) show the logo
   and name above the form and the accent on buttons and links. They come from `/api/auth/state`, a public route, so
   nothing waits for a session. The consent screen shows the instance's branding and the app's `name` and redirect
@@ -422,6 +424,10 @@ updated with it.
     UI's forms make the passkey, and a sign-in's recovery codes show at the root (`NewRecoveryCodes`). Playwright runs a
     third, passkey-only server whose admin `global-setup.ts` makes in Chromium.
 13. **Branding: name and accent.** The `branding` row, the admin page, `/api/auth/state`, the contrast check, emails.
+    Done: migration 00019 (`branding`, one row), `auth.SetBranding` (admins; the name and contrast checks; audited),
+    `PUT /api/admin/branding`, `branding` in `/api/auth/state`; the emails say the name (`email.render`); the app
+    sets the name in its strings (`{{brand}}`), the tab title and the wordmark, the accents on kipitidy's `--primary`
+    and `--ring` (`lib/branding.ts`); Admin › Branding. The accent is one per theme (see [Branding](#branding)).
 14. **Branding: logo.** Upload, decode, re-encode, limits, `/api/branding/logo`; the sign-in pages show it.
 15. **Recipes.** `docs/apps.md`: Immich, Jellyfin, Gitea, Grafana, each with the client JSON, the app's settings, and
     how its admin maps to groups. After usernames.

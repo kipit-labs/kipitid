@@ -129,7 +129,7 @@ func (s *Service) mail(ctx context.Context, to string, e email, link string) boo
 	if s.mailer == nil {
 		return false
 	}
-	subject, body := e.render(link)
+	subject, body := e.render(s.brandName(ctx), link)
 	if err := s.mailer.Send(ctx, to, subject, body); err != nil {
 		s.log.Error("send email", "subject", subject, "err", err)
 		return false
