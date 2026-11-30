@@ -81,6 +81,7 @@
     "external_not_yours": "That account at the provider isn't the one linked to yours.",
     "provider_sign_in_off": "Sign-in through this provider is turned off.",
     "invalid_filter": "One of these filters can't be used: check what you typed.",
+    "app_restricted": "This account may not sign in to this app: ask an admin to add you to one of its groups.",
     "invalid_signup": "This link is invalid, used or expired: sign up again."
   }
 }

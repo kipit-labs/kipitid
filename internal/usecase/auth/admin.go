@@ -82,7 +82,8 @@ func (s *Service) SetGroup(ctx context.Context, me domain.User, id, group string
 	if !me.IsAdmin() {
 		return ErrNotAdmin
 	}
-	if !slices.Contains(domain.Groups, group) {
+	// An app's group it no longer declares can still be taken away.
+	if !slices.Contains(s.Groups(), group) && (member || !strings.Contains(group, ":")) {
 		return ErrUnknownGroup
 	}
 	u, err := s.other(ctx, me, id)
@@ -103,6 +104,22 @@ func (s *Service) SetGroup(ctx context.Context, me domain.User, id, group string
 	}
 	s.record(ctx, domain.AuditEvent{Kind: kind, Email: u.Email, Actor: me.Email, Detail: group})
 	return nil
+}
+
+// Groups are the groups an admin may put people in.
+func (s *Service) Groups() []string {
+	if s.opts.Groups == nil {
+		return domain.Groups
+	}
+	return s.opts.Groups
+}
+
+// AdminGroups is Groups, for an admin.
+func (s *Service) AdminGroups(me domain.User) ([]string, error) {
+	if !me.IsAdmin() {
+		return nil, ErrNotAdmin
+	}
+	return s.Groups(), nil
 }
 
 // other loads user id for an admin action on someone else.

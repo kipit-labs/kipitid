@@ -149,7 +149,7 @@ export const auditCategories = {
   admin: ["setup", "banned", "unbanned", "group_added", "group_removed", "password_link"],
   invite: ["invite_created", "invite_opened", "invite_deleted", "invite_accepted"],
   provider: ["provider_added", "provider_removed", "provider_sign_in_off", "provider_sign_in_on"],
-  app: ["app_signed_out", "key_rotated", "consent_granted", "consent_revoked"],
+  app: ["app_signed_out", "key_rotated", "consent_granted", "consent_revoked", "app_refused"],
 } as const;
 
 export type AuditCategory = keyof typeof auditCategories;
@@ -218,6 +218,8 @@ export const api = {
   passwordLink: (id: string) => send<Link>("POST", `/admin/users/${encodeURIComponent(id)}/password-link`, {}),
   ban: (id: string, reason: string) => send<void>("PUT", `/admin/users/${encodeURIComponent(id)}/ban`, { reason }),
   unban: (id: string) => send<void>("DELETE", `/admin/users/${encodeURIComponent(id)}/ban`),
+  /** admin, then the apps' declared `<client>:<name>` groups. */
+  groups: () => send<string[]>("GET", "/admin/groups"),
   setGroup: (id: string, group: string, member: boolean) =>
     send<void>(member ? "PUT" : "DELETE", `/admin/users/${encodeURIComponent(id)}/groups/${encodeURIComponent(group)}`),
   invites: () => request<Invite[]>("/admin/invites"),

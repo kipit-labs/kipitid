@@ -42,7 +42,8 @@ nothing else:
   Rules about the last admin are conditions of the write itself (SQL), never a check before it.
 - Every route is behind `protect` (session, CSRF, `no-store`) unless listed in `publicRoutes`; admin checks are in the
   usecase, before any other check, so a member learns nothing.
-- Admins are the `admin` group; `domain.Groups` lists the groups an admin may grant. `<client>:admin` comes with OIDC.
+- Admins are the `admin` group; an admin may grant `domain.Groups` and the apps' declared `<client>:<name>` groups
+  (`provider.Groups`, `auth.Options.Groups`).
 - Second factors (`usecase/auth/mfa*.go`, `passkeys.go`): every `/api/admin/*` route goes through
   `Service.AdminAccess` in `protect` (admin, then a second factor, then one passed within `AdminMFAWindow`), and
   `TestAdminRoutesNeedMFA` holds every admin route to it. A sign-in that finds a second factor returns

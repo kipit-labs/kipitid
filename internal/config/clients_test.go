@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -11,11 +12,12 @@ func TestClients(t *testing.T) {
 	ok := `[{"id":"kipitrek","profile":"kipit","secrets":["` + secret + `","` + secret + `x"],"redirectURIs":["https://trek.example.com/cb","http://localhost:5173/cb"],` +
 		`"postLogoutRedirectURIs":["https://trek.example.com/"],"poke":"http://trek:8080/api/kipitid/poke"},` +
 		`{"id":"kipitfit","secrets":["` + secret + `"],"redirectURIs":["http://127.0.0.1/cb"],"poke":"http://fit:8080/api/kipitid/poke"},` +
-		`{"id":"grafana","profile":"oidc","name":"Grafana","skipConsent":true,"secrets":["` + secret + `"],"redirectURIs":["https://grafana.example.com/cb"]}]`
+		`{"id":"grafana","profile":"oidc","name":"Grafana","skipConsent":true,"secrets":["` + secret + `"],"redirectURIs":["https://grafana.example.com/cb"],` +
+		`"groups":["admin","editor"],"restricted":true}]`
 	list, err := clients(ok)
 	if err != nil || len(list) != 3 || list[0].ID != "kipitrek" || len(list[0].Secrets) != 2 || list[0].Poke == "" ||
 		list[0].Profile != "kipit" || list[1].Profile != "" || list[2].Profile != "oidc" ||
-		list[2].Name != "Grafana" || !list[2].SkipConsent {
+		list[2].Name != "Grafana" || !list[2].SkipConsent || strings.Join(list[2].Groups, ",") != "admin,editor" || !list[2].Restricted {
 		t.Fatalf("clients = %+v, %v", list, err)
 	}
 	if list, err := clients(""); err != nil || list != nil {
@@ -25,6 +27,10 @@ func TestClients(t *testing.T) {
 		return `[{"id":"` + id + `","secrets":[` + secrets + `],"redirectURIs":[` + redirects + `],"postLogoutRedirectURIs":[` + logout + `]}]`
 	}
 	s, r := `"`+secret+`"`, `"https://a.example.com/cb"`
+	manyGroups := `"g0"`
+	for i := range maxGroups {
+		manyGroups += fmt.Sprintf(`,"g%d"`, i+1)
+	}
 	for name, raw := range map[string]string{
 		"not JSON":                        "kipitrek",
 		"an unknown field":                `[{"id":"a","secret":"` + secret + `","redirectURIs":["https://a.example.com/cb"]}]`,
@@ -46,6 +52,10 @@ func TestClients(t *testing.T) {
 		"a long name":                     `[{"id":"a","profile":"oidc","name":"` + strings.Repeat("n", 81) + `","secrets":[` + s + `],"redirectURIs":[` + r + `]}]`,
 		"the same id twice":               strings.TrimSuffix(client("a", s, r, ""), "]") + "," + strings.TrimPrefix(client("a", s, r, ""), "["),
 		"a user in the address":           client("a", s, `"https://me@a.example.com/cb"`, ""),
+		"a group with a colon":            `[{"id":"a","groups":["x:y"],"secrets":[` + s + `],"redirectURIs":[` + r + `]}]`,
+		"an empty group":                  `[{"id":"a","groups":[""],"secrets":[` + s + `],"redirectURIs":[` + r + `]}]`,
+		"the same group twice":            `[{"id":"a","groups":["editor","editor"],"secrets":[` + s + `],"redirectURIs":[` + r + `]}]`,
+		"too many groups":                 `[{"id":"a","groups":[` + manyGroups + `],"secrets":[` + s + `],"redirectURIs":[` + r + `]}]`,
 	} {
 		if _, err := clients(raw); err == nil {
 			t.Errorf("%s: accepted", name)

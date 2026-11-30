@@ -18,6 +18,7 @@ import {
 import { isAdmin, type User } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 
+import { AppGroups } from "./AppGroups";
 import { MFABadge, Status } from "./PeopleList";
 import { lastSignIn } from "./people";
 
@@ -49,6 +50,7 @@ export function PersonSheet({ user, onClose }: { user: User | null; onClose: () 
                 {user.lastSignInAt ? <span title={formatDateTime(user.lastSignInAt)}>{lastSignIn(user, "")}</span> : t("admin.never")}
               </Detail>
             </dl>
+            <AppGroups key={user.id} user={user} />
             <ResponsiveSheetFooter>
               <ResponsiveSheetClose asChild>
                 <Button variant="outline" className="max-md:order-last">

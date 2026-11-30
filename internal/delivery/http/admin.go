@@ -37,6 +37,11 @@ func (a *API) unban(w http.ResponseWriter, r *http.Request) {
 	noContent(a, w, a.auth.Unban(r.Context(), user(r), r.PathValue("id")))
 }
 
+func (a *API) groups(w http.ResponseWriter, r *http.Request) {
+	gs, err := a.auth.AdminGroups(user(r))
+	reply(a, w, http.StatusOK, gs, err)
+}
+
 func (a *API) addToGroup(w http.ResponseWriter, r *http.Request) {
 	noContent(a, w, a.auth.SetGroup(r.Context(), user(r), r.PathValue("id"), r.PathValue("group"), true))
 }

@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/url"
 	"regexp"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
@@ -16,8 +17,11 @@ import (
 // MinSecretLength is the shortest client secret accepted: long enough that guessing it is hopeless.
 const MinSecretLength = 32
 
-// clientID names an app: it starts the app's groups ("<id>:admin"), so no colon or space.
+// clientID names an app: it starts the app's groups ("<id>:admin"), so no colon or space. A group's name is the same.
 var clientID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+
+// maxGroups bounds the groups an app declares.
+const maxGroups = 20
 
 // clients reads KIPITID_CLIENTS, a JSON array of domain.OIDCClient, and refuses what would be unsafe to run.
 func clients(raw string) ([]domain.OIDCClient, error) {
@@ -73,6 +77,17 @@ func checkClient(c domain.OIDCClient) error {
 	}
 	if c.SkipConsent && !provider.ProfileOf(c).Consent {
 		return fmt.Errorf("skipConsent is for oidc apps only: kipit apps have no consent screen")
+	}
+	if len(c.Groups) > maxGroups {
+		return fmt.Errorf("groups takes up to %d names", maxGroups)
+	}
+	for i, g := range c.Groups {
+		if !clientID.MatchString(g) {
+			return fmt.Errorf("group %q: a name must be lowercase letters, digits, - or _", g)
+		}
+		if slices.Contains(c.Groups[:i], g) {
+			return fmt.Errorf("group %q is listed twice", g)
+		}
 	}
 	if c.Poke != "" {
 		if u, err := url.Parse(c.Poke); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

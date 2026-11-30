@@ -25,7 +25,14 @@ type OIDCClient struct {
 	Name string `json:"name,omitempty"`
 	// SkipConsent records an oidc app's grant at sign-in without asking: still listed and revocable.
 	SkipConsent bool `json:"skipConsent,omitempty"`
+	// Groups are the names the app's groups take: "editor" lets an admin put people in "<id>:editor".
+	Groups []string `json:"groups,omitempty"`
+	// Restricted lets only admins and members of one of the app's groups sign in to it.
+	Restricted bool `json:"restricted,omitempty"`
 }
+
+// Group is the app's group called name.
+func (c OIDCClient) Group(name string) string { return c.ID + ":" + name }
 
 // DisplayName is what people see the app called.
 func (c OIDCClient) DisplayName() string { return cmp.Or(c.Name, c.ID) }

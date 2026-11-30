@@ -66,6 +66,8 @@ const (
 	AuditConsentRevoked AuditKind = "consent_revoked"
 	// AuditInviteOpened is an invite link opened: its page asked which email the invite is for.
 	AuditInviteOpened AuditKind = "invite_opened"
+	// AuditAppRefused: a restricted app's sign-in refused to someone in none of its groups; detail: the app.
+	AuditAppRefused AuditKind = "app_refused"
 )
 
 // AuditKinds is every kind, for the test that each has a label.
@@ -76,7 +78,7 @@ var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPa
 	AuditTOTPEnabled, AuditTOTPDisabled, AuditRecoveryCodeUsed, AuditPasskeyAdded, AuditPasskeyRemoved, AuditMFAFailed,
 	AuditStepUp, AuditPasskeyCloned, AuditSignInPending, AuditPasskeyRenamed, AuditProviderAdded, AuditProviderRemoved,
 	AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused, AuditProviderSignInOff, AuditProviderSignInOn,
-	AuditConsentGranted, AuditConsentRevoked, AuditInviteOpened}
+	AuditConsentGranted, AuditConsentRevoked, AuditInviteOpened, AuditAppRefused}
 
 // AuditEvent is one security event. Emails are copied in, so the log outlives the accounts.
 type AuditEvent struct {

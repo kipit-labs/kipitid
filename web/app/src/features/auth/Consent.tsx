@@ -8,7 +8,7 @@ import { ApiError } from "@/lib/api";
 import { pendingAuthRequest } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 
-import { Shell } from "./Shell";
+import { Shell, Switch } from "./Shell";
 
 type Screen = { app: string; host: string; scopes: string[] };
 
@@ -67,6 +67,25 @@ export function Consent() {
         <Button size="lg" variant="outline" className="h-11 w-full rounded-xl" loading={answer.isPending && answer.variables} onClick={() => answer.mutate(true)}>
           {t("consent.deny")}
         </Button>
+      </CardContent>
+    </Shell>
+  );
+}
+
+/** Where kipitid sends a restricted app's sign-in for someone in none of its groups: it says why, and the app only
+ * hears nothing back. */
+export function NoAccess() {
+  const { t } = useTranslation();
+  const id = pendingAuthRequest() ?? "";
+  const screen = useQuery({ queryKey: ["consent", id], queryFn: () => oidc<Screen>(`consent?id=${encodeURIComponent(id)}`), retry: false });
+  if (screen.isPending) return <Loading className="min-h-svh items-center" />;
+  const app = screen.data?.app;
+  return (
+    <Shell title={app ? t("consent.noAccessTitle", { app }) : t("consent.noAccessAnyTitle")} footer={<Switch to="/" link={t("consent.backToAccount")} />}>
+      <CardContent>
+        <p role="alert" className="text-sm">
+          {t("errors.app_restricted")}
+        </p>
       </CardContent>
     </Shell>
   );

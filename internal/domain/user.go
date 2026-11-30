@@ -15,10 +15,12 @@ const (
 	UnitLb Unit = "lb"
 )
 
-// GroupAdmin is admin of kipitid and of every app. Apps will add "<client>:admin" groups.
+// GroupAdmin is admin of kipitid and of every app. An app's own groups are "<client>:<name>", for the names its
+// client declares (OIDCClient.Groups).
 const GroupAdmin = "admin"
 
-// Groups are the groups an admin may put people in.
+// Groups are the groups an admin may put people in without any app: the apps' groups come on top
+// (provider.Groups).
 var Groups = []string{GroupAdmin}
 
 type User struct {

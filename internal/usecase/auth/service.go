@@ -53,6 +53,8 @@ type Options struct {
 	Federation domain.Federation
 	// World is whether a kipit app is among the clients: only then do unit and default visibility mean something.
 	World bool
+	// Groups are the groups an admin may put people in (provider.Groups); domain.Groups when nil.
+	Groups []string
 }
 
 // Service signs people up and in: the first admin, invites, sessions, passwords, and each user's own settings.

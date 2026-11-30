@@ -199,3 +199,32 @@ func TestAuditedEvents(t *testing.T) {
 		}
 	}
 }
+
+// With apps declaring groups, an admin grants those too; a group an app no longer declares can still be taken away,
+// but not given.
+func TestAppGroups(t *testing.T) {
+	e := newEnv(t, false, Options{Groups: []string{domain.GroupAdmin, "jellyfin:user"}})
+	admin := e.admin(t)
+	ana, _ := e.member(t, admin, "ana@b.c", "Ana")
+	gs, err := e.svc.AdminGroups(admin)
+	if err != nil || !slices.Equal(gs, []string{domain.GroupAdmin, "jellyfin:user"}) {
+		t.Fatalf("groups = %v, %v", gs, err)
+	}
+	_, err = e.svc.AdminGroups(ana)
+	is(t, "member lists the groups", err, ErrNotAdmin)
+	if err := e.svc.SetGroup(ctx, admin, ana.ID, "jellyfin:user", true); err != nil {
+		t.Fatal(err)
+	}
+	is(t, "undeclared", e.svc.SetGroup(ctx, admin, ana.ID, "jellyfin:old", true), ErrUnknownGroup)
+	is(t, "not an app's", e.svc.SetGroup(ctx, admin, ana.ID, "old", false), ErrUnknownGroup)
+	_ = e.repos.SetGroup(ctx, ana.ID, "jellyfin:old", true) // declared once
+	if err := e.svc.SetGroup(ctx, admin, ana.ID, "jellyfin:old", false); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.repos.users[ana.ID].Groups; !slices.Equal(got, []string{"jellyfin:user"}) {
+		t.Errorf("Ana's groups = %v", got)
+	}
+	if !hasEvent(e.repos.audit, domain.AuditGroupAdded, "ana@b.c", "jellyfin:user") {
+		t.Error("no audit event")
+	}
+}

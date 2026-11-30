@@ -255,7 +255,8 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `GET /api/admin/users` | admin | every user, with groups, ban, `mfa` (has a second factor) and `lastSignInAt` (from the audit log; absent if never) |
 | `POST /api/admin/users/{id}/password-link` | admin | `{}` → `{link?, emailSent}`: a link valid 24 h, emailed to the user when email is on (and then not returned); not for admins or banned users |
 | `PUT` / `DELETE /api/admin/users/{id}/ban` | admin | `{reason}` → 204: bans and signs out everywhere / lifts it |
-| `PUT` / `DELETE /api/admin/users/{id}/groups/{group}` | admin | 204: adds to or removes from `admin` |
+| `GET /api/admin/groups` | admin | the groups an admin may put people in: `admin`, then each app's `<client>:<name>` for the names its client declares (`groups`) |
+| `PUT` / `DELETE /api/admin/users/{id}/groups/{group}` | admin | 204: adds to or removes from one of those groups (`unknown_group` for another); an app's group it no longer declares can still be removed |
 | `GET` / `POST /api/admin/invites` | admin | pending invites / `{email, send}` → the invite with `{link, emailSent, emailed}`, valid 7 days; accepting an `emailed` one verifies the email |
 | `DELETE /api/admin/invites/{id}` | admin | 204 |
 | `GET /api/admin/audit?kind=&email=&actor=&ip=&from=&to=&q=&before=` | admin | 100 security events, newest first, that match every filter given: `kind` a comma-separated list of kinds; `email`, `actor` whatever their case; `ip` its source, an IPv6 address's whole /64; `from`, `to` RFC 3339 times, both included; `q` text (100 characters at most) in the email, actor, detail, IP or user agent. `before` an event ID gives the page after it. A filter that can't be used is `400 invalid_filter` |
@@ -265,8 +266,9 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 
 Every `admin` route also needs the admin's second factor within 15 minutes ([second factors](#second-factors)).
 Passkey ceremonies and provider sign-ins starting count against the network (30 in 15 minutes), as the server keeps each in memory until it
-ends. Admins are the members of the `admin` group, admin of kipitid and every app; groups like `<client>:admin` come with
-OpenID Connect.
+ends. Admins are the members of the `admin` group, admin of kipitid and every app; an app's own groups
+(`<client>:admin`, `<client>:editor`…) come with [OpenID Connect](#apps-openid-connect), from the names its client
+declares.
 
 ## Apps (OpenID Connect)
 
@@ -293,13 +295,15 @@ KIPITID_CLIENTS='[{"id": "kipitrek", "profile": "kipit", "secrets": ["…"],
 
 | Field | What |
 |---|---|
-| `id` | the `client_id`: lowercase letters, digits, `-`, `_`; it names the app's groups (`<id>:admin`) |
+| `id` | the `client_id`: lowercase letters, digits, `-`, `_`; it names the app's groups (`<id>:<name>`) |
 | `profile` | `kipit` (a first-party kipit app: the `kipit` scope, [`/api/v1`](#the-apps-sync-apiv1), `poke`) or `oidc` (any app: sign-in only); missing is `kipit`, with a warning at start, until 1.0, from which kipitid refuses to start without it |
 | `secrets` | the client secret, at least 32 characters; two during a rotation (add the new one, switch the app, remove the old one) |
 | `redirectURIs` | where codes go, matched exactly: `https`, or `http` on localhost |
 | `postLogoutRedirectURIs` | where signing out may send the browser back to, same rules |
 | `name` | optional: what the consent screen and the account page call the app, up to 80 characters; the `id` when missing |
 | `skipConsent` | optional, `oidc` only: `true` records the grant at sign-in without the consent screen (logged at start); still listed on the account page and revocable, and the next sign-in records it again |
+| `groups` | optional: the names of the app's groups, up to 20, as `id` is written: `["admin", "editor"]` lets admins put people in `<id>:admin` and `<id>:editor`, which the app sees in the `groups` claim |
+| `restricted` | optional: `true` signs in only admins and members of one of the app's groups; anyone else gets a kipitid page saying they have no access (`/no-access`), and the app nothing (`access_denied` with `prompt=none`), logged as `app_refused` |
 | `poke` | optional, `kipit` only: where kipitid POSTs an empty body after each change of people ([sync](#the-apps-sync-apiv1)); `http` or `https`, on the project network |
 
 A broken list stops kipitid at start. Unknown fields are refused, so a misspelled one doesn't silently drop a setting.
@@ -340,7 +344,7 @@ from the clients: with at least one `kipit` client, `/api/v1` is served and disc
   512 bytes, bodies 64 KB.
 - **Audit:** refused token requests of configured apps (`token_refused`), sign-outs from an app (`app_signed_out`),
   grants (`consent_granted`, detail `<client>: <scopes>`, `, skipped` with `skipConsent`) and their removal
-  (`consent_revoked`), key rotations.
+  (`consent_revoked`), sign-ins a restricted app refused (`app_refused`, detail the app), key rotations.
 
 | Claim | Scope | What |
 |---|---|---|

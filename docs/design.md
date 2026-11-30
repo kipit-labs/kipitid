@@ -43,7 +43,9 @@ Google / Authentik / Pocket ID …        sign-in methods (optional)
 
 - **Accounts**: email, verified email, password hash, passkeys, TOTP, sessions, invites, bans. The first account is the
   admin (setup token, as kipitfit).
-- **Groups**: `admin` (admin everywhere) and `<client>:admin` (admin of one app). Sent in the `groups` claim.
+- **Groups**: `admin` (admin everywhere) and an app's own `<client>:<name>` (`<client>:admin`, admin of one app), for
+  the names its client declares. Sent in the `groups` claim; a `restricted` app signs in only admins and its groups'
+  members.
 - **Profile**: name, avatar, language (`en`/`fr`), unit (`kg`/`lb`), visibility default. Claims `name`, `picture`,
   `locale`, plus `kipitid_unit`.
 - **Friendships**: one row per pair, requested by one side, accepted or pending; blocks later.
