@@ -107,6 +107,8 @@ export type ProviderInput = Omit<ExternalProvider, "id" | "createdAt" | "domains
 export type AdminApp = AppSettings & {
   id: string;
   profile: "kipit" | "oidc";
+  /** No secret: PKCE is its proof. */
+  public: boolean;
   env: boolean;
   /** How many secrets work: two during a rotation. */
   secrets: number;
@@ -251,7 +253,7 @@ export const api = {
     send<void>(on ? "DELETE" : "PUT", `/admin/providers/${encodeURIComponent(id)}/sign-in-off`),
   removeProvider: (id: string) => send<void>("DELETE", `/admin/providers/${encodeURIComponent(id)}`),
   clients: () => request<AdminApp[]>("/admin/clients"),
-  addClient: (b: AppSettings & { id: string }) => send<{ client: AdminApp; secret: string }>("POST", "/admin/clients", b),
+  addClient: (b: AppSettings & { id: string; public: boolean }) => send<{ client: AdminApp; secret: string }>("POST", "/admin/clients", b),
   updateClient: (id: string, b: AppSettings) => send<AdminApp>("PUT", `/admin/clients/${encodeURIComponent(id)}`, b),
   rotateClientSecret: (id: string) => send<{ secret: string }>("POST", `/admin/clients/${encodeURIComponent(id)}/secret`, {}),
   endClientRotation: (id: string) => send<void>("DELETE", `/admin/clients/${encodeURIComponent(id)}/old-secret`),

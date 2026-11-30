@@ -31,6 +31,9 @@ type OIDCClient struct {
 	Restricted bool `json:"restricted,omitempty"`
 	// MFA gives the app codes only from a session that passed a second factor, for apps that don't check amr.
 	MFA bool `json:"mfa,omitempty"`
+	// Public is an oidc app that can't keep a secret (on a phone, in a browser): it has none, PKCE is its proof, and
+	// its redirect URIs may be its own scheme (RFC 8252); a loopback one matches on any port.
+	Public bool `json:"public,omitempty"`
 
 	// SecretHashes are the SHA-256 (hex) of the secrets of a client made in the admin panel, which keeps no secret
 	// itself; either is accepted. Never in KIPITID_CLIENTS.

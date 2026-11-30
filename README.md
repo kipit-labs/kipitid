@@ -256,7 +256,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/admin/users/{id}/password-link` | admin | `{}` → `{link?, emailSent}`: a link valid 24 h, emailed to the user when email is on (and then not returned); not for admins or banned users |
 | `PUT` / `DELETE /api/admin/users/{id}/ban` | admin | `{reason}` → 204: bans and signs out everywhere / lifts it |
 | `GET /api/admin/groups` | admin | the groups an admin may put people in: `admin`, then each app's `<client>:<name>` for the names its client declares (`groups`) |
-| `GET` / `POST /api/admin/clients` | admin | the apps, `[{id, name, profile, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, env, secrets, createdAt?}]`, those of `KIPITID_CLIENTS` first (`env`, read-only) / `{id, name, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted}` → 201 `{client, secret}`: an `oidc` app, its secret shown this once (kipitid keeps its SHA-256). The same rules as `KIPITID_CLIENTS`; `client_taken` for an id in use, `oidc_off` without `KIPITID_SECRET_KEY` |
+| `GET` / `POST /api/admin/clients` | admin | the apps, `[{id, name, profile, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, public, env, secrets, createdAt?}]`, those of `KIPITID_CLIENTS` first (`env`, read-only) / `{id, name, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, public}` → 201 `{client, secret}`: an `oidc` app, its secret shown this once (kipitid keeps its SHA-256); `public` is set here for good, and such an app has no secret (`""`, and `public_client` from `…/secret`). The same rules as `KIPITID_CLIENTS`; `client_taken` for an id in use, `oidc_off` without `KIPITID_SECRET_KEY` |
 | `PUT` / `DELETE /api/admin/clients/{id}` | admin | an app of the panel: `{name, redirectURIs, …}` (all but the id) → the app / 204, deleted with its grants and sign-ins in progress; `env_client` for one of `KIPITID_CLIENTS` |
 | `POST /api/admin/clients/{id}/secret` | admin | `{}` → `{secret}`: a new secret, shown once; the last one keeps working until `DELETE /api/admin/clients/{id}/old-secret` (204) |
 | `PUT` / `DELETE /api/admin/users/{id}/groups/{group}` | admin | 204: adds to or removes from one of those groups (`unknown_group` for another); an app's group it no longer declares can still be removed |
@@ -278,7 +278,8 @@ declares.
 kipitid is an OpenID Connect provider for the apps listed in `KIPITID_CLIENTS` and those admins add in the panel
 (`oidc` only, on the admin pages' *Apps*: the client ID, name, redirect URIs, groups and switches; the secret is shown
 once, and *New secret* keeps the old one working until *Retire the old secret*): the authorization code flow with
-PKCE, for confidential clients. It is on once `KIPITID_SECRET_KEY` is set. The issuer is `KIPITID_APP_URL`; apps find everything else at
+PKCE, for confidential clients and public ones (no secret). It is on once `KIPITID_SECRET_KEY` is set. The issuer is
+`KIPITID_APP_URL`; apps find everything else at
 `<issuer>/.well-known/openid-configuration`.
 
 ```sh
@@ -302,14 +303,15 @@ KIPITID_CLIENTS='[{"id": "kipitrek", "profile": "kipit", "secrets": ["…"],
 |---|---|
 | `id` | the `client_id`: lowercase letters, digits, `-`, `_`; it names the app's groups (`<id>:<name>`) |
 | `profile` | `kipit` (a first-party kipit app: the `kipit` scope, [`/api/v1`](#the-apps-sync-apiv1), `poke`) or `oidc` (any app: sign-in only); missing is `kipit`, with a warning at start, until 1.0, from which kipitid refuses to start without it |
-| `secrets` | the client secret, at least 32 characters; two during a rotation (add the new one, switch the app, remove the old one) |
-| `redirectURIs` | where codes go, matched exactly: `https`, or `http` on localhost |
+| `secrets` | the client secret, at least 32 characters; two during a rotation (add the new one, switch the app, remove the old one); none for a `public` app |
+| `redirectURIs` | where codes go, matched exactly: `https`, or `http` on localhost; a `public` app's may also be its own scheme, a reversed domain (`com.example.app:/callback`), and its loopback ones match on any port (RFC 8252) |
 | `postLogoutRedirectURIs` | where signing out may send the browser back to, same rules |
 | `name` | optional: what the consent screen and the account page call the app, up to 80 characters; the `id` when missing |
 | `skipConsent` | optional, `oidc` only: `true` records the grant at sign-in without the consent screen (logged at start); still listed on the account page and revocable, and the next sign-in records it again |
 | `groups` | optional: the names of the app's groups, up to 20, as `id` is written: `["admin", "editor"]` lets admins put people in `<id>:admin` and `<id>:editor`, which the app sees in the `groups` claim |
 | `restricted` | optional: `true` signs in only admins and members of one of the app's groups; anyone else gets a kipitid page saying they have no access (`/no-access`), and the app nothing (`access_denied` with `prompt=none`), logged as `app_refused` |
 | `mfa` | optional: `true` gives the app codes only from a session that passed kipitid's second factor (`amr` holds `mfa`; a provider's sign-in alone doesn't count), for apps that don't check `acr` or `amr` themselves. A session without one goes to kipitid's second-factor page (`/second-factor`): a passkey or a code, or, for an account without a second factor, setting one up there; then on to the app. `prompt=none` hears `interaction_required` |
+| `public` | optional, `oidc` only: `true` for an app that can't keep a secret (a phone's, or a single-page app): no `secrets`, it exchanges its code with `client_id` and the PKCE verifier alone (`token_endpoint_auth_method` `none`) |
 | `poke` | optional, `kipit` only: where kipitid POSTs an empty body after each change of people ([sync](#the-apps-sync-apiv1)); `http` or `https`, on the project network |
 
 A broken list stops kipitid at start. Unknown fields are refused, so a misspelled one doesn't silently drop a setting.
@@ -323,7 +325,7 @@ from the clients: with at least one `kipit` client, `/api/v1` is served and disc
 `kipitid_changes_endpoint`; with none, kipitid is a plain OpenID Connect provider, without either.
 
 - **Flow:** `response_type=code` only, with PKCE `S256` (required), `state` and `nonce`; the secret goes as HTTP Basic or
-  in the form. No implicit or hybrid flow, no `response_mode` but `query`. The authorization response carries `iss`
+  in the form, a `public` app sends its `client_id` alone. No implicit or hybrid flow, no `response_mode` but `query`. The authorization response carries `iss`
   (RFC 9207). Codes work once, for a minute; a code tried with a wrong secret or verifier is spent. `prompt=login` and
   `max_age` are honoured (a signed-in user signs in again, through the second step when the account has one), and `prompt=none` answers `login_required` (or
   `consent_required`, `interaction_required` for an `mfa` app, `access_denied` for a `restricted` one) instead of showing a page; `prompt=consent` shows the consent screen even with a grant. Only `grant_type=authorization_code` is served.

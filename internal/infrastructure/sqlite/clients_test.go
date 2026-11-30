@@ -15,7 +15,7 @@ func TestClients(t *testing.T) {
 	at := time.Now().UTC().Truncate(time.Microsecond)
 	vault := domain.OIDCClient{ID: "vault", Name: "Vault", RedirectURIs: []string{"https://vault.example.com/cb"}, SecretHashes: []string{"h1"},
 		SkipConsent: true, MFA: true, Groups: []string{"user"}, Restricted: true, CreatedAt: at}
-	for _, c := range []domain.OIDCClient{vault, {ID: "gitea", RedirectURIs: []string{"https://git.example.com/cb"}, SecretHashes: []string{"h"}, CreatedAt: at}} {
+	for _, c := range []domain.OIDCClient{vault, {ID: "gitea", RedirectURIs: []string{"https://git.example.com/cb"}, Public: true, CreatedAt: at}} {
 		if err := s.CreateClient(ctx, c); err != nil {
 			t.Fatal(err)
 		}
@@ -27,6 +27,9 @@ func TestClients(t *testing.T) {
 		!got.SkipConsent || !got.MFA || !got.Restricted || !slices.Equal(got.Groups, []string{"user"}) || !got.CreatedAt.Equal(at) ||
 		got.Profile != "oidc" || got.PostLogoutRedirectURIs == nil {
 		t.Fatalf("vault = %+v, %v", got, err)
+	}
+	if got, err := s.GetClient(ctx, "gitea"); err != nil || !got.Public || got.SecretHashes == nil || got.Public == vault.Public {
+		t.Errorf("a public client = %+v, %v", got, err)
 	}
 	_, err = s.GetClient(ctx, "nope")
 	is(t, "unknown", err, domain.ErrNotFound)

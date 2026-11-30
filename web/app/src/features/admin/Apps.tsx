@@ -74,6 +74,7 @@ export function AdminApps() {
                     <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                       {a.name}
                       {a.env && <Badge variant="secondary">{t("admin.appFromEnv")}</Badge>}
+                      {a.public && <Badge variant="outline">{t("admin.publicApp")}</Badge>}
                       {a.mfa && <Badge variant="outline">{t("admin.appMFA")}</Badge>}
                       {a.restricted && <Badge variant="outline">{t("admin.restricted")}</Badge>}
                       {a.skipConsent && <Badge variant="outline">{t("admin.skipConsent")}</Badge>}
@@ -88,19 +89,21 @@ export function AdminApps() {
                       <Button size="sm" variant="outline" aria-label={t("admin.editAppOf", { name: a.name })} onClick={() => setForm(a)}>
                         {t("admin.editApp")}
                       </Button>
-                      <ConfirmDialog
-                        trigger={
-                          <Button size="sm" variant="outline" aria-label={t("admin.newSecretOf", { name: a.name })}>
-                            {t("admin.newSecret")}
-                          </Button>
-                        }
-                        title={t("admin.newSecretTitle", { name: a.name })}
-                        description={t("admin.newSecretDescription")}
-                        confirmLabel={t("admin.newSecret")}
-                        cancelLabel={t("common.cancel")}
-                        destructive={false}
-                        onConfirm={() => rotate.mutate(a)}
-                      />
+                      {!a.public && (
+                        <ConfirmDialog
+                          trigger={
+                            <Button size="sm" variant="outline" aria-label={t("admin.newSecretOf", { name: a.name })}>
+                              {t("admin.newSecret")}
+                            </Button>
+                          }
+                          title={t("admin.newSecretTitle", { name: a.name })}
+                          description={t("admin.newSecretDescription")}
+                          confirmLabel={t("admin.newSecret")}
+                          cancelLabel={t("common.cancel")}
+                          destructive={false}
+                          onConfirm={() => rotate.mutate(a)}
+                        />
+                      )}
                       {a.secrets > 1 && (
                         <ConfirmDialog
                           trigger={

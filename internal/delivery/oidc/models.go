@@ -17,11 +17,23 @@ type client struct{ domain.OIDCClient }
 
 var _ op.Client = client{}
 
-func (c client) GetID() string                     { return c.ID }
-func (c client) RedirectURIs() []string            { return c.OIDCClient.RedirectURIs }
-func (c client) PostLogoutRedirectURIs() []string  { return c.OIDCClient.PostLogoutRedirectURIs }
-func (client) ApplicationType() op.ApplicationType { return op.ApplicationTypeWeb }
-func (client) AuthMethod() zoidc.AuthMethod        { return zoidc.AuthMethodBasic }
+func (c client) GetID() string                    { return c.ID }
+func (c client) RedirectURIs() []string           { return c.OIDCClient.RedirectURIs }
+func (c client) PostLogoutRedirectURIs() []string { return c.OIDCClient.PostLogoutRedirectURIs }
+func (c client) ApplicationType() op.ApplicationType {
+	if c.Public { // its own scheme, and loopback redirects on any port (RFC 8252)
+		return op.ApplicationTypeNative
+	}
+	return op.ApplicationTypeWeb
+}
+
+// AuthMethod is none for a public app: op then insists on PKCE at the token endpoint.
+func (c client) AuthMethod() zoidc.AuthMethod {
+	if c.Public {
+		return zoidc.AuthMethodNone
+	}
+	return zoidc.AuthMethodBasic
+}
 func (client) ResponseTypes() []zoidc.ResponseType {
 	return []zoidc.ResponseType{zoidc.ResponseTypeCode}
 }

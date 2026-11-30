@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
@@ -24,7 +25,7 @@ const (
 var (
 	ErrClientID       = domain.Coded(domain.ErrInvalid, "invalid_client_id", "an app's id takes lowercase letters, digits, - and _, up to 64")
 	ErrNoRedirect     = domain.Coded(domain.ErrInvalid, "redirect_required", "an app needs a redirect URI")
-	ErrRedirect       = domain.Coded(domain.ErrInvalid, "invalid_redirect", "a redirect URI is absolute, https (http on localhost only), without a fragment or user")
+	ErrRedirect       = domain.Coded(domain.ErrInvalid, "invalid_redirect", "a redirect URI is absolute, https (http on localhost only, or a public app's own scheme), without a fragment or user")
 	ErrClientNameLong = domain.Coded(domain.ErrInvalid, "client_name_too_long", "an app's name takes up to 80 characters")
 	ErrGroupName      = domain.Coded(domain.ErrInvalid, "invalid_group_name", "a group's name takes lowercase letters, digits, - and _, once each, up to 20 groups")
 )
@@ -39,7 +40,7 @@ func CheckClient(c domain.OIDCClient) error {
 		return ErrNoRedirect
 	}
 	for _, u := range slices.Concat(c.RedirectURIs, c.PostLogoutRedirectURIs) {
-		if !redirectOK(u) {
+		if !redirectOK(u, c.Public) {
 			return fmt.Errorf("%s: %w", u, ErrRedirect)
 		}
 	}
@@ -57,13 +58,17 @@ func CheckClient(c domain.OIDCClient) error {
 	return nil
 }
 
-// redirectOK allows absolute https URLs, and http on this machine only, never with a fragment or a user.
-func redirectOK(raw string) bool {
+// redirectOK allows absolute https URLs, and http on this machine only, never with a fragment or a user. A public
+// app may also use its own scheme, a reversed domain it controls (com.example.app:/cb, RFC 8252 7.1).
+func redirectOK(raw string, public bool) bool {
 	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" || u.Fragment != "" || u.User != nil {
+	if err != nil || u.Fragment != "" || u.User != nil {
 		return false
 	}
-	return u.Scheme == "https" || u.Scheme == "http" && isLocal(u.Hostname())
+	if public && strings.Contains(u.Scheme, ".") {
+		return true
+	}
+	return u.Host != "" && (u.Scheme == "https" || u.Scheme == "http" && isLocal(u.Hostname()))
 }
 
 func isLocal(host string) bool {

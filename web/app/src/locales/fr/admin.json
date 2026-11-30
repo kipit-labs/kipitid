@@ -164,7 +164,10 @@
     "removeAppTitle": "Supprimer {{name}} ?",
     "removeAppDescription": "Plus personne ne s'y connecte, et les accords donnés disparaissent aussi. Son identifiant peut resservir.",
     "appRemoved": "{{name}} supprimée.",
-    "removeApp": "Supprimer"
+    "removeApp": "Supprimer",
+    "publicApp": "Publique",
+    "publicAppHint": "Pour une appli qui ne peut pas garder de secret, sur téléphone ou tout entière dans le navigateur : elle n'en a pas, PKCE la prouve, et elle peut utiliser son propre schéma (com.example.app:/callback) ou une adresse locale sur n'importe quel port.",
+    "publicAppDescription": "Une appli publique n'a pas de secret : elle se connecte avec son identifiant client et PKCE."
   },
   "audit": {
     "kinds": {

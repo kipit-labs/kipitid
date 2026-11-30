@@ -104,7 +104,8 @@ link is worthless elsewhere; `prompt=login`, `max_age` and `prompt=none` are hon
 sign-in requests and of token requests with a wrong client secret, and the waiting requests are capped. The client JSON takes new fields additively
 (unknown ones are refused, so each is added on purpose): `profile` (built, replacing the planned `firstParty` flag;
 [generic-oidc.md](generic-oidc.md)), consent for `oidc` clients (built: `name`, `skipConsent`, grants revocable from
-the account page), then public clients, refresh tokens. Only `kipit`
+the account page), public clients (built: `public`, no secret, PKCE its proof, RFC 8252 redirects), then refresh
+tokens. Only `kipit`
 clients get the `kipit` scope, `/api/v1` and a poke; `/api/v1` and `kipitid_changes_endpoint` exist only when one is
 configured. A client without `profile` is `kipit`, with a warning at start, until 1.0.
 

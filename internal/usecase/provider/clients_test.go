@@ -74,6 +74,31 @@ func TestCreateClient(t *testing.T) {
 	}
 }
 
+// A public app, for a phone or a browser, has no secret to show or rotate, may use its own scheme, and stays public
+// whatever an update says.
+func TestCreatePublicClient(t *testing.T) {
+	s, repos, _ := newService(t)
+	photos := ClientSettings{Name: "Photos", RedirectURIs: []string{"com.example.photos:/cb", "http://127.0.0.1/cb"}, Public: true}
+	_, _, err := s.CreateClient(ctx, admin, "photos", ClientSettings{RedirectURIs: photos.RedirectURIs})
+	isErr(t, "its own scheme, not public", err, ErrRedirect)
+	c, secret, err := s.CreateClient(ctx, admin, "photos", photos)
+	if err != nil || !c.Public || c.Secrets != 0 || secret != "" || len(repos.clients["photos"].SecretHashes) != 0 {
+		t.Fatalf("created %+v, %q, %v", c, secret, err)
+	}
+	isErr(t, "no secret", s.CheckSecret(ctx, "photos", ""), ErrWrongSecret)
+	_, err = s.RotateClientSecret(ctx, admin, "photos")
+	isErr(t, "rotate", err, ErrPublicClient)
+	photos.Public = false
+	if c, err := s.UpdateClient(ctx, admin, "photos", photos); err != nil || !c.Public {
+		t.Errorf("updated %+v, %v", c, err)
+	}
+	r, err := s.NewAuthRequest(ctx, domain.AuthRequest{ClientID: "photos", RedirectURI: photos.RedirectURIs[0], Scopes: []string{"openid"},
+		CodeChallenge: challenge}, "S256", browser)
+	if err != nil || r.ClientID != "photos" {
+		t.Fatalf("a sign-in: %+v, %v", r, err)
+	}
+}
+
 // An admin changes an app made in the panel, audited with what changed, gives it a second secret while the app
 // switches, then takes the old one off, and deletes it with its grants; an app in KIPITID_CLIENTS is read-only.
 func TestChangeClient(t *testing.T) {
