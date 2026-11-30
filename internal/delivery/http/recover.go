@@ -2,8 +2,6 @@ package http
 
 import (
 	"net/http"
-
-	"github.com/kipit-labs/kipitid/internal/domain"
 )
 
 // recoverOptions starts adding a passkey with a reset link, each start counting against the IP as a ceremony does.
@@ -46,8 +44,5 @@ func (a *API) recoverWithPasskey(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, err)
 		return
 	}
-	a.signIn(w, r, ip, u.ID, token, http.StatusOK, struct {
-		User          domain.User `json:"user"`
-		RecoveryCodes []string    `json:"recoveryCodes,omitempty"`
-	}{u, added.RecoveryCodes})
+	a.signIn(w, r, ip, u.ID, token, http.StatusOK, signedInBody{u, added.RecoveryCodes})
 }

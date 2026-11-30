@@ -66,6 +66,7 @@ func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
 	mux.HandleFunc("POST /api/auth/mfa/options", a.secondStepOptions)
 	mux.HandleFunc("POST /api/auth/passkey", a.passkeySignIn)
 	mux.HandleFunc("POST /api/auth/passkey/options", a.passkeySignInOptions)
+	mux.HandleFunc("POST /api/auth/new-account/options", a.newAccountOptions)
 	mux.HandleFunc("GET /api/me/mfa", a.mfaState)
 	mux.HandleFunc("POST /api/me/mfa", a.stepUp)
 	mux.HandleFunc("POST /api/me/mfa/options", a.stepUpOptions)

@@ -69,7 +69,7 @@ func newAPI(t *testing.T, cfg config.Config, m *mails) *API {
 		t.Fatal(err)
 	}
 	svc := auth.NewService(st, security.NewBcryptHasher(4), mailer,
-		auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled, Passkeys: pk, Secrets: secrets, Federation: federation.New(nil)}, log)
+		auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled, PasswordsOff: cfg.PasswordsOff, Passkeys: pk, Secrets: secrets, Federation: federation.New(nil)}, log)
 	if err := svc.InitAuth(context.Background()); err != nil {
 		t.Fatal(err)
 	}

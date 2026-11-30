@@ -82,7 +82,7 @@ export function Form({
         {children}
         {error != null && (
           <p role="alert" className="text-sm text-destructive">
-            {errorMessage(error)}
+            {typeof error === "string" ? error : errorMessage(error)}
           </p>
         )}
         <Button type="submit" size="lg" className="mt-2 h-11 w-full rounded-xl" loading={pending}>

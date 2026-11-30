@@ -4,3 +4,4 @@ playwright-report/
 e2e-data/
 *.tsbuildinfo
 e2e-mail-data/
+e2e-passkey-data/

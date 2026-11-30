@@ -29,7 +29,8 @@ func (s *Service) registrationOpen(ctx context.Context) error {
 
 // SignUp starts a sign-up on a server sending email: the account is made when the link mailed to the address is
 // opened (VerifySignUp), so its email is verified. It answers at once and does the rest in the background, the same
-// whatever the address: one with an account gets an email saying so instead of a link.
+// whatever the address: one with an account gets an email saying so instead of a link. With passwords off there is
+// none: the passkey is made when the link is opened (VerifySignUpWithPasskey).
 func (s *Service) SignUp(ctx context.Context, email, name, username, password string) error {
 	if s.mailer == nil {
 		return ErrEmailDisabled
@@ -41,9 +42,16 @@ func (s *Service) SignUp(ctx context.Context, email, name, username, password st
 	if err != nil {
 		return err
 	}
-	u, err := s.newUser(email, name, username, password)
+	u, err := profile(email, name, username)
 	if err != nil {
 		return err
+	}
+	if s.opts.PasswordsOff && password != "" {
+		return ErrPasswordsOff
+	} else if !s.opts.PasswordsOff {
+		if u.PasswordHash, err = s.hash(password); err != nil {
+			return err
+		}
 	}
 	ctx = context.WithoutCancel(ctx)
 	s.bg.Go(func() {
@@ -77,18 +85,39 @@ func (s *Service) sendSignUp(ctx context.Context, u domain.User) error {
 // VerifySignUp makes the account of the sign-up whose link holds token, its email verified, and returns it with a
 // session token. A link works once, while registration is open.
 func (s *Service) VerifySignUp(ctx context.Context, token string) (domain.User, string, error) {
+	if s.opts.PasswordsOff {
+		return domain.User{}, "", ErrPasswordsOff
+	}
+	u, session, _, err := s.verifySignUp(ctx, token, nil)
+	return u, session, err
+}
+
+// VerifySignUpWithPasskey is VerifySignUp signing in with a passkey made now; the recovery codes it brought come
+// back too.
+func (s *Service) VerifySignUpWithPasskey(ctx context.Context, token string, p PasskeyAnswer) (domain.User, string, []string, error) {
+	return s.verifySignUp(ctx, token, &p)
+}
+
+func (s *Service) verifySignUp(ctx context.Context, token string, p *PasskeyAnswer) (domain.User, string, []string, error) {
 	if err := s.registrationOpen(ctx); err != nil {
-		return domain.User{}, "", err
+		return domain.User{}, "", nil, err
+	}
+	c := &newAccount{passkey: p}
+	var made domain.User
+	if p != nil { // checked before the link is used
+		if err := s.credential(&made, c); err != nil {
+			return domain.User{}, "", nil, err
+		}
 	}
 	su, err := s.repos.ConsumeSignUp(ctx, hashToken(token))
 	if errors.Is(err, domain.ErrNotFound) {
-		return domain.User{}, "", ErrInvalidSignUp
+		return domain.User{}, "", nil, ErrInvalidSignUp
 	}
 	if err != nil {
-		return domain.User{}, "", err
+		return domain.User{}, "", nil, err
 	}
 	verified := s.now()
-	u := domain.User{Email: su.Email, Name: su.Name, Username: su.Username, PasswordHash: su.PasswordHash, EmailVerifiedAt: &verified}
+	u := domain.User{ID: made.ID, Email: su.Email, Name: su.Name, Username: su.Username, PasswordHash: su.PasswordHash, EmailVerifiedAt: &verified}
 	created, err := s.repos.CreateUser(ctx, u)
 	if errors.Is(err, domain.ErrUsernameTaken) { // taken since the sign-up: the link worked once, so the account page asks
 		u.Username = ""
@@ -96,12 +125,12 @@ func (s *Service) VerifySignUp(ctx context.Context, token string) (domain.User, 
 	}
 	u = created
 	if errors.Is(err, domain.ErrConflict) { // an invite or a provider made the account since
-		return domain.User{}, "", ErrEmailTaken
+		return domain.User{}, "", nil, ErrEmailTaken
 	}
 	if err != nil {
-		return domain.User{}, "", err
+		return domain.User{}, "", nil, err
 	}
 	s.record(ctx, domain.AuditEvent{Kind: domain.AuditRegistered, Email: u.Email, Detail: "email verified"})
-	session, err := s.newSession(ctx, u.ID)
-	return u, session, err
+	session, codes, err := s.signedUp(ctx, &u, c)
+	return u, session, codes, err
 }

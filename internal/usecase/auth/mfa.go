@@ -99,11 +99,14 @@ func (s *Service) changeFactors(ctx context.Context, me domain.User, sess domain
 }
 
 // confirmIdentity checks it's me before a change to how the account signs in: its password, or for an account
-// without one, a sign-in again at one of its providers in this session within ConfirmWindow (StartConfirm). The
-// session alone never does.
+// without one (or with passwords off), a second factor passed in this session within ConfirmWindow, or a sign-in
+// again at one of its providers (StartConfirm). The session alone never does.
 func (s *Service) confirmIdentity(ctx context.Context, me domain.User, sess domain.Session, password string) error {
-	if me.PasswordHash != "" {
+	if me.PasswordHash != "" && !s.opts.PasswordsOff {
 		return s.checkCurrentPassword(ctx, me, password)
+	}
+	if me.MFA && sess.MFAAt != nil && s.now().Sub(*sess.MFAAt) < ConfirmWindow {
+		return nil
 	}
 	if sess.ConfirmedAt == nil || s.now().Sub(*sess.ConfirmedAt) >= ConfirmWindow {
 		return ErrConfirmRequired

@@ -4,6 +4,7 @@ import { SETUP_TOKEN } from "../playwright.config";
 import { ADMIN, ADMIN_STATE, PASSWORD } from "./fixtures";
 import { startIdP } from "./idp";
 import { MAIL_APP, startMail } from "./mail";
+import { setupPasskeyAdmin } from "./passkeys";
 import { startRP } from "./rp";
 import { totp } from "./totp";
 
@@ -34,6 +35,7 @@ export default async function globalSetup(config: FullConfig) {
   const mailing = await request.newContext({ baseURL: MAIL_APP });
   await ok("setup, sending email", mailing.post("/api/auth/setup", { data: { setupToken: SETUP_TOKEN, email: ADMIN, name: "Admin", username: "admin.e2e", password: PASSWORD } }));
   await mailing.dispose();
+  await setupPasskeyAdmin(SETUP_TOKEN);
   const servers = [await startRP(baseURL), await startIdP(), await startMail()];
   return () => Promise.all(servers.map((s) => new Promise<void>((resolve) => s.close(() => resolve()))));
 }

@@ -76,7 +76,10 @@ func (f *fakeRepos) CreateUser(_ context.Context, u domain.User) (domain.User, e
 			return domain.User{}, domain.ErrConflict
 		}
 	}
-	u.ID, u.CreatedAt = f.id(), f.now()
+	if u.ID == "" {
+		u.ID = f.id()
+	}
+	u.CreatedAt = f.now()
 	if u.Username != "" {
 		if err := f.claim(u.ID, u.Username); err != nil {
 			return domain.User{}, err

@@ -83,17 +83,19 @@ export function BanDialog({ user, onClose, onBanned }: { user: User; onClose: ()
   );
 }
 
-/** Makes a link where someone chooses a new password: emailed to them when the server sends email, else to copy. */
+/** Makes a link where someone chooses a new password (or adds a passkey, on a passkey-only server): emailed to them when the server sends email, else to copy. */
 export function PasswordLinkDialog({ user, onClose }: { user: User; onClose: () => void }) {
   const { t } = useTranslation();
-  const emailEnabled = !!useQuery(authQuery).data?.emailEnabled;
+  const { emailEnabled, passwordsOff } = useQuery(authQuery).data ?? {};
   const link = useMutation({ meta: { error: t("admin.linkFailed") }, mutationFn: () => api.passwordLink(user.id) });
+  // On a passkey-only server, the same link adds a passkey.
+  const off = passwordsOff ? "Passkey" : "";
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{t("admin.linkTitle", { name: user.name })}</DialogTitle>
-          <DialogDescription>{t(emailEnabled ? "admin.linkEmailDescription" : "admin.linkDescription")}</DialogDescription>
+          <DialogTitle>{t(`admin.linkTitle${off}`, { name: user.name })}</DialogTitle>
+          <DialogDescription>{t(`${emailEnabled ? "admin.linkEmailDescription" : "admin.linkDescription"}${off}`)}</DialogDescription>
         </DialogHeader>
         {link.data ? (
           <LinkResult link={link.data} email={user.email} />

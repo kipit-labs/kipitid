@@ -20,7 +20,7 @@ func (a *API) finishSignIn(w http.ResponseWriter, r *http.Request) {
 	a.limited(w, r, &p, func() (domain.User, string, error) {
 		p.Device = a.cookie(r, deviceCookie)
 		return a.auth.FinishSignIn(r.Context(), a.cookie(r, mfaCookie), p)
-	}, http.StatusOK)
+	})
 }
 
 func (a *API) secondStepOptions(w http.ResponseWriter, r *http.Request) {
@@ -31,11 +31,20 @@ func (a *API) passkeySignIn(w http.ResponseWriter, r *http.Request) {
 	var b passkeyAnswer
 	a.limited(w, r, &b, func() (domain.User, string, error) {
 		return a.auth.PasskeySignIn(r.Context(), b.Ceremony, b.Credential)
-	}, http.StatusOK)
+	})
 }
 
 func (a *API) passkeySignInOptions(w http.ResponseWriter, r *http.Request) {
 	a.ceremony(w, r, nil, a.auth.SignInOptions)
+}
+
+// newAccountOptions starts making the passkey of an account the next request makes (setup, sign-up, an invite).
+func (a *API) newAccountOptions(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Label string `json:"label"`
+		Name  string `json:"name"`
+	}
+	a.ceremony(w, r, &b, func() (auth.Ceremony, error) { return a.auth.NewAccountOptions(b.Label, b.Name) })
 }
 
 // ceremony starts a passkey ceremony, each start counting against the IP: the server keeps it until it ends. body

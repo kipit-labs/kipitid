@@ -3,7 +3,9 @@
 
 import i18n from "@/i18n";
 
-import { ApiError, type Ceremony, type Proof } from "./api";
+import { describeUserAgent } from "@/features/account/userAgent";
+
+import { ApiError, api, type Ceremony, type Proof } from "./api";
 import { errorMessage } from "./errors";
 
 export const fromB64 = (s: string) => {
@@ -99,4 +101,11 @@ export async function passkeyProof(c: Ceremony<RequestOptions>): Promise<Proof> 
 export function passkeyError(err: unknown): string | null {
   if (err == null || isCancelled(err)) return null;
   return err instanceof ApiError ? errorMessage(err) : i18n.t("mfa.passkeyFailed");
+}
+
+/** A passkey for the account the request it goes with makes (setup, sign-up, an invite), named after this device;
+ * label is how the device lists it. */
+export async function newAccountPasskey(label: string, name: string) {
+  const c = await api.newAccountOptions({ label, name });
+  return { ceremony: c.ceremony, passkeyName: describeUserAgent(navigator.userAgent).label, credential: await createPasskey(c.options) };
 }

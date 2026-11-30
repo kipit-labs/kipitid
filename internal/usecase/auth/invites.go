@@ -94,24 +94,34 @@ func (s *Service) PreviewInvite(ctx context.Context, token string) (string, erro
 
 // AcceptInvite creates the invited account and returns it with a session token.
 func (s *Service) AcceptInvite(ctx context.Context, token, name, username, password string) (domain.User, string, error) {
-	u, err := s.newUser("", name, username, password)
+	u, session, _, err := s.acceptInvite(ctx, token, name, username, &newAccount{password: password})
+	return u, session, err
+}
+
+// AcceptInviteWithPasskey is AcceptInvite with a passkey; the recovery codes it brought come back too.
+func (s *Service) AcceptInviteWithPasskey(ctx context.Context, token, name, username string, p PasskeyAnswer) (domain.User, string, []string, error) {
+	return s.acceptInvite(ctx, token, name, username, &newAccount{passkey: &p})
+}
+
+func (s *Service) acceptInvite(ctx context.Context, token, name, username string, c *newAccount) (domain.User, string, []string, error) {
+	u, err := s.newUser("", name, username, c)
 	if err != nil {
-		return domain.User{}, "", err
+		return domain.User{}, "", nil, err
 	}
 	u, err = s.repos.AcceptInvite(ctx, hashToken(token), u, nil)
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
-		return domain.User{}, "", ErrInvalidInvite
+		return domain.User{}, "", nil, ErrInvalidInvite
 	case errors.Is(err, domain.ErrUsernameTaken):
-		return domain.User{}, "", err
+		return domain.User{}, "", nil, err
 	case errors.Is(err, domain.ErrConflict): // the email got an account since
-		return domain.User{}, "", ErrEmailTaken
+		return domain.User{}, "", nil, ErrEmailTaken
 	case err != nil:
-		return domain.User{}, "", err
+		return domain.User{}, "", nil, err
 	}
 	s.record(ctx, domain.AuditEvent{Kind: domain.AuditInviteAccepted, Email: u.Email})
-	session, err := s.newSession(ctx, u.ID)
-	return u, session, err
+	session, codes, err := s.signedUp(ctx, &u, c)
+	return u, session, codes, err
 }
 
 // mail sends e with link to an address, reporting whether it went; a failure is logged, the link still works.

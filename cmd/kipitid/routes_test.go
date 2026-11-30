@@ -38,6 +38,7 @@ var routeAccess = map[string]access{
 	"POST /api/auth/mfa/options":                   public,
 	"POST /api/auth/passkey":                       public,
 	"POST /api/auth/passkey/options":               public,
+	"POST /api/auth/new-account/options":           public,
 	"POST /api/auth/external/{id}/start":           public,
 	"POST /api/auth/external/{id}/invite":          public,
 	"GET /api/auth/external/callback":              public,

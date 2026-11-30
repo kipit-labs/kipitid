@@ -55,3 +55,18 @@ func TestUsernames(t *testing.T) {
 		t.Errorf("a refused rename changed Bo's: %q", got.Username)
 	}
 }
+
+// An account made with a passkey keeps the ID the passkey holds; others get a new one.
+func TestCreateUserKeepsID(t *testing.T) {
+	s := newStore(t)
+	u, err := s.CreateUser(ctx, domain.User{ID: "01JPASSKEYMADEID0000000000", Email: "a@b.c"})
+	if err != nil || u.ID != "01JPASSKEYMADEID0000000000" {
+		t.Fatalf("created %+v, %v", u, err)
+	}
+	if got, err := s.GetUser(ctx, u.ID); err != nil || got.Email != "a@b.c" {
+		t.Errorf("got %+v, %v", got, err)
+	}
+	if v := user(t, s, "b@b.c"); v.ID == "" || v.ID == u.ID {
+		t.Errorf("a new ID: %q", v.ID)
+	}
+}

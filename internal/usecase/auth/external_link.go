@@ -28,7 +28,7 @@ func (s *Service) Identities(ctx context.Context, me domain.User) (Identities, e
 		return Identities{}, err
 	}
 	of := s.providerOf(ctx)
-	out := Identities{Password: me.PasswordHash != "", Identities: make([]IdentityView, len(is))}
+	out := Identities{Password: me.PasswordHash != "" && !s.opts.PasswordsOff, Identities: make([]IdentityView, len(is))}
 	for n, i := range is {
 		p := of(i.Issuer)
 		out.Identities[n] = IdentityView{ExternalIdentity: i, Provider: p.Name}

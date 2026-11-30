@@ -20,6 +20,7 @@
     "registration_closed": "L'inscription se fait sur invitation.",
     "invalid_invite": "Ce lien d'invitation est invalide, déjà utilisé ou expiré.",
     "invalid_reset": "Ce lien est invalide, déjà utilisé ou expiré : demandez-en un nouveau.",
+    "passwords_off": "Les mots de passe sont désactivés ici : utilisez une clé d'accès.",
     "recovery_needs_email": "Ce serveur n'envoie pas d'e-mail : lancez kipitid recovery-link <e-mail> sur le serveur.",
     "recovery_needs_admin": "Votre second facteur ne peut pas être validé sans votre clé d'accès : demandez à votre administrateur.",
     "email_disabled": "Ce serveur n'envoie pas d'e-mail : demandez un lien à un admin.",

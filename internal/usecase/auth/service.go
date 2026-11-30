@@ -40,6 +40,8 @@ type Options struct {
 	AppURL string
 	// Registration lets anyone sign up once the admin exists, else only invites do.
 	Registration bool
+	// PasswordsOff makes the instance passkey-only: no password signs in, is set or is asked for.
+	PasswordsOff bool
 	// DeviceKey signs the device cookies (DeviceToken); a random one when empty, forgotten on restart.
 	DeviceKey []byte
 	// Passkeys runs the WebAuthn ceremonies; nil turns passkeys off (kipitid isn't at a domain name).
@@ -147,8 +149,9 @@ type AuthState struct {
 	RegistrationOpen bool `json:"registrationOpen"`
 	// EmailEnabled is whether the server sends email: without, people ask an admin for reset links.
 	EmailEnabled bool `json:"emailEnabled"`
-	// Passkeys is whether passkeys work here (kipitid is at a domain name).
-	Passkeys bool `json:"passkeys"`
+	// Passkeys is whether passkeys work here (kipitid is at a domain name); PasswordsOff whether only they do.
+	Passkeys     bool `json:"passkeys"`
+	PasswordsOff bool `json:"passwordsOff,omitempty"`
 	// World is whether kipit apps share this kipitid: the account page shows unit and visibility only then.
 	World bool         `json:"world"`
 	User  *domain.User `json:"user,omitempty"`
@@ -186,7 +189,7 @@ func (s *Service) AuthState(ctx context.Context, sessionToken string) (AuthState
 		return AuthState{}, err
 	}
 	st := AuthState{SetupRequired: n == 0, RegistrationOpen: s.opts.Registration && n > 0, EmailEnabled: s.EmailEnabled(),
-		Passkeys: s.opts.Passkeys != nil, World: s.opts.World}
+		Passkeys: s.opts.Passkeys != nil, PasswordsOff: s.opts.PasswordsOff, World: s.opts.World}
 	if n == 0 {
 		return st, nil
 	}
@@ -202,86 +205,90 @@ func (s *Service) AuthState(ctx context.Context, sessionToken string) (AuthState
 	return st, nil
 }
 
-// Setup creates the first admin account and returns it with a session token.
+// Setup creates the first admin account with a password and returns it with a session token.
 func (s *Service) Setup(ctx context.Context, setupToken, email, name, username, password string) (domain.User, string, error) {
+	u, token, _, err := s.setup(ctx, setupToken, email, name, username, &newAccount{password: password})
+	return u, token, err
+}
+
+// SetupWithPasskey creates the first admin account with a passkey, and returns it with a session token and the
+// recovery codes the passkey brought.
+func (s *Service) SetupWithPasskey(ctx context.Context, setupToken, email, name, username string, p PasskeyAnswer) (domain.User, string, []string, error) {
+	return s.setup(ctx, setupToken, email, name, username, &newAccount{passkey: &p})
+}
+
+func (s *Service) setup(ctx context.Context, setupToken, email, name, username string, c *newAccount) (domain.User, string, []string, error) {
 	s.setupMu.Lock()
 	defer s.setupMu.Unlock()
 
 	if n, err := s.repos.CountUsers(ctx); err != nil {
-		return domain.User{}, "", err
+		return domain.User{}, "", nil, err
 	} else if n > 0 {
-		return domain.User{}, "", ErrSetupDone
+		return domain.User{}, "", nil, ErrSetupDone
 	}
 	if s.setupToken == "" || subtle.ConstantTimeCompare([]byte(strings.TrimSpace(setupToken)), []byte(s.setupToken)) != 1 {
-		return domain.User{}, "", ErrWrongSetupToken
+		return domain.User{}, "", nil, ErrWrongSetupToken
 	}
 	email, err := normalizeEmail(email)
 	if err != nil {
-		return domain.User{}, "", err
+		return domain.User{}, "", nil, err
 	}
-	u, err := s.newUser(email, name, username, password)
+	u, err := s.newUser(email, name, username, c)
 	if err != nil {
-		return domain.User{}, "", err
+		return domain.User{}, "", nil, err
 	}
 	u.Groups = []string{domain.GroupAdmin}
 	if u, err = s.repos.CreateUser(ctx, u); err != nil {
-		return domain.User{}, "", err
+		return domain.User{}, "", nil, err
 	}
 	s.setupToken = ""
 	s.record(ctx, domain.AuditEvent{Kind: domain.AuditSetup, Email: u.Email})
-	token, err := s.newSession(ctx, u.ID)
+	token, codes, err := s.signedUp(ctx, &u, c)
+	return u, token, codes, err
+}
+
+// Register creates an account with a password for anyone when registration is on, once the admin exists, and returns
+// it with a session token; its email is unverified. A server sending email verifies it first: SignUp.
+func (s *Service) Register(ctx context.Context, email, name, username, password string) (domain.User, string, error) {
+	u, token, _, err := s.register(ctx, email, name, username, &newAccount{password: password})
 	return u, token, err
 }
 
-// Register creates an account for anyone when registration is on, once the admin exists, and returns it with a
-// session token; its email is unverified. A server sending email verifies it first: SignUp.
-func (s *Service) Register(ctx context.Context, email, name, username, password string) (domain.User, string, error) {
+// RegisterWithPasskey is Register with a passkey; the recovery codes it brought come back too.
+func (s *Service) RegisterWithPasskey(ctx context.Context, email, name, username string, p PasskeyAnswer) (domain.User, string, []string, error) {
+	return s.register(ctx, email, name, username, &newAccount{passkey: &p})
+}
+
+func (s *Service) register(ctx context.Context, email, name, username string, c *newAccount) (domain.User, string, []string, error) {
 	if s.mailer != nil {
-		return domain.User{}, "", errVerifyFirst
+		return domain.User{}, "", nil, errVerifyFirst
 	}
 	if err := s.registrationOpen(ctx); err != nil {
-		return domain.User{}, "", err
+		return domain.User{}, "", nil, err
 	}
 	email, err := normalizeEmail(email)
 	if err != nil {
-		return domain.User{}, "", err
+		return domain.User{}, "", nil, err
 	}
 	if _, err := s.repos.GetUserByEmail(ctx, email); err == nil {
-		return domain.User{}, "", ErrEmailTaken
+		return domain.User{}, "", nil, ErrEmailTaken
 	} else if !errors.Is(err, domain.ErrNotFound) {
-		return domain.User{}, "", err
+		return domain.User{}, "", nil, err
 	}
-	u, err := s.newUser(email, name, username, password)
+	u, err := s.newUser(email, name, username, c)
 	if err != nil {
-		return domain.User{}, "", err
+		return domain.User{}, "", nil, err
 	}
 	u, err = s.repos.CreateUser(ctx, u)
 	if errors.Is(err, domain.ErrConflict) && !errors.Is(err, domain.ErrUsernameTaken) { // signed up twice at once
-		return domain.User{}, "", ErrEmailTaken
+		return domain.User{}, "", nil, ErrEmailTaken
 	}
 	if err != nil {
-		return domain.User{}, "", err
+		return domain.User{}, "", nil, err
 	}
 	s.record(ctx, domain.AuditEvent{Kind: domain.AuditRegistered, Email: u.Email})
-	token, err := s.newSession(ctx, u.ID)
-	return u, token, err
-}
-
-// newUser checks name and password and hashes the password.
-func (s *Service) newUser(email, name, username, password string) (domain.User, error) {
-	name = strings.TrimSpace(name)
-	if utf8.RuneCountInString(name) > maxNameLength {
-		return domain.User{}, ErrNameTooLong
-	}
-	username, err := Username(username)
-	if err != nil {
-		return domain.User{}, err
-	}
-	hash, err := s.hash(password)
-	if err != nil {
-		return domain.User{}, err
-	}
-	return domain.User{Email: email, Name: name, Username: username, PasswordHash: hash}, nil
+	token, codes, err := s.signedUp(ctx, &u, c)
+	return u, token, codes, err
 }
 
 // hash checks a new password and hashes it.
