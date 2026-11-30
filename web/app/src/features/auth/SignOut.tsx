@@ -5,7 +5,7 @@ import { Button } from "@kipit-labs/kipitidy/button";
 import { CardContent } from "@kipit-labs/kipitidy/card";
 
 import { api, ApiError } from "@/lib/api";
-import { useMe } from "@/lib/auth";
+import { appSignOut, useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 
 import { Shell } from "./Shell";
@@ -26,7 +26,7 @@ export function SignOut() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const me = useMe();
-  const fromApp = window.location.search !== "";
+  const fromApp = appSignOut(window.location.search);
   const signOut = useMutation({
     meta: { error: false },
     mutationFn: () => (fromApp ? confirmSignOut(window.location.search) : api.logout().then(() => "")),
