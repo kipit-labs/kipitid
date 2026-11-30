@@ -81,7 +81,7 @@
     "usePassword": "Lost the app? Use your password",
     "adminTitle": "Admins need a second factor",
     "adminDescription": "Add a passkey or an authenticator app to use the admin pages.",
-    "appTitle": "{{app}} asks for your second factor",
+    "appAsks": "{{app}} asks for your second factor",
     "appStepUp": "Confirm it's you with a passkey or your authenticator app to sign in to {{app}}.",
     "appSetUp": "{{app}} takes only sign-ins with a second factor: add a passkey or an authenticator app, then go on.",
     "appContinue": "Continue to {{app}}",
