@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -24,6 +25,7 @@ type fakeRepos struct {
 	keys     []domain.SigningKey     // newest first
 	grants   map[string]domain.Grant // by user and client
 	clients  map[string]domain.OIDCClient
+	refresh  map[string]domain.RefreshToken // by hash
 	audit    []domain.AuditEvent
 	// fail makes the named method fail, to test storage errors.
 	fail map[string]bool
@@ -31,7 +33,7 @@ type fakeRepos struct {
 
 func newFakeRepos() *fakeRepos {
 	return &fakeRepos{users: map[string]domain.User{}, requests: map[string]domain.AuthRequest{}, grants: map[string]domain.Grant{},
-		clients: map[string]domain.OIDCClient{}, fail: map[string]bool{}}
+		clients: map[string]domain.OIDCClient{}, refresh: map[string]domain.RefreshToken{}, fail: map[string]bool{}}
 }
 
 func (f *fakeRepos) err(method string) error {
@@ -181,6 +183,7 @@ func (f *fakeRepos) DeleteGrant(_ context.Context, userID, clientID string) erro
 		return domain.ErrNotFound
 	}
 	delete(f.grants, userID+" "+clientID)
+	maps.DeleteFunc(f.refresh, func(_ string, t domain.RefreshToken) bool { return t.UserID == userID && t.ClientID == clientID })
 	return nil
 }
 

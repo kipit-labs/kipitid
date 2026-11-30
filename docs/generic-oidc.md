@@ -386,14 +386,17 @@ updated with it.
    `AdminAccess`. Env clients show read-only; an id taken in env can't be made in the panel. The provider looks
    clients up in env, then the database. Done: the store (`oidc_clients`, secrets as SHA-256), the rules
    (`provider/clients.go`, `provider.CheckClient` shared with `KIPITID_CLIENTS`), `/api/admin/clients` and the
-   admin page *Apps*; OpenID Connect is on with `KIPITID_SECRET_KEY`, clients or not. Refresh tokens are revoked with
-   the client once phase 9 adds them.
+   admin page *Apps*; OpenID Connect is on with `KIPITID_SECRET_KEY`, clients or not. Deleting a client ends its
+   refresh tokens (phase 9).
 8. **Public clients.** `public` (panel and env), `token_endpoint_auth_method` `none`, RFC 8252 redirects, `oidc` only.
    Done: a public client is op's native type with `AuthMethodNone` (op then insists on the verifier, and matches
    loopback redirects on any port); `provider.CheckClient` lets it use a reversed-domain scheme; set once, when made.
 9. **Refresh tokens.** `offline_access` for `oidc` clients with a grant; `refresh_tokens` hashed, rotating, family
    revoked on reuse; revoked by the events listed above; the revocation endpoint (RFC 7009). zitadel's `op` already
-   has the grant; `storage.go` stops refusing it.
+   has the grant; `storage.go` stops refusing it. Done: `provider/refresh.go` (the rules, checked at each use: the
+   person may still sign in to the app, its grant still holds `offline_access`), `refresh_tokens` ended in the same
+   write as the session sign-out, grant, client or user that ends them (`sqlite/events.go` `revoke`), `/oidc/revoke`
+   under the token endpoint's limiter.
 10. **Usernames.** `users.username` and `usernames`; the rules; asked at setup, sign-up and invite, set and changed on
     the account page; `preferred_username`; `username_changed`; taken from a provider when valid and free.
 11. **Passkey-only: recovery codes and recovery links.** Recovery codes with the first passkey; *Lost your passkey?*;

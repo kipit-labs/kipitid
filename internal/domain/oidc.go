@@ -52,7 +52,8 @@ type ClientRepository interface {
 	CreateClient(ctx context.Context, c OIDCClient) error
 	// UpdateClient replaces everything but the id and creation time; ErrNotFound when gone.
 	UpdateClient(ctx context.Context, c OIDCClient) error
-	// DeleteClient deletes the client with its grants and pending sign-in requests; ErrNotFound when gone.
+	// DeleteClient deletes the client with its grants, pending sign-in requests and refresh tokens; ErrNotFound when
+	// gone.
 	DeleteClient(ctx context.Context, id string) error
 }
 
@@ -78,7 +79,7 @@ type GrantRepository interface {
 	SaveGrant(ctx context.Context, g Grant) error
 	// ListGrants returns the person's grants, newest first.
 	ListGrants(ctx context.Context, userID string) ([]Grant, error)
-	// DeleteGrant is ErrNotFound when there was none.
+	// DeleteGrant deletes the grant with the app's refresh tokens for the person; ErrNotFound when there was none.
 	DeleteGrant(ctx context.Context, userID, clientID string) error
 }
 

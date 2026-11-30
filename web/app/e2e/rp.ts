@@ -100,7 +100,7 @@ async function handle(kipitid: string, req: IncomingMessage, res: ServerResponse
       const challenge = b64url(createHash("sha256").update(verifier).digest());
       const as = url.searchParams.get("as") ?? "trail";
       const q = new URLSearchParams({ client_id: clientOf(as).id, redirect_uri: `${RP}/callback`, response_type: "code",
-        scope: "openid profile email", state, nonce, code_challenge: challenge, code_challenge_method: "S256" });
+        scope: `openid profile email${url.searchParams.has("offline") ? " offline_access" : ""}`, state, nonce, code_challenge: challenge, code_challenge_method: "S256" });
       const prompt = url.searchParams.get("prompt");
       if (prompt) q.set("prompt", prompt);
       return redirect(res, `${kipitid}/oidc/authorize?${q}`, [`rp_flow=${state}.${nonce}.${verifier}.${as}; Path=/; HttpOnly`]);
@@ -120,12 +120,12 @@ async function handle(kipitid: string, req: IncomingMessage, res: ServerResponse
           redirect_uri: `${RP}/callback`, code_verifier: verifier, ...(!client.secret && { client_id: client.id }) }),
       });
       if (!token.ok) throw new Error(`token: ${token.status} ${await token.text()}`);
-      const { id_token: idToken } = await token.json();
+      const { id_token: idToken, refresh_token: refresh } = await token.json();
       const claims = JSON.parse(Buffer.from(idToken.split(".")[1], "base64url").toString());
       if (claims.iss !== kipitid || claims.aud !== client.id && !claims.aud?.includes?.(client.id) || claims.nonce !== nonce)
         throw new Error("wrong ID token");
       const session = b64url(Buffer.from(JSON.stringify({ sub: claims.sub, name: claims.name, email: claims.email, sid: claims.sid,
-        at: Date.now(), idToken })));
+        at: Date.now(), idToken, as, refresh })));
       return redirect(res, "/", [`rp_session=${session}; Path=/; HttpOnly`, "rp_flow=; Path=/; Max-Age=0"]);
     }
     case "/e2e/client": {
@@ -134,6 +134,23 @@ async function handle(kipitid: string, req: IncomingMessage, res: ServerResponse
       panelClients.set(q.get("as")!, { id: q.get("id")!, secret: q.get("secret")! });
       res.writeHead(204);
       return res.end();
+    }
+    // With /login?offline: new tokens while the person is away, the next refresh token kept.
+    case "/refresh": {
+      const s = JSON.parse(Buffer.from(cookies.get("rp_session") ?? "", "base64url").toString() || "{}");
+      if (!s.refresh) return page(res, 200, "<h1>Trail</h1><p>No refresh token.</p>");
+      const client = clientOf(s.as);
+      const token = await fetch(`${kipitid}/oidc/token`, {
+        method: "POST",
+        headers: { Authorization: basic(client), "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: s.refresh }),
+      });
+      const body = await token.json();
+      if (!token.ok) return page(res, 200, `<h1>Trail</h1><p>kipitid answered ${escape(body.error)}.</p>`);
+      const claims = JSON.parse(Buffer.from(body.id_token.split(".")[1], "base64url").toString());
+      const session = b64url(Buffer.from(JSON.stringify({ ...s, idToken: body.id_token, refresh: body.refresh_token })));
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Set-Cookie": `rp_session=${session}; Path=/; HttpOnly` });
+      return res.end(`<!doctype html><html lang="en"><title>Trail</title><body><h1>Trail</h1><p>Refreshed as ${escape(claims.name)}</p></body></html>`);
     }
     case "/api/kipitid/poke": {
       if (req.method !== "POST") break;

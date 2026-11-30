@@ -36,12 +36,28 @@ func appendEvent(ctx context.Context, tx bun.IDB, kind domain.EventKind, userID,
 }
 
 // revoke deletes the sessions q matches (one user's), and writes user.sessions_revoked when it deleted any: naming the
-// session when q is for one (one), so the apps end only what signed in from it.
-func (s *Store) revoke(ctx context.Context, one bool, q func(bun.IDB) *bun.DeleteQuery) (deleted bool, err error) {
+// session when q is for one (one), so the apps end only what signed in from it. The refresh tokens signed in from it
+// end too; for all of userID's sessions but one (one false), those of every session but the one left, expired ones
+// included, even when no session was left to delete.
+func (s *Store) revoke(ctx context.Context, one bool, userID string, q func(bun.IDB) *bun.DeleteQuery) (deleted bool, err error) {
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		var gone []sessionRow
 		if err := q(tx).Returning("user_id, id").Scan(ctx, &gone); err != nil {
 			return err
+		}
+		refresh := tx.NewDelete().Model((*refreshRow)(nil))
+		switch {
+		case !one:
+			refresh.Where("user_id = ? AND session_id NOT IN (SELECT id FROM sessions WHERE user_id = ?)", userID, userID)
+		case len(gone) > 0:
+			refresh.Where("session_id = ?", gone[0].ID)
+		default:
+			refresh = nil
+		}
+		if refresh != nil {
+			if _, err := refresh.Exec(ctx); err != nil {
+				return err
+			}
 		}
 		if deleted = len(gone) > 0; !deleted {
 			return nil

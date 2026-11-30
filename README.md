@@ -328,7 +328,8 @@ from the clients: with at least one `kipit` client, `/api/v1` is served and disc
   in the form, a `public` app sends its `client_id` alone. No implicit or hybrid flow, no `response_mode` but `query`. The authorization response carries `iss`
   (RFC 9207). Codes work once, for a minute; a code tried with a wrong secret or verifier is spent. `prompt=login` and
   `max_age` are honoured (a signed-in user signs in again, through the second step when the account has one), and `prompt=none` answers `login_required` (or
-  `consent_required`, `interaction_required` for an `mfa` app, `access_denied` for a `restricted` one) instead of showing a page; `prompt=consent` shows the consent screen even with a grant. Only `grant_type=authorization_code` is served.
+  `consent_required`, `interaction_required` for an `mfa` app, `access_denied` for a `restricted` one) instead of showing a page; `prompt=consent` shows the consent screen even with a grant. Only `grant_type=authorization_code` and
+  `refresh_token` are served.
 - **Sign-in:** a signed-out browser goes to kipitid's sign-in page, then back to the app; a signed-in one goes straight
   back. An `oidc` app first goes through the consent screen (`/consent`): it names the app and the host its code goes
   to, and lists what the app would know. Allowed, the grant (person, app, scopes) is kept, so the next sign-ins go
@@ -336,24 +337,34 @@ from the clients: with at least one `kipit` client, `/api/v1` is served and disc
   allowed" on their account page; refused, the app hears `access_denied`. `kipit` apps have no consent screen. A banned user, or a session that ended, never completes a sign-in,
   nor gets tokens for a code given before the ban. A sign-in request belongs to the browser that started it (a
   `kipitid_oidc` cookie, `__Host-` over HTTPS, lasting 30 minutes): another browser opening its link gets nothing.
-- **Tokens:** ID token and access token (a JWT) last 10 minutes, signed RS256. No refresh tokens: apps keep their own
-  sessions after signing someone in. The ID token holds the claims, so `userinfo` is optional; it takes the access
+- **Tokens:** ID token and access token (a JWT) last 10 minutes, signed RS256. The ID token holds the claims, so `userinfo` is optional; it takes the access
   token in the `Authorization` header (or the form), never in the URL. Both tokens are typed `JWT` (op can't set
   RFC 9068's `at+jwt`): an API taking access tokens must check `aud` and `client_id`, and an app reading an ID token
   checks `aud`, `azp` and `nonce`, which access tokens lack.
+- **Refresh tokens:** an `oidc` app asking for `offline_access` (the consent screen says "Stay connected when you're
+  away") gets a refresh token with its code; `kipit` apps keep their own sessions and get none. Each use at the token
+  endpoint (`grant_type=refresh_token`, the app's secret, or its `client_id` alone when `public`) gives new tokens for
+  the same sign-in (`sub`, `sid`, `amr`, `auth_time`) and the next refresh token; the used one is spent. A spent one
+  coming back was copied: its whole family ends (`refresh_reused` in the audit log). A refresh token lasts 7 days
+  unused, never more than 30 days from the sign-in, and is stored as SHA-256 only. Its family ends when the person
+  signs out of kipitid from the session it came from (or another session signs out every other one: a new password,
+  a first second factor...), removes the app from their account page, is banned or deleted, when the app loses them
+  (`restricted`), and when the app is deleted. The app ends one itself at `revocation_endpoint` (`/oidc/revoke`, RFC
+  7009, with its secret), when its user signs out of it.
 - **Signing out:** the app sends the browser to `end_session_endpoint` with `id_token_hint` (its ID token) and a
   registered `post_logout_redirect_uri`; kipitid ends the browser's session, signing it out of kipitid. Without a hint
   that is an ID token of a configured app (its `azp`) naming the signed-in user, nothing is signed out: a link, or an
   API holding an access token, can't sign people out. With an expired ID token, kipitid asks the user first
   (`/sign-out`).
-- **Limits:** an address makes 60 sign-in requests per 10 minutes, and 30 token requests with a wrong client
-  secret per 10 minutes (then `429`: a code refused to an app that gave its secret doesn't count, or anyone could
+- **Limits:** an address makes 60 sign-in requests per 10 minutes, and 30 token or revocation requests with a wrong
+  client secret per 10 minutes (then `429`: a code refused to an app that gave its secret doesn't count, or anyone could
   block its sign-ins with bogus codes); past 10,000 sign-in requests waiting, apps hear `temporarily_unavailable`. `state` and `nonce` take up to
   512 bytes, bodies 64 KB.
 - **Audit:** refused token requests of configured apps (`token_refused`), sign-outs from an app (`app_signed_out`),
   grants (`consent_granted`, detail `<client>: <scopes>`, `, skipped` with `skipConsent`) and their removal
   (`consent_revoked`), apps added, changed (detail: what), given a new secret or deleted in the panel
-  (`client_created`, `client_updated`, `client_secret_rotated`, `client_deleted`), sign-ins a restricted app refused (`app_refused`, detail the app), key rotations.
+  (`client_created`, `client_updated`, `client_secret_rotated`, `client_deleted`), sign-ins a restricted app refused (`app_refused`, detail the app), refresh tokens
+  coming back once used (`refresh_reused`, detail the app), key rotations.
 
 | Claim | Scope | What |
 |---|---|---|

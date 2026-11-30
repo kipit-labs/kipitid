@@ -91,6 +91,7 @@ var routeAccess = map[string]access{
 	"GET /oidc/consent":                            public,
 	"POST /oidc/consent":                           public,
 	"POST /oidc/token":                             public,
+	"POST /oidc/revoke":                            public,
 	"GET /oidc/userinfo":                           public,
 	"POST /oidc/userinfo":                          public,
 	"GET /oidc/end_session":                        public,
@@ -189,7 +190,7 @@ func TestRouteAccessIsComplete(t *testing.T) {
 	adm := app.setUp(t)
 	for _, route := range []string{"GET /api/admin/users/{id}", "POST /api/me", "GET /api/auth/password/reset",
 		// op serves these too; kipitid doesn't route them.
-		"GET /oidc/authorize/callback", "POST /oidc/revoke", "POST /oidc/introspect", "POST /oidc/login", "GET /oidc/token"} {
+		"GET /oidc/authorize/callback", "POST /oidc/introspect", "POST /oidc/login", "GET /oidc/token"} {
 		method, pattern, _ := strings.Cut(route, " ")
 		if _, listed := routeAccess[route]; listed {
 			t.Fatalf("%s is listed", route)

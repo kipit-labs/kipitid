@@ -232,7 +232,7 @@ func TestJourneyOIDCClientRefused(t *testing.T) {
 	}
 	var doc map[string]any
 	want(t, "discovery", plain.browser(t).do("GET", "/.well-known/openid-configuration", nil, &doc), http.StatusOK)
-	if _, ok := doc["kipitid_changes_endpoint"]; ok || fmt.Sprint(doc["scopes_supported"]) != "[openid profile email groups]" {
+	if _, ok := doc["kipitid_changes_endpoint"]; ok || fmt.Sprint(doc["scopes_supported"]) != "[openid profile email groups offline_access]" {
 		t.Errorf("a plain kipitid's discovery = %v", doc)
 	}
 	want(t, "a plain kipitid's /api/v1", plain.grafana(t).do("GET", "/api/v1/snapshot", nil, nil), http.StatusUnauthorized, "signed_out")

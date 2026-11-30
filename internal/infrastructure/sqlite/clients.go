@@ -76,7 +76,7 @@ func (s *Store) UpdateClient(ctx context.Context, c domain.OIDCClient) error {
 
 func (s *Store) DeleteClient(ctx context.Context, id string) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		for _, model := range []any{(*grantRow)(nil), (*authRequestRow)(nil)} {
+		for _, model := range []any{(*grantRow)(nil), (*authRequestRow)(nil), (*refreshRow)(nil)} {
 			if _, err := tx.NewDelete().Model(model).Where("client_id = ?", id).Exec(ctx); err != nil {
 				return mapErr(err)
 			}

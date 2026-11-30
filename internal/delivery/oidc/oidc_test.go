@@ -180,13 +180,14 @@ func TestAuthorizeRefused(t *testing.T) {
 	}
 }
 
-// Tokens go only where they don't leak: never in a URL (logs, Referer), and only the code grant is served.
+// Tokens go only where they don't leak: never in a URL (logs, Referer), and only the code and refresh grants are
+// served.
 func TestRefusedBeforeOP(t *testing.T) {
 	h, _ := newHandler(t, "")
 	if w := get(h, "/oidc/userinfo?access_token=leaked", nil); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid_request") {
 		t.Errorf("an access token in the query: %d %s", w.Code, w.Body)
 	}
-	for _, grant := range []string{"refresh_token", "client_credentials", "password", "urn:ietf:params:oauth:grant-type:jwt-bearer",
+	for _, grant := range []string{"client_credentials", "password", "urn:ietf:params:oauth:grant-type:jwt-bearer",
 		"urn:ietf:params:oauth:grant-type:token-exchange", "urn:ietf:params:oauth:grant-type:device_code"} {
 		r := httptest.NewRequest("POST", "/oidc/token", strings.NewReader(url.Values{"grant_type": {grant}}.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -199,21 +200,21 @@ func TestRefusedBeforeOP(t *testing.T) {
 	}
 }
 
-// What kipitid doesn't do answers so, whoever asks.
+// What kipitid doesn't do answers so, whoever asks; a token it doesn't know revokes nothing, as RFC 7009 answers.
 func TestUnsupported(t *testing.T) {
 	_, svc := newHandler(t, "")
 	s, ctx := &storage{svc: svc}, context.Background()
 	if _, _, _, err := s.CreateAccessAndRefreshTokens(ctx, nil, ""); err == nil {
-		t.Error("refresh tokens")
+		t.Error("refresh tokens of another grant")
 	}
 	if _, err := s.TokenRequestByRefreshToken(ctx, ""); err == nil {
-		t.Error("refresh grant")
+		t.Error("an unknown refresh token")
 	}
 	if _, _, err := s.GetRefreshTokenInfo(ctx, "", ""); err == nil {
-		t.Error("refresh token info")
+		t.Error("an unknown refresh token's info")
 	}
-	if s.RevokeToken(ctx, "", "", "") == nil {
-		t.Error("revocation")
+	if s.RevokeToken(ctx, "", "", "") != nil {
+		t.Error("revoking nothing")
 	}
 	if s.SetIntrospectionFromToken(ctx, nil, "", "", "") == nil || s.TerminateSession(ctx, "", "") == nil {
 		t.Error("introspection or bare sign-out")

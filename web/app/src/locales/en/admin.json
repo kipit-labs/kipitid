@@ -215,7 +215,8 @@
       "client_created": "App added",
       "client_updated": "App changed",
       "client_secret_rotated": "App secret replaced",
-      "client_deleted": "App deleted"
+      "client_deleted": "App deleted",
+      "refresh_reused": "Copied refresh token used"
     },
     "methods": {
       "pwd": "password",
