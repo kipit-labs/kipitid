@@ -216,7 +216,8 @@
       "client_updated": "App changed",
       "client_secret_rotated": "App secret replaced",
       "client_deleted": "App deleted",
-      "refresh_reused": "Copied refresh token used"
+      "refresh_reused": "Copied refresh token used",
+      "username_changed": "Username changed"
     },
     "methods": {
       "pwd": "password",

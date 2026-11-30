@@ -82,6 +82,9 @@ type ExternalClaims struct {
 	// EmailVerified is the provider's word: an email is trusted only with it.
 	EmailVerified bool
 	Name          string
+	// Username is the provider's preferred_username, as it sent it: a new account takes it when it is a valid
+	// username no one has.
+	Username string
 	// AuthTime is when the person last proved who they are there (auth_time); zero when it didn't say.
 	AuthTime time.Time
 }

@@ -25,6 +25,9 @@ type User struct {
 	// Subject is the user's sub, the key the app keeps them by.
 	Subject string `json:"subject"`
 	Name    string `json:"name"`
+	// Username is the name the person picked to be known by (the preferred_username claim), lower case, "" until
+	// picked. It changes when they rename themselves, but never passes to someone else.
+	Username string `json:"username,omitempty"`
 	// Language is "en", "fr", or "" until picked.
 	Language   string            `json:"language"`
 	Unit       string            `json:"unit"`

@@ -5,21 +5,20 @@ import { Button } from "@kipit-labs/kipitidy/button";
 import { Section } from "@kipit-labs/kipitidy/section";
 
 import { api, type GrantedApp } from "@/lib/api";
+import { appsQuery } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
-
-const appsKey = ["apps"];
 
 /** The apps the person allowed to sign them in, each revocable: its next sign-in asks again. None, no section. */
 export function Apps() {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const apps = useQuery({ queryKey: appsKey, queryFn: api.apps });
+  const apps = useQuery(appsQuery);
   const revoke = useMutation({
     meta: { error: t("apps.revokeFailed") },
     mutationFn: (a: GrantedApp) => api.revokeApp(a.id),
     onSuccess: (_, a) => {
       toast.success(t("apps.revoked", { app: a.name }));
-      void qc.invalidateQueries({ queryKey: appsKey });
+      void qc.invalidateQueries({ queryKey: appsQuery.queryKey });
     },
   });
   if (!apps.data?.length) return null;

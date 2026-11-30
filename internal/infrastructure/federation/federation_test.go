@@ -23,7 +23,7 @@ func setUp(t *testing.T) (*Federation, *clienttest.Provider, domain.ExternalProv
 	t.Helper()
 	idp := clienttest.New(t, "kipitid", "idp-secret")
 	idp.SignIn(&clienttest.User{Subject: "s1", Email: "ana@idp.test", EmailVerified: true, Name: "Ana",
-		AuthTime: time.Now().Add(-time.Hour).Truncate(time.Second)})
+		Username: "Ana.B", AuthTime: time.Now().Add(-time.Hour).Truncate(time.Second)})
 	return New(nil), idp, domain.ExternalProvider{Name: "IdP", Issuer: idp.URL, ClientID: "kipitid"}
 }
 
@@ -77,7 +77,7 @@ func TestSignIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.Subject != "s1" || c.Email != "ana@idp.test" || !c.EmailVerified || c.Name != "Ana" ||
-		!c.AuthTime.Equal(idp.SignedIn().AuthTime) {
+		c.Username != "Ana.B" || !c.AuthTime.Equal(idp.SignedIn().AuthTime) {
 		t.Fatalf("claims %+v", c)
 	}
 }

@@ -231,6 +231,14 @@ func TestErrorStatuses(t *testing.T) {
 	if !strings.Contains(w.Body.String(), `"params":{"max":80}`) {
 		t.Errorf("params missing: %s", w.Body)
 	}
+	for _, c := range []struct{ name, code string }{{"a", "invalid_username"}, {"Root", "username_reserved"}} {
+		want(t, c.name, do(a, req{method: "PUT", path: "/api/me/username", body: `{"username":"` + c.name + `"}`, cookie: admin}),
+			http.StatusBadRequest, c.code)
+	}
+	if w := do(a, req{method: "PUT", path: "/api/me/username", body: `{"username":"Ada"}`, cookie: admin}); w.Code != http.StatusOK ||
+		!strings.Contains(w.Body.String(), `"username":"ada"`) {
+		t.Errorf("set: %d %s", w.Code, w.Body)
+	}
 	want(t, "unknown user", do(a, req{method: "PUT", path: "/api/admin/users/nope/ban", body: `{"reason":"x"}`, cookie: admin}), http.StatusNotFound, "not_found")
 	want(t, "own groups", do(a, req{method: "DELETE", path: "/api/admin/users/x/groups/nope", cookie: admin}), http.StatusBadRequest, "unknown_group")
 }

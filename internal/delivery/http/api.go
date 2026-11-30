@@ -53,6 +53,7 @@ func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
 	mux.HandleFunc("PATCH /api/me", a.updateMe)
 	mux.HandleFunc("DELETE /api/me", a.deleteMe)
 	mux.HandleFunc("PUT /api/me/password", a.changePassword)
+	mux.HandleFunc("PUT /api/me/username", a.setUsername)
 	mux.HandleFunc("GET /api/me/sessions", a.sessions)
 	mux.HandleFunc("DELETE /api/me/sessions", a.revokeOtherSessions)
 	mux.HandleFunc("DELETE /api/me/sessions/{id}", a.revokeSession)

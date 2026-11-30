@@ -22,6 +22,9 @@ const GroupAdmin = "admin"
 // ErrNotAdmin refuses an admin action to a member.
 var ErrNotAdmin = Coded(ErrForbidden, "admin_only", "only admins can do this")
 
+// ErrUsernameTaken refuses a username another account has, or had.
+var ErrUsernameTaken = Coded(ErrConflict, "username_taken", "this username is taken")
+
 // Groups are the groups an admin may put people in without any app: the apps' groups come on top
 // (provider.Groups).
 var Groups = []string{GroupAdmin}
@@ -33,7 +36,10 @@ type User struct {
 	// email); nil while unverified.
 	EmailVerifiedAt *time.Time `json:"emailVerifiedAt,omitempty"`
 	Name            string     `json:"name"`
-	PasswordHash    string     `json:"-"`
+	// Username is the name the account picked to be known by in the apps (preferred_username), "" until then: lower
+	// case, its for good once taken (UserRepository.SetUsername).
+	Username     string `json:"username,omitempty"`
+	PasswordHash string `json:"-"`
 	// Groups the user belongs to, sorted; "admin" makes them an admin.
 	Groups []string `json:"groups"`
 	// Language is "en", "fr", or "" until picked.
@@ -122,7 +128,7 @@ type PasswordReset struct {
 // UserRepository keeps accounts.
 type UserRepository interface {
 	CountUsers(ctx context.Context) (int, error)
-	// CreateUser stores u with its groups; ErrConflict when the email is taken.
+	// CreateUser stores u with its groups; ErrConflict when the email is taken, ErrUsernameTaken when u.Username is.
 	CreateUser(ctx context.Context, u User) (User, error)
 	GetUser(ctx context.Context, id string) (User, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
@@ -131,6 +137,9 @@ type UserRepository interface {
 	UpdatePassword(ctx context.Context, id, hash string) error
 	// ListUsers returns every account, by name, with its LastSignInAt.
 	ListUsers(ctx context.Context) ([]User, error)
+	// SetUsername sets the user's username; ErrUsernameTaken when another account has or ever had it, so a name
+	// never passes from one person to another.
+	SetUsername(ctx context.Context, id, name string) error
 	// SetGroup adds the user to group, or removes them.
 	SetGroup(ctx context.Context, id, group string, member bool) error
 	// SetBan bans the user (at set) or lifts the ban (nil).

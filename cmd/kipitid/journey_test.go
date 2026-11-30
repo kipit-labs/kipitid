@@ -278,10 +278,10 @@ func (a *testApp) join(t *testing.T, admin *client, email, name string) *client 
 }
 
 type user struct {
-	ID, Email, Name, Language, Unit, Visibility, BanReason string
-	Groups                                                 []string
-	BannedAt, LastSignInAt                                 *string
-	MFA                                                    bool
+	ID, Email, Name, Username, Language, Unit, Visibility, BanReason string
+	Groups                                                           []string
+	BannedAt, LastSignInAt                                           *string
+	MFA                                                              bool
 }
 
 func (c *client) me() user {

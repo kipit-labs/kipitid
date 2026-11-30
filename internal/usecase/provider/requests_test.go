@@ -264,15 +264,15 @@ func TestClaims(t *testing.T) {
 	}{
 		"openid":  {[]string{"openid"}, Claims{Subject: "u1"}},
 		"email":   {[]string{"openid", "email"}, Claims{Subject: "u1", Email: "ana@b.c"}},
-		"profile": {[]string{"openid", "profile"}, Claims{Subject: "u1", Name: "Ana", Locale: "fr"}},
+		"profile": {[]string{"openid", "profile"}, Claims{Subject: "u1", Name: "Ana", Username: "ana", Locale: "fr"}},
 		"groups":  {[]string{"openid", "groups"}, Claims{Subject: "u1", Groups: groups}},
 		"kipit":   {[]string{"openid", "kipit"}, Claims{Subject: "u1", Unit: "lb"}},
 		"all": {[]string{"openid", "email", "profile", "groups", "kipit"}, Claims{Subject: "u1", Email: "ana@b.c", Name: "Ana",
-			Locale: "fr", Groups: groups, Unit: "lb"}},
+			Username: "ana", Locale: "fr", Groups: groups, Unit: "lb"}},
 	} {
 		got, err := s.Claims(ctx, "trek", "u1", c.scopes, []string{"pwd", "otp", "mfa"})
 		if err != nil || got.Subject != c.want.Subject || got.Email != c.want.Email || got.EmailVerified != c.want.EmailVerified || got.Name != c.want.Name ||
-			got.Locale != c.want.Locale || got.Unit != c.want.Unit || !slices.Equal(got.Groups, c.want.Groups) {
+			got.Username != c.want.Username || got.Locale != c.want.Locale || got.Unit != c.want.Unit || !slices.Equal(got.Groups, c.want.Groups) {
 			t.Errorf("%s: claims = %+v, %v", name, got, err)
 		}
 	}

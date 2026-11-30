@@ -87,7 +87,7 @@ func New(svc *provider.Service, authSvc *auth.Service, opts Options) (http.Handl
 		AuthMethodPost: true, GrantTypeRefreshToken: true, SupportedScopes: []string{zoidc.ScopeOpenID, zoidc.ScopeProfile, zoidc.ScopeEmail,
 			provider.ScopeGroups, provider.ScopeKipit, provider.ScopeOfflineAccess},
 		SupportedClaims: []string{"sub", "aud", "exp", "iat", "iss", "auth_time", "nonce", "amr", "azp", "at_hash", "c_hash",
-			"sid", "name", "locale", "email", "email_verified", "groups", "kipitid_unit"}}
+			"sid", "name", "preferred_username", "locale", "email", "email_verified", "groups", "kipitid_unit"}}
 	options := []op.Option{
 		op.WithCustomEndpoints(op.NewEndpoint(authorizePath), op.NewEndpoint(tokenPath), op.NewEndpoint(userinfoPath),
 			op.NewEndpoint(revokePath), op.NewEndpoint(endSessionPath), op.NewEndpoint(keysPath)),

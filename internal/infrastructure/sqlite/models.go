@@ -19,6 +19,7 @@ type userRow struct {
 	Email           string
 	EmailVerifiedAt *time.Time
 	Name            string
+	Username        string `bun:",nullzero"`
 	PasswordHash    string
 	Language        string
 	Unit            domain.Unit
@@ -42,7 +43,7 @@ type groupRow struct {
 }
 
 func newUserRow(u domain.User) userRow {
-	return userRow{ID: u.ID, Email: u.Email, EmailVerifiedAt: tsp(u.EmailVerifiedAt), Name: u.Name, PasswordHash: u.PasswordHash, Language: u.Language,
+	return userRow{ID: u.ID, Email: u.Email, EmailVerifiedAt: tsp(u.EmailVerifiedAt), Name: u.Name, Username: u.Username, PasswordHash: u.PasswordHash, Language: u.Language,
 		Unit: u.Unit, Visibility: u.Visibility, BannedAt: u.BannedAt, BanReason: u.BanReason, CreatedAt: u.CreatedAt, TOTPSecret: u.TOTPSecret}
 }
 
@@ -52,7 +53,7 @@ func (r userRow) domain() domain.User {
 	for i, g := range r.Groups {
 		groups[i] = g.Name
 	}
-	return domain.User{ID: r.ID, Email: r.Email, EmailVerifiedAt: r.EmailVerifiedAt, Name: r.Name, PasswordHash: r.PasswordHash, Groups: groups,
+	return domain.User{ID: r.ID, Email: r.Email, EmailVerifiedAt: r.EmailVerifiedAt, Name: r.Name, Username: r.Username, PasswordHash: r.PasswordHash, Groups: groups,
 		Language: r.Language, Unit: r.Unit, Visibility: r.Visibility, BannedAt: r.BannedAt, BanReason: r.BanReason,
 		SessionsRevokedAt: r.SessionsRevokedAt, CreatedAt: r.CreatedAt, TOTPSecret: r.TOTPSecret, MFA: r.MFA,
 		LastSignInAt: r.LastSignInAt}

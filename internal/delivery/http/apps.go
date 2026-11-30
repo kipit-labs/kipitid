@@ -130,7 +130,7 @@ func (h *apps) snapshot(w http.ResponseWriter, r *http.Request) {
 
 // toUser is what every app may know of a person: no email, no ban reason.
 func toUser(u domain.User) kipitid.User {
-	return kipitid.User{Subject: u.ID, Name: u.Name, Language: u.Language, Unit: string(u.Unit), Visibility: u.Visibility,
+	return kipitid.User{Subject: u.ID, Name: u.Name, Username: u.Username, Language: u.Language, Unit: string(u.Unit), Visibility: u.Visibility,
 		Banned: u.BannedAt != nil, SessionsRevokedAt: u.SessionsRevokedAt}
 }
 

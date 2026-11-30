@@ -398,7 +398,11 @@ updated with it.
    write as the session sign-out, grant, client or user that ends them (`sqlite/events.go` `revoke`), `/oidc/revoke`
    under the token endpoint's limiter.
 10. **Usernames.** `users.username` and `usernames`; the rules; asked at setup, sign-up and invite, set and changed on
-    the account page; `preferred_username`; `username_changed`; taken from a provider when valid and free.
+    the account page; `preferred_username`; `username_changed`; taken from a provider when valid and free. Done
+    (10a): migration 00016 (`users.username`, `usernames`, and a `user.upserted` on a rename), the rules in
+    `auth.Username`, the claim in the store's write itself (`sqlite/users.go` `claimUsername`), `PUT /api/me/username`
+    and the account page's card, `preferred_username`, a provider's `create` taking its own. Left (10b): asking for it
+    at setup, sign-up and invite acceptance.
 11. **Passkey-only: recovery codes and recovery links.** Recovery codes with the first passkey; *Lost your passkey?*;
     the admin's recovery link and `kipitid recovery-link`. Useful with passwords on too.
 12. **Passkey-only: passwords off.** `KIPITID_PASSWORDS=false`; setup, invites and sign-up with a passkey;
