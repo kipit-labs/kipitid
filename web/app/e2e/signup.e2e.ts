@@ -18,7 +18,7 @@ test("signing up verifies the email by a link", async ({ guest }) => {
   expect(new URL(guest.url()).hash).toBe("");
   await guest.getByRole("button", { name: "Confirm and sign in" }).click();
   await expect(heading(guest, "Account")).toBeVisible();
-  await expect(guest.getByText(email)).toBeVisible();
+  await expect(guest.getByRole("main").getByText(email)).toBeVisible();
 
   const res = await guest.request.delete(`${MAIL_APP}/api/me`, { data: { password: PASSWORD } });
   expect(res.status()).toBe(204);
