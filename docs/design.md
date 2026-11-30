@@ -112,8 +112,8 @@ On the app, three settings: `<APP>_OIDC_ISSUER`, `<APP>_OIDC_CLIENT_ID`, `<APP>_
   are (UUID in kipitrek, ULID in kipitfit).
 - `groups` (scope `groups`) sets `is_admin` on every sign-in.
 - An existing local user is linked automatically when kipitid says the email is verified and it matches; otherwise the
-  person signs in with their old password once to link. kipitid sends `email_verified: false` until it verifies
-  emails, so for now every link is by password.
+  person signs in with their old password once to link. kipitid says `email_verified: true` once an emailed invite
+  was accepted or a provider's verified email made the account; other accounts link by password.
 
 ## Sync: event log, poke, pull
 
@@ -365,8 +365,9 @@ Plan for:
   JWKS until its tokens expire, and every key still verifies ID tokens sent back to sign out. Rotating
   `KIPITID_SECRET_KEY` itself (re-sealing the keys) is not built.
 - **Client secret rotation** (done). A client accepts two secrets during a rotation.
-- **Unverified emails.** kipitid doesn't verify emails yet and says `email_verified: false`: apps must not link or
-  trust accounts by email until it does (a verification step at invite or sign-up, later).
+- **Unverified emails.** `users.email_verified_at` is set by an emailed invite accepted and a provider's verified
+  email at sign-up; the first admin, copied invite links and open sign-ups stay unverified (`email_verified: false`)
+  until sign-up verifies the email by a link (phase 4 of [generic-oidc.md](generic-oidc.md)).
 - **OIDC conformance.** The OpenID Foundation suite hasn't run yet (needs a public test instance). Known gaps it would
   flag: `ui_locales` is ignored; a replayed code doesn't revoke the tokens of its first exchange (they last 10
   minutes); no `form_post`; access tokens are typed `JWT`, not RFC 9068's `at+jwt` (op signs every JWT so), so APIs

@@ -170,7 +170,7 @@ func TestExternalCreate(t *testing.T) {
 	done, err := e.finish(t, e.start(t, e.make.ID, "/"))
 	e.signedIn(t, done, err)
 	u, _ := e.repos.GetUserByEmail(ctx, "zoe@home.test")
-	if done.User.ID != u.ID || u.Name != "Zoé" || u.PasswordHash != "" || u.IsAdmin() {
+	if done.User.ID != u.ID || u.Name != "Zoé" || u.PasswordHash != "" || u.IsAdmin() || u.EmailVerifiedAt == nil {
 		t.Fatalf("created %+v", u)
 	}
 	if ev := e.repos.audit[len(e.repos.audit)-2]; ev.Kind != domain.AuditRegistered || ev.Detail != "Home" {

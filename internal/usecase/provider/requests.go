@@ -175,8 +175,8 @@ const (
 type Claims struct {
 	// Subject is the user id: stable, never reused.
 	Subject string
-	// Email and EmailVerified come with the email scope. kipitid doesn't verify emails yet: apps must not link
-	// accounts by an unverified email.
+	// Email and EmailVerified come with the email scope: verified once an emailed invite was accepted or a
+	// provider's verified email made the account. Apps must not link accounts by an unverified email.
 	Email         string
 	EmailVerified bool
 	// Name and Locale ("" until picked) come with the profile scope.
@@ -197,7 +197,7 @@ func (s *Service) Claims(ctx context.Context, clientID, id string, scopes, amr [
 	}
 	c := Claims{Subject: u.ID}
 	if slices.Contains(scopes, "email") {
-		c.Email = u.Email
+		c.Email, c.EmailVerified = u.Email, u.EmailVerifiedAt != nil
 	}
 	if slices.Contains(scopes, "profile") {
 		c.Name, c.Locale = u.Name, u.Language

@@ -40,7 +40,7 @@ func TestInvites(t *testing.T) {
 	_, err = e.svc.CreateInvite(ctx, admin, "admin@example.com", false)
 	is(t, "taken", err, ErrEmailTaken)
 	inv, err := e.svc.CreateInvite(ctx, admin, " Ana@B.c", true)
-	if err != nil || inv.Email != "ana@b.c" || inv.EmailSent || !strings.Contains(inv.Link, "/invite#token=") {
+	if err != nil || inv.Email != "ana@b.c" || inv.EmailSent || inv.Emailed || !strings.Contains(inv.Link, "/invite#token=") {
 		t.Fatalf("invite = %+v, %v", inv, err)
 	}
 	if list, _ := e.svc.ListInvites(ctx, admin); len(list) != 1 || list[0].ID != inv.ID {
@@ -49,7 +49,7 @@ func TestInvites(t *testing.T) {
 	_, _, err = e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), "Ana", "short")
 	is(t, "short password", err, errPasswordShort)
 	ana, token, err := e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), " Ana ", pw)
-	if err != nil || ana.Email != "ana@b.c" || ana.Name != "Ana" || ana.IsAdmin() || token == "" {
+	if err != nil || ana.Email != "ana@b.c" || ana.Name != "Ana" || ana.IsAdmin() || token == "" || ana.EmailVerifiedAt != nil {
 		t.Fatalf("accept = %+v, %v", ana, err)
 	}
 	_, _, err = e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), "Eve", pw)
@@ -108,4 +108,25 @@ func TestInviteEmail(t *testing.T) {
 	if err != nil || inv.EmailSent || inv.Link == "" {
 		t.Errorf("failed send = %+v, %v", inv, err)
 	}
+}
+
+// An invite that went out by email verifies the email it is accepted with; the same invite's link, copied, doesn't.
+func TestInviteEmailedVerifies(t *testing.T) {
+	e := newEnv(t, true, Options{})
+	admin := e.admin(t)
+	inv, err := e.svc.CreateInvite(ctx, admin, "ana@b.c", true)
+	if err != nil || !inv.EmailSent || !inv.Emailed {
+		t.Fatalf("emailed invite = %+v, %v", inv, err)
+	}
+	ana, _, err := e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), "Ana", pw)
+	if err != nil || ana.EmailVerifiedAt == nil {
+		t.Fatalf("accepted = %+v, %v", ana, err)
+	}
+	copied, _ := e.svc.CreateInvite(ctx, admin, "bo@b.c", false)
+	if bo, _, err := e.svc.AcceptInvite(ctx, tokenOf(t, copied.Link), "Bo", pw); err != nil || bo.EmailVerifiedAt != nil {
+		t.Errorf("a copied link verified %+v, %v", bo, err)
+	}
+	e.repos.fail["MarkInviteEmailed"] = true
+	_, err = e.svc.CreateInvite(ctx, admin, "cy@b.c", true)
+	is(t, "MarkInviteEmailed failing", err, errStorage)
 }

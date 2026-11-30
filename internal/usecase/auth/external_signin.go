@@ -286,7 +286,8 @@ func (s *Service) createExternal(ctx context.Context, p domain.ExternalProvider,
 	if r := []rune(name); len(r) > maxNameLength {
 		name = string(r[:maxNameLength])
 	}
-	u, err := s.repos.CreateExternalUser(ctx, domain.User{Email: email, Name: name},
+	verified := s.now()
+	u, err := s.repos.CreateExternalUser(ctx, domain.User{Email: email, EmailVerifiedAt: &verified, Name: name},
 		domain.ExternalIdentity{Issuer: p.Issuer, Subject: c.Subject, Email: c.Email})
 	if errors.Is(err, domain.ErrConflict) {
 		return domain.User{}, "", ErrExternalEmailTaken

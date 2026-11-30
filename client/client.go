@@ -51,8 +51,8 @@ type Identity struct {
 	// Subject is the person's stable ID at the provider: the key to find them by.
 	Subject string
 	Email   string
-	// EmailVerified is the provider's word. kipitid says false until it verifies emails: never link an existing
-	// account by an unverified email.
+	// EmailVerified is the provider's word: kipitid's is true once the email was shown to reach its owner. Never
+	// link an existing account by an unverified email.
 	EmailVerified bool
 	Name          string
 	// Admin is whether the groups claim holds admin (admin everywhere) or <client ID>:admin (admin of this app).
