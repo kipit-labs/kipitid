@@ -1,7 +1,7 @@
 import { expect, heading, PASSWORD, signIn, test, toast } from "./fixtures";
 
 test("edits the profile, kept across reloads", async ({ page, account }) => {
-  const name = page.getByRole("textbox", { name: "Name" });
+  const name = page.getByRole("textbox", { name: "Name", exact: true });
   await expect(name).toHaveValue(account.name);
   const saved = () => page.waitForResponse((r) => r.url().endsWith("/api/me") && r.request().method() === "PATCH" && r.ok());
 
@@ -26,7 +26,7 @@ test("edits the profile, kept across reloads", async ({ page, account }) => {
 
   await page.reload();
   await expect(heading(page, "Compte")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Nom" })).toHaveValue(account.name);
+  await expect(page.getByRole("textbox", { name: "Nom", exact: true })).toHaveValue(account.name);
   await expect(page.getByRole("radio", { name: "lb" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "Moi seul" })).toBeChecked();
 
@@ -45,7 +45,7 @@ test("shows unit and visibility only in a kipit world", async ({ page, account }
     await route.fulfill({ response: res, json: { ...(await res.json()), world: false } });
   });
   await page.reload();
-  await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue(account.name);
+  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(account.name);
   await expect(page.getByRole("group", { name: "Language" })).toBeVisible();
   await expect(page.getByRole("group", { name: "Weights" })).toHaveCount(0);
   await expect(page.getByRole("radio", { name: "Only me" })).toHaveCount(0);

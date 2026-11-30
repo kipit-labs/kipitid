@@ -85,7 +85,7 @@ test("a name changed on kipitid reaches the app, which kipitid pokes to pull it"
   await expect(page.getByText(`Signed in as ${account.name} (${account.email})`)).toBeVisible();
 
   await page.goto("/");
-  const name = page.getByRole("textbox", { name: "Name" });
+  const name = page.getByRole("textbox", { name: "Name", exact: true });
   const saved = page.waitForResponse((r) => r.url().endsWith("/api/me") && r.request().method() === "PATCH" && r.ok());
   await name.fill(`${account.name} R`);
   await name.press("Enter");
