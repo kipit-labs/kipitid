@@ -264,7 +264,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `PUT /api/me/password` | signed in | `{currentPassword, password}` → 204, the other sessions signed out |
 | `PUT /api/me/username` | signed in | `{username}` → the user. Every new account is made with one (setup, sign-up, invite); accounts from before pick theirs here. 3 to 32 lowercase ASCII letters, digits, `.`, `-`, `_`, a letter or digit at each end, no two punctuation marks in a row; typed upper case is folded (`invalid_username`). A short list (`admin`, `root`, `kipitid`, `support`…) is `username_reserved`. A name stays with the account that held it, after a rename or its deletion too: `username_taken` for anyone else. Audited (`username_changed`, old → new) |
 | `GET /api/me/sessions` | signed in | `[{id, userAgent, ip, createdAt, lastUsedAt, current}]` |
-| `DELETE /api/me/sessions` | signed in | 204: signs out every other session |
+| `DELETE /api/me/sessions` | signed in | 204: signs out every other session, and the apps sign the user out of every app session made before it (`user.sessions_revoked`), even with no other kipitid session left |
 | `GET /api/me/apps` | signed in | `[{id, name, scopes, grantedAt, skipsConsent}]`: the apps allowed, newest first |
 | `DELETE /api/me/apps/{id}` | signed in | 204: removes the grant, so the app's next sign-in asks again |
 | `GET /api/me/back/{id}` | signed in | `{name, url}`: the way back to app `id` from the account page, `url` the first of its `postLogoutRedirectURIs`; `404 not_found` for an app that isn't one, has none, or is `restricted` to groups the user isn't in |
@@ -368,8 +368,9 @@ from the clients: with at least one `kipit` client, `/api/v1` is served and disc
   straight back until the app asks for more scopes, says `prompt=consent`, or the person removes it under "Apps you
   allowed" on their account page; refused, the app hears `access_denied`. `kipit` apps have no consent screen. A banned user, or a session that ended, never completes a sign-in,
   nor gets tokens for a code given before: a code is refused (`invalid_grant`) once the kipitid session it was given
-  under has ended (signed out, revoked from the sessions list or with the others, expired), so no app session of
-  that `sid` starts after the `user.sessions_revoked` that ends it. A sign-in request belongs to the browser that started it (a
+  under has ended (signed out, revoked from the sessions list or with the others, expired). Only a sign-out landing in
+  the milliseconds between that check and the token response still gets tokens; an app applying that
+  `user.sessions_revoked` before storing its session keeps one of that `sid` (a race, not something to aim at). A sign-in request belongs to the browser that started it (a
   `kipitid_oidc` cookie, `__Host-` over HTTPS, lasting 30 minutes): another browser opening its link gets nothing.
 - **Tokens:** ID token and access token (a JWT) last 10 minutes, signed RS256. An ended kipitid session doesn't cut
   them short: APIs check an access token without asking kipitid, and one from a refresh token must outlive its
@@ -489,7 +490,7 @@ says so). An app ignores a kind it doesn't know.
 | `user.upserted` | an account is made (a provider's sign-in included), or its name, username, language, unit or visibility changes, or its ban is lifted | makes or updates its row for that person, signed in there yet or not, `banned` included |
 | `user.deleted` | an account is deleted | deletes the user and their data. kipitid keeps the subject forever, and a snapshot names it in `deleted`: an app deletes those, never a user only missing from a snapshot (kipitid may be empty or restored from an old backup), whose sessions it ends instead |
 | `user.banned` | an account is banned | updates its row (`banned`), ends their sessions and refuses them while banned |
-| `user.sessions_revoked` | a kipitid session ends on purpose: a sign-out (from kipitid or an app) or one session signed out from the sessions list, with that session's id in `sid`; signing out other sessions, a new password, a first second factor, unlinking a provider, without one, even when no kipitid session was left to end (an app session outlives the one it signed in from running out) | with `sid`, ends their sessions signed in from that kipitid session (the ID token's `sid`), and those that recorded none; without, all of their sessions made before `at` |
+| `user.sessions_revoked` | a kipitid session ends on purpose: a sign-out (from kipitid or an app) or one session signed out from the sessions list, with that session's id in `sid`; signing out other sessions, a new password, a first second factor, unlinking a provider, without one, even when no kipitid session was left to end (an app session outlives the one it signed in from running out): each of these signs the user out of every app session made before it, the current browser's included | with `sid`, ends their sessions signed in from that kipitid session (the ID token's `sid`), and those that recorded none; without, all of their sessions made before `at` |
 | `friendship.upserted` | a request, or its acceptance | writes `{requester, addressee, accepted, createdAt, acceptedAt?}` |
 | `friendship.deleted` | unfriended, cancelled, declined, or one side deleted | deletes the pair, either way round |
 
