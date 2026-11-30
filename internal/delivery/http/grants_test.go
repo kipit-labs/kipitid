@@ -1,6 +1,7 @@
 package http
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -18,6 +19,13 @@ type fakeGrants struct {
 	err     error
 }
 
+func (f *fakeGrants) Back(_ context.Context, u domain.User, id string) (provider.Back, error) {
+	if id != "grafana" || f.err != nil {
+		return provider.Back{}, cmp.Or(f.err, domain.ErrNotFound)
+	}
+	return provider.Back{Name: "Grafana for " + u.Email, URL: "https://grafana.example.com/"}, nil
+}
+
 func (f *fakeGrants) Apps(context.Context, domain.User) ([]provider.App, error) { return f.apps, f.err }
 
 func (f *fakeGrants) RevokeApp(_ context.Context, u domain.User, id string) error {
@@ -25,7 +33,8 @@ func (f *fakeGrants) RevokeApp(_ context.Context, u domain.User, id string) erro
 	return f.err
 }
 
-// The account's apps: none without OpenID Connect; else the provider's, revoked as the signed-in person.
+// The account's apps: none without OpenID Connect; else the provider's, revoked as the signed-in person, and the way
+// back to one, for them.
 func TestMyApps(t *testing.T) {
 	a := newAPI(t, config.Config{}, nil)
 	session := setUp(t, a)
@@ -34,6 +43,7 @@ func TestMyApps(t *testing.T) {
 		t.Fatalf("without apps: %d %s", w.Code, w.Body)
 	}
 	want(t, "revoke without apps", do(a, req{method: "DELETE", path: "/api/me/apps/grafana", cookie: session}), http.StatusNotFound, "not_found")
+	want(t, "back without apps", do(a, req{method: "GET", path: "/api/me/back/grafana", cookie: session}), http.StatusNotFound, "not_found")
 
 	g := &fakeGrants{apps: []provider.App{{ID: "grafana", Name: "Grafana", Scopes: []string{"openid"}, At: time.Unix(0, 0).UTC()}}}
 	a.SetGrants(g)
@@ -44,6 +54,11 @@ func TestMyApps(t *testing.T) {
 	if w := do(a, req{method: "DELETE", path: "/api/me/apps/grafana", cookie: session}); w.Code != http.StatusNoContent || len(g.revoked) != 1 || g.revoked[0] != "admin@b.c grafana" {
 		t.Errorf("revoke: %d %s, %v", w.Code, w.Body, g.revoked)
 	}
+	w = do(a, req{method: "GET", path: "/api/me/back/grafana", cookie: session})
+	if want := `{"name":"Grafana for admin@b.c","url":"https://grafana.example.com/"}` + "\n"; w.Code != http.StatusOK || w.Body.String() != want {
+		t.Errorf("back: %d %s", w.Code, w.Body)
+	}
+	want(t, "back to no app", do(a, req{method: "GET", path: "/api/me/back/gitea", cookie: session}), http.StatusNotFound, "not_found")
 	g.err = domain.ErrNotFound
 	want(t, "revoke an app not granted", do(a, req{method: "DELETE", path: "/api/me/apps/gitea", cookie: session}), http.StatusNotFound, "not_found")
 	g.err = errors.New("down")

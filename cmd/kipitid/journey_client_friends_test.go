@@ -1,7 +1,7 @@
 package main
 
 // The client module's friends, as an app connected to kipitid runs them, against the real wire(): its friendships
-// carried over on the first sync, its friend buttons and profile settings through kipitid, read back at once.
+// carried over on the first sync, its friend buttons through kipitid, read back at once.
 
 import (
 	"context"
@@ -110,12 +110,6 @@ func TestJourneyClientFriends(t *testing.T) {
 	}
 	if got := atKipitid(ana, bo); got != "" || relation(ana, bo) != social.RelationNone {
 		t.Errorf("after a lost cursor, kipitid says %q, the app %q", got, relation(ana, bo))
-	}
-
-	name := "Ana B"
-	if u, err := puller.UpdateProfile(ctx, "fit-"+ana, kipitid.ProfileRequest{Name: &name}); err != nil || u.Name != name ||
-		people.users[ana].Name != name {
-		t.Errorf("profile = %+v, %v; the app has %+v", u, err, people.users[ana])
 	}
 
 	// Cy's user of the app had asked Bo before Cy linked it: Linked carries it over.

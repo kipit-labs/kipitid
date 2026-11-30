@@ -1,5 +1,5 @@
 // Package people holds what kipitid shares with the apps: their writes as one of their users (friendships, the
-// profile, the import of their friendships), the event log they copy it all from, and the pokes telling them to.
+// import of their friendships), the event log they copy it all from, and the pokes telling them to.
 package people
 
 import (
@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
-	"github.com/kipit-labs/kipitid/internal/usecase/auth"
 	"github.com/kipit-labs/kipitid/social"
 )
 
@@ -17,7 +16,6 @@ import (
 type Repos interface {
 	social.Repo
 	GetUser(ctx context.Context, id string) (domain.User, error)
-	UpdateProfile(ctx context.Context, u domain.User) error
 	domain.EventRepository
 	// ImportedUsers are the users whose friendships the app clientID imported already; MarkImported records more.
 	ImportedUsers(ctx context.Context, clientID string) (map[string]bool, error)
@@ -78,22 +76,22 @@ func NewService(repos Repos, opts Options) *Service {
 }
 
 // acting checks that the user an app acts as exists and isn't banned.
-func (s *Service) acting(ctx context.Context, subject string) (domain.User, error) {
+func (s *Service) acting(ctx context.Context, subject string) error {
 	u, err := s.repos.GetUser(ctx, subject)
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
-		return u, ErrUnknownUser
+		return ErrUnknownUser
 	case err != nil:
-		return u, err
+		return err
 	case u.BannedAt != nil:
-		return u, ErrUserBanned
+		return ErrUserBanned
 	}
-	return u, nil
+	return nil
 }
 
 // AddFriend sends from's friend request to to, or accepts the one to sent.
 func (s *Service) AddFriend(ctx context.Context, from, to string) (social.Relation, error) {
-	if _, err := s.acting(ctx, from); err != nil {
+	if err := s.acting(ctx, from); err != nil {
 		return "", err
 	}
 	return s.social.AddFriend(ctx, from, to)
@@ -101,7 +99,7 @@ func (s *Service) AddFriend(ctx context.Context, from, to string) (social.Relati
 
 // AcceptFriend accepts the request to sent from; ErrNotFound without one.
 func (s *Service) AcceptFriend(ctx context.Context, from, to string) error {
-	if _, err := s.acting(ctx, from); err != nil {
+	if err := s.acting(ctx, from); err != nil {
 		return err
 	}
 	rel, err := s.social.Relation(ctx, from, to)
@@ -116,22 +114,10 @@ func (s *Service) AcceptFriend(ctx context.Context, from, to string) error {
 
 // RemoveFriend unfriends, cancels from's request or declines to's.
 func (s *Service) RemoveFriend(ctx context.Context, from, to string) error {
-	if _, err := s.acting(ctx, from); err != nil {
+	if err := s.acting(ctx, from); err != nil {
 		return err
 	}
 	return s.social.RemoveFriend(ctx, from, to)
-}
-
-// UpdateProfile changes subject's profile by the account page's rules.
-func (s *Service) UpdateProfile(ctx context.Context, subject string, p auth.Profile) (domain.User, error) {
-	u, err := s.acting(ctx, subject)
-	if err != nil {
-		return domain.User{}, err
-	}
-	if u, err = p.Apply(u); err != nil {
-		return domain.User{}, err
-	}
-	return u, s.repos.UpdateProfile(ctx, u)
 }
 
 // Import merges the app clientID's friendships into kipitid's, all or none, and says how many it changed: accepted
@@ -148,7 +134,7 @@ func (s *Service) Import(ctx context.Context, clientID string, fs []social.Frien
 	ok := map[string]bool{}
 	may := func(id string) (bool, error) {
 		if _, seen := ok[id]; !seen {
-			_, err := s.acting(ctx, id)
+			err := s.acting(ctx, id)
 			if err != nil && !errors.Is(err, ErrUnknownUser) && !errors.Is(err, ErrUserBanned) {
 				return false, err
 			}

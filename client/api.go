@@ -90,14 +90,6 @@ type FriendshipRequest struct {
 	To   string `json:"to"`
 }
 
-// ProfileRequest is the body of PATCH /api/v1/users/{subject}; nil fields stay.
-type ProfileRequest struct {
-	Name       *string            `json:"name,omitempty"`
-	Language   *string            `json:"language,omitempty"`
-	Unit       *string            `json:"unit,omitempty"`
-	Visibility *social.Visibility `json:"visibility,omitempty"`
-}
-
 // ImportRequest is the body of POST /api/v1/import/friendships: the app's friendships between linked users. Done are
 // the subjects whose friendships the request completes: kipitid holds those users' friendships from then on, and a
 // later import from the app merges no pair both of whose users are done. Linked is the subject the app just linked

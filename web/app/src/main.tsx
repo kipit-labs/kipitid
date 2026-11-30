@@ -2,7 +2,7 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@ta
 import { ThemeProvider } from "next-themes";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
+import { createBrowserRouter, RouterProvider } from "react-router";
 import { toast } from "sonner";
 import { Toaster } from "@kipit-labs/kipitidy/sonner";
 import { TooltipProvider } from "@kipit-labs/kipitidy/tooltip";
@@ -13,7 +13,7 @@ import { App } from "./App";
 import { signedOutPaths, stepUpQuery } from "./lib/auth";
 import { ApiError } from "./lib/api";
 import { errorMessage } from "./lib/errors";
-import { Account } from "./features/account/Account";
+import { Account, ToAccount } from "./features/account/Account";
 import { AdminApps, AdminAudit, AdminInvites, AdminLayout, AdminProviders, AdminUsers } from "./features/admin/Admin";
 
 // A 401 anywhere means the session (or the sign-in waiting for its second step) is gone: re-check auth to show the
@@ -63,7 +63,7 @@ const router = createBrowserRouter([
       },
       // App renders the signed-out pages itself.
       ...signedOutPaths.map((p) => ({ path: p.slice(1), element: null })),
-      { path: "*", element: <Navigate to="/" replace /> },
+      { path: "*", element: <ToAccount /> },
     ],
   },
 ]);

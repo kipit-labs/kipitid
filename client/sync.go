@@ -74,7 +74,8 @@ type Puller struct {
 }
 
 // Puller keeps people's copy, and the friendships in repo, the app's social.Repo. Connected, the sync is the only
-// writer of repo's friendships: the app's friend buttons go through Friends, its profile settings UpdateProfile.
+// writer of repo's friendships: the app's friend buttons go through Friends. The profile is edited on kipitid's
+// account page only, and comes through the sync like the rest.
 func (c *Client) Puller(people People, repo social.Repo) *Puller {
 	return &Puller{c: c, people: people, repo: repo, kick: make(chan struct{}, 1), Log: slog.Default(),
 		after: time.After}

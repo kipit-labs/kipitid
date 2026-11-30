@@ -1,7 +1,7 @@
 package main
 
 // The apps' sync over the real wire(): an app takes a snapshot, is poked after each change, pulls the changes, and
-// writes friendships and profiles as its users.
+// writes friendships as its users.
 
 import (
 	"fmt"
@@ -143,16 +143,17 @@ func TestJourneySync(t *testing.T) {
 		t.Errorf("sessions ended: ban %+v, sign-out %+v (session %s)", es[3], es[4], anaSession)
 	}
 
-	// The app changes Ana's profile and unfriends for her: the change comes back as an event, like any other.
+	// The app unfriends for her: the change comes back as an event, like any other. Her profile isn't the app's to
+	// change: kipitid's account page is its only place.
 	want(t, "banned acts", trek.do("DELETE", "/api/v1/friendships", kipitid.FriendshipRequest{From: boID, To: anaID}, nil),
 		http.StatusForbidden, "user_banned")
 	want(t, "unfriend", trek.do("DELETE", "/api/v1/friendships", kipitid.FriendshipRequest{From: anaID, To: boID}, nil), http.StatusNoContent)
-	want(t, "profile", trek.do("PATCH", "/api/v1/users/"+anaID, map[string]string{"unit": "lb"}, nil), http.StatusOK)
+	want(t, "profile", trek.do("PATCH", "/api/v1/users/"+anaID, map[string]string{"unit": "lb"}, nil), http.StatusNotFound, "not_found")
 	var imported kipitid.ImportReply
 	want(t, "import", trek.do("POST", "/api/v1/import/friendships", kipitid.ImportRequest{Friendships: []kipitid.Friendship{
 		{Requester: admin.me().ID, Addressee: anaID}, {Requester: boID, Addressee: anaID}}}, &imported), http.StatusOK) // Bo is banned: skipped
 	es, cursor, _ = changes(t, trek, cursor)
-	if got := kinds(es); got != "friendship.deleted user.upserted friendship.upserted" || es[1].User.Unit != "lb" || imported.Merged != 1 {
+	if got := kinds(es); got != "friendship.deleted friendship.upserted" || imported.Merged != 1 {
 		t.Fatalf("changes = %s, %+v", got, imported)
 	}
 	if me := ana.do("GET", "/api/me", nil, nil); me.status != http.StatusUnauthorized {

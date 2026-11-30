@@ -1,4 +1,5 @@
 import { expect, heading, PASSWORD, signIn, test, toast } from "./fixtures";
+import { RP, RP_OIDC_CLIENT, RP_RESTRICTED_CLIENT } from "./rp";
 
 test("edits the profile, kept across reloads", async ({ page, account }) => {
   const name = page.getByRole("textbox", { name: "Name", exact: true });
@@ -106,6 +107,28 @@ test("groups a device's sessions and signs them out together", async ({ page, ac
 
   await guest.reload();
   await expect(heading(guest, "Sign in")).toBeVisible();
+});
+
+// An app links to its account page as /account?from=<client_id>: past the sign-in, the page links back to the page
+// registered for that app, never to one the link names.
+test("links back to the app that opened it", async ({ guest, account }) => {
+  await guest.goto(`/account?from=${RP_OIDC_CLIENT.id}`);
+  await signIn(guest, account.email, PASSWORD);
+  await expect(heading(guest, "Account")).toBeVisible();
+  await expect(guest).toHaveURL(`/?from=${RP_OIDC_CLIENT.id}`);
+  const back = guest.getByRole("link", { name: "Back to Gallery" });
+  await expect(back).toHaveAttribute("href", `${RP}/`);
+  await back.click();
+  await expect(guest.getByRole("heading", { name: "Trail" })).toBeVisible();
+
+  // An app without such a page, one that isn't, and a URL: no link.
+  for (const from of [RP_RESTRICTED_CLIENT.id, "nope", RP]) {
+    const answered = guest.waitForResponse((r) => r.url().includes("/api/me/back/") && r.status() === 404);
+    await guest.goto(`/?from=${encodeURIComponent(from)}`);
+    await answered;
+    await expect(heading(guest, "Account")).toBeVisible();
+    await expect(guest.getByRole("link", { name: /^Back to/ })).toHaveCount(0);
+  }
 });
 
 test("the sign-out page, opened without an app, signs out of kipitid here", async ({ page, account }) => {

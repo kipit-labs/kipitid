@@ -49,7 +49,8 @@
     "usernameSaved": "Username saved.",
     "usernameConfirmTitle": "Change your username to {{username}}?",
     "usernameConfirm": "An app that knows people by their username will see you as someone new, with an empty account there. Your old username stays yours.",
-    "usernameConfirmApps": "An app that knows people by their username will see you as someone new, with an empty account there. Your old username stays yours. Your apps: {{apps}}."
+    "usernameConfirmApps": "An app that knows people by their username will see you as someone new, with an empty account there. Your old username stays yours. Your apps: {{apps}}.",
+    "backTo": "Back to {{app}}"
   },
   "mfa": {
     "title": "Two-step sign-in",

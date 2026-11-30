@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LogOut } from "lucide-react";
+import { ArrowLeft, LogOut } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Navigate, useLocation, useSearchParams } from "react-router";
 import { VisibilityPicker } from "@kipit-labs/social";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { Loading } from "@kipit-labs/kipitidy/loading";
@@ -35,6 +36,7 @@ export function Account() {
   const logout = useMutation({ mutationFn: api.logout, onSuccess: () => qc.resetQueries() });
   return (
     <div className="space-y-6">
+      <BackToApp />
       <PageHeader
         title={t("account.title")}
         description={t("account.description")}
@@ -60,6 +62,28 @@ export function Account() {
       <Sessions />
       <DeleteAccount />
     </div>
+  );
+}
+
+/** Any other path is the account page, its query kept: apps link to /account?from=<client_id>. */
+export function ToAccount() {
+  return <Navigate to={{ pathname: "/", search: useLocation().search }} replace />;
+}
+
+/** A link back to the app the page was opened from (`?from=<client_id>`), to the page kipitid has registered for it:
+ * never a URL the link brings. None for an app kipitid doesn't know or that has no such page. */
+function BackToApp() {
+  const { t } = useTranslation();
+  const from = useSearchParams()[0].get("from");
+  const back = useQuery({ queryKey: ["back", from], queryFn: () => api.back(from!), enabled: !!from, staleTime: Infinity });
+  if (!back.data) return null;
+  return (
+    <Button variant="ghost" size="sm" className="-mx-2 -mb-2" asChild>
+      <a href={back.data.url}>
+        <ArrowLeft data-icon="inline-start" />
+        {t("account.backTo", { app: back.data.name })}
+      </a>
+    </Button>
   );
 }
 

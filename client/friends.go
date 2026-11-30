@@ -50,20 +50,6 @@ func (f *Friends) RemoveFriend(ctx context.Context, viewerID, otherID string) er
 	return err
 }
 
-// UpdateProfile changes the profile of the app's user userID at kipitid, which every app then gets, and pulls, so
-// the app's settings page reads it back from its copy at once.
-func (p *Puller) UpdateProfile(ctx context.Context, userID string, req ProfileRequest) (User, error) {
-	s, err := p.people.Subject(ctx, userID)
-	if err != nil {
-		return User{}, err
-	}
-	u, err := p.c.UpdateProfile(ctx, s, req)
-	if err == nil {
-		p.pull(ctx)
-	}
-	return u, err
-}
-
 // Linked pushes the friendships of the app's user userID with its other linked users to kipitid, which merges them,
 // and says how many it changed. The app calls it once it gave an existing user their subject (its link step), so
 // friends made before kipitid carry over; the first sync pushed those of the users linked by then. On an error the

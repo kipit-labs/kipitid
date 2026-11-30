@@ -9,14 +9,13 @@ import (
 
 	kipitid "github.com/kipit-labs/kipitid/client"
 	"github.com/kipit-labs/kipitid/internal/domain"
-	"github.com/kipit-labs/kipitid/internal/usecase/auth"
 	"github.com/kipit-labs/kipitid/internal/usecase/people"
 	"github.com/kipit-labs/kipitid/social"
 )
 
 // The apps' API, /api/v1: server to server, with the app's client credentials (HTTP Basic), no session or cookie.
-// An app acts as the user it names: a kipit app's secret can act as any user on friendships and the profile, nothing
-// else. Only kipit apps, which only the operator makes, are let in: any other app is first_party_only.
+// An app acts as the user it names: a kipit app's secret can act as any user on friendships, nothing else; the
+// profile is edited on kipitid's account page only. Only kipit apps, which only the operator makes, are let in: any other app is first_party_only.
 
 type apps struct {
 	api    *API
@@ -38,7 +37,6 @@ func (a *API) Apps(svc *people.Service, check func(id, secret string) error) htt
 	h.mux.HandleFunc("POST /api/v1/friendships", h.addFriend)
 	h.mux.HandleFunc("POST /api/v1/friendships/accept", h.acceptFriend)
 	h.mux.HandleFunc("DELETE /api/v1/friendships", h.removeFriend)
-	h.mux.HandleFunc("PATCH /api/v1/users/{subject}", h.updateUser)
 	h.mux.HandleFunc("POST /api/v1/import/friendships", h.importFriendships)
 	h.mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such endpoint", nil)
@@ -172,24 +170,6 @@ func (h *apps) done(w http.ResponseWriter, err error) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func (h *apps) updateUser(w http.ResponseWriter, r *http.Request) {
-	var b kipitid.ProfileRequest
-	if !decode(w, r, &b) {
-		return
-	}
-	p := auth.Profile{Name: b.Name, Language: b.Language, Visibility: b.Visibility}
-	if b.Unit != nil {
-		u := domain.Unit(*b.Unit)
-		p.Unit = &u
-	}
-	u, err := h.people.UpdateProfile(r.Context(), r.PathValue("subject"), p)
-	if err != nil {
-		h.fail(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, toUser(u))
 }
 
 func (h *apps) importFriendships(w http.ResponseWriter, r *http.Request) {

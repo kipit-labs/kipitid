@@ -13,7 +13,7 @@ type panelClient struct {
 
 // An admin adds an app in the panel (KIPITID_SECRET_KEY on is enough): its secret, shown once, signs people in; a new
 // secret works alongside the old one until the rotation ends; deleted, the app and its grants are gone. Apps of
-// KIPITID_CLIENTS are listed, read-only. Each step is in the audit log; a member can do none of it.
+// KIPITID_CLIENTS are listed, read-only. The account page links back to an app by the page registered for it. Each step is in the audit log; a member can do none of it.
 func TestJourneyPanelClient(t *testing.T) {
 	app := newTestApp(t, withClients)
 	admin := app.setUp(t)
@@ -65,6 +65,12 @@ func TestJourneyPanelClient(t *testing.T) {
 	if b.do("GET", "/api/me/apps", nil, &apps); len(apps) != 1 || apps[0].Name != "Wiki" {
 		t.Fatalf("Ana's apps %+v", apps)
 	}
+	// The account page opened from an app links back to the page registered for it, if it has one.
+	var back struct{ Name, URL string }
+	if want(t, "back to trek", b.do("GET", "/api/me/back/trek", nil, &back), http.StatusOK); back.Name != "trek" || back.URL != signedOutTo {
+		t.Errorf("back to trek: %+v", back)
+	}
+	want(t, "back to an app without a page", b.do("GET", "/api/me/back/wiki", nil, nil), http.StatusNotFound, "not_found")
 	want(t, "delete", admin.do("DELETE", "/api/admin/clients/wiki", nil, nil), http.StatusNoContent)
 	want(t, "delete twice", admin.do("DELETE", "/api/admin/clients/wiki", nil, nil), http.StatusNotFound, "not_found")
 	if b.do("GET", "/api/me/apps", nil, &apps); len(apps) != 0 {

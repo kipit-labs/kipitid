@@ -1,7 +1,7 @@
 package main
 
 // The client module's sync, as an app runs it, against the real wire(): kipitid pokes the app, the puller pulls, and
-// the app's friend buttons and profile settings write through kipitid.
+// the app's friend buttons write through kipitid, and the profile comes from its account page.
 
 import (
 	"context"
@@ -204,10 +204,9 @@ func TestJourneyClientSync(t *testing.T) {
 	}
 	people.await(t, "accepted", func() bool { return friends(anaID, boID) == "friends" })
 
+	// Ana renames herself on kipitid's account page, the profile's only place: the app gets it.
 	name := "Ana B"
-	if u, err := c.UpdateProfile(ctx, anaID, kipitid.ProfileRequest{Name: &name}); err != nil || u.Name != name {
-		t.Fatalf("UpdateProfile = %+v, %v", u, err)
-	}
+	want(t, "rename", ana.do("PATCH", "/api/me", map[string]string{"name": name}, nil), http.StatusOK)
 	people.await(t, "the new name", func() bool { return people.users[anaID].Name == name })
 	if _, err := c.AddFriend(ctx, anaID, anaID); !errors.Is(err, social.ErrSelfFriend) {
 		t.Errorf("self = %v", err)

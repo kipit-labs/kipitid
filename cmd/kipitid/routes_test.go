@@ -49,6 +49,7 @@ var routeAccess = map[string]access{
 	"DELETE /api/me/sessions/{id}":                 member,
 	"GET /api/me/apps":                             member,
 	"DELETE /api/me/apps/{id}":                     member,
+	"GET /api/me/back/{id}":                        member,
 	"GET /api/me/mfa":                              member,
 	"POST /api/me/mfa":                             member,
 	"POST /api/me/mfa/options":                     member,
@@ -103,7 +104,6 @@ var routeAccess = map[string]access{
 	"POST /api/v1/friendships":                     appOnly,
 	"POST /api/v1/friendships/accept":              appOnly,
 	"DELETE /api/v1/friendships":                   appOnly,
-	"PATCH /api/v1/users/{subject}":                appOnly,
 	"POST /api/v1/import/friendships":              appOnly,
 }
 

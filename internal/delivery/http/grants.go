@@ -8,10 +8,12 @@ import (
 	"github.com/kipit-labs/kipitid/internal/usecase/provider"
 )
 
-// Grants are the apps people let sign them in: the OpenID Connect provider's, none without apps.
+// Grants are the apps people let sign them in, and the way back to one: the OpenID Connect provider's, none without
+// apps.
 type Grants interface {
 	Apps(ctx context.Context, u domain.User) ([]provider.App, error)
 	RevokeApp(ctx context.Context, u domain.User, clientID string) error
+	Back(ctx context.Context, u domain.User, clientID string) (provider.Back, error)
 }
 
 // SetGrants serves the account page's apps from g; called before serving.
@@ -32,4 +34,14 @@ func (a *API) revokeApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	noContent(a, w, a.grants.RevokeApp(r.Context(), user(r), r.PathValue("id")))
+}
+
+// back is the account page's link back to the app that opened it (?from=<client_id>), from the app's registration.
+func (a *API) back(w http.ResponseWriter, r *http.Request) {
+	if a.grants == nil {
+		a.fail(w, domain.ErrNotFound)
+		return
+	}
+	b, err := a.grants.Back(r.Context(), user(r), r.PathValue("id"))
+	reply(a, w, http.StatusOK, b, err)
 }

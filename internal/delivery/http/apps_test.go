@@ -198,7 +198,7 @@ func TestAppsChangesAndSnapshot(t *testing.T) {
 	}
 }
 
-// The writes act as the user the app names, under social's rules and the account page's.
+// The writes act as the user the app names, under social's rules.
 func TestAppsWrites(t *testing.T) {
 	h, st := newApps(t)
 	ana, bo := newPerson(t, st, "Ana"), newPerson(t, st, "Bo")
@@ -215,17 +215,8 @@ func TestAppsWrites(t *testing.T) {
 	want(t, "unfriend", call(h, "DELETE", "/api/v1/friendships", pair(bo, ana)), http.StatusNoContent, "")
 	want(t, "unfriend again", call(h, "DELETE", "/api/v1/friendships", pair(bo, ana)), http.StatusNotFound, "not_found")
 
-	if err := st.SetUsername(context.Background(), ana, "ana"); err != nil {
-		t.Fatal(err)
-	}
-	w = call(h, "PATCH", "/api/v1/users/"+ana, `{"name":"Ana B","language":"fr","unit":"lb","visibility":"public"}`)
-	var u kipitid.User
-	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &u) != nil || u != (kipitid.User{Subject: ana, Name: "Ana B",
-		Username: "ana", Language: "fr", Unit: "lb", Visibility: "public"}) || strings.Contains(w.Body.String(), "@") {
-		t.Errorf("profile: %d %s", w.Code, w.Body)
-	}
-	want(t, "bad unit", call(h, "PATCH", "/api/v1/users/"+ana, `{"unit":"stone"}`), http.StatusBadRequest, "invalid_unit")
-	want(t, "nobody's", call(h, "PATCH", "/api/v1/users/nobody", `{"name":"X"}`), http.StatusNotFound, "unknown_user")
+	// The profile is edited on kipitid's account page only: no app writes it.
+	want(t, "profile", call(h, "PATCH", "/api/v1/users/"+ana, `{"name":"Ana B"}`), http.StatusNotFound, "not_found")
 
 	w = call(h, "POST", "/api/v1/import/friendships", `{"friendships":[{"requester":"`+bo+`","addressee":"`+ana+`","accepted":true},
 		{"requester":"`+ana+`","addressee":"nobody"}]}`)

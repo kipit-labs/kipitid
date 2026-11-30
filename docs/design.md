@@ -144,22 +144,29 @@ On the app:
 
 ## Writes go to kipitid
 
-The app's friend buttons and profile settings call its own server, which calls kipitid's API with its client credentials
-and the acting user's subject:
+The app's friend buttons call its own server, which calls kipitid's API with its client credentials and the acting
+user's subject:
 
 - `POST /api/v1/friendships` `{from, to}`, `POST /api/v1/friendships/accept`, `DELETE /api/v1/friendships`
-- `PATCH /api/v1/users/{subject}` `{name, language, unit, visibility}`; avatar upload goes to kipitid's own page.
 
 The app then applies the change from the event, like any other, so there is one path for data.
 
+The global settings (name, language, unit, visibility; an avatar later) are edited on kipitid's account page only,
+for every app: an app has no write for them (`PATCH /api/v1/users/{subject}` and `Puller.UpdateProfile` went in
+`client` v0.4.0, once kipitrek and kipitfit stopped calling them), and gets them from the sync. Its settings page
+links to `<issuer>/account?from=<client_id>`; kipitid resolves `from` to the app's first `postLogoutRedirectURIs`
+(`GET /api/me/back/{id}`) and shows "Back to <app>". The link goes only to a page the operator registered for the
+app, never to a URL the request brings: no open redirect. A restricted app's name and page are for those who may
+sign in to it. kipitid is another origin than an installed PWA's, so on iOS the account page opens outside the
+app's own window, and "Back to <app>" loads the app's web page there; how that looks is to check on a device (#27).
+
 Write after read: the UI refetches as soon as the write returns, before kipitid's poke has made the app pull, so the
-friend button would show the old state. `client.Friends` and `Puller.UpdateProfile` pull (`Sync`) after kipitid
-answers and before returning: the copy has the change by then, and the sync stays its only writer. Applying the
+friend button would show the old state. `client.Friends` pulls (`Sync`) after kipitid answers and before returning: the copy has the change by then, and the sync stays its only writer. Applying the
 returned relation locally was the other way, but it makes a second writer racing the sync. A pull failing after a write kipitid took is logged, not an error: the next poke brings
 it.
 
-> **Trust:** a client asserts which user acts. A `kipit` client's secret can act as any user on friends and profile,
-> nothing else. Only the operator makes a client `kipit` (`KIPITID_CLIENTS`); any other (`oidc`) gets
+> **Trust:** a client asserts which user acts. A `kipit` client's secret can act as any user on friendships, nothing
+> else: not the profile, which only its owner edits at kipitid. Only the operator makes a client `kipit` (`KIPITID_CLIENTS`); any other (`oidc`) gets
 > `403 first_party_only` here, so third-party apps can be clients without the user's own access token.
 
 ## Shared Go modules
@@ -208,7 +215,7 @@ subjects (`People.Subject`, the reverse of `UserID`) and pulls after each write 
 - The puller: poke handler, 5-minute loop, cursor stored by the app.
 - An interface the app implements: `UpsertUser`, `DeleteUser`, `RevokeSessions`, `UserID`/`Subject`, `Subjects`,
   `Cursor`/`SetCursor`; friendships go through the app's `social.Repo`.
-- `Friends` (above), `Puller.UpdateProfile` for the profile settings, `Puller.Linked` for the import (below).
+- `Friends` (above), `Puller.Linked` for the import (below). No profile write: it is edited at kipitid.
 - `clienttest.NewKipitid`: the fake provider plus `/api/v1` on a world the test sets up (social's and kipitid's rules,
   an event per change, pokes when the test says), so the apps' journeys run connected without kipitid.
 
@@ -303,7 +310,9 @@ the client (needs a kipitid admin API) and sets the env.
 4. **Shared friends and profile.** Event log, changes + snapshot API, pokes, the puller, write calls, friendship import.
    Both apps' friend features switch to kipitid when connected.
    Done (kipitrek 1.6.0, kipitfit 0.6.0, `client` v0.3.1): the `client` module's `Friends`, `UpdateProfile`, the
-   import and `clienttest.NewKipitid`; both apps take friends and profiles from kipitid when connected.
+   import and `clienttest.NewKipitid`; both apps take friends and profiles from kipitid when connected. Then the
+   profile settings moved to kipitid's account page (kipitrek#91, kipitfit#76), and `UpdateProfile` went (`client`
+   v0.4.0, #33).
    kipitid keeps friendships (the `social.Repo` on SQLite) and the profile,
    writes an event per change in its transaction (triggers), serves `/api/v1` (changes, snapshot, writes, import) to
    client credentials and pokes each app; the `client` module's puller applies it all through the app's interface
