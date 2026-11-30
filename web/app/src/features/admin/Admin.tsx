@@ -1,11 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Navigate, NavLink, Outlet } from "react-router";
-import { cn } from "cn";
+import { Navigate, Outlet } from "react-router";
+import { PageHeader } from "@kipit-labs/kipitidy/page-header";
 
 import { isAdmin } from "@/lib/api";
 import { stepUpQuery, useMe } from "@/lib/auth";
-import { PageTitle } from "@/features/layout/Layout";
 
 import { StepUp } from "@/features/account/StepUp";
 import { EnrollMFA } from "./EnrollMFA";
@@ -21,40 +20,13 @@ export function AdminLayout() {
   const me = useMe();
   const stepUp = useQuery(stepUpQuery).data;
   if (!isAdmin(me)) return <Navigate to="/" replace />;
-  if (!me.mfa)
+  if (!me.mfa) return <EnrollMFA />;
+  if (stepUp)
     return (
-      <>
-        <PageTitle>{t("nav.admin")}</PageTitle>
-        <EnrollMFA />
-      </>
+      <div className="max-w-2xl space-y-6">
+        <PageHeader title={t("nav.admin")} />
+        <StepUp description={t("mfa.stepUpDescription")} />
+      </div>
     );
-  const pages = [
-    { to: "/admin", label: t("admin.users"), end: true },
-    { to: "/admin/invites", label: t("admin.invites"), end: false },
-    { to: "/admin/providers", label: t("admin.providers"), end: false },
-    { to: "/admin/audit", label: t("admin.audit"), end: false },
-  ];
-  return (
-    <>
-      <PageTitle>{t("nav.admin")}</PageTitle>
-      <nav aria-label={t("admin.pages")} className="mb-4 max-w-2xl">
-        <ul className="flex w-full rounded-lg bg-muted p-[3px]">
-          {pages.map((p) => (
-            <li key={p.to} className="flex-1">
-              <NavLink
-                to={p.to}
-                end={p.end}
-                className={({ isActive }) =>
-                  cn("block rounded-md px-2 py-1.5 text-center text-sm text-muted-foreground", isActive && "bg-background font-medium text-foreground shadow-sm")
-                }
-              >
-                {p.label}
-              </NavLink>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      {stepUp ? <StepUp description={t("mfa.stepUpDescription")} /> : <Outlet />}
-    </>
-  );
+  return <Outlet />;
 }

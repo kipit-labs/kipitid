@@ -2,12 +2,16 @@
   "common": {
     "cancel": "Annuler",
     "retry": "Réessayer",
-    "continue": "Continuer"
+    "continue": "Continuer",
+    "close": "Fermer",
+    "loading": "Chargement",
+    "loadFailed": "Chargement impossible."
   },
   "nav": {
-    "label": "Pages",
     "account": "Compte",
-    "admin": "Admin"
+    "admin": "Admin",
+    "more": "Plus",
+    "menu": "Menu du compte"
   },
   "time": {
     "justNow": "à l'instant",
@@ -56,7 +60,11 @@
     "verifyTitle": "Confirmer votre e-mail",
     "verifySubtitle": "Votre compte est créé dès que vous confirmez.",
     "verifySubmit": "Confirmer et se connecter",
-    "continueWith": "Continuer avec {{name}}"
+    "continueWith": "Continuer avec {{name}}",
+    "or": "ou",
+    "inviteBadTitle": "Cette invitation ne marche pas",
+    "inviteBadHint": "Demandez un nouveau lien à qui vous a invité.",
+    "signOutHere": "Vous êtes connecté en tant que {{email}}. Vous déconnecter de kipitid dans ce navigateur ?"
   },
   "account": {
     "title": "Compte",
@@ -78,7 +86,8 @@
     "deleteConfirmTitle": "Supprimer votre compte ?",
     "deleteConfirmDescription": "C'est définitif. Tapez votre mot de passe pour confirmer.",
     "deleteForever": "Supprimer définitivement",
-    "deleteConfirmProvider": "C'est irréversible. Confirmez d'abord que c'est vous chez l'un de vos fournisseurs."
+    "deleteConfirmProvider": "C'est irréversible. Confirmez d'abord que c'est vous chez l'un de vos fournisseurs.",
+    "description": "Votre profil, vos moyens de connexion et où vous êtes connecté."
   },
   "mfa": {
     "title": "Connexion en deux étapes",
@@ -160,7 +169,12 @@
     "othersRevoked": "Vos autres sessions sont déconnectées.",
     "revokeFailed": "Déconnexion impossible",
     "browserOn": "{{browser}} sur {{os}}",
-    "unknownDevice": "Appareil inconnu"
+    "unknownDevice": "Appareil inconnu",
+    "count_one": "{{count}} session",
+    "count_other": "{{count}} sessions",
+    "count_many": "{{count}} de sessions",
+    "showAll": "Tout afficher ({{count}})",
+    "showFewer": "Afficher moins"
   },
   "external": {
     "title": "Fournisseurs de connexion",
@@ -181,7 +195,6 @@
     "confirmDescription": "Votre compte n'a pas de mot de passe : reconnectez-vous chez l'un de vos fournisseurs pour confirmer que c'est vous."
   },
   "admin": {
-    "pages": "Pages admin",
     "users": "Personnes",
     "usersDescription": "Tous ceux qui ont un compte.",
     "invites": "Invitations",
@@ -262,7 +275,40 @@
     "removeProviderDescription": "Son bouton disparaît et il ne connecte plus personne. Les liaisons restent : ajouter de nouveau le même émetteur les ramène.",
     "providerRemoved": "{{name}} retiré.",
     "signInThrough": "Connexion via {{name}}",
-    "signInOff": "Connexion coupée : les liens restent"
+    "signInOff": "Connexion coupée : les liens restent",
+    "role": "Rôle",
+    "status": "Statut",
+    "joined": "Inscription",
+    "lastSignIn": "Dernière connexion",
+    "actionsColumn": "Actions",
+    "member": "Membre",
+    "never": "Jamais",
+    "mfaOn": "2FA activée",
+    "mfaMissing": "Sans 2FA",
+    "mfaOff": "Non",
+    "active": "Actif",
+    "seeInAudit": "Voir dans le journal",
+    "inviteSomeone": "Inviter quelqu'un",
+    "noMFAWarning_one": "{{names}} est admin sans second facteur : les pages d'admin lui restent fermées tant qu'il n'en ajoute pas.",
+    "noMFAWarning_other": "{{count}} admins n'ont pas de second facteur ({{names}}) : les pages d'admin leur restent fermées tant qu'ils n'en ajoutent pas.",
+    "noMFAWarning_many": "{{count}} d'admins n'ont pas de second facteur ({{names}}) : les pages d'admin leur restent fermées tant qu'ils n'en ajoutent pas.",
+    "searchPeople": "Chercher par nom ou e-mail",
+    "show": "Afficher",
+    "filterAll": "Tous",
+    "filterAdmins": "Admins",
+    "filterBanned": "Bannis",
+    "peopleCount_one": "{{count}} personne",
+    "peopleCount_other": "{{count}} personnes",
+    "peopleCount_many": "{{count}} de personnes",
+    "noMatch": "Personne ne correspond.",
+    "invitePlaceholder": "nom@exemple.fr",
+    "inviteMade": "Invitation pour {{email}}",
+    "invitedBy": "Invité par {{name}} {{when}}",
+    "invitedWhen": "Invité {{when}}",
+    "addProviderOpen": "Ajouter un fournisseur",
+    "providersDescription": "Les fournisseurs OpenID Connect (Google, Authentik, Pocket ID…) avec lesquels on se connecte à kipitid.",
+    "noProvidersHint": "Ajoutez-en un pour qu'on se connecte avec un compte qu'on a déjà.",
+    "signInOn": "Connexion active"
   },
   "audit": {
     "kinds": {

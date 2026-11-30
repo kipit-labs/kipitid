@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Section } from "@kipit-labs/kipitidy/section";
+import { PageHeader } from "@kipit-labs/kipitidy/page-header";
 
 import { SecondFactors } from "@/features/account/Account";
 
@@ -7,8 +7,8 @@ import { SecondFactors } from "@/features/account/Account";
 export function EnrollMFA() {
   const { t } = useTranslation();
   return (
-    <div className="space-y-4">
-      <Section title={t("mfa.adminTitle")} description={t("mfa.adminDescription")} />
+    <div className="max-w-2xl space-y-6">
+      <PageHeader title={t("mfa.adminTitle")} description={t("mfa.adminDescription")} />
       <SecondFactors />
     </div>
   );

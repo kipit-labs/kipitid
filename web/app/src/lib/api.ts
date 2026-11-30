@@ -53,6 +53,8 @@ export type User = {
   /** Has a second factor: an authenticator app or a passkey. */
   mfa: boolean;
   createdAt: string;
+  /** In the admin's list only: the last sign-in, absent if never. */
+  lastSignInAt?: string;
 };
 
 export const isAdmin = (u: Pick<User, "groups">) => u.groups.includes("admin");
@@ -145,7 +147,7 @@ export const auditCategories = {
   secondFactor: ["totp_enabled", "totp_disabled", "recovery_code_used", "passkey_added", "passkey_renamed", "passkey_removed"],
   account: ["registered", "password_changed", "password_reset", "external_linked", "external_unlinked", "account_deleted"],
   admin: ["setup", "banned", "unbanned", "group_added", "group_removed", "password_link"],
-  invite: ["invite_created", "invite_deleted", "invite_accepted"],
+  invite: ["invite_created", "invite_opened", "invite_deleted", "invite_accepted"],
   provider: ["provider_added", "provider_removed", "provider_sign_in_off", "provider_sign_in_on"],
   app: ["app_signed_out", "key_rotated", "consent_granted", "consent_revoked"],
 } as const;
@@ -183,6 +185,7 @@ export const api = {
   signUp: (b: { email: string; name: string; password: string }) => send<{ verify: true }>("POST", "/auth/register", b),
   verifySignUp: (token: string) => send<User>("POST", "/auth/register/verify", { token }),
   logout: () => send<void>("POST", "/auth/logout"),
+  previewInvite: (token: string) => send<{ email: string }>("POST", "/invites/preview", { token }),
   acceptInvite: (b: { token: string; name: string; password: string }) => send<User>("POST", "/invites/accept", b),
   startExternal: (id: string, b: { page: string }) => send<ExternalStart>("POST", `/auth/external/${encodeURIComponent(id)}/start`, b),
   startExternalInvite: (id: string, b: { token: string; name: string }) =>

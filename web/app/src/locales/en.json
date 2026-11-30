@@ -2,12 +2,16 @@
   "common": {
     "cancel": "Cancel",
     "retry": "Try again",
-    "continue": "Continue"
+    "continue": "Continue",
+    "close": "Close",
+    "loading": "Loading",
+    "loadFailed": "Couldn't load this."
   },
   "nav": {
-    "label": "Pages",
     "account": "Account",
-    "admin": "Admin"
+    "admin": "Admin",
+    "more": "More",
+    "menu": "Account menu"
   },
   "time": {
     "justNow": "just now",
@@ -56,7 +60,11 @@
     "verifyTitle": "Confirm your email",
     "verifySubtitle": "Your account is made once you confirm.",
     "verifySubmit": "Confirm and sign in",
-    "continueWith": "Continue with {{name}}"
+    "continueWith": "Continue with {{name}}",
+    "or": "or",
+    "inviteBadTitle": "This invite doesn't work",
+    "inviteBadHint": "Ask whoever invited you for a new link.",
+    "signOutHere": "You're signed in as {{email}}. Sign out of kipitid on this browser?"
   },
   "account": {
     "title": "Account",
@@ -78,7 +86,8 @@
     "deleteConfirmTitle": "Delete your account?",
     "deleteConfirmDescription": "This can't be undone. Type your password to confirm.",
     "deleteForever": "Delete forever",
-    "deleteConfirmProvider": "This can't be undone. Confirm it's you at one of your providers first."
+    "deleteConfirmProvider": "This can't be undone. Confirm it's you at one of your providers first.",
+    "description": "Your profile, how you sign in and where you're signed in."
   },
   "mfa": {
     "title": "Two-step sign-in",
@@ -159,7 +168,11 @@
     "othersRevoked": "Your other sessions are signed out.",
     "revokeFailed": "Couldn't sign it out",
     "browserOn": "{{browser}} on {{os}}",
-    "unknownDevice": "Unknown device"
+    "unknownDevice": "Unknown device",
+    "count_one": "{{count}} session",
+    "count_other": "{{count}} sessions",
+    "showAll": "Show all {{count}}",
+    "showFewer": "Show fewer"
   },
   "external": {
     "title": "Sign-in providers",
@@ -180,7 +193,6 @@
     "confirmDescription": "Your account has no password: sign in again at one of your providers to confirm it's you."
   },
   "admin": {
-    "pages": "Admin pages",
     "users": "People",
     "usersDescription": "Everyone with an account.",
     "invites": "Invites",
@@ -261,7 +273,38 @@
     "removeProviderDescription": "Its button goes away and it signs no one in. Links stay: adding the same issuer again brings them back.",
     "providerRemoved": "{{name}} removed.",
     "signInThrough": "Sign-in through {{name}}",
-    "signInOff": "Sign-in off: links stay"
+    "signInOff": "Sign-in off: links stay",
+    "role": "Role",
+    "status": "Status",
+    "joined": "Joined",
+    "lastSignIn": "Last sign-in",
+    "actionsColumn": "Actions",
+    "member": "Member",
+    "never": "Never",
+    "mfaOn": "2FA on",
+    "mfaMissing": "No 2FA",
+    "mfaOff": "Off",
+    "active": "Active",
+    "seeInAudit": "See in the audit log",
+    "inviteSomeone": "Invite someone",
+    "noMFAWarning_one": "{{names}} is an admin without a second factor: they can't open the admin pages until they add one.",
+    "noMFAWarning_other": "{{count}} admins have no second factor ({{names}}): they can't open the admin pages until they add one.",
+    "searchPeople": "Search by name or email",
+    "show": "Show",
+    "filterAll": "All",
+    "filterAdmins": "Admins",
+    "filterBanned": "Banned",
+    "peopleCount_one": "{{count}} person",
+    "peopleCount_other": "{{count}} people",
+    "noMatch": "Nobody matches.",
+    "invitePlaceholder": "name@example.com",
+    "inviteMade": "Invite for {{email}}",
+    "invitedBy": "Invited by {{name}} {{when}}",
+    "invitedWhen": "Invited {{when}}",
+    "addProviderOpen": "Add a provider",
+    "providersDescription": "OpenID Connect providers (Google, Authentik, Pocket ID…) people sign in to kipitid with.",
+    "noProvidersHint": "Add one to let people sign in with an account they already have.",
+    "signInOn": "Sign-in on"
   },
   "audit": {
     "kinds": {

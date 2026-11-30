@@ -1,54 +1,108 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { KeyRound, LogOut, MailPlus, ScrollText, UserRound, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { NavLink, Outlet, useMatch } from "react-router";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { cn } from "cn";
+import { AppShell, type AppShellGroup } from "@kipit-labs/kipitidy/app-shell";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@kipit-labs/kipitidy/dropdown-menu";
 import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
+import { useIsMobile } from "@kipit-labs/kipitidy/use-mobile";
 
-import { isAdmin } from "@/lib/api";
+import { api, isAdmin } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 
-/** The signed-in app: a header with the logo and the pages, over one column sized for a phone, wider on a desktop for
- * the audit log's table. */
+import { Wordmark } from "./Logo";
+
+/** The signed-in app: a sidebar from md, a tab bar below it; the account's page in a column, the admin's wider. */
 export function Layout() {
   const { t } = useTranslation();
   const me = useMe();
-  const width = useMatch("/admin/audit") ? "max-w-2xl md:max-w-6xl" : "max-w-2xl";
-  const links = [{ to: "/", label: t("nav.account"), end: true }, ...(isAdmin(me) ? [{ to: "/admin", label: t("nav.admin"), end: false }] : [])];
+  const { pathname } = useLocation();
+  const mobile = useIsMobile();
+  const admin = isAdmin(me);
+  const account = { label: t("nav.account"), icon: UserRound, href: "/", active: pathname === "/" };
+  const nav: AppShellGroup[] = [{ items: [account] }];
+  if (admin)
+    nav.push({
+      label: t("nav.admin"),
+      items: [
+        { label: t("admin.users"), icon: Users, href: "/admin", active: pathname === "/admin" },
+        { label: t("admin.invites"), icon: MailPlus, href: "/admin/invites", active: pathname.startsWith("/admin/invites") },
+        { label: t("admin.providers"), icon: KeyRound, href: "/admin/providers", active: pathname.startsWith("/admin/providers") },
+        { label: t("admin.audit"), icon: ScrollText, href: "/admin/audit", active: pathname.startsWith("/admin/audit") },
+      ],
+    });
   return (
-    <div className="flex min-h-svh flex-col">
-      <header className="border-b bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur">
-        <div className={cn("mx-auto flex h-14 items-center gap-3 px-4", width)}>
-          <span className="flex items-center gap-2 font-heading font-semibold">
-            <img src="/logo.svg" alt="" className="size-7" />
-            kipitid
-          </span>
-          <nav aria-label={t("nav.label")} className="ml-auto">
-            <ul className="flex items-center gap-1">
-              {links.map((l) => (
-                <li key={l.to}>
-                  <NavLink
-                    to={l.to}
-                    end={l.end}
-                    className={({ isActive }) =>
-                      cn("rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted", isActive && "font-medium text-foreground")
-                    }
-                  >
-                    {l.label}
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
-          </nav>
-          <PersonAvatar person={me} className="size-8" />
-        </div>
+    <AppShell
+      // A phone shows the brand and the menu in its own top bar: no "More" tab, and no tab bar at all for one page.
+      nav={mobile && !admin ? [] : nav}
+      header={!mobile && <Wordmark className="px-2 py-1.5" />}
+      footer={!mobile && <UserMenu sidebar />}
+      moreLabel={t("nav.more")}
+      renderLink={(item, children) => (
+        <NavLink to={item.href} end>
+          {children}
+        </NavLink>
+      )}
+    >
+      <header className="flex h-14 shrink-0 items-center justify-between border-b px-4 pt-[env(safe-area-inset-top)] md:hidden">
+        <Wordmark />
+        <UserMenu />
       </header>
-      <main className={cn("mx-auto w-full flex-1 px-4 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]", width)}>
+      <div className={cn("mx-auto w-full flex-1 px-4 py-6 md:px-8 md:py-8", pathname.startsWith("/admin") ? "max-w-6xl" : "max-w-4xl")}>
         <Outlet />
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }
 
-/** The page's heading. */
-export function PageTitle({ children }: { children: React.ReactNode }) {
-  return <h1 className="mb-4 font-heading text-2xl font-semibold">{children}</h1>;
+/** The avatar's menu: who is signed in, their account, sign out. In the sidebar it shows the name and email too. */
+function UserMenu({ sidebar }: { sidebar?: boolean }) {
+  const { t } = useTranslation();
+  const me = useMe();
+  const qc = useQueryClient();
+  const logout = useMutation({ mutationFn: api.logout, onSuccess: () => qc.resetQueries() });
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={t("nav.menu")}
+        className={cn(
+          "flex min-w-0 items-center gap-2 rounded-lg text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+          sidebar ? "w-full p-2 hover:bg-sidebar-accent data-[state=open]:bg-sidebar-accent" : "rounded-full",
+        )}
+      >
+        <PersonAvatar person={me} className="size-8" />
+        {sidebar && (
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block truncate text-sm font-medium">{me.name}</span>
+            <span className="block truncate text-xs text-muted-foreground">{me.email}</span>
+          </span>
+        )}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align={sidebar ? "start" : "end"} side={sidebar ? "top" : "bottom"} className="min-w-56">
+        <DropdownMenuLabel className="font-normal">
+          <span className="block truncate text-sm font-medium text-foreground">{me.name}</span>
+          <span className="block truncate text-xs text-muted-foreground">{me.email}</span>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link to="/">
+            <UserRound />
+            {t("nav.account")}
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => logout.mutate()}>
+          <LogOut />
+          {t("account.signOut")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
