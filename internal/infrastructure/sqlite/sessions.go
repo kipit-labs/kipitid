@@ -24,6 +24,12 @@ func (s *Store) GetSession(ctx context.Context, tokenHash string) (domain.Sessio
 	return r.domain(), mapErr(err)
 }
 
+func (s *Store) GetSessionByID(ctx context.Context, id string) (domain.Session, error) {
+	var r sessionRow
+	err := s.db.NewSelect().Model(&r).Where("id = ? AND expires_at > ?", id, now()).Scan(ctx)
+	return r.domain(), mapErr(err)
+}
+
 func (s *Store) TouchSession(ctx context.Context, tokenHash string, at time.Time, ip string) error {
 	return affected(s.db.NewUpdate().Model((*sessionRow)(nil)).Set("last_used_at = ?, ip = ?", ts(at), ip).
 		Where("token_hash = ?", tokenHash).Exec(ctx))

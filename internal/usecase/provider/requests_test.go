@@ -113,7 +113,8 @@ func TestNewAuthRequestBounds(t *testing.T) {
 	isErr(t, "counting failing", err, errStorage)
 }
 
-// Signed in, a request gets one code; the code works once, within CodeTTL, while the user may still sign in.
+// Signed in, a request gets one code; the code works once, within CodeTTL, while the user may still sign in and the
+// session that signed in is live.
 func TestCodeFlow(t *testing.T) {
 	s, repos, c := newService(t)
 	r := newRequest(t, s)
@@ -154,13 +155,16 @@ func TestExchangeCodeRefused(t *testing.T) {
 		"a late exchange":       {func(_ *fakeRepos, c *clock) { c.t = c.t.Add(CodeTTL) }, ErrCodeInvalid},
 		"banned since sign-in":  {func(f *fakeRepos, _ *clock) { u := f.users["u1"]; u.BannedAt = &banned; f.users["u1"] = u }, ErrUserGone},
 		"deleted since sign-in": {func(f *fakeRepos, _ *clock) { delete(f.users, "u1") }, ErrUserGone},
-		"storage failing":       {func(f *fakeRepos, _ *clock) { f.fail["ConsumeAuthCode"] = true }, errStorage},
-		"users failing":         {func(f *fakeRepos, _ *clock) { f.fail["GetUser"] = true }, errStorage},
+		// Signed out, revoked from the sessions list, all revoked or expired: the store has it no more.
+		"session ended":    {func(f *fakeRepos, _ *clock) { delete(f.sessions, "s1") }, ErrSessionEnded},
+		"sessions failing": {func(f *fakeRepos, _ *clock) { f.fail["GetSessionByID"] = true }, errStorage},
+		"storage failing":  {func(f *fakeRepos, _ *clock) { f.fail["ConsumeAuthCode"] = true }, errStorage},
+		"users failing":    {func(f *fakeRepos, _ *clock) { f.fail["GetUser"] = true }, errStorage},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, repos, clk := newService(t)
 			r := newRequest(t, s)
-			if _, err := s.Complete(ctx, r.ID, browser, repos.users["u1"], domain.Session{CreatedAt: clk.t}); err != nil {
+			if _, err := s.Complete(ctx, r.ID, browser, repos.users["u1"], domain.Session{ID: "s1", CreatedAt: clk.t}); err != nil {
 				t.Fatal(err)
 			}
 			if err := s.SaveCode(ctx, r.ID, "code"); err != nil {

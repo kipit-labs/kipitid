@@ -381,9 +381,13 @@ from the clients: with at least one `kipit` client, `/api/v1` is served and disc
   to, and lists what the app would know. Allowed, the grant (person, app, scopes) is kept, so the next sign-ins go
   straight back until the app asks for more scopes, says `prompt=consent`, or the person removes it under "Apps you
   allowed" on their account page; refused, the app hears `access_denied`. `kipit` apps have no consent screen. A banned user, or a session that ended, never completes a sign-in,
-  nor gets tokens for a code given before the ban. A sign-in request belongs to the browser that started it (a
+  nor gets tokens for a code given before: a code is refused (`invalid_grant`) once the kipitid session it was given
+  under has ended (signed out, revoked from the sessions list or with the others, expired), so no app session of
+  that `sid` starts after the `user.sessions_revoked` that ends it. A sign-in request belongs to the browser that started it (a
   `kipitid_oidc` cookie, `__Host-` over HTTPS, lasting 30 minutes): another browser opening its link gets nothing.
-- **Tokens:** ID token and access token (a JWT) last 10 minutes, signed RS256. The ID token holds the claims, so `userinfo` is optional; it takes the access
+- **Tokens:** ID token and access token (a JWT) last 10 minutes, signed RS256. An ended kipitid session doesn't cut
+  them short: APIs check an access token without asking kipitid, and one from a refresh token must outlive its
+  session's expiry, so `userinfo` answers for those 10 minutes too (while the user may sign in). The ID token holds the claims, so `userinfo` is optional; it takes the access
   token in the `Authorization` header (or the form), never in the URL. Both tokens are typed `JWT` (op can't set
   RFC 9068's `at+jwt`): an API taking access tokens must check `aud` and `client_id`, and an app reading an ID token
   checks `aud`, `azp` and `nonce`, which access tokens lack.
@@ -395,7 +399,8 @@ from the clients: with at least one `kipit` client, `/api/v1` is served and disc
   unused, never more than 30 days from the sign-in, and is stored as SHA-256 only. Its family ends when the person
   signs out of kipitid from the session it came from (or another session signs out every other one: a new password,
   a first second factor...), removes the app from their account page, is banned or deleted, when the app loses them
-  (`restricted`), and when the app is deleted. The app ends one itself at `revocation_endpoint` (`/oidc/revoke`, RFC
+  (`restricted`), and when the app is deleted; a code whose session signed out during its exchange gets none. Its
+  session running out (unused) ends nothing: that is what `offline_access` is for. The app ends one itself at `revocation_endpoint` (`/oidc/revoke`, RFC
   7009, with its secret), when its user signs out of it.
 - **Signing out:** the app sends the browser to `end_session_endpoint` with `id_token_hint` (its ID token) and a
   registered `post_logout_redirect_uri`; kipitid ends the browser's session, signing it out of kipitid. Without a hint

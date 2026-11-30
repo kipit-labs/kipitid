@@ -8,14 +8,16 @@ import (
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
 
-// A refresh token is kept whole and swapped once: of two uses, one wins. Its family ends with the session it signed
-// in from, every session but the one kept, the grant, the client or the user, and expired tokens go.
+// A refresh token is kept whole and swapped once: of two uses, one wins. Its family starts only from a session still
+// there, outlives the session running out, ends with the session signed out, every session but the one kept, the
+// grant, the client or the user, and expired tokens go.
 func TestRefreshTokens(t *testing.T) {
 	s := newStore(t)
 	at := time.Now().UTC().Truncate(time.Microsecond)
 	ana, bo := user(t, s, "ana@b.c"), user(t, s, "bo@b.c")
-	for _, sess := range []domain.Session{{ID: "s2", TokenHash: "s2-hash", UserID: ana.ID}, {ID: "s9", TokenHash: "s9-hash", UserID: ana.ID},
-		{ID: "s3", TokenHash: "s3-hash", UserID: bo.ID}} {
+	for _, sess := range []domain.Session{{ID: "s1", TokenHash: "s1-hash", UserID: ana.ID}, {ID: "s2", TokenHash: "s2-hash", UserID: ana.ID},
+		{ID: "s9", TokenHash: "s9-hash", UserID: ana.ID}, {ID: "s-gone", TokenHash: "s-gone-hash", UserID: ana.ID},
+		{ID: "s3", TokenHash: "s3-hash", UserID: bo.ID}, {ID: "s4", TokenHash: "s4-hash", UserID: bo.ID}} {
 		sess.ExpiresAt = at.Add(time.Hour)
 		if err := s.CreateSession(ctx, sess); err != nil {
 			t.Fatal(err)
@@ -30,6 +32,10 @@ func TestRefreshTokens(t *testing.T) {
 		if err := s.CreateRefreshToken(ctx, r); err != nil {
 			t.Fatal(err)
 		}
+	}
+	is(t, "its session signed out", s.CreateRefreshToken(ctx, token("t0", ana.ID, "photos", "s-unknown")), domain.ErrNotFound)
+	if _, err := s.GetRefreshToken(ctx, "h-t0"); err == nil {
+		t.Error("a family started from a session signed out")
 	}
 	got, err := s.GetRefreshToken(ctx, "h-t1")
 	if err != nil || got.ID != "t1" || got.Family != "t1" || got.UserID != ana.ID || got.ClientID != "photos" || got.SessionID != "s1" ||
@@ -78,9 +84,16 @@ func TestRefreshTokens(t *testing.T) {
 	is(t, "its grant deleted", err, domain.ErrNotFound)
 
 	// Ana signs out everywhere but session s9, from which no token came: t2 goes (s2 signed out), t6 too (its session
-	// ran out before); Bo's stays.
-	t6 := token("t6", ana.ID, "photos", "s-gone")
-	_ = s.CreateRefreshToken(ctx, t6)
+	// ran out before, which ended nothing); Bo's stays.
+	if err := s.CreateRefreshToken(ctx, token("t6", ana.ID, "photos", "s-gone")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ExpireSession(ctx, "s-gone-hash"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetRefreshToken(ctx, "h-t6"); err != nil {
+		t.Errorf("its session ran out: %v", err)
+	}
 	if err := s.DeleteUserSessions(ctx, ana.ID, "s9-hash"); err != nil {
 		t.Fatal(err)
 	}
@@ -88,8 +101,9 @@ func TestRefreshTokens(t *testing.T) {
 		_, err = s.GetRefreshToken(ctx, h)
 		is(t, "signed out everywhere else: "+h, err, domain.ErrNotFound)
 	}
-	kept := token("t7", ana.ID, "photos", "s9")
-	_ = s.CreateRefreshToken(ctx, kept)
+	if err := s.CreateRefreshToken(ctx, token("t7", ana.ID, "photos", "s9")); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.DeleteUserSessions(ctx, ana.ID, "s9-hash"); err != nil {
 		t.Fatal(err)
 	}
@@ -109,9 +123,11 @@ func TestRefreshTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	expired := token("t5", bo.ID, "photos", "s3")
+	expired := token("t5", bo.ID, "photos", "s4")
 	expired.ExpiresAt = at.Add(-time.Second)
-	_ = s.CreateRefreshToken(ctx, expired)
+	if err := s.CreateRefreshToken(ctx, expired); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.DeleteExpiredRefreshTokens(ctx, at); err != nil {
 		t.Fatal(err)
 	}

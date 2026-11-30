@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"cmp"
 	"context"
 	"strings"
 	"time"
@@ -42,9 +43,16 @@ func refreshRowOf(t domain.RefreshToken) refreshRow {
 }
 
 func (s *Store) CreateRefreshToken(ctx context.Context, t domain.RefreshToken) error {
-	row := refreshRowOf(t)
-	_, err := s.db.NewInsert().Model(&row).Exec(ctx)
-	return mapErr(err)
+	return mapErr(s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		// One transaction on the one connection: a sign-out (revoke) runs before it, or after and finds the token.
+		found, err := tx.NewSelect().Model((*sessionRow)(nil)).Where("id = ?", t.SessionID).Exists(ctx)
+		if err != nil || !found {
+			return cmp.Or(err, domain.ErrNotFound)
+		}
+		row := refreshRowOf(t)
+		_, err = tx.NewInsert().Model(&row).Exec(ctx)
+		return err
+	}))
 }
 
 func (s *Store) GetRefreshToken(ctx context.Context, tokenHash string) (domain.RefreshToken, error) {

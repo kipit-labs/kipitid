@@ -18,12 +18,15 @@ const ScopeOfflineAccess = "offline_access"
 var ErrRefreshInvalid = errors.New("refresh token unknown, used, expired or revoked")
 
 // NewRefreshToken starts a family of refresh tokens for the app of r, a code exchanged with offline_access, and
-// returns its first token, shown this once.
+// returns its first token, shown this once. Its session signed out since the code was exchanged, there is none.
 func (s *Service) NewRefreshToken(ctx context.Context, r domain.AuthRequest) (string, error) {
 	_ = s.repos.DeleteExpiredRefreshTokens(ctx, s.now())
 	token, t := s.nextRefresh(domain.RefreshToken{UserID: r.UserID, ClientID: r.ClientID, SessionID: r.SessionID, Scopes: r.Scopes,
 		AMR: r.AMR, AuthTime: r.AuthTime})
-	return token, s.repos.CreateRefreshToken(ctx, t)
+	if err := s.repos.CreateRefreshToken(ctx, t); err != nil {
+		return "", invalidIf(err, domain.ErrNotFound)
+	}
+	return token, nil
 }
 
 // Refresh returns the grant of refresh token token while it gives tokens: unused, unexpired, and its person still

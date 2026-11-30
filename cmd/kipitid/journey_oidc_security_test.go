@@ -124,6 +124,39 @@ func TestJourneyOIDCTokenBadCodes(t *testing.T) {
 	}
 }
 
+// A code redeemed after the kipitid session that signed in ended would give the app a session of that sid which no
+// later event ends: once it's signed out, revoked from the sessions list or with the others, its code gives nothing.
+// Another session's code still works.
+func TestJourneyOIDCCodeOfEndedSession(t *testing.T) {
+	app := newTestApp(t, withClients)
+	admin := app.setUp(t)
+	app.join(t, admin, "ana@kipitid.test", "Ana")
+	party := app.app(t, appSecret)
+	keep := app.browser(t)
+	keep.signIn("ana@kipitid.test")
+	for name, end := range map[string]func(b *client){
+		"signed out": func(b *client) { want(t, "sign out", b.do("POST", "/api/auth/logout", nil, nil), http.StatusNoContent) },
+		"revoked": func(b *client) {
+			want(t, "revoke", keep.do("DELETE", "/api/me/sessions/"+b.sessionID(), nil, nil), http.StatusNoContent)
+		},
+		"the others signed out": func(*client) {
+			want(t, "sign out the others", keep.do("DELETE", "/api/me/sessions", nil, nil), http.StatusNoContent)
+		},
+	} {
+		b := app.browser(t)
+		b.signIn("ana@kipitid.test")
+		f, kf := newFlow("ended"), newFlow("kept")
+		ended, kept := code(t, authorize(t, b, party, f), f), code(t, authorize(t, keep, party, kf), kf)
+		end(b)
+		if _, e := exchange(t, party, ended, f); e != "invalid_grant" {
+			t.Errorf("%s: its code gave %q", name, e)
+		}
+		if _, e := exchange(t, party, kept, kf); e != "" {
+			t.Errorf("%s: the kept session's code: %q", name, e)
+		}
+	}
+}
+
 // signed is a JWT of claims signed with kipitid's current key, as kipitid would sign it.
 func (a *testApp) signed(t *testing.T, claims map[string]any) string {
 	t.Helper()

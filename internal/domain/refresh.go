@@ -28,8 +28,11 @@ type RefreshToken struct {
 }
 
 // RefreshTokenRepository keeps the refresh tokens. Signing a session out (SessionRepository's DeleteSession,
-// DeleteSessionByID, DeleteUserSessions), deleting a grant, a client or a user end theirs in the same write.
+// DeleteSessionByID, DeleteUserSessions), deleting a grant, a client or a user end theirs in the same write. A
+// session running out (ExpireSession, DeleteExpiredSessions) ends none: they are offline_access, made to outlive it.
 type RefreshTokenRepository interface {
+	// CreateRefreshToken starts a family: ErrNotFound when its session is gone, so none outlives a sign-out made
+	// while its code was exchanged.
 	CreateRefreshToken(ctx context.Context, t RefreshToken) error
 	// GetRefreshToken is ErrNotFound for a hash that isn't one.
 	GetRefreshToken(ctx context.Context, tokenHash string) (RefreshToken, error)

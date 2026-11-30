@@ -136,7 +136,8 @@ func (s *Service) SaveCode(ctx context.Context, id, code string) error {
 }
 
 // ExchangeCode returns the request of a code and forgets it, so the code works once, right or wrong: within
-// CodeTTL, and only while the user may still sign in.
+// CodeTTL, only while the user may still sign in and the kipitid session that signed in is live. An app ends its
+// sessions when that session ends (its sid): a code redeemed after would start one nothing ends.
 func (s *Service) ExchangeCode(ctx context.Context, code string) (domain.AuthRequest, error) {
 	r, err := s.repos.ConsumeAuthCode(ctx, hashCode(code))
 	if errors.Is(err, domain.ErrNotFound) || err == nil && s.now().Sub(r.CodeAt) >= CodeTTL {
@@ -146,6 +147,11 @@ func (s *Service) ExchangeCode(ctx context.Context, code string) (domain.AuthReq
 		return domain.AuthRequest{}, err
 	}
 	if _, err := s.user(ctx, r.UserID); err != nil {
+		return domain.AuthRequest{}, err
+	}
+	if _, err := s.repos.GetSessionByID(ctx, r.SessionID); errors.Is(err, domain.ErrNotFound) {
+		return domain.AuthRequest{}, ErrSessionEnded
+	} else if err != nil {
 		return domain.AuthRequest{}, err
 	}
 	return r, nil
