@@ -1,31 +1,38 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ellipsis } from "lucide-react";
-import { useState } from "react";
+import { MailPlus, Search, TriangleAlert } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@kipit-labs/kipitidy/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@kipit-labs/kipitidy/dropdown-menu";
-import { Loading } from "@kipit-labs/kipitidy/loading";
-import { PersonRow } from "@kipit-labs/kipitidy/person-row";
+import { Input } from "@kipit-labs/kipitidy/input";
+import { PageHeader } from "@kipit-labs/kipitidy/page-header";
 import { Section } from "@kipit-labs/kipitidy/section";
+import { Segmented, SegmentedItem } from "@kipit-labs/kipitidy/segmented";
 
-import { api, isAdmin, type User } from "@/lib/api";
+import { api, type User } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 
+import { ListState } from "@/features/layout/ListState";
+import { PeopleRows, PeopleTable, type Action } from "./PeopleList";
+import { adminsWithoutMFA, filterPeople, type PeopleFilter } from "./people";
+import { PersonSheet } from "./PersonSheet";
 import { BanDialog, Confirm, PasswordLinkDialog } from "./UserDialogs";
 
 const usersKey = ["admin", "users"];
 
-/** What an admin is about to do to someone, in a dialog. */
-type Pending = { user: User; action: "ban" | "unban" | "grant" | "revoke" | "link" };
-
-/** Every account, with what an admin may do to each: a password link, admin or not, a ban. */
+/** Every account, found by name or email, with what an admin may do to each: a password link, admin or not, a ban. */
 export function AdminUsers() {
   const { t } = useTranslation();
   const me = useMe();
   const qc = useQueryClient();
   const users = useQuery({ queryKey: usersKey, queryFn: api.users });
-  const [pending, setPending] = useState<Pending | null>(null);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<PeopleFilter>("all");
+  const [shown, setShown] = useState<User | null>(null);
+  const [pending, setPending] = useState<{ user: User; action: Action } | null>(null);
+  const list = useMemo(() => filterPeople(users.data ?? [], search, filter), [users.data, search, filter]);
+  const noMFA = adminsWithoutMFA(users.data ?? []);
   const close = () => setPending(null);
   const changed = (message: string) => {
     toast.success(message);
@@ -44,62 +51,56 @@ export function AdminUsers() {
     onSuccess: (_, user) => changed(t("admin.unbanned", { name: user.name })),
   });
   const name = pending?.user.name ?? "";
+  const props = { users: list, meID: me.id, onOpen: setShown, onAction: (user: User, action: Action) => setPending({ user, action }) };
   return (
-    <Section title={t("admin.users")} description={t("admin.usersDescription")}>
-      {users.isPending ? (
-        <Loading className="py-4" />
-      ) : (
-        <ul aria-label={t("admin.users")} className="divide-y">
-          {users.data?.map((u) => (
-            <li key={u.id} className="py-2 first:pt-0 last:pb-0">
-              <PersonRow
-                person={u}
-                meta={
-                  <>
-                    {u.email}
-                    {isAdmin(u) && <Badge>{t("admin.admin")}</Badge>}
-                    {u.mfa && <Badge>{t("admin.mfa")}</Badge>}
-                    {u.bannedAt && <Badge danger>{t("admin.banned")}</Badge>}
-                  </>
-                }
-                action={
-                  u.id === me.id ? (
-                    <span className="text-xs text-muted-foreground">{t("admin.you")}</span>
-                  ) : (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button size="icon-sm" variant="ghost" aria-label={t("admin.actions", { name: u.name })}>
-                          <Ellipsis />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        {!u.bannedAt && !isAdmin(u) && (
-                          <DropdownMenuItem onSelect={() => setPending({ user: u, action: "link" })}>{t("admin.passwordLink")}</DropdownMenuItem>
-                        )}
-                        {isAdmin(u) ? (
-                          <DropdownMenuItem onSelect={() => setPending({ user: u, action: "revoke" })}>{t("admin.revoke")}</DropdownMenuItem>
-                        ) : (
-                          !u.bannedAt && <DropdownMenuItem onSelect={() => setPending({ user: u, action: "grant" })}>{t("admin.grant")}</DropdownMenuItem>
-                        )}
-                        {u.bannedAt ? (
-                          <DropdownMenuItem onSelect={() => setPending({ user: u, action: "unban" })}>{t("admin.unban")}</DropdownMenuItem>
-                        ) : (
-                          !isAdmin(u) && (
-                            <DropdownMenuItem variant="destructive" onSelect={() => setPending({ user: u, action: "ban" })}>
-                              {t("admin.ban")}
-                            </DropdownMenuItem>
-                          )
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )
-                }
-              />
-              {u.bannedAt && u.banReason && <p className="mt-1 pl-11 text-xs text-muted-foreground">{t("admin.banReasonShown", { reason: u.banReason })}</p>}
-            </li>
-          ))}
-        </ul>
+    <div className="space-y-6">
+      <PageHeader
+        title={t("admin.users")}
+        description={t("admin.usersDescription")}
+        actions={
+          <Button asChild>
+            <Link to="/admin/invites">
+              <MailPlus data-icon="inline-start" />
+              {t("admin.inviteSomeone")}
+            </Link>
+          </Button>
+        }
+      />
+      {noMFA.length > 0 && (
+        <p className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2.5 text-sm text-warning">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {t("admin.noMFAWarning", { count: noMFA.length, names: noMFA.map((u) => u.name).join(", ") })}
+        </p>
       )}
+      <Section>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative sm:max-w-xs sm:flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input type="search" aria-label={t("admin.searchPeople")} placeholder={t("admin.searchPeople")} className="pl-8" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </div>
+          <Segmented aria-label={t("admin.show")} value={filter} onValueChange={(v) => setFilter(v as PeopleFilter)}>
+            <SegmentedItem value="all">{t("admin.filterAll")}</SegmentedItem>
+            <SegmentedItem value="admins">{t("admin.filterAdmins")}</SegmentedItem>
+            <SegmentedItem value="banned">{t("admin.filterBanned")}</SegmentedItem>
+          </Segmented>
+          {users.data && (
+            <p role="status" className="text-sm text-muted-foreground sm:ml-auto">
+              {t("admin.peopleCount", { count: list.length })}
+            </p>
+          )}
+        </div>
+        <ListState query={users} />
+        {users.data &&
+          (list.length ? (
+            <>
+              <PeopleTable {...props} />
+              <PeopleRows {...props} />
+            </>
+          ) : (
+            <p className="py-6 text-center text-sm text-muted-foreground">{t("admin.noMatch")}</p>
+          ))}
+      </Section>
+      <PersonSheet user={shown} onClose={() => setShown(null)} />
       <Confirm
         open={pending?.action === "grant"}
         onClose={close}
@@ -129,14 +130,6 @@ export function AdminUsers() {
       />
       {pending?.action === "ban" && <BanDialog user={pending.user} onClose={close} onBanned={() => changed(t("admin.bannedToast", { name }))} />}
       {pending?.action === "link" && <PasswordLinkDialog user={pending.user} onClose={close} />}
-    </Section>
-  );
-}
-
-function Badge({ children, danger }: { children: React.ReactNode; danger?: boolean }) {
-  return (
-    <span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-medium ${danger ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"}`}>
-      {children}
-    </span>
+    </div>
   );
 }
