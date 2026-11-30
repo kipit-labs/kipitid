@@ -52,7 +52,7 @@ nothing else:
   software passkey for adapter and journey tests. Time comes from `wire(..., now, ...)`: journeys advance it (TOTP
   codes work once per 30-second step).
 - UI components come from `@kipit-labs/kipitidy` (imported per file), the social ones from `@kipit-labs/social`.
-- Every UI string goes through react-i18next, in both `web/app/src/locales/en.json` and `fr.json` (French plurals need
+- Every UI string goes through react-i18next, in both `web/app/src/locales/en/` and `fr/` (`app`, `auth`, `admin`, `errors`.json, merged into one namespace; French plurals need
   `_many` too); API errors carry a `code` with a translation (`errors.<code>`). Tests enforce both
   (`TestErrorCodesTranslated`, `catalogs.test.ts`).
 - Mobile first: the app must work on an iPhone (WebKit).
