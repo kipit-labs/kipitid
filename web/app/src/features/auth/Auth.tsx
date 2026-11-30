@@ -4,13 +4,16 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { CardContent } from "@kipit-labs/kipitidy/card";
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
+import { Loading } from "@kipit-labs/kipitidy/loading";
 
 import { api } from "@/lib/api";
 import { authQuery, useLinkToken, useSignIn } from "@/lib/auth";
+import { errorMessage } from "@/lib/errors";
+import { passkeysSupported } from "@/lib/webauthn";
 
 import { ProviderButtons } from "./ProviderButtons";
 import { PasskeySignIn } from "./SecondStep";
-import { Form, PasswordInput, Shell, Switch } from "./Shell";
+import { Form, OrDivider, PasswordInput, Shell, Switch } from "./Shell";
 
 /** Creates the first admin, who goes on to the admin pages: they ask for a second factor first. */
 export function Setup() {
@@ -43,7 +46,7 @@ export function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const login = useSignIn(api.login);
-  const { registrationOpen: open, passkeys } = useQuery(authQuery).data ?? {};
+  const { registrationOpen: open, passkeys, providers } = useQuery(authQuery).data ?? {};
   return (
     <Shell
       title={t("auth.loginTitle")}
@@ -57,6 +60,7 @@ export function Login() {
           <Switch to="/forgot-password" link={t("auth.forgotLink")} />
         </p>
       </Form>
+      {((passkeys && passkeysSupported()) || !!providers?.length) && <OrDivider />}
       {passkeys && <PasskeySignIn />}
       {/* Back here once signed in there, to the app's request if one is waiting (which says whether the provider must ask again). */}
       <ProviderButtons start={(id) => api.startExternal(id, { page: window.location.pathname + window.location.search })} />
@@ -116,6 +120,7 @@ export function VerifyEmail() {
   );
 }
 
+/** Joins by invite: the page says first whom the invite is for, or that its link no longer works. */
 export function AcceptInvite() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -123,6 +128,27 @@ export function AcceptInvite() {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const accept = useSignIn(api.acceptInvite);
+  // Each opening is audited: asked once, not again on focus.
+  const preview = useQuery({ queryKey: ["invite", token], queryFn: () => api.previewInvite(token), retry: false, staleTime: Infinity, refetchOnWindowFocus: false });
+  const providers = useQuery(authQuery).data?.providers ?? [];
+  const back = <Switch to="/" link={t("auth.backToLogin")} />;
+  if (preview.isPending)
+    return (
+      <Shell title={t("auth.inviteTitle")}>
+        <Loading className="py-6" />
+      </Shell>
+    );
+  if (preview.isError)
+    return (
+      <Shell title={t("auth.inviteBadTitle")} footer={back}>
+        <CardContent>
+          <p role="alert" className="text-sm">
+            {errorMessage(preview.error)}
+          </p>
+          <p className="mt-2 text-sm text-muted-foreground">{t("auth.inviteBadHint")}</p>
+        </CardContent>
+      </Shell>
+    );
   return (
     <Shell title={t("auth.inviteTitle")} subtitle={t("auth.inviteSubtitle")}>
       <Form
@@ -131,9 +157,12 @@ export function AcceptInvite() {
         error={accept.error}
         submit={t("auth.inviteSubmit")}
       >
+        {/* For the password manager too, which saves the new password under it. */}
+        <FloatingInput label={t("auth.email")} type="email" readOnly autoComplete="username" value={preview.data.email} />
         <FloatingInput label={t("auth.name")} autoFocus autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
         <PasswordInput isNew value={password} onChange={setPassword} />
       </Form>
+      {providers.length > 0 && <OrDivider />}
       <ProviderButtons start={(id) => api.startExternalInvite(id, { token, name })} />
     </Shell>
   );

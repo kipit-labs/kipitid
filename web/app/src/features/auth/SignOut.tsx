@@ -1,10 +1,11 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { CardContent } from "@kipit-labs/kipitidy/card";
 
-import { ApiError } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
+import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 
 import { Shell } from "./Shell";
@@ -18,17 +19,25 @@ async function confirmSignOut(search: string): Promise<string> {
   return ((await res.json()) as { redirect: string }).redirect;
 }
 
-/** Where kipitid sends an app's sign-out with an expired ID token: only the user says whether to sign out. */
+/** Where kipitid sends an app's sign-out with an expired ID token: only the user says whether to sign out. Opened
+ * without an app's request, it signs out of kipitid on this browser. */
 export function SignOut() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const qc = useQueryClient();
+  const me = useMe();
+  const fromApp = window.location.search !== "";
   const signOut = useMutation({
     meta: { error: false },
-    mutationFn: () => confirmSignOut(window.location.search),
-    onSuccess: (to) => window.location.assign(to),
+    mutationFn: () => (fromApp ? confirmSignOut(window.location.search) : api.logout().then(() => "")),
+    onSuccess: (to) => {
+      if (to) return window.location.assign(to);
+      void navigate("/", { replace: true });
+      void qc.resetQueries();
+    },
   });
   return (
-    <Shell title={t("auth.signOutTitle")} subtitle={t("auth.signOutSubtitle")}>
+    <Shell title={t("auth.signOutTitle")} subtitle={fromApp ? t("auth.signOutSubtitle") : t("auth.signOutHere", { email: me.email })}>
       <CardContent className="space-y-4">
         {signOut.error != null && (
           <p role="alert" className="text-sm text-destructive">
