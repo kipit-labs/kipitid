@@ -48,13 +48,13 @@ export function ForgotPassword() {
 export function ResetPassword() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const token = useLinkToken();
+  const [token, forget] = useLinkToken();
   const [password, setPassword] = useState("");
   const reset = useSignIn(api.resetPassword);
   return (
     <Shell title={t("auth.resetTitle")} subtitle={t("auth.resetSubtitle")} footer={<Switch to="/" link={t("auth.backToLogin")} />}>
       <Form
-        onSubmit={() => reset.mutate({ token, password }, { onSuccess: () => navigate("/", { replace: true }) })}
+        onSubmit={() => reset.mutate({ token, password }, { onSuccess: () => (forget(), navigate("/", { replace: true })) })}
         pending={reset.isPending}
         error={reset.error}
         submit={t("auth.resetSubmit")}

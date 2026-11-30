@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { appSignOut, externalError, linkToken, pendingAuthRequest, signInAgain } from "./auth";
+import { appSignOut, externalError, forgetLinkToken, linkToken, pendingAuthRequest, signInAgain } from "./auth";
 
 describe("pendingAuthRequest", () => {
   it("reads the app sign-in kipitid sent the browser here for", () => {
@@ -38,13 +38,27 @@ describe("externalError", () => {
 describe("linkToken", () => {
   const store = () => {
     const m = new Map<string, string>();
-    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+    return {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
+    };
   };
   it("reads the fragment, and finds it again once the fragment is gone (a reload)", () => {
     const s = store();
     expect(linkToken("#token=a%2Bb", s, "/invite")).toBe("a+b");
     expect(linkToken("", s, "/invite")).toBe("a+b");
     expect(linkToken("", s, "/reset-password")).toBe("");
+  });
+  it("is forgotten once used, for its page only", () => {
+    const s = store();
+    linkToken("#token=invite", s, "/invite");
+    linkToken("#token=reset", s, "/reset-password");
+    forgetLinkToken(s, "/invite");
+    expect(linkToken("", s, "/invite")).toBe("");
+    expect(linkToken("", s, "/reset-password")).toBe("reset");
+    forgetLinkToken(undefined, "/invite");
+    forgetLinkToken({ removeItem: () => { throw new Error("blocked"); } }, "/invite");
   });
   it("prefers a new link to the kept one", () => {
     const s = store();

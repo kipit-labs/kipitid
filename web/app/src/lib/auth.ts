@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ApiError, api, type AuthState, type SignedIn, type User } from "./api";
 
@@ -12,9 +12,9 @@ export const authQuery = { queryKey: ["auth"], queryFn: api.authState, staleTime
 export function useMe(): User {
   const user = useQuery(authQuery).data?.user;
   // Signing out resets the auth query: a page can render once more before App takes it down, with the last user.
-  const last = useRef(user);
-  if (user) last.current = user;
-  return last.current!;
+  const [last, setLast] = useState(user);
+  if (user && user !== last) setLast(user);
+  return (user ?? last)!;
 }
 
 /** Puts a user just signed in, or changed, into the auth state. */
@@ -71,21 +71,23 @@ export const stepUpQuery = { queryKey: ["stepUp"], queryFn: () => false, initial
 
 /** The token of an invite or password link, which rides in the URL fragment (browsers never send it to a server);
  * taken off the address bar once read, so it doesn't stay in history or a shared screen. The tab keeps it, so a reload
- * (or a phone reviving a tab) still has it. */
-export function useLinkToken(): string {
-  const [token] = useState(() => {
-    let store: Storage | undefined;
-    try {
-      store = window.sessionStorage;
-    } catch {
-      // Blocked site data: the token lasts as long as the page.
-    }
-    return linkToken(window.location.hash, store, window.location.pathname);
-  });
+ * (or a phone reviving a tab) still has it, until forget is called once the link did its job. */
+export function useLinkToken(): readonly [token: string, forget: () => void] {
+  // The page's path as opened: forget may run after a navigation.
+  const [{ token, path }] = useState(() => ({ token: linkToken(window.location.hash, tabStore(), window.location.pathname), path: window.location.pathname }));
   useEffect(() => {
     if (window.location.hash) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
   }, []);
-  return token;
+  return [token, () => forgetLinkToken(tabStore(), path)] as const;
+}
+
+/** The tab's sessionStorage, undefined when site data is blocked: the token then lasts as long as the page. */
+function tabStore(): Storage | undefined {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The fragment's token, kept in store under path; with none in the fragment, the one kept. */
@@ -97,6 +99,15 @@ export function linkToken(hash: string, store: Pick<Storage, "getItem" | "setIte
     return fromLink ?? store?.getItem(key) ?? "";
   } catch {
     return fromLink ?? "";
+  }
+}
+
+/** Drops the token kept for path: used, it would only show a dead link's error on the next visit. */
+export function forgetLinkToken(store: Pick<Storage, "removeItem"> | undefined, path: string) {
+  try {
+    store?.removeItem(`linkToken:${path}`);
+  } catch {
+    // Blocked site data: nothing was kept.
   }
 }
 

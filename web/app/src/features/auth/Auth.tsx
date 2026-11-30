@@ -112,11 +112,11 @@ export function Register() {
 export function VerifyEmail() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const token = useLinkToken();
+  const [token, forget] = useLinkToken();
   const verify = useSignIn(api.verifySignUp);
   return (
     <Shell title={t("auth.verifyTitle")} subtitle={t("auth.verifySubtitle")} footer={<Switch to="/" link={t("auth.backToLogin")} />}>
-      <Form onSubmit={() => verify.mutate(token, { onSuccess: () => navigate("/", { replace: true }) })} pending={verify.isPending} error={verify.error} submit={t("auth.verifySubmit")} />
+      <Form onSubmit={() => verify.mutate(token, { onSuccess: () => (forget(), navigate("/", { replace: true })) })} pending={verify.isPending} error={verify.error} submit={t("auth.verifySubmit")} />
     </Shell>
   );
 }
@@ -125,7 +125,7 @@ export function VerifyEmail() {
 export function AcceptInvite() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const token = useLinkToken();
+  const [token, forget] = useLinkToken();
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const accept = useSignIn(api.acceptInvite);
@@ -161,7 +161,7 @@ export function AcceptInvite() {
   return (
     <Shell title={t("auth.inviteTitle")} subtitle={t("auth.inviteSubtitle")}>
       <Form
-        onSubmit={() => accept.mutate({ token, name, password }, { onSuccess: () => navigate("/", { replace: true }) })}
+        onSubmit={() => accept.mutate({ token, name, password }, { onSuccess: () => (forget(), navigate("/", { replace: true })) })}
         pending={accept.isPending}
         error={accept.error}
         submit={t("auth.inviteSubmit")}
