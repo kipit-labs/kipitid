@@ -820,7 +820,8 @@ tags `social-ui/vX.Y.Z` (next to the Go module's `social/vX.Y.Z`), publishes to 
 `make test`, `make cover` (race detector, coverage floors), `make lint` (golangci-lint, pinned; oxlint, tsc and vitest
 for the app), `make e2e` (Playwright in Docker), each for the server and the `social` module. `make docker` builds the
 image. `make e2e` serves kipitid on port 8093 and its test app on 8094; `E2E_PORT=8193 make e2e` moves both (8193,
-8194), for runs side by side.
+8194), for runs side by side. `conformance/run.sh` runs the OpenID Foundation's Config OP tests against this
+checkout in Docker (ports 8443 and 8444), as `.github/workflows/conformance.yml` does weekly.
 
 ### Releases
 

@@ -441,6 +441,9 @@ updated with it.
 16. **Conformance.** A workflow (schedule and manual, not every PR) runs the OpenID Foundation suite in Docker against
     kipitid with an `oidc` client: Basic OP and Config OP, then the refresh-token tests once phase 9 ships. The known
     gaps in design.md are fixed or declared.
+    *Done in part:* `conformance/run.sh` (and `.github/workflows/conformance.yml`, weekly) runs the suite's prebuilt
+    images with kipitid behind Caddy for an `https` issuer; Config OP passes. Basic OP waits on the PKCE decision
+    (design.md, Gaps).
 
 Phases 1 and 2 are the "template" itself. Consent (3) must ship before the README invites third-party apps. 4 to 9
 follow the issue's list; 10 to 14 are the decisions above; any of them may move earlier.

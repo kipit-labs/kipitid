@@ -1,0 +1,53 @@
+# The OpenID Foundation's conformance suite against kipitid, for .github/workflows/conformance.yml (or by hand:
+# conformance/run.sh). kipitid runs from this checkout behind Caddy, which gives it the https issuer the suite
+# requires, at https://kipitid.test on the compose network. The suite is its prebuilt release images.
+name: kipitid-conformance
+
+
+services:
+  kipitid:
+    build: ..
+    environment:
+      KIPITID_APP_URL: https://kipitid.test
+      KIPITID_SETUP_TOKEN: conformance-setup-token
+      # For these tests only: it seals the signing keys of a database thrown away after the run.
+      KIPITID_SECRET_KEY: AGE-SECRET-KEY-1DS9GU848SK2K0Q34SV3975MSWNHNQ7CMD9VTN9ADDTDDARF4DE7QTL5D9R
+      KIPITID_CLIENTS: >-
+        [{"id": "conformance", "profile": "oidc", "name": "Conformance suite",
+          "secrets": ["conformance-secret-0123456789abcdef0123456789"],
+          "redirectURIs": ["https://localhost.emobix.co.uk:8443/test/a/kipitid/callback"]}]
+
+  tls:
+    image: caddy:2.10.2-alpine
+    command: caddy reverse-proxy --from kipitid.test --to kipitid:8080 --internal-certs
+    networks:
+      default:
+        aliases: [kipitid.test]
+    depends_on: [kipitid]
+
+  mongodb:
+    image: mongo:6.0.13
+
+  server:
+    image: registry.gitlab.com/openid/conformance-suite:release-v5.3.5
+    environment:
+      BASE_URL: https://localhost.emobix.co.uk:8443
+      BASE_MTLS_URL: https://localhost.emobix.co.uk:8444
+      MONGODB_HOST: mongodb
+      SPRING_PROFILES_ACTIVE: dev
+      # The suite's own sign-in, which the dev profile skips; it refuses to start without them.
+      OIDC_GOOGLE_CLIENTID: unused
+      OIDC_GOOGLE_SECRET: unused
+      OIDC_GITLAB_CLIENTID: unused
+      OIDC_GITLAB_SECRET: unused
+    depends_on: [mongodb]
+
+  nginx:
+    image: registry.gitlab.com/openid/conformance-suite/nginx:release-v5.3.5
+    ports:
+      - "8443:8443"
+      - "8444:8444"
+    networks:
+      default:
+        aliases: [localhost.emobix.co.uk]
+    depends_on: [server]

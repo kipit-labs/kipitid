@@ -1,0 +1,19 @@
+# The OpenID Foundation's conformance suite against kipitid (conformance/run.sh): weekly, and by hand. Not on every
+# pull request: the suite takes minutes, and a change to the OpenID Connect flow is held by the journeys already.
+name: conformance
+
+on:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  config-op:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: conformance/run.sh
