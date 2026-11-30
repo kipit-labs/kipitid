@@ -326,7 +326,8 @@ kipitid is an OpenID Connect provider for the apps listed in `KIPITID_CLIENTS` a
 once, and *New secret* keeps the old one working until *Retire the old secret*): the authorization code flow with
 PKCE, for confidential clients and public ones (no secret). It is on once `KIPITID_SECRET_KEY` is set. The issuer is
 `KIPITID_APP_URL`; apps find everything else at
-`<issuer>/.well-known/openid-configuration`.
+`<issuer>/.well-known/openid-configuration`. [docs/apps.md](docs/apps.md) connects Immich, Jellyfin, Forgejo and
+Grafana.
 
 ```sh
 kipitid secret-key                 # prints a new KIPITID_SECRET_KEY (or: age-keygen | grep AGE-SECRET-KEY)
