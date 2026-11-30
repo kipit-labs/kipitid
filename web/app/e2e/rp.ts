@@ -6,6 +6,10 @@ export const E2E_PORT = Number(process.env.E2E_PORT || 8093);
 export const RP = `http://localhost:${E2E_PORT + 1}`;
 /** The app as kipitid knows it (KIPITID_CLIENTS in playwright.config.ts). */
 export const RP_CLIENT = { id: "e2e-trail", secret: "e2e-trail-secret-0123456789abcdef0123456789" };
+/** The same app signing in as an oidc client, any app: it goes through the consent screen (/login?as=gallery). */
+export const RP_OIDC_CLIENT = { id: "e2e-gallery", secret: "e2e-gallery-secret-0123456789abcdef01234567" };
+const clientOf = (as: string | null) => (as === "gallery" ? RP_OIDC_CLIENT : RP_CLIENT);
+const basic = (c: typeof RP_CLIENT) => `Basic ${btoa(`${c.id}:${c.secret}`)}`;
 
 const b64url = (b: Buffer) => b.toString("base64url");
 const random = () => b64url(randomBytes(24));
@@ -21,7 +25,7 @@ let sync: { epoch: string; cursor: number } | undefined;
 let pulling = Promise.resolve();
 
 async function api(kipitid: string, path: string) {
-  return fetch(`${kipitid}/api/v1${path}`, { headers: { Authorization: `Basic ${btoa(`${RP_CLIENT.id}:${RP_CLIENT.secret}`)}` } });
+  return fetch(`${kipitid}/api/v1${path}`, { headers: { Authorization: basic(RP_CLIENT) } });
 }
 
 async function pull(kipitid: string) {
@@ -80,26 +84,30 @@ async function handle(kipitid: string, req: IncomingMessage, res: ServerResponse
     case "/login": {
       const [state, nonce, verifier] = [random(), random(), random()];
       const challenge = b64url(createHash("sha256").update(verifier).digest());
-      const q = new URLSearchParams({ client_id: RP_CLIENT.id, redirect_uri: `${RP}/callback`, response_type: "code",
+      const as = url.searchParams.get("as") ?? "trail";
+      const q = new URLSearchParams({ client_id: clientOf(as).id, redirect_uri: `${RP}/callback`, response_type: "code",
         scope: "openid profile email", state, nonce, code_challenge: challenge, code_challenge_method: "S256" });
       const prompt = url.searchParams.get("prompt");
       if (prompt) q.set("prompt", prompt);
-      return redirect(res, `${kipitid}/oidc/authorize?${q}`, [`rp_flow=${state}.${nonce}.${verifier}; Path=/; HttpOnly`]);
+      return redirect(res, `${kipitid}/oidc/authorize?${q}`, [`rp_flow=${state}.${nonce}.${verifier}.${as}; Path=/; HttpOnly`]);
     }
     case "/callback": {
-      const [state, nonce, verifier] = (cookies.get("rp_flow") ?? "").split(".");
+      const [state, nonce, verifier, as] = (cookies.get("rp_flow") ?? "").split(".");
+      const client = clientOf(as);
       if (url.searchParams.get("iss") !== kipitid) throw new Error("wrong issuer");
       if (!state || url.searchParams.get("state") !== state) throw new Error("wrong state");
+      const refused = url.searchParams.get("error");
+      if (refused) return page(res, 200, `<h1>Trail</h1><p>kipitid answered ${escape(refused)}.</p>`);
       const token = await fetch(`${kipitid}/oidc/token`, {
         method: "POST",
-        headers: { Authorization: `Basic ${btoa(`${RP_CLIENT.id}:${RP_CLIENT.secret}`)}`, "Content-Type": "application/x-www-form-urlencoded" },
+        headers: { Authorization: basic(client), "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ grant_type: "authorization_code", code: url.searchParams.get("code") ?? "",
           redirect_uri: `${RP}/callback`, code_verifier: verifier }),
       });
       if (!token.ok) throw new Error(`token: ${token.status} ${await token.text()}`);
       const { id_token: idToken } = await token.json();
       const claims = JSON.parse(Buffer.from(idToken.split(".")[1], "base64url").toString());
-      if (claims.iss !== kipitid || claims.aud !== RP_CLIENT.id && !claims.aud?.includes?.(RP_CLIENT.id) || claims.nonce !== nonce)
+      if (claims.iss !== kipitid || claims.aud !== client.id && !claims.aud?.includes?.(client.id) || claims.nonce !== nonce)
         throw new Error("wrong ID token");
       const session = b64url(Buffer.from(JSON.stringify({ sub: claims.sub, name: claims.name, email: claims.email, sid: claims.sid,
         at: Date.now(), idToken })));

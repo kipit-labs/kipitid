@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"cmp"
 	"context"
 	"time"
 )
@@ -20,6 +21,33 @@ type OIDCClient struct {
 	Profile string `json:"profile,omitempty"`
 	// Poke is where kipitid tells the app that people changed: kipit apps only.
 	Poke string `json:"poke,omitempty"`
+	// Name is what the consent screen and the account page call the app; ID when empty.
+	Name string `json:"name,omitempty"`
+	// SkipConsent records an oidc app's grant at sign-in without asking: still listed and revocable.
+	SkipConsent bool `json:"skipConsent,omitempty"`
+}
+
+// DisplayName is what people see the app called.
+func (c OIDCClient) DisplayName() string { return cmp.Or(c.Name, c.ID) }
+
+// Grant is what a person let an app know of them: the scopes it may ask for without asking them again, and when.
+type Grant struct {
+	UserID   string
+	ClientID string
+	Scopes   []string
+	At       time.Time
+}
+
+// GrantRepository keeps the grants, one per person and app.
+type GrantRepository interface {
+	// GetGrant is ErrNotFound when the person granted the app nothing.
+	GetGrant(ctx context.Context, userID, clientID string) (Grant, error)
+	// SaveGrant makes or replaces the grant of g's person and app.
+	SaveGrant(ctx context.Context, g Grant) error
+	// ListGrants returns the person's grants, newest first.
+	ListGrants(ctx context.Context, userID string) ([]Grant, error)
+	// DeleteGrant is ErrNotFound when there was none.
+	DeleteGrant(ctx context.Context, userID, clientID string) error
 }
 
 // ErrFirstPartyOnly refuses /api/v1 to an app that isn't a kipit app, even with its right secret.
@@ -40,6 +68,8 @@ type AuthRequest struct {
 	BrowserHash string
 	// PromptNone is prompt=none: the app wants no kipitid page shown, only a code or login_required.
 	PromptNone bool
+	// PromptConsent is prompt=consent: the consent screen shows even when the person already granted the scopes.
+	PromptConsent bool
 	// MaxAge is how long ago the user may have signed in (max_age; 0 for prompt=login), nil for any time.
 	MaxAge *time.Duration
 	// UserID is who signed in, "" until then; AuthTime when, AMR how (RFC 8176 values).

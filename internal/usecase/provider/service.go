@@ -24,6 +24,7 @@ type Repos interface {
 	GetUser(ctx context.Context, id string) (domain.User, error)
 	domain.AuthRequestRepository
 	domain.SigningKeyRepository
+	domain.GrantRepository
 	Record(ctx context.Context, e domain.AuditEvent) error
 }
 

@@ -29,6 +29,7 @@ type API struct {
 	limiter    *failLimiter
 	resets     *failLimiter
 	ceremonies *failLimiter
+	grants     Grants
 	handler    http.Handler
 }
 
@@ -52,6 +53,8 @@ func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
 	mux.HandleFunc("GET /api/me/sessions", a.sessions)
 	mux.HandleFunc("DELETE /api/me/sessions", a.revokeOtherSessions)
 	mux.HandleFunc("DELETE /api/me/sessions/{id}", a.revokeSession)
+	mux.HandleFunc("GET /api/me/apps", a.myApps)
+	mux.HandleFunc("DELETE /api/me/apps/{id}", a.revokeApp)
 	mux.HandleFunc("POST /api/auth/mfa", a.finishSignIn)
 	mux.HandleFunc("POST /api/auth/mfa/options", a.secondStepOptions)
 	mux.HandleFunc("POST /api/auth/passkey", a.passkeySignIn)

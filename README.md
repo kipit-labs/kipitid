@@ -233,6 +233,8 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `PUT /api/me/password` | signed in | `{currentPassword, password}` → 204, the other sessions signed out |
 | `GET /api/me/sessions` | signed in | `[{id, userAgent, ip, createdAt, lastUsedAt, current}]` |
 | `DELETE /api/me/sessions` | signed in | 204: signs out every other session |
+| `GET /api/me/apps` | signed in | `[{id, name, scopes, grantedAt, skipsConsent}]`: the apps allowed, newest first |
+| `DELETE /api/me/apps/{id}` | signed in | 204: removes the grant, so the app's next sign-in asks again |
 | `DELETE /api/me/sessions/{id}` | signed in | 204: signs out one, not the current |
 | `GET /api/me/mfa` | signed in | `{totp, recoveryCodes, passkeys: [{id, name, synced, createdAt, lastUsedAt?}]}` (`recoveryCodes`: how many are left) |
 | `POST /api/me/mfa` | signed in | `{code}` or `{ceremony, credential}` → 204: the step-up admin actions and factor changes need |
@@ -294,6 +296,8 @@ KIPITID_CLIENTS='[{"id": "kipitrek", "profile": "kipit", "secrets": ["…"],
 | `secrets` | the client secret, at least 32 characters; two during a rotation (add the new one, switch the app, remove the old one) |
 | `redirectURIs` | where codes go, matched exactly: `https`, or `http` on localhost |
 | `postLogoutRedirectURIs` | where signing out may send the browser back to, same rules |
+| `name` | optional: what the consent screen and the account page call the app, up to 80 characters; the `id` when missing |
+| `skipConsent` | optional, `oidc` only: `true` records the grant at sign-in without the consent screen (logged at start); still listed on the account page and revocable, and the next sign-in records it again |
 | `poke` | optional, `kipit` only: where kipitid POSTs an empty body after each change of people ([sync](#the-apps-sync-apiv1)); `http` or `https`, on the project network |
 
 A broken list stops kipitid at start. Unknown fields are refused, so a misspelled one doesn't silently drop a setting.
@@ -309,10 +313,13 @@ from the clients: with at least one `kipit` client, `/api/v1` is served and disc
 - **Flow:** `response_type=code` only, with PKCE `S256` (required), `state` and `nonce`; the secret goes as HTTP Basic or
   in the form. No implicit or hybrid flow, no `response_mode` but `query`. The authorization response carries `iss`
   (RFC 9207). Codes work once, for a minute; a code tried with a wrong secret or verifier is spent. `prompt=login` and
-  `max_age` are honoured (a signed-in user signs in again, through the second step when the account has one), and `prompt=none` answers `login_required` instead of
-  showing a page. Only `grant_type=authorization_code` is served.
+  `max_age` are honoured (a signed-in user signs in again, through the second step when the account has one), and `prompt=none` answers `login_required` (or
+  `consent_required`) instead of showing a page; `prompt=consent` shows the consent screen even with a grant. Only `grant_type=authorization_code` is served.
 - **Sign-in:** a signed-out browser goes to kipitid's sign-in page, then back to the app; a signed-in one goes straight
-  back. No consent screen, for `oidc` apps either until consent ships: list only apps you trust. A banned user, or a session that ended, never completes a sign-in,
+  back. An `oidc` app first goes through the consent screen (`/consent`): it names the app and the host its code goes
+  to, and lists what the app would know. Allowed, the grant (person, app, scopes) is kept, so the next sign-ins go
+  straight back until the app asks for more scopes, says `prompt=consent`, or the person removes it under "Apps you
+  allowed" on their account page; refused, the app hears `access_denied`. `kipit` apps have no consent screen. A banned user, or a session that ended, never completes a sign-in,
   nor gets tokens for a code given before the ban. A sign-in request belongs to the browser that started it (a
   `kipitid_oidc` cookie, `__Host-` over HTTPS, lasting 30 minutes): another browser opening its link gets nothing.
 - **Tokens:** ID token and access token (a JWT) last 10 minutes, signed RS256. No refresh tokens: apps keep their own
@@ -330,7 +337,8 @@ from the clients: with at least one `kipit` client, `/api/v1` is served and disc
   block its sign-ins with bogus codes); past 10,000 sign-in requests waiting, apps hear `temporarily_unavailable`. `state` and `nonce` take up to
   512 bytes, bodies 64 KB.
 - **Audit:** refused token requests of configured apps (`token_refused`), sign-outs from an app (`app_signed_out`),
-  key rotations.
+  grants (`consent_granted`, detail `<client>: <scopes>`, `, skipped` with `skipConsent`) and their removal
+  (`consent_revoked`), key rotations.
 
 | Claim | Scope | What |
 |---|---|---|
@@ -350,6 +358,8 @@ The standard scopes give only standard claims, so any OpenID Connect app can sig
 | `GET /.well-known/openid-configuration` | discovery |
 | `GET`/`POST /oidc/authorize` | authorization endpoint |
 | `GET /oidc/login?id=` | where it sends the browser: completes the request when signed in, else the sign-in page (`/?authRequest=`, with `&login=1` to sign in again) |
+| `GET /oidc/consent?id=` | the consent screen's data, `{app, host, scopes}`, to the signed-in browser that made the request |
+| `POST /oidc/consent` | the consent screen's answer, from kipitid's own page only (`Origin`): form `id` (and `deny=1` to refuse); `{redirect}`, back to `/oidc/login` or, refused, to the app with `access_denied` |
 | `POST /oidc/token` | token endpoint |
 | `GET`/`POST /oidc/userinfo` | userinfo, with the access token in the `Authorization` header |
 | `GET`/`POST /oidc/end_session` | sign-out; the web app's `/sign-out` posts it back with `confirm=1` |

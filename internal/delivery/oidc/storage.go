@@ -53,7 +53,7 @@ func (s *storage) CreateAuthRequest(ctx context.Context, r *zoidc.AuthRequest, _
 	}
 	req, err := s.svc.NewAuthRequest(ctx, domain.AuthRequest{ClientID: r.ClientID, RedirectURI: r.RedirectURI, State: r.State,
 		Nonce: r.Nonce, Scopes: r.Scopes, CodeChallenge: r.CodeChallenge, PromptNone: slices.Contains(r.Prompt, zoidc.PromptNone),
-		MaxAge: maxAge}, string(r.CodeChallengeMethod), browser)
+		PromptConsent: slices.Contains(r.Prompt, zoidc.PromptConsent), MaxAge: maxAge}, string(r.CodeChallengeMethod), browser)
 	if err != nil {
 		return nil, authorizeError(err)
 	}

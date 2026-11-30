@@ -299,7 +299,9 @@
       "external_unlinked": "Provider unlinked",
       "external_refused": "Provider sign-in refused",
       "provider_sign_in_off": "Sign-in through a provider turned off",
-      "provider_sign_in_on": "Sign-in through a provider turned back on"
+      "provider_sign_in_on": "Sign-in through a provider turned back on",
+      "consent_granted": "App allowed",
+      "consent_revoked": "App removed"
     },
     "methods": {
       "pwd": "password",
@@ -443,5 +445,31 @@
     "external_not_yours": "That account at the provider isn't the one linked to yours.",
     "provider_sign_in_off": "Sign-in through this provider is turned off.",
     "invalid_filter": "One of these filters can't be used: check what you typed."
+  },
+  "consent": {
+    "title": "Sign in to {{app}}?",
+    "subtitle": "It sends you back to {{host}}.",
+    "scopes": "What {{app}} would know",
+    "scope": {
+      "openid": "Who you are on kipitid, to recognise you",
+      "profile": "Your name and language",
+      "email": "Your email address",
+      "groups": "Your groups for this app",
+      "offline_access": "Stay connected when you're away"
+    },
+    "allow": "Allow",
+    "deny": "Don't allow",
+    "goneTitle": "Sign-in expired",
+    "gone": "This sign-in request is unknown, used or expired: go back to the app and sign in again."
+  },
+  "apps": {
+    "title": "Apps you allowed",
+    "description": "Apps that sign you in with kipitid. Remove one and it asks again next time.",
+    "since": "Allowed {{date}}",
+    "skipsConsent": "allowed without asking at each sign-in",
+    "revoke": "Remove",
+    "revokeOne": "Remove {{app}}",
+    "revoked": "{{app}} removed.",
+    "revokeFailed": "Couldn't remove it"
   }
 }

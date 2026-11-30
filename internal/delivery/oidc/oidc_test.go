@@ -234,3 +234,32 @@ func TestUnsupported(t *testing.T) {
 		t.Error("unknown client")
 	}
 }
+
+// The consent screen is the signed-in browser's, and its answer comes from kipitid's own page only: another site's
+// form can't grant an app for the person. The flows themselves are journey_consent_test.go's.
+func TestConsentRoutes(t *testing.T) {
+	h, _ := newHandler(t, "")
+	if w := get(h, "/oidc/consent?id=nope", nil); w.Code != http.StatusUnauthorized {
+		t.Errorf("screen signed out: %d %s", w.Code, w.Body)
+	}
+	for name, c := range map[string]struct {
+		origin string
+		status int
+	}{
+		"no origin":      {"", http.StatusForbidden},
+		"another site":   {"https://evil.example", http.StatusForbidden},
+		"a bad origin":   {"::", http.StatusForbidden},
+		"kipitid's page": {"http://example.com", http.StatusUnauthorized},
+	} {
+		r := httptest.NewRequest("POST", "/oidc/consent", strings.NewReader("id=nope"))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if c.origin != "" {
+			r.Header.Set("Origin", c.origin)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != c.status {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body)
+		}
+	}
+}

@@ -15,6 +15,7 @@ import { api, type User } from "@/lib/api";
 import { authQuery, mfaQuery, stepUpQuery, useMe, useSetMe } from "@/lib/auth";
 
 import { PageTitle } from "@/features/layout/Layout";
+import { Apps } from "./Apps";
 import { DeleteAccount } from "./DeleteAccount";
 import { LinkedAccounts } from "./LinkedAccounts";
 import { Passkeys } from "./Passkeys";
@@ -36,6 +37,7 @@ export function Account() {
         <Profile me={me} />
         <PasswordCard />
         <LinkedAccounts />
+        <Apps />
         <SecondFactors />
         <Sessions />
         <Button variant="outline" className="w-full" loading={logout.isPending} onClick={() => logout.mutate()}>

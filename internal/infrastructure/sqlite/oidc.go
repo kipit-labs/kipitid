@@ -27,6 +27,7 @@ type authRequestRow struct {
 	CodeChallenge string
 	BrowserHash   string
 	PromptNone    bool
+	PromptConsent bool
 	MaxAge        *int64    `bun:"max_age"`
 	UserID        string    `bun:"user_id,nullzero"`
 	AuthTime      time.Time `bun:"auth_time,nullzero"`
@@ -43,7 +44,7 @@ func (r authRequestRow) domain() domain.AuthRequest {
 		d := time.Duration(*r.MaxAge) * time.Second
 		maxAge = &d
 	}
-	return domain.AuthRequest{PromptNone: r.PromptNone, MaxAge: maxAge, ID: r.ID, ClientID: r.ClientID, RedirectURI: r.RedirectURI, State: r.State, Nonce: r.Nonce,
+	return domain.AuthRequest{PromptNone: r.PromptNone, PromptConsent: r.PromptConsent, MaxAge: maxAge, ID: r.ID, ClientID: r.ClientID, RedirectURI: r.RedirectURI, State: r.State, Nonce: r.Nonce,
 		Scopes: strings.Fields(r.Scopes), CodeChallenge: r.CodeChallenge, BrowserHash: r.BrowserHash, UserID: r.UserID, AuthTime: r.AuthTime,
 		AMR: strings.Fields(r.AMR), SessionID: r.SessionID, CodeHash: r.CodeHash, CodeAt: r.CodeAt, CreatedAt: r.CreatedAt}
 }
@@ -54,7 +55,7 @@ func (s *Store) CreateAuthRequest(ctx context.Context, r domain.AuthRequest) err
 		sec := int64(r.MaxAge.Seconds())
 		maxAge = &sec
 	}
-	row := authRequestRow{PromptNone: r.PromptNone, MaxAge: maxAge, ID: r.ID, ClientID: r.ClientID, RedirectURI: r.RedirectURI, State: r.State, Nonce: r.Nonce,
+	row := authRequestRow{PromptNone: r.PromptNone, PromptConsent: r.PromptConsent, MaxAge: maxAge, ID: r.ID, ClientID: r.ClientID, RedirectURI: r.RedirectURI, State: r.State, Nonce: r.Nonce,
 		Scopes: strings.Join(r.Scopes, " "), CodeChallenge: r.CodeChallenge, BrowserHash: r.BrowserHash, CreatedAt: ts(r.CreatedAt)}
 	_, err := s.db.NewInsert().Model(&row).Exec(ctx)
 	return mapErr(err)

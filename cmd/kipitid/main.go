@@ -254,6 +254,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 		if err := svc.EnsureKey(ctx); err != nil {
 			return nil, nil, err
 		}
+		api.SetGrants(svc)
 		h, err := oidcdelivery.New(svc, authSvc, oidcdelivery.Options{Issuer: cfg.AppURL, SessionToken: api.SessionToken,
 			SecureCookies: cfg.CookieSecure, Log: log})
 		if err != nil {
@@ -265,6 +266,9 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 		for _, c := range cfg.Clients {
 			if c.Profile == "" {
 				log.Warn(fmt.Sprintf(`client %q has no profile: treated as kipit; set "profile": "kipit"`, c.ID))
+			}
+			if c.SkipConsent {
+				log.Info(fmt.Sprintf("client %q skips consent: its grants are recorded at sign-in without asking", c.ID))
 			}
 		}
 		if svc.World() {

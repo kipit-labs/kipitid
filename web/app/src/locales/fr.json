@@ -300,7 +300,9 @@
       "external_unlinked": "Fournisseur délié",
       "external_refused": "Connexion par fournisseur refusée",
       "provider_sign_in_off": "Connexion via un fournisseur coupée",
-      "provider_sign_in_on": "Connexion via un fournisseur rétablie"
+      "provider_sign_in_on": "Connexion via un fournisseur rétablie",
+      "consent_granted": "Application autorisée",
+      "consent_revoked": "Application retirée"
     },
     "methods": {
       "pwd": "mot de passe",
@@ -446,5 +448,31 @@
     "external_not_yours": "Ce compte chez le fournisseur n'est pas celui lié au vôtre.",
     "provider_sign_in_off": "La connexion via ce fournisseur est coupée.",
     "invalid_filter": "Un de ces filtres est inutilisable : vérifiez ce que vous avez saisi."
+  },
+  "consent": {
+    "title": "Se connecter à {{app}} ?",
+    "subtitle": "Vous serez renvoyé vers {{host}}.",
+    "scopes": "Ce que {{app}} saurait",
+    "scope": {
+      "openid": "Qui vous êtes sur kipitid, pour vous reconnaître",
+      "profile": "Votre nom et votre langue",
+      "email": "Votre adresse e-mail",
+      "groups": "Vos groupes pour cette application",
+      "offline_access": "Rester connecté en votre absence"
+    },
+    "allow": "Autoriser",
+    "deny": "Ne pas autoriser",
+    "goneTitle": "Connexion expirée",
+    "gone": "Cette demande de connexion est inconnue, utilisée ou expirée : retournez à l'application et reconnectez-vous."
+  },
+  "apps": {
+    "title": "Applications autorisées",
+    "description": "Les applications qui vous connectent avec kipitid. Retirez-en une : elle redemandera la prochaine fois.",
+    "since": "Autorisée le {{date}}",
+    "skipsConsent": "autorisée sans demander à chaque connexion",
+    "revoke": "Retirer",
+    "revokeOne": "Retirer {{app}}",
+    "revoked": "{{app}} retirée.",
+    "revokeFailed": "Impossible de la retirer"
   }
 }

@@ -24,7 +24,7 @@ const grafanaSecret = "grafana-secret-0123456789abcdef01234567"
 
 // withGrafana adds "grafana", an oidc client: any app, sign-in only.
 func withGrafana(c *config.Config) {
-	c.Clients = append(c.Clients, domain.OIDCClient{ID: "grafana", Profile: "oidc", Secrets: []string{grafanaSecret},
+	c.Clients = append(c.Clients, domain.OIDCClient{ID: "grafana", Profile: "oidc", Name: "Grafana", Secrets: []string{grafanaSecret},
 		RedirectURIs: []string{callback}})
 	c.SecretKey = secretKey
 }
@@ -206,7 +206,7 @@ func TestJourneyOIDCClientRefused(t *testing.T) {
 	b := app.browser(t)
 	b.signIn("ana@kipitid.test")
 	f := newFlow("grafana")
-	tokens, err := rp.CodeExchange[*oidc.IDTokenClaims](f.ctx(), code(t, authorize(t, b, party, f), f), party, rp.WithCodeVerifier(f.verifier))
+	tokens, err := rp.CodeExchange[*oidc.IDTokenClaims](f.ctx(), code(t, consent(t, b, authorize(t, b, party, f)), f), party, rp.WithCodeVerifier(f.verifier))
 	if err != nil {
 		t.Fatal(err)
 	}

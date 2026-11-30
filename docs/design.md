@@ -100,7 +100,8 @@ groups only. A sign-in request is bound to the browser that started it (a cookie
 link is worthless elsewhere; `prompt=login`, `max_age` and `prompt=none` are honoured. Each address has a budget of
 sign-in requests and of token requests with a wrong client secret, and the waiting requests are capped. The client JSON takes new fields additively
 (unknown ones are refused, so each is added on purpose): `profile` (built, replacing the planned `firstParty` flag;
-[generic-oidc.md](generic-oidc.md)), then consent for `oidc` clients, public clients, refresh tokens. Only `kipit`
+[generic-oidc.md](generic-oidc.md)), consent for `oidc` clients (built: `name`, `skipConsent`, grants revocable from
+the account page), then public clients, refresh tokens. Only `kipit`
 clients get the `kipit` scope, `/api/v1` and a poke; `/api/v1` and `kipitid_changes_endpoint` exist only when one is
 configured. A client without `profile` is `kipit`, with a warning at start, until 1.0.
 
