@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, LogOut, MailPlus, ScrollText, UserRound, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { Link, Outlet, useLocation } from "react-router";
 import { cn } from "cn";
-import { AppShell, type AppShellGroup } from "@kipit-labs/kipitidy/app-shell";
+import { AppShell, type AppShellGroup, type AppShellItem } from "@kipit-labs/kipitidy/app-shell";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,16 +27,23 @@ export function Layout() {
   const { pathname } = useLocation();
   const mobile = useIsMobile();
   const admin = isAdmin(me);
-  const account = { label: t("nav.account"), icon: UserRound, href: "/", active: pathname === "/" };
-  const nav: AppShellGroup[] = [{ items: [account] }];
+  // Each link is current on its own page only; "/" and "/admin" are prefixes of the others, so never active by prefix.
+  const item = (label: string, icon: AppShellItem["icon"], href: string): AppShellItem => ({
+    label,
+    icon,
+    href,
+    active: href === "/" || href === "/admin" ? pathname === href : pathname.startsWith(href),
+    current: pathname === href,
+  });
+  const nav: AppShellGroup[] = [{ items: [item(t("nav.account"), UserRound, "/")] }];
   if (admin)
     nav.push({
       label: t("nav.admin"),
       items: [
-        { label: t("admin.users"), icon: Users, href: "/admin", active: pathname === "/admin" },
-        { label: t("admin.invites"), icon: MailPlus, href: "/admin/invites", active: pathname.startsWith("/admin/invites") },
-        { label: t("admin.providers"), icon: KeyRound, href: "/admin/providers", active: pathname.startsWith("/admin/providers") },
-        { label: t("admin.audit"), icon: ScrollText, href: "/admin/audit", active: pathname.startsWith("/admin/audit") },
+        item(t("admin.users"), Users, "/admin"),
+        item(t("admin.invites"), MailPlus, "/admin/invites"),
+        item(t("admin.providers"), KeyRound, "/admin/providers"),
+        item(t("admin.audit"), ScrollText, "/admin/audit"),
       ],
     });
   return (
@@ -46,11 +53,9 @@ export function Layout() {
       header={!mobile && <Wordmark className="px-2 py-1.5" />}
       footer={!mobile && <UserMenu sidebar />}
       moreLabel={t("nav.more")}
-      renderLink={(item, children) => (
-        <NavLink to={item.href} end>
-          {children}
-        </NavLink>
-      )}
+      navLabel={t("nav.label")}
+      skipLabel={t("nav.skip")}
+      renderLink={(item, children) => <Link to={item.href}>{children}</Link>}
     >
       <header className="flex h-14 shrink-0 items-center justify-between border-b px-4 pt-[env(safe-area-inset-top)] md:hidden">
         <Wordmark />

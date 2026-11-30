@@ -11,7 +11,9 @@
     "account": "Compte",
     "admin": "Admin",
     "more": "Plus",
-    "menu": "Menu du compte"
+    "menu": "Menu du compte",
+    "label": "Principale",
+    "skip": "Aller au contenu"
   },
   "time": {
     "justNow": "à l'instant",
