@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { adminAPI, auditEntries, expect, heading, navLink, PASSWORD, signIn, test } from "./fixtures";
+import { adminAPI, auditEntries, expect, heading, navLink, PASSWORD, people, signIn, test } from "./fixtures";
 import { totp } from "./totp";
 
 /** Turns the authenticator app on from the account page, with a code computed from the key shown; returns the key
@@ -67,9 +67,9 @@ test("an admin without a second factor adds one before the admin pages open", as
 
   await page.goto("/admin");
   await expect(page.getByText("Admins need a second factor")).toBeVisible();
-  await expect(page.getByRole("list", { name: "People" })).toHaveCount(0);
+  await expect(people(page, isMobile)).toHaveCount(0);
   await enrollApp(page);
-  await expect(page.getByRole("list", { name: "People" })).toContainText(account.email);
+  await expect(people(page, isMobile).filter({ hasText: account.email })).toBeVisible();
   await navLink(page, "Audit log").click();
   await expect(auditEntries(page, isMobile).filter({ hasText: account.email }).filter({ hasText: "Authenticator app added" })).toBeVisible();
 });
@@ -95,7 +95,7 @@ test("adds a passkey, then signs in with it alone and as the second step", async
   await signOut(page);
   await page.getByRole("button", { name: "Sign in with a passkey" }).click();
   await expect(heading(page, "Account")).toBeVisible();
-  await expect(page.getByText(account.email)).toBeVisible();
+  await expect(page.getByRole("main").getByText(account.email)).toBeVisible();
 
   await signOut(page);
   await signIn(page, account.email, PASSWORD);

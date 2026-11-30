@@ -168,8 +168,14 @@ export async function toast(page: Page, text: string) {
 
 export const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 
-/** A link of the header's or the admin's navigation. */
-export const navLink = (page: Page, name: string) => page.getByRole("navigation").getByRole("link", { name, exact: true });
+/** A link of the app's navigation: the sidebar on a desktop, the tab bar on a phone (only the shown one counts). */
+export const navLink = (page: Page, name: string) => page.getByRole("link", { name, exact: true });
+
+/** The people on the admin's first page: the rows of its table on a desktop, the items of its list on a phone. */
+export const people = (page: Page, isMobile: boolean) =>
+  isMobile
+    ? page.getByRole("list", { name: "People" }).getByRole("listitem")
+    : page.getByRole("table", { name: "People" }).getByRole("row").filter({ has: page.getByRole("cell") });
 
 /** The audit log's entries: the rows of its table on a desktop, the items of its day lists on a phone. */
 export const auditEntries = (page: Page, isMobile: boolean) =>

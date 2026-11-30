@@ -87,6 +87,37 @@ test("lists the sessions and signs the others out", async ({ page, account, gues
   await expect(heading(guest, "Sign in")).toBeVisible();
 });
 
+test("groups a device's sessions and signs them out together", async ({ page, account, guest }) => {
+  await guest.goto("/");
+  await signIn(guest, account.email, PASSWORD);
+  await expect(heading(guest, "Account")).toBeVisible();
+  for (let i = 0; i < 2; i++) {
+    const res = await guest.request.post("/api/auth/login", { data: { email: account.email, password: PASSWORD } });
+    expect(res.ok(), "sign in again").toBeTruthy();
+  }
+
+  await page.reload();
+  const sessions = page.getByRole("list", { name: "Where you're signed in" });
+  await expect(sessions.getByRole("listitem")).toHaveCount(2);
+  const other = sessions.getByRole("listitem").nth(1);
+  await expect(other).toContainText("3 sessions");
+  await other.getByRole("button", { name: /^Sign out / }).click();
+  await expect(sessions.getByRole("listitem")).toHaveCount(1);
+
+  await guest.reload();
+  await expect(heading(guest, "Sign in")).toBeVisible();
+});
+
+test("the sign-out page, opened without an app, signs out of kipitid here", async ({ page, account }) => {
+  await page.goto("/sign-out");
+  await expect(heading(page, "Sign out of kipitid?")).toBeVisible();
+  await expect(page.getByText(`You're signed in as ${account.email}.`)).toBeVisible();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(heading(page, "Sign in")).toBeVisible();
+  await page.reload();
+  await expect(heading(page, "Sign in")).toBeVisible();
+});
+
 test("deletes the account", async ({ page, account }) => {
   await page.getByRole("button", { name: "Delete my account" }).click();
   const dialog = page.getByRole("dialog", { name: "Delete your account?" });
