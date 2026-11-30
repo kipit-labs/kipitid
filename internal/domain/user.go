@@ -168,7 +168,8 @@ type SessionRepository interface {
 	ExpireSession(ctx context.Context, tokenHash string) error
 	// DeleteSessionByID deletes one of the user's sessions, or returns ErrNotFound.
 	DeleteSessionByID(ctx context.Context, userID, id string) error
-	// DeleteUserSessions deletes every session of the user but the one of keepTokenHash ("" for none).
+	// DeleteUserSessions deletes every session of the user but the one of keepTokenHash ("" for none), and has the
+	// apps drop all of the user's even when none was left: theirs outlive a kipitid session running out.
 	DeleteUserSessions(ctx context.Context, userID, keepTokenHash string) error
 	DeleteExpiredSessions(ctx context.Context) error
 	// SetSessionMFA records that the session passed a second factor at at, and how it is signed in now.

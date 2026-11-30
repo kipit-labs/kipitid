@@ -35,10 +35,11 @@ func appendEvent(ctx context.Context, tx bun.IDB, kind domain.EventKind, userID,
 	return err
 }
 
-// revoke deletes the sessions q matches (one user's), and writes user.sessions_revoked when it deleted any: naming the
-// session when q is for one (one), so the apps end only what signed in from it. The refresh tokens signed in from it
-// end too; for all of userID's sessions but one (one false), those of every session but the one left, expired ones
-// included, even when no session was left to delete.
+// revoke deletes the sessions q matches (one user's), and writes user.sessions_revoked: for one session (one), when
+// it deleted it, naming it so the apps end only what signed in from it; for all of userID's sessions but one (one
+// false), always, even when none was left to delete: an app session outlives the kipitid session that signed it in
+// running out, and a password reset must still end it. The refresh tokens signed in from what ended end too: for all
+// of userID's sessions, those of every session but the one left, expired ones included.
 func (s *Store) revoke(ctx context.Context, one bool, userID string, q func(bun.IDB) *bun.DeleteQuery) (deleted bool, err error) {
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		var gone []sessionRow
@@ -59,18 +60,19 @@ func (s *Store) revoke(ctx context.Context, one bool, userID string, q func(bun.
 				return err
 			}
 		}
-		if deleted = len(gone) > 0; !deleted {
+		deleted = len(gone) > 0
+		sid := ""
+		switch {
+		case one && !deleted:
 			return nil
+		case one:
+			userID, sid = gone[0].UserID, gone[0].ID
 		}
-		if _, err := tx.NewUpdate().Model((*userRow)(nil)).Set("sessions_revoked_at = ?", now()).Where("id = ?", gone[0].UserID).
+		if _, err := tx.NewUpdate().Model((*userRow)(nil)).Set("sessions_revoked_at = ?", now()).Where("id = ?", userID).
 			Exec(ctx); err != nil {
 			return err
 		}
-		sid := ""
-		if one {
-			sid = gone[0].ID
-		}
-		return appendEvent(ctx, tx, domain.EventSessionsRevoked, gone[0].UserID, sid)
+		return appendEvent(ctx, tx, domain.EventSessionsRevoked, userID, sid)
 	})
 	return deleted, mapErr(err)
 }
