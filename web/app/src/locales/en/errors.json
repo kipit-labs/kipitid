@@ -20,6 +20,7 @@
     "registration_closed": "Sign-up is by invite only.",
     "invalid_invite": "This invite link is invalid, used or expired.",
     "invalid_reset": "This link is invalid, used or expired: ask for a new one.",
+    "recovery_needs_admin": "Your second factor can't be passed without your passkey: ask your admin.",
     "email_disabled": "This server sends no email: ask an admin for a link.",
     "invalid_language": "The language must be English or French.",
     "invalid_unit": "The unit must be kg or lb.",

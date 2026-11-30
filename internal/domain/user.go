@@ -200,6 +200,8 @@ type ResetRepository interface {
 	// ReplaceReset stores r, dropping the user's earlier one.
 	ReplaceReset(ctx context.Context, r PasswordReset) error
 	GetReset(ctx context.Context, userID string) (PasswordReset, error)
+	// FindReset returns the unexpired reset of tokenHash, leaving it to ConsumeReset.
+	FindReset(ctx context.Context, tokenHash string) (PasswordReset, error)
 	// ConsumeReset deletes and returns the unexpired reset, so a link works once.
 	ConsumeReset(ctx context.Context, tokenHash string) (PasswordReset, error)
 	DeleteResets(ctx context.Context, userID string) error

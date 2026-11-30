@@ -198,6 +198,7 @@
       "totp_disabled": "Application d'authentification retirée",
       "recovery_code_used": "Code de secours utilisé",
       "passkey_added": "Clé d'accès ajoutée",
+      "passkey_recovered": "Clé d'accès ajoutée par un lien de réinitialisation",
       "passkey_removed": "Clé d'accès retirée",
       "mfa_failed": "Second facteur erroné",
       "step_up": "Identité confirmée",

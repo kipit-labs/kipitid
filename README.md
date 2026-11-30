@@ -130,6 +130,11 @@ about at start.
   authenticator app's (the same format, hashing and locks), so a lost passkey can be got over. Recovery codes last
   while the account has a second factor: turning the app off keeps them for its passkeys, removing the last passkey
   with the app off ends them.
+- **Lost passkey:** the reset link (*Forgot your password?*, or an admin's) can add a passkey instead of a new
+  password. It is the first step only, as for a password: an account with a second factor gives a code too (the
+  app's or a recovery code, counted as at the second step), and without one left it answers `403
+  recovery_needs_admin`. The new passkey signs out every other session, signs in, and is audited
+  (`passkey_recovered`).
 - **Changing the second factors** (adding, renaming or removing one, turning the app off with the password) takes,
   once the account has one, a second factor passed within the last 15 minutes too (`step_up_required`, then
   `POST /api/me/mfa`), so a stolen session and password can't swap one in. The first factor added signs out the other
@@ -228,6 +233,8 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/auth/register/verify` | anyone with a link | `{token}` → the user, signed in, its email verified; `invalid_signup` for a link used, replaced or expired |
 | `POST /api/auth/logout` | anyone | 204; drops a sign-in waiting for its second step too |
 | `POST /api/auth/password/forgot` | anyone, when email is on | `{email}` → 204, the same whether the account exists or not |
+| `POST /api/auth/recover/options` | anyone with a reset link | `{token}` → `{ceremony, options, code}`: a ceremony to add a passkey with the link; `code` says the account's second factor must pass too |
+| `POST /api/auth/recover` | anyone with a reset link | `{token, code, ceremony, name, credential}` → `{user, recoveryCodes?}`, signed in with the new passkey, every other session signed out; the recovery codes come when the account had none |
 | `POST /api/auth/password/reset` | anyone with a link | `{token, password}` → the user, signed in, every other session signed out; with a second factor `202 {mfa}`, and the new password is set (and the sessions signed out) once it passes |
 | `POST /api/invites/preview` | anyone with a link | `{token}` → `{email}`: whom the invite is for, shown before the account is made; `invalid_invite` for any invite it can't accept (unknown, used, expired, revoked), `email_taken` once the email has an account. A wrong token counts as a failed sign-in for the network ([sign-in protection](#sign-in-protection)); each opening is audited (`invite_opened`) |
 | `POST /api/invites/accept` | anyone with a link | `{token, name, username, password}` → the user, signed in; `username_taken` leaves the invite to try another |

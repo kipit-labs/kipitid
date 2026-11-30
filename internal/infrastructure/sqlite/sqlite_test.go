@@ -344,6 +344,11 @@ func TestResets(t *testing.T) {
 	}
 	_, err = s.ConsumeReset(ctx, "first")
 	is(t, "replaced", err, domain.ErrNotFound)
+	if r, err := s.FindReset(ctx, "second"); err != nil || r.UserID != u.ID {
+		t.Fatalf("find = %+v, %v", r, err)
+	}
+	_, err = s.FindReset(ctx, "first")
+	is(t, "find the replaced", err, domain.ErrNotFound)
 	r, err := s.ConsumeReset(ctx, "second")
 	if err != nil || r.UserID != u.ID {
 		t.Fatalf("consume = %+v, %v", r, err)
@@ -351,6 +356,8 @@ func TestResets(t *testing.T) {
 	_, err = s.ConsumeReset(ctx, "second")
 	is(t, "twice", err, domain.ErrNotFound)
 	_ = s.ReplaceReset(ctx, domain.PasswordReset{TokenHash: "old", UserID: u.ID, CreatedAt: created, ExpiresAt: time.Now().Add(-time.Minute)})
+	_, err = s.FindReset(ctx, "old")
+	is(t, "find the expired", err, domain.ErrNotFound)
 	_, err = s.ConsumeReset(ctx, "old")
 	is(t, "expired", err, domain.ErrNotFound)
 	_ = s.ReplaceReset(ctx, domain.PasswordReset{TokenHash: "third", UserID: u.ID, CreatedAt: created, ExpiresAt: time.Now().Add(time.Hour)})
