@@ -37,7 +37,15 @@ func (c client) AuthMethod() zoidc.AuthMethod {
 func (client) ResponseTypes() []zoidc.ResponseType {
 	return []zoidc.ResponseType{zoidc.ResponseTypeCode}
 }
-func (client) GrantTypes() []zoidc.GrantType       { return []zoidc.GrantType{zoidc.GrantTypeCode} }
+
+// GrantTypes adds refresh tokens for the profiles that have them: op gives one only to a code with offline_access.
+func (c client) GrantTypes() []zoidc.GrantType {
+	if provider.ProfileOf(c.OIDCClient).Refresh {
+		return []zoidc.GrantType{zoidc.GrantTypeCode, zoidc.GrantTypeRefreshToken}
+	}
+	return []zoidc.GrantType{zoidc.GrantTypeCode}
+}
+
 func (client) LoginURL(id string) string           { return loginPath + "?id=" + id }
 func (client) AccessTokenType() op.AccessTokenType { return op.AccessTokenTypeJWT }
 func (client) IDTokenLifetime() time.Duration      { return provider.TokenTTL }
@@ -80,6 +88,32 @@ func (authRequest) GetResponseMode() zoidc.ResponseMode { return zoidc.ResponseM
 func (authRequest) GetResponseType() zoidc.ResponseType { return zoidc.ResponseTypeCode }
 func (r authRequest) GetCodeChallenge() *zoidc.CodeChallenge {
 	return &zoidc.CodeChallenge{Challenge: r.CodeChallenge, Method: zoidc.CodeChallengeMethodS256}
+}
+
+func (r authRequest) sid() string { return r.SessionID }
+
+// refreshRequest is a refresh token's grant as op sees it; op may narrow its scopes for this use (SetCurrentScopes),
+// never the family's.
+type refreshRequest struct {
+	domain.RefreshToken
+	current []string
+}
+
+var _ op.RefreshTokenRequest = (*refreshRequest)(nil)
+
+func (r *refreshRequest) GetACR() string              { return provider.ACR(r.AMR) }
+func (r *refreshRequest) GetAMR() []string            { return r.AMR }
+func (r *refreshRequest) GetAudience() []string       { return []string{r.ClientID} }
+func (r *refreshRequest) GetAuthTime() time.Time      { return r.AuthTime }
+func (r *refreshRequest) GetClientID() string         { return r.ClientID }
+func (r *refreshRequest) GetSubject() string          { return r.UserID }
+func (r *refreshRequest) SetCurrentScopes(s []string) { r.current = s }
+func (r *refreshRequest) sid() string                 { return r.SessionID }
+func (r *refreshRequest) GetScopes() []string {
+	if r.current != nil {
+		return r.current
+	}
+	return r.Scopes
 }
 
 type signingKey struct {

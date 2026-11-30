@@ -9,7 +9,7 @@ import (
 )
 
 // Clients made in the panel are kept whole, listed by id, replaced but for their id and creation time, and deleted
-// with their grants and pending sign-in requests, not another app's.
+// with their grants, pending sign-in requests and refresh tokens, not another app's.
 func TestClients(t *testing.T) {
 	s := newStore(t)
 	at := time.Now().UTC().Truncate(time.Microsecond)
@@ -57,6 +57,11 @@ func TestClients(t *testing.T) {
 		if err := s.CreateAuthRequest(ctx, r); err != nil {
 			t.Fatal(err)
 		}
+		rt := domain.RefreshToken{ID: c + "-rt", TokenHash: c + "-rt", Family: c + "-rt", UserID: ana.ID, ClientID: c, AuthTime: at, CreatedAt: at,
+			ExpiresAt: at.Add(time.Hour)}
+		if err := s.CreateRefreshToken(ctx, rt); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := s.DeleteClient(ctx, "vault"); err != nil {
 		t.Fatal(err)
@@ -66,6 +71,11 @@ func TestClients(t *testing.T) {
 	is(t, "its grant", err, domain.ErrNotFound)
 	_, err = s.GetAuthRequest(ctx, "vault-req")
 	is(t, "its request", err, domain.ErrNotFound)
+	_, err = s.GetRefreshToken(ctx, "vault-rt")
+	is(t, "its refresh token", err, domain.ErrNotFound)
+	if _, err := s.GetRefreshToken(ctx, "gitea-rt"); err != nil {
+		t.Errorf("another app's refresh token: %v", err)
+	}
 	if _, err := s.GetGrant(ctx, ana.ID, "gitea"); err != nil {
 		t.Errorf("another app's grant: %v", err)
 	}

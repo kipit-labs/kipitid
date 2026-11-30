@@ -217,7 +217,8 @@
       "client_created": "Appli ajoutée",
       "client_updated": "Appli modifiée",
       "client_secret_rotated": "Secret d'appli remplacé",
-      "client_deleted": "Appli supprimée"
+      "client_deleted": "Appli supprimée",
+      "refresh_reused": "Jeton de renouvellement copié utilisé"
     },
     "methods": {
       "pwd": "mot de passe",

@@ -108,8 +108,8 @@ func (s *storage) SetUserinfoFromRequest(ctx context.Context, info *zoidc.UserIn
 	if err := s.userinfo(ctx, info, r.GetClientID(), r.GetSubject(), scopes, r.GetAMR()); err != nil {
 		return err
 	}
-	if ar, ok := r.(authRequest); ok && ar.SessionID != "" {
-		info.AppendClaims("sid", ar.SessionID)
+	if sr, ok := r.(interface{ sid() string }); ok && sr.sid() != "" {
+		info.AppendClaims("sid", sr.sid())
 	}
 	return nil
 }
@@ -209,23 +209,56 @@ func (h hintKeys) KeySet(ctx context.Context) ([]op.Key, error) {
 
 func (s *storage) Health(context.Context) error { return nil }
 
-// What kipitid doesn't do: refresh tokens, introspection, revocation, JWT profile grants.
-
-func (s *storage) CreateAccessAndRefreshTokens(context.Context, op.TokenRequest, string) (string, string, time.Time, error) {
-	return "", "", time.Time{}, errUnsupported
+// CreateAccessAndRefreshTokens is op's for a code with offline_access, which starts a family of refresh tokens, and
+// for a refresh token, swapped for the next of its family.
+func (s *storage) CreateAccessAndRefreshTokens(ctx context.Context, r op.TokenRequest, _ string) (string, string, time.Time, error) {
+	var refresh string
+	var err error
+	switch r := r.(type) {
+	case authRequest:
+		refresh, err = s.svc.NewRefreshToken(ctx, r.AuthRequest)
+	case *refreshRequest:
+		refresh, err = s.svc.RotateRefresh(ctx, r.RefreshToken)
+	default:
+		return "", "", time.Time{}, errUnsupported
+	}
+	if errors.Is(err, provider.ErrRefreshInvalid) {
+		return "", "", time.Time{}, zoidc.ErrInvalidGrant()
+	} else if err != nil {
+		return "", "", time.Time{}, err
+	}
+	amr := r.(interface{ GetAMR() []string }).GetAMR()
+	id, exp := s.svc.NewAccessToken(r.GetAudience()[0], r.GetScopes(), amr)
+	return id, refresh, exp, nil
 }
 
-func (s *storage) TokenRequestByRefreshToken(context.Context, string) (op.RefreshTokenRequest, error) {
-	return nil, errUnsupported
+func (s *storage) TokenRequestByRefreshToken(ctx context.Context, token string) (op.RefreshTokenRequest, error) {
+	t, err := s.svc.Refresh(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	return &refreshRequest{RefreshToken: t}, nil
 }
 
-func (s *storage) RevokeToken(context.Context, string, string, string) *zoidc.Error {
-	return zoidc.ErrRequestNotSupported()
+// GetRefreshTokenInfo names the token itself as its id: RevokeToken looks it up again, for the app that sent it.
+func (s *storage) GetRefreshTokenInfo(ctx context.Context, clientID, token string) (string, string, error) {
+	userID, err := s.svc.RefreshTokenOf(ctx, clientID, token)
+	if errors.Is(err, provider.ErrRefreshInvalid) {
+		return "", "", op.ErrInvalidRefreshToken
+	}
+	return userID, token, err
 }
 
-func (s *storage) GetRefreshTokenInfo(context.Context, string, string) (string, string, error) {
-	return "", "", op.ErrInvalidRefreshToken
+// RevokeToken ends the family of clientID's refresh token. An access token is a JWT that lasts minutes: nothing to
+// revoke, and RFC 7009 answers the same.
+func (s *storage) RevokeToken(ctx context.Context, token, _, clientID string) *zoidc.Error {
+	if err := s.svc.RevokeRefresh(ctx, clientID, token); err != nil {
+		return zoidc.ErrServerError().WithParent(err)
+	}
+	return nil
 }
+
+// What kipitid doesn't do: introspection, JWT profile grants.
 
 func (s *storage) SetUserinfoFromScopes(context.Context, *zoidc.UserInfo, string, string, []string) error {
 	return nil // deprecated by op: SetUserinfoFromRequest does it

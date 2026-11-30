@@ -26,6 +26,7 @@ type Repos interface {
 	domain.SigningKeyRepository
 	domain.GrantRepository
 	domain.ClientRepository
+	domain.RefreshTokenRepository
 	Record(ctx context.Context, e domain.AuditEvent) error
 }
 
@@ -34,8 +35,12 @@ const (
 	AuthRequestTTL = 30 * time.Minute
 	// CodeTTL is how long the app has to exchange the code.
 	CodeTTL = time.Minute
-	// TokenTTL is how long ID and access tokens last. Apps keep their own sessions: there are no refresh tokens.
+	// TokenTTL is how long ID and access tokens last.
 	TokenTTL = 10 * time.Minute
+	// RefreshIdle is how long a refresh token lasts unused; RefreshMaxAge how long its family lasts after the sign-in
+	// it came from: then the person signs in again.
+	RefreshIdle   = 7 * 24 * time.Hour
+	RefreshMaxAge = 30 * 24 * time.Hour
 	// KeyGrace is how long a replaced signing key stays published: past it, nothing it signed is still valid.
 	KeyGrace = TokenTTL + time.Minute
 	// maxDetail caps what a request brings into the audit log.

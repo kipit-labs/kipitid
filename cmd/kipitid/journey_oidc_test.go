@@ -339,7 +339,7 @@ func TestJourneyOIDCStandardScopes(t *testing.T) {
 		ScopesSupported []string `json:"scopes_supported"`
 	}
 	b.do("GET", "/.well-known/openid-configuration", nil, &doc)
-	if !slices.Equal(doc.ScopesSupported, allScopes) {
+	if !slices.Equal(doc.ScopesSupported, append(slices.Clone(allScopes), "offline_access")) {
 		t.Errorf("scopes_supported = %v", doc.ScopesSupported)
 	}
 }
@@ -360,18 +360,19 @@ func TestJourneyOIDCKeys(t *testing.T) {
 	for k, v := range map[string]any{"issuer": issuer, "authorization_endpoint": issuer + "/oidc/authorize",
 		"token_endpoint": issuer + "/oidc/token", "userinfo_endpoint": issuer + "/oidc/userinfo",
 		"end_session_endpoint": issuer + "/oidc/end_session", "jwks_uri": issuer + "/oidc/keys",
-		"authorization_response_iss_parameter_supported": true, "kipitid_changes_endpoint": issuer + "/api/v1/changes"} {
+		"authorization_response_iss_parameter_supported": true, "kipitid_changes_endpoint": issuer + "/api/v1/changes",
+		"revocation_endpoint": issuer + "/oidc/revoke"} {
 		if doc[k] != v {
 			t.Errorf("discovery %s = %v, want %v", k, doc[k], v)
 		}
 	}
-	for k, v := range map[string]string{"response_types_supported": "[code]", "grant_types_supported": "[authorization_code]",
+	for k, v := range map[string]string{"response_types_supported": "[code]", "grant_types_supported": "[authorization_code refresh_token]",
 		"code_challenge_methods_supported": "[S256]", "id_token_signing_alg_values_supported": "[RS256]"} {
 		if got := fmt.Sprint(doc[k]); got != v {
 			t.Errorf("discovery %s = %s, want %s", k, got, v)
 		}
 	}
-	for _, k := range []string{"introspection_endpoint", "revocation_endpoint", "device_authorization_endpoint"} {
+	for _, k := range []string{"introspection_endpoint", "device_authorization_endpoint"} {
 		if _, ok := doc[k]; ok {
 			t.Errorf("discovery offers %s", k)
 		}

@@ -74,6 +74,8 @@ const (
 	AuditClientUpdated       AuditKind = "client_updated"
 	AuditClientSecretRotated AuditKind = "client_secret_rotated"
 	AuditClientDeleted       AuditKind = "client_deleted"
+	// AuditRefreshReused is a used refresh token coming back, copied: its family ended.
+	AuditRefreshReused AuditKind = "refresh_reused"
 )
 
 // AuditKinds is every kind, for the test that each has a label.
@@ -85,7 +87,7 @@ var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPa
 	AuditStepUp, AuditPasskeyCloned, AuditSignInPending, AuditPasskeyRenamed, AuditProviderAdded, AuditProviderRemoved,
 	AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused, AuditProviderSignInOff, AuditProviderSignInOn,
 	AuditConsentGranted, AuditConsentRevoked, AuditInviteOpened, AuditAppRefused,
-	AuditClientCreated, AuditClientUpdated, AuditClientSecretRotated, AuditClientDeleted}
+	AuditClientCreated, AuditClientUpdated, AuditClientSecretRotated, AuditClientDeleted, AuditRefreshReused}
 
 // AuditEvent is one security event. Emails are copied in, so the log outlives the accounts.
 type AuditEvent struct {

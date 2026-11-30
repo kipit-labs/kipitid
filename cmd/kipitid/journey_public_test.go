@@ -21,14 +21,26 @@ func withPublicClient(c *config.Config) {
 }
 
 // publicAuthorize sends the browser to kipitid for the public app photos, back to redirect.
-func publicAuthorize(b *client, redirect string, f flow) *url.URL {
-	q := url.Values{"client_id": {"photos"}, "redirect_uri": {redirect}, "response_type": {"code"}, "scope": {"openid profile"},
+func publicAuthorize(b *client, redirect string, f flow, scope ...string) *url.URL {
+	q := url.Values{"client_id": {"photos"}, "redirect_uri": {redirect}, "response_type": {"code"}, "scope": {strings.Join(append([]string{"openid", "profile"}, scope...), " ")},
 		"state": {f.state}, "nonce": {f.nonce}, "code_challenge": {oidc.NewSHACodeChallenge(f.verifier)}, "code_challenge_method": {"S256"}}
 	return b.follow(issuer + "/oidc/authorize?" + q.Encode())
 }
 
-// token exchanges a code at the token endpoint with form, no client secret; it returns the ID token, or the error code.
+// token posts form to the token endpoint, no client secret; it returns the ID token, or the error code.
 func (a *testApp) token(t *testing.T, form url.Values) (idToken, errCode string) {
+	t.Helper()
+	body := a.tokenBody(t, form)
+	return body.IDToken, body.Error
+}
+
+type tokenBody struct {
+	IDToken      string `json:"id_token"`
+	RefreshToken string `json:"refresh_token"`
+	Error        string `json:"error"`
+}
+
+func (a *testApp) tokenBody(t *testing.T, form url.Values) tokenBody {
 	t.Helper()
 	req, _ := http.NewRequest("POST", issuer+"/oidc/token", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -37,14 +49,11 @@ func (a *testApp) token(t *testing.T, form url.Values) (idToken, errCode string)
 		t.Fatal(err)
 	}
 	defer res.Body.Close()
-	var body struct {
-		IDToken string `json:"id_token"`
-		Error   string `json:"error"`
-	}
+	var body tokenBody
 	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
 		t.Fatal(err)
 	}
-	return body.IDToken, body.Error
+	return body
 }
 
 // A public app (a phone's, or a browser's) signs people in with no secret, PKCE its only proof: back to its own
@@ -89,6 +98,19 @@ func TestJourneyPublicClient(t *testing.T) {
 		if at := publicAuthorize(b, redirect, newFlow("elsewhere")); at.Host != "kipitid.test" || at.Query().Get("code") != "" {
 			t.Errorf("an unregistered %s: sent to %s", redirect, at)
 		}
+	}
+
+	// A phone's app stays connected the same way, with its client_id alone.
+	off := newFlow("offline")
+	at := publicAuthorize(b, "com.example.photos:/cb", off, "offline_access")
+	got := app.tokenBody(t, url.Values{"grant_type": {"authorization_code"}, "client_id": {"photos"}, "code": {at.Query().Get("code")},
+		"redirect_uri": {"com.example.photos:/cb"}, "code_verifier": {off.verifier}})
+	if got.RefreshToken == "" {
+		t.Fatalf("no refresh token: %+v", got)
+	}
+	if next := app.tokenBody(t, url.Values{"grant_type": {"refresh_token"}, "client_id": {"photos"}, "refresh_token": {got.RefreshToken}}); next.IDToken == "" ||
+		next.RefreshToken == "" {
+		t.Errorf("refreshed: %+v", next)
 	}
 
 	f := newFlow("trek")

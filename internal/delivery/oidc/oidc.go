@@ -31,6 +31,7 @@ const (
 	authorizePath  = "/oidc/authorize"
 	loginPath      = "/oidc/login"
 	tokenPath      = "/oidc/token"
+	revokePath     = "/oidc/revoke"
 	userinfoPath   = "/oidc/userinfo"
 	endSessionPath = "/oidc/end_session"
 	keysPath       = "/oidc/keys"
@@ -83,13 +84,13 @@ func New(svc *provider.Service, authSvc *auth.Service, opts Options) (http.Handl
 	var key [32]byte
 	_, _ = rand.Read(key[:]) // encrypts the codes, which live a minute: a restart may forget it
 	config := &op.Config{CryptoKey: key, DefaultLogoutRedirectURI: opts.Issuer + "/", CodeMethodS256: true,
-		AuthMethodPost: true, SupportedScopes: []string{zoidc.ScopeOpenID, zoidc.ScopeProfile, zoidc.ScopeEmail,
-			provider.ScopeGroups, provider.ScopeKipit},
+		AuthMethodPost: true, GrantTypeRefreshToken: true, SupportedScopes: []string{zoidc.ScopeOpenID, zoidc.ScopeProfile, zoidc.ScopeEmail,
+			provider.ScopeGroups, provider.ScopeKipit, provider.ScopeOfflineAccess},
 		SupportedClaims: []string{"sub", "aud", "exp", "iat", "iss", "auth_time", "nonce", "amr", "azp", "at_hash", "c_hash",
 			"sid", "name", "locale", "email", "email_verified", "groups", "kipitid_unit"}}
 	options := []op.Option{
 		op.WithCustomEndpoints(op.NewEndpoint(authorizePath), op.NewEndpoint(tokenPath), op.NewEndpoint(userinfoPath),
-			op.NewEndpoint("/oidc/revoke"), op.NewEndpoint(endSessionPath), op.NewEndpoint(keysPath)),
+			op.NewEndpoint(revokePath), op.NewEndpoint(endSessionPath), op.NewEndpoint(keysPath)),
 		op.WithIDTokenHintKeySet(&op.OpenIDKeySet{Storage: hintKeys{st}}),
 		op.WithCORSOptions(nil), // apps call from their servers; no browser script needs these routes
 	}
@@ -108,6 +109,7 @@ func New(svc *provider.Service, authSvc *auth.Service, opts Options) (http.Handl
 	h.mux.HandleFunc("GET "+consentPath, h.consentScreen)
 	h.mux.HandleFunc("POST "+consentPath, h.consent)
 	h.mux.HandleFunc("POST "+tokenPath, h.token)
+	h.mux.HandleFunc("POST "+revokePath, h.revoke)
 	h.mux.HandleFunc(userinfoPath, h.userinfo)
 	h.mux.HandleFunc(endSessionPath, h.endSession)
 	h.mux.Handle("GET "+keysPath, p)
@@ -132,10 +134,10 @@ func (h *handler) discovery(w http.ResponseWriter, r *http.Request) {
 	c := op.CreateDiscoveryConfig(op.ContextWithIssuer(r.Context(), h.opts.Issuer), h.op, h.storage)
 	c.ResponseTypesSupported = []string{string(zoidc.ResponseTypeCode)}
 	c.ResponseModesSupported = []string{string(zoidc.ResponseModeQuery)}
-	c.GrantTypesSupported = []zoidc.GrantType{zoidc.GrantTypeCode}
+	c.GrantTypesSupported = []zoidc.GrantType{zoidc.GrantTypeCode, zoidc.GrantTypeRefreshToken}
 	c.CodeChallengeMethodsSupported = []zoidc.CodeChallengeMethod{zoidc.CodeChallengeMethodS256}
-	c.IntrospectionEndpoint, c.RevocationEndpoint, c.DeviceAuthorizationEndpoint, c.CheckSessionIframe = "", "", "", ""
-	c.IntrospectionEndpointAuthMethodsSupported, c.RevocationEndpointAuthMethodsSupported = nil, nil
+	c.IntrospectionEndpoint, c.DeviceAuthorizationEndpoint, c.CheckSessionIframe = "", "", ""
+	c.IntrospectionEndpointAuthMethodsSupported = nil
 	raw, _ := json.Marshal(c)
 	var doc map[string]any
 	_ = json.Unmarshal(raw, &doc)
@@ -280,8 +282,8 @@ func (h *handler) token(w http.ResponseWriter, r *http.Request) {
 	}
 	rec := &recorder{ResponseWriter: w}
 	// The other grants op knows (JWT profile, token exchange...) never reach it: kipitid has nothing behind them.
-	if g := r.PostForm.Get("grant_type"); g != "" && g != string(zoidc.GrantTypeCode) {
-		oauthError(rec, http.StatusBadRequest, "unsupported_grant_type", "only authorization_code is supported")
+	if g := r.PostForm.Get("grant_type"); g != "" && g != string(zoidc.GrantTypeCode) && g != string(zoidc.GrantTypeRefreshToken) {
+		oauthError(rec, http.StatusBadRequest, "unsupported_grant_type", "only authorization_code and refresh_token are supported")
 	} else {
 		h.op.ServeHTTP(rec, r)
 	}

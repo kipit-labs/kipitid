@@ -48,6 +48,12 @@ func (s *Store) ListGrants(ctx context.Context, userID string) ([]domain.Grant, 
 	return out, mapErr(err)
 }
 
+// DeleteGrant ends the app's refresh tokens for the person too: they hang off the grant.
 func (s *Store) DeleteGrant(ctx context.Context, userID, clientID string) error {
-	return affected(s.db.NewDelete().Model((*grantRow)(nil)).Where("user_id = ? AND client_id = ?", userID, clientID).Exec(ctx))
+	return mapErr(s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if _, err := tx.NewDelete().Model((*refreshRow)(nil)).Where("user_id = ? AND client_id = ?", userID, clientID).Exec(ctx); err != nil {
+			return err
+		}
+		return affected(tx.NewDelete().Model((*grantRow)(nil)).Where("user_id = ? AND client_id = ?", userID, clientID).Exec(ctx))
+	}))
 }

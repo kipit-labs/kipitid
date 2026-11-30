@@ -95,8 +95,8 @@ config's are read-only there. The README has the fields and the rules they are c
 ```
 
 Done (phase 1): zitadel's `op` serves the code flow with PKCE S256 required, `state`, `nonce`, single-use codes (a
-minute), `iss` in the authorization response (RFC 9207); no implicit or hybrid flow, no refresh tokens (apps keep
-their own sessions). First-party clients get no consent screen. ID and access tokens (JWT) last 10 minutes, RS256.
+minute), `iss` in the authorization response (RFC 9207); no implicit or hybrid flow. Refresh tokens came later, for
+`oidc` apps with `offline_access` (kipit apps keep their own sessions). First-party clients get no consent screen. ID and access tokens (JWT) last 10 minutes, RS256.
 Standard scopes give standard claims; `groups` and the kipit-only `kipitid_unit` come with the `groups` and `kipit`
 scopes, so a non-kipit app can be a client with the standard ones; an app sees `admin` and its own `<client>:…`
 groups only. A sign-in request is bound to the browser that started it (a cookie, hashed with the request), so its
@@ -104,8 +104,8 @@ link is worthless elsewhere; `prompt=login`, `max_age` and `prompt=none` are hon
 sign-in requests and of token requests with a wrong client secret, and the waiting requests are capped. The client JSON takes new fields additively
 (unknown ones are refused, so each is added on purpose): `profile` (built, replacing the planned `firstParty` flag;
 [generic-oidc.md](generic-oidc.md)), consent for `oidc` clients (built: `name`, `skipConsent`, grants revocable from
-the account page), public clients (built: `public`, no secret, PKCE its proof, RFC 8252 redirects), then refresh
-tokens. Only `kipit`
+the account page), public clients (built: `public`, no secret, PKCE its proof, RFC 8252 redirects), refresh tokens
+(built: `offline_access`, rotating, hashed, a family ended on reuse, revocation endpoint). Only `kipit`
 clients get the `kipit` scope, `/api/v1` and a poke; `/api/v1` and `kipitid_changes_endpoint` exist only when one is
 configured. A client without `profile` is `kipit`, with a warning at start, until 1.0.
 
