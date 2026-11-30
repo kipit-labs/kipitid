@@ -24,6 +24,14 @@ func (a *API) passwordLink(w http.ResponseWriter, r *http.Request) {
 	}{link, sent}, err)
 }
 
+// recoveryLink emails the user a link that removes their second factors, for whoever lost them all.
+func (a *API) recoveryLink(w http.ResponseWriter, r *http.Request) {
+	var b struct{}
+	if decode(w, r, &b) {
+		noContent(a, w, a.auth.RecoveryLink(r.Context(), user(r), r.PathValue("id")))
+	}
+}
+
 func (a *API) ban(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Reason string `json:"reason"`

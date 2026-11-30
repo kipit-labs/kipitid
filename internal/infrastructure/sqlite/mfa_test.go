@@ -176,4 +176,14 @@ func TestRecoveryCodesWithPasskeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	count(1, "the last passkey gone, TOTP on")
+
+	_, _ = s.CreatePasskey(ctx, domain.Passkey{UserID: u.ID, Name: "Phone", CredentialID: "c4", Credential: []byte("{}")})
+	if err := s.RemoveSecondFactors(ctx, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	count(0, "all removed")
+	if got, _ := s.GetUser(ctx, u.ID); got.MFA || got.TOTPSecret != "" {
+		t.Errorf("after removing them all: %+v", got)
+	}
+	is(t, "an unknown user", s.RemoveSecondFactors(ctx, "nope"), domain.ErrNotFound)
 }

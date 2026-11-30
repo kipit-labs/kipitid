@@ -108,10 +108,11 @@ type resetRow struct {
 	UserID    string
 	CreatedAt time.Time
 	ExpiresAt time.Time
+	Recovery  bool
 }
 
 func (r resetRow) domain() domain.PasswordReset {
-	return domain.PasswordReset{TokenHash: r.TokenHash, UserID: r.UserID, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt}
+	return domain.PasswordReset{TokenHash: r.TokenHash, UserID: r.UserID, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, Recovery: r.Recovery}
 }
 
 type auditRow struct {

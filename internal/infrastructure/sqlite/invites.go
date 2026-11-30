@@ -82,7 +82,7 @@ func (s *Store) DeleteInvite(ctx context.Context, id string) (domain.Invite, err
 }
 
 func (s *Store) ReplaceReset(ctx context.Context, r domain.PasswordReset) error {
-	row := resetRow{TokenHash: r.TokenHash, UserID: r.UserID, CreatedAt: ts(r.CreatedAt), ExpiresAt: ts(r.ExpiresAt)}
+	row := resetRow{TokenHash: r.TokenHash, UserID: r.UserID, CreatedAt: ts(r.CreatedAt), ExpiresAt: ts(r.ExpiresAt), Recovery: r.Recovery}
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.NewDelete().Model((*resetRow)(nil)).Where("user_id = ?", r.UserID).Exec(ctx); err != nil {
 			return mapErr(err)

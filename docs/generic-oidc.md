@@ -410,7 +410,9 @@ updated with it.
     second factor does (`SetTOTP` off keeps a passkey's, `DeletePasskey` drops them with the last factor, both in the
     write); a recovery code passes without the app. Then (11b): *Lost your passkey?* is the reset link's other way
     (`auth.RecoverWithPasskey`, `/api/auth/recover`), on the reset page; with passwords on it is the same link, so a
-    phase 12 page renames it.
+    phase 12 page renames it. Then (11c): a recovery link is a reset link marked `recovery` (migration 00018); used, it
+    removes the second factors (`RemoveSecondFactors`, one transaction) and asks no code, for a new passkey or a new
+    password; the admin's is emailed only (`recovery_needs_email` without email), `kipitid recovery-link` prints one.
 12. **Passkey-only: passwords off.** `KIPITID_PASSWORDS=false`; setup, invites and sign-up with a passkey;
     `passwords_off`; password step-ups replaced. Journeys on a passkey-only `wire()`, Playwright on Chromium (virtual
     authenticator).

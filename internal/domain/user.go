@@ -124,6 +124,8 @@ type PasswordReset struct {
 	UserID    string
 	CreatedAt time.Time
 	ExpiresAt time.Time
+	// Recovery is a link that removes the account's second factors, for whoever lost them all.
+	Recovery bool
 }
 
 // UserRepository keeps accounts.

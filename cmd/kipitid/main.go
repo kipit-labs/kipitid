@@ -67,7 +67,30 @@ func run(args []string) error {
 		}
 		return newEpoch(context.Background(), cfg, os.Stdout)
 	}
-	return errors.New("usage: kipitid [secret-key [--hex] | keys rotate | epoch new]")
+	if len(args) == 2 && args[0] == "recovery-link" {
+		cfg, err := config.Load()
+		if err != nil {
+			return err
+		}
+		return recoveryLink(context.Background(), cfg, args[1], os.Stdout)
+	}
+	return errors.New("usage: kipitid [secret-key [--hex] | keys rotate | epoch new | recovery-link <email>]")
+}
+
+// recoveryLink prints a recovery link for the account of email, which removes its second factors when used: without
+// email, or for the last admin.
+func recoveryLink(ctx context.Context, cfg config.Config, email string, out io.Writer) error {
+	st, err := sqlite.Open(ctx, cfg.DBPath())
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	svc := auth.NewService(st, security.NewBcryptHasher(0), nil, auth.Options{AppURL: cfg.AppURL}, slog.Default())
+	link, err := svc.CommandRecoveryLink(ctx, email)
+	if err == nil {
+		_, err = fmt.Fprintf(out, "%s\nIt works once, for %s: it removes the account's second factors, then adds a passkey or sets a new password.\n", link, auth.AdminResetTTL)
+	}
+	return err
 }
 
 // newEpoch starts a new epoch of the event log: every app takes a snapshot on its next pull. For the operator, after

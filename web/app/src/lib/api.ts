@@ -168,9 +168,9 @@ export type Link = { link?: string; emailSent: boolean };
 export const auditCategories = {
   signIn: ["sign_in", "sign_in_pending", "step_up", "session_revoked", "other_sessions_revoked"],
   failure: ["sign_in_failed", "password_check_failed", "locked", "mfa_failed", "passkey_cloned", "external_refused", "token_refused"],
-  secondFactor: ["totp_enabled", "totp_disabled", "recovery_code_used", "passkey_added", "passkey_recovered", "passkey_renamed", "passkey_removed"],
+  secondFactor: ["totp_enabled", "totp_disabled", "recovery_code_used", "passkey_added", "passkey_recovered", "second_factors_removed", "passkey_renamed", "passkey_removed"],
   account: ["registered", "password_changed", "password_reset", "external_linked", "external_unlinked", "username_changed", "account_deleted"],
-  admin: ["setup", "banned", "unbanned", "group_added", "group_removed", "password_link"],
+  admin: ["setup", "banned", "unbanned", "group_added", "group_removed", "password_link", "recovery_link"],
   invite: ["invite_created", "invite_opened", "invite_deleted", "invite_accepted"],
   provider: ["provider_added", "provider_removed", "provider_sign_in_off", "provider_sign_in_on"],
   app: ["app_signed_out", "key_rotated", "consent_granted", "consent_revoked", "app_refused", "client_created", "client_updated", "client_secret_rotated", "client_deleted", "refresh_reused"],
@@ -250,6 +250,7 @@ export const api = {
   unlink: (id: string, password: string) => send<void>("DELETE", `/me/identities/${encodeURIComponent(id)}`, { password }),
   users: () => request<User[]>("/admin/users"),
   passwordLink: (id: string) => send<Link>("POST", `/admin/users/${encodeURIComponent(id)}/password-link`, {}),
+  recoveryLink: (id: string) => send<void>("POST", `/admin/users/${encodeURIComponent(id)}/recovery-link`, {}),
   ban: (id: string, reason: string) => send<void>("PUT", `/admin/users/${encodeURIComponent(id)}/ban`, { reason }),
   unban: (id: string) => send<void>("DELETE", `/admin/users/${encodeURIComponent(id)}/ban`),
   /** admin, then the apps' declared `<client>:<name>` groups. */

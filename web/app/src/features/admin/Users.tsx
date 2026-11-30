@@ -50,6 +50,11 @@ export function AdminUsers() {
     mutationFn: (user: User) => api.unban(user.id),
     onSuccess: (_, user) => changed(t("admin.unbanned", { name: user.name })),
   });
+  const recover = useMutation({
+    meta: { error: t("admin.linkFailed") },
+    mutationFn: (user: User) => api.recoveryLink(user.id),
+    onSuccess: (_, user) => changed(t("admin.linkSent", { email: user.email })),
+  });
   const name = pending?.user.name ?? "";
   const props = { users: list, meID: me.id, onOpen: setShown, onAction: (user: User, action: Action) => setPending({ user, action }) };
   return (
@@ -127,6 +132,15 @@ export function AdminUsers() {
         confirm={t("admin.unban")}
         pending={unban.isPending}
         onConfirm={() => pending && unban.mutate(pending.user)}
+      />
+      <Confirm
+        open={pending?.action === "recover"}
+        onClose={close}
+        title={t("admin.recoveryTitle", { name })}
+        description={t("admin.recoveryDescription")}
+        confirm={t("admin.emailLink")}
+        pending={recover.isPending}
+        onConfirm={() => pending && recover.mutate(pending.user)}
       />
       {pending?.action === "ban" && <BanDialog user={pending.user} onClose={close} onBanned={() => changed(t("admin.bannedToast", { name }))} />}
       {pending?.action === "link" && <PasswordLinkDialog user={pending.user} onClose={close} />}
