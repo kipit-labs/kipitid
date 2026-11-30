@@ -81,6 +81,7 @@
     "external_not_yours": "Ce compte chez le fournisseur n'est pas celui lié au vôtre.",
     "provider_sign_in_off": "La connexion via ce fournisseur est coupée.",
     "invalid_filter": "Un de ces filtres est inutilisable : vérifiez ce que vous avez saisi.",
+    "app_restricted": "Ce compte ne peut pas se connecter à cette appli : demandez à un admin de vous ajouter à l'un de ses groupes.",
     "invalid_signup": "Ce lien est invalide, déjà utilisé ou expiré : inscrivez-vous à nouveau."
   }
 }

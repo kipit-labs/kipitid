@@ -67,6 +67,10 @@ func (s *Service) Complete(ctx context.Context, id, browser string, u domain.Use
 	if u.BannedAt != nil {
 		return domain.AuthRequest{}, ErrUserGone
 	}
+	if c := s.clients[r.ClientID]; !allowed(c, u) {
+		s.record(ctx, domain.AuditEvent{Kind: domain.AuditAppRefused, Email: u.Email, Detail: c.ID})
+		return domain.AuthRequest{}, ErrRestricted
+	}
 	if !s.Fresh(r, sess) {
 		return domain.AuthRequest{}, ErrSignInAgain
 	}

@@ -2,6 +2,9 @@
   "admin": {
     "users": "Personnes",
     "usersDescription": "Tous ceux qui ont un compte.",
+    "appGroups": "Groupes des applis",
+    "groupAdded": "Ajout de {{name}} à {{group}}.",
+    "groupRemoved": "Retrait de {{name}} de {{group}}.",
     "invites": "Invitations",
     "audit": "Journal d'audit",
     "auditDescription": "Chaque événement de sécurité, du plus récent au plus ancien : connexions et échecs, seconds facteurs, mots de passe changés, bannissements, actions d'admin, invitations, fournisseurs et applis, chacun avec son heure, son adresse IP et son appareil.",
@@ -158,7 +161,8 @@
       "provider_sign_in_off": "Connexion via un fournisseur coupée",
       "provider_sign_in_on": "Connexion via un fournisseur rétablie",
       "consent_granted": "Application autorisée",
-      "consent_revoked": "Application retirée"
+      "consent_revoked": "Application retirée",
+      "app_refused": "Connexion à une appli refusée"
     },
     "methods": {
       "pwd": "mot de passe",

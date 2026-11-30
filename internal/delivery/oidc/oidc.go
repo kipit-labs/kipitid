@@ -39,6 +39,8 @@ const (
 	signInPath = "/?authRequest="
 	// consentScreenPath is the web app's consent screen, which posts to consentPath and comes back to loginPath.
 	consentScreenPath = "/consent?authRequest="
+	// noAccessPath is the web app's page for a restricted app's sign-in refused: the person learns why, the app nothing.
+	noAccessPath = "/no-access?authRequest="
 	// confirmSignOutPath is the web app's page asking whether to sign out, which comes back to endSessionPath.
 	confirmSignOutPath = "/sign-out"
 	// maxBody caps a request's body: a token request's form is well under 1 KB.
@@ -170,6 +172,10 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request) {
 		op.AuthRequestError(w, r, authRequest{req}, &zoidc.Error{ErrorType: "consent_required", Description: "the person has not granted this app what it asks"}, h.op)
 	case errors.Is(err, provider.ErrConsentRequired):
 		http.Redirect(w, r, consentScreenPath+url.QueryEscape(id), http.StatusFound)
+	case errors.Is(err, provider.ErrRestricted) && req.PromptNone: // no page may show
+		op.AuthRequestError(w, r, authRequest{req}, zoidc.ErrAccessDenied().WithDescription("this account may not sign in to this app"), h.op)
+	case errors.Is(err, provider.ErrRestricted):
+		http.Redirect(w, r, noAccessPath+url.QueryEscape(id), http.StatusFound)
 	case signedOut:
 		http.Redirect(w, r, signInPath+url.QueryEscape(id), http.StatusFound)
 	case errors.Is(err, provider.ErrSignInAgain): // the web app shows its sign-in to the signed in too

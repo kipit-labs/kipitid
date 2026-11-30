@@ -373,6 +373,8 @@ updated with it.
    account is made when it is opened, and an address with an account gets an email saying so, the same answer.
 5. **Groups per client.** `groups` and `restricted` in the client JSON; the admin panel grants `<client>:<name>` for the
    declared names (`domain.Groups` grows from the clients); a restricted client's refusal is a page, not a code.
+   Done: `provider.Groups(clients)` is what an admin may grant (`GET /api/admin/groups`); the check is in
+   `provider.Complete`, before consent, and the page is `/no-access`.
 6. **A second factor per client.** `mfa` in the client JSON; the request goes through the second step or enrolment
    and comes back; `interaction_required` for `prompt=none`. Journeys for each path, Playwright for the enrolment one.
 7. **Clients in the admin panel.** `oidc_clients`, `oidc` profile only: create (secret shown once), rotate (two

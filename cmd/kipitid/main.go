@@ -217,7 +217,7 @@ func deviceKey(path string) ([]byte, error) {
 func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domain.Mailer, deviceKey []byte, now func() time.Time,
 	log *slog.Logger) (http.Handler, *auth.Service, error) {
 	opts := auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled, DeviceKey: deviceKey, Now: now,
-		Federation: federation.New(nil), World: provider.World(cfg.Clients)}
+		Federation: federation.New(nil), World: provider.World(cfg.Clients), Groups: provider.Groups(cfg.Clients)}
 	if cfg.SecretKey == "" {
 		log.Info("authenticator apps off: no KIPITID_SECRET_KEY to seal their secrets")
 	} else {
