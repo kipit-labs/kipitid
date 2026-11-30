@@ -142,6 +142,15 @@ func TestJourneySync(t *testing.T) {
 	if es[3].Subject != boID || es[3].SID != "" || es[4].SID != anaSession {
 		t.Errorf("sessions ended: ban %+v, sign-out %+v (session %s)", es[3], es[4], anaSession)
 	}
+	// A password reset with no kipitid session left to end (as when a thief's ran out) still ends the apps' sessions.
+	var link struct{ Link string }
+	want(t, "reset link", admin.do("POST", "/api/admin/users/"+anaID+"/password-link", map[string]bool{}, &link), http.StatusOK)
+	want(t, "reset", app.client(t).do("POST", "/api/auth/password/reset", map[string]string{"token": tokenIn(t, link.Link),
+		"password": "a new password"}, nil), http.StatusOK)
+	es, cursor, _ = changes(t, trek, cursor)
+	if kinds(es) != "user.sessions_revoked" || es[0].Subject != anaID || es[0].SID != "" {
+		t.Fatalf("after the reset: %+v", es)
+	}
 
 	// The app unfriends for her: the change comes back as an event, like any other. Her profile isn't the app's to
 	// change: kipitid's account page is its only place.
