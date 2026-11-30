@@ -39,6 +39,15 @@ func (s *Store) GetInvite(ctx context.Context, tokenHash string) (domain.Invite,
 	return i.domain(), mapErr(err)
 }
 
+func (s *Store) OpenInvite(ctx context.Context, id string) (bool, error) {
+	res, err := s.db.NewUpdate().Table("invites").Set("opened_at = ?", now()).Where("id = ? AND opened_at IS NULL", id).Exec(ctx)
+	if err != nil {
+		return false, mapErr(err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 // AcceptInvite links ext to the new account too, when set.
 func (s *Store) AcceptInvite(ctx context.Context, tokenHash string, u domain.User, ext *domain.ExternalIdentity) (domain.User, error) {
 	var created domain.User

@@ -92,6 +92,7 @@ type inviteRow struct {
 	ExpiresAt time.Time
 	UsedAt    *time.Time
 	Emailed   bool
+	OpenedAt  *time.Time
 }
 
 func (r inviteRow) domain() domain.Invite {

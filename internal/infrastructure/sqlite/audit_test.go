@@ -1,10 +1,13 @@
 package sqlite
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/uptrace/bun"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
@@ -97,5 +100,21 @@ func TestAuditFilterIndexes(t *testing.T) {
 		}) {
 			t.Errorf("%s: plan %+v", c.where, plan)
 		}
+	}
+}
+
+// The users list's last sign-in reads each email's sign-ins from an index, not the whole log.
+func TestLastSignInIndex(t *testing.T) {
+	s := newStore(t)
+	var plan []struct {
+		ID, Parent, Notused int
+		Detail              string
+	}
+	q := "EXPLAIN QUERY PLAN SELECT (SELECT max(at) FROM audit_events WHERE email = u.email AND kind IN (?)) FROM users AS u"
+	if err := s.db.NewRaw(q, bun.List(domain.SignInKinds)).Scan(ctx, &plan); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(fmt.Sprint(plan), "INDEX audit_events_email_kind_at") {
+		t.Errorf("plan %+v", plan)
 	}
 }

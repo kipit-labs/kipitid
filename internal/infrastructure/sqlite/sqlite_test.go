@@ -302,17 +302,26 @@ func TestInvites(t *testing.T) {
 	is(t, "twice", err, domain.ErrNotFound)
 	_, err = s.AcceptInvite(ctx, "old", domain.User{PasswordHash: "h"}, nil)
 	is(t, "expired", err, domain.ErrNotFound)
-	for _, h := range []string{"live", "old", "nope"} {
+	for _, h := range []string{"live", "later", "old", "nope"} {
 		_, err = s.GetInvite(ctx, h)
 		is(t, "get "+h, err, domain.ErrNotFound)
 	}
-	if got, err := s.GetInvite(ctx, "later"); err != nil || got.ID != later.ID || got.Email != "bo@b.c" || got.CreatedBy != admin.ID {
+	open, _ := s.CreateInvite(ctx, domain.Invite{TokenHash: "open", Email: "cy@b.c", CreatedBy: admin.ID, ExpiresAt: time.Now().Add(time.Hour)})
+	if got, err := s.GetInvite(ctx, "open"); err != nil || got.ID != open.ID || got.Email != "cy@b.c" || got.CreatedBy != admin.ID {
 		t.Fatalf("get = %+v, %v", got, err)
+	}
+	for _, want := range []bool{true, false} {
+		if first, err := s.OpenInvite(ctx, open.ID); first != want || err != nil {
+			t.Errorf("open = %v, %v; want %v", first, err, want)
+		}
+	}
+	if first, err := s.OpenInvite(ctx, "nope"); first || err != nil {
+		t.Errorf("open unknown = %v, %v", first, err)
 	}
 	dup, _ := s.CreateInvite(ctx, domain.Invite{TokenHash: "dup", Email: "ana@b.c", CreatedBy: admin.ID, ExpiresAt: time.Now().Add(time.Hour)})
 	_, err = s.AcceptInvite(ctx, "dup", domain.User{PasswordHash: "h"}, nil)
 	is(t, "email taken", err, domain.ErrConflict)
-	if list, _ := s.ListInvites(ctx); len(list) != 1 {
+	if list, _ := s.ListInvites(ctx); len(list) != 2 { // dup and open
 		t.Errorf("a failed accept used its invite: %+v", list)
 	}
 	if got, err := s.DeleteInvite(ctx, dup.ID); err != nil || got.Email != dup.Email {

@@ -180,10 +180,16 @@ func TestPreviewInvite(t *testing.T) {
 			t.Errorf("%s: audit %+v", c.name, ev)
 		}
 	}
+	// Opened again (a reload, or a leaked link opened over and over): the same answer, audited once.
+	n := len(e.repos.audit)
+	if email, err := e.svc.PreviewInvite(ctx, tokenOf(t, live.Link)); email != "ana@b.c" || err != nil || len(e.repos.audit) != n {
+		t.Errorf("opened again: %q, %v, %d new audit rows", email, err, len(e.repos.audit)-n)
+	}
 
-	for _, method := range []string{"GetInvite", "GetUserByEmail"} {
+	unopened := invite(admin, "hu@b.c")
+	for _, method := range []string{"GetInvite", "GetUserByEmail", "OpenInvite"} {
 		e.repos.fail[method] = true
-		if _, err := e.svc.PreviewInvite(ctx, tokenOf(t, live.Link)); !errors.Is(err, errStorage) {
+		if _, err := e.svc.PreviewInvite(ctx, tokenOf(t, unopened.Link)); !errors.Is(err, errStorage) {
 			t.Errorf("%s down: %v", method, err)
 		}
 		e.repos.fail[method] = false

@@ -19,6 +19,7 @@ type fakeRepos struct {
 	users    map[string]domain.User
 	sessions map[string]domain.Session
 	invites  map[string]domain.Invite
+	opened   map[string]bool // invites whose page showed their email
 	resets   map[string]domain.PasswordReset
 	signups  map[string]domain.SignUp // by token hash
 	audit    []domain.AuditEvent
@@ -35,7 +36,7 @@ var errStorage = errors.New("storage down")
 
 func newFakeRepos(now func() time.Time) *fakeRepos {
 	return &fakeRepos{now: now, users: map[string]domain.User{}, sessions: map[string]domain.Session{},
-		invites: map[string]domain.Invite{}, resets: map[string]domain.PasswordReset{}, signups: map[string]domain.SignUp{}, fail: map[string]bool{},
+		invites: map[string]domain.Invite{}, opened: map[string]bool{}, resets: map[string]domain.PasswordReset{}, signups: map[string]domain.SignUp{}, fail: map[string]bool{},
 		mfa: fakeMFA{passkeys: map[string]domain.Passkey{}, steps: map[string]int64{}, recovery: map[string]map[string]bool{}},
 		ext: fakeExternal{providers: map[string]domain.ExternalProvider{}, identities: map[string]domain.ExternalIdentity{},
 			requests: map[string]domain.AuthRequest{}}}
@@ -301,6 +302,15 @@ func (f *fakeRepos) GetInvite(_ context.Context, tokenHash string) (domain.Invit
 		}
 	}
 	return domain.Invite{}, domain.ErrNotFound
+}
+
+func (f *fakeRepos) OpenInvite(_ context.Context, id string) (bool, error) {
+	if err := f.err("OpenInvite"); err != nil {
+		return false, err
+	}
+	first := !f.opened[id]
+	f.opened[id] = true
+	return first, nil
 }
 
 func (f *fakeRepos) AcceptInvite(ctx context.Context, tokenHash string, u domain.User, ext *domain.ExternalIdentity) (domain.User, error) {
