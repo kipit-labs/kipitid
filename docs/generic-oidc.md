@@ -264,7 +264,7 @@ Every account gets a `username`, sent as `preferred_username` with the `profile`
   name is never reused, a rename can never hand one person's account in an app to someone else. The account page
   warns before a change and lists the apps the person has granted.
 
-Recipes, in `docs/apps.md` (phase 15):
+Recipes, in `docs/apps.md` (phase 15; there, Gitea became Forgejo: Gitea sends no PKCE yet, which kipitid requires):
 
 - **Gitea:** Site administration › Authentication sources › OAuth2, provider *OpenID Connect*, auto-discovery URL
   `<issuer>/.well-known/openid-configuration`, scopes `openid profile email groups`, group claim `groups`, admin group
@@ -434,7 +434,10 @@ updated with it.
     `PUT`/`DELETE /api/admin/branding/logo`, `GET /api/branding/logo` (public, immutable at its hash); the wordmark on
     every page shows it, and Admin › Branding uploads it.
 15. **Recipes.** `docs/apps.md`: Immich, Jellyfin, Gitea, Grafana, each with the client JSON, the app's settings, and
-    how its admin maps to groups. After usernames.
+    how its admin maps to groups. After usernames. Done, with Forgejo in Gitea's place: Gitea sends no PKCE in any
+    release (go-gitea/gitea#38202 is open), Forgejo has since 8.0. Each recipe says what the app needs to send PKCE
+    (Immich 1.132, Grafana's `use_pkce`). Immich admins stay Immich's (its role claim wants a bare `admin`), and the
+    recipes warn where an app links accounts by email (Immich) or username (Jellyfin).
 16. **Conformance.** A workflow (schedule and manual, not every PR) runs the OpenID Foundation suite in Docker against
     kipitid with an `oidc` client: Basic OP and Config OP, then the refresh-token tests once phase 9 ships. The known
     gaps in design.md are fixed or declared.
