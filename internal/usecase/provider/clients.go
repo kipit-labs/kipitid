@@ -18,8 +18,9 @@ import (
 )
 
 var (
-	ErrClientTaken = domain.Coded(domain.ErrConflict, "client_taken", "an app already has this id")
-	ErrEnvClient   = domain.Coded(domain.ErrForbidden, "env_client", "this app is set in KIPITID_CLIENTS: change it there")
+	ErrClientTaken  = domain.Coded(domain.ErrConflict, "client_taken", "an app already has this id")
+	ErrEnvClient    = domain.Coded(domain.ErrForbidden, "env_client", "this app is set in KIPITID_CLIENTS: change it there")
+	ErrPublicClient = domain.Coded(domain.ErrInvalid, "public_client", "a public app has no secret")
 )
 
 // AdminClient is an app as the admin panel shows it: never a secret.
@@ -33,6 +34,7 @@ type AdminClient struct {
 	SkipConsent            bool     `json:"skipConsent"`
 	MFA                    bool     `json:"mfa"`
 	Restricted             bool     `json:"restricted"`
+	Public                 bool     `json:"public"`
 	// Env is an app set in KIPITID_CLIENTS: the panel shows it, never changes it.
 	Env bool `json:"env"`
 	// Secrets is how many secrets work: two during a rotation.
@@ -49,6 +51,8 @@ type ClientSettings struct {
 	SkipConsent            bool     `json:"skipConsent"`
 	MFA                    bool     `json:"mfa"`
 	Restricted             bool     `json:"restricted"`
+	// Public is set when the app is made, for good: a secret can't be added or taken away later.
+	Public bool `json:"public"`
 }
 
 func (set ClientSettings) apply(c domain.OIDCClient) domain.OIDCClient {
@@ -60,7 +64,7 @@ func (set ClientSettings) apply(c domain.OIDCClient) domain.OIDCClient {
 func adminClient(c domain.OIDCClient, env bool) AdminClient {
 	a := AdminClient{ID: c.ID, Name: c.DisplayName(), Profile: cmp.Or(c.Profile, "kipit"), RedirectURIs: orEmpty(c.RedirectURIs),
 		PostLogoutRedirectURIs: orEmpty(c.PostLogoutRedirectURIs), Groups: orEmpty(c.Groups), SkipConsent: c.SkipConsent, MFA: c.MFA,
-		Restricted: c.Restricted, Env: env, Secrets: len(c.Secrets) + len(c.SecretHashes)}
+		Restricted: c.Restricted, Public: c.Public, Env: env, Secrets: len(c.Secrets) + len(c.SecretHashes)}
 	if !c.CreatedAt.IsZero() {
 		a.CreatedAt = &c.CreatedAt
 	}
@@ -92,20 +96,24 @@ func (s *Service) Groups(ctx context.Context) ([]string, error) {
 	return Groups(slices.Concat(slices.Collect(maps.Values(s.clients)), panel)), err
 }
 
-// CreateClient makes an oidc app with id and returns it with its secret, shown this once: kipitid keeps its hash.
+// CreateClient makes an oidc app with id and returns it with its secret, shown this once: kipitid keeps its hash. A
+// public app has none.
 func (s *Service) CreateClient(ctx context.Context, me domain.User, id string, set ClientSettings) (AdminClient, string, error) {
 	if !me.IsAdmin() {
 		return AdminClient{}, "", domain.ErrNotAdmin
 	}
-	c := set.apply(domain.OIDCClient{ID: id, Profile: "oidc", CreatedAt: s.now()})
+	c := set.apply(domain.OIDCClient{ID: id, Profile: "oidc", Public: set.Public, CreatedAt: s.now()})
 	if err := CheckClient(c); err != nil {
 		return AdminClient{}, "", err
 	}
 	if _, env := s.clients[id]; env {
 		return AdminClient{}, "", ErrClientTaken
 	}
-	secret := newSecret()
-	c.SecretHashes = []string{hashSecret(secret)}
+	var secret string
+	if !c.Public {
+		secret = newSecret()
+		c.SecretHashes = []string{hashSecret(secret)}
+	}
 	if err := s.repos.CreateClient(ctx, c); errors.Is(err, domain.ErrConflict) {
 		return AdminClient{}, "", ErrClientTaken
 	} else if err != nil {
@@ -140,6 +148,9 @@ func (s *Service) RotateClientSecret(ctx context.Context, me domain.User, id str
 	c, err := s.panelClient(ctx, me, id)
 	if err != nil {
 		return "", err
+	}
+	if c.Public {
+		return "", ErrPublicClient
 	}
 	secret := newSecret()
 	c.SecretHashes = []string{hashSecret(secret), c.SecretHashes[0]}

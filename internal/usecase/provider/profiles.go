@@ -17,12 +17,14 @@ type Profile struct {
 	Poke bool
 	// Consent is the consent screen before the app's first code, and again when it asks for more.
 	Consent bool
+	// Public is an app without a secret: the API needs one.
+	Public bool
 }
 
 // Profiles are the profiles, by the name a client gives.
 var Profiles = map[string]Profile{
 	// Any OpenID Connect app: sign-in only.
-	"oidc": {Scopes: []string{"openid", "profile", "email", ScopeGroups}, Consent: true},
+	"oidc": {Scopes: []string{"openid", "profile", "email", ScopeGroups}, Consent: true, Public: true},
 	// A first-party kipit app: the kipit scope, the sync and the writes.
 	"kipit": {Scopes: []string{"openid", "profile", "email", ScopeGroups, ScopeKipit}, API: true, Poke: true},
 }

@@ -85,11 +85,12 @@
     "invalid_signup": "Ce lien est invalide, déjà utilisé ou expiré : inscrivez-vous à nouveau.",
     "invalid_client_id": "L'identifiant d'une appli prend des minuscules, des chiffres, - et _, jusqu'à 64.",
     "redirect_required": "Une appli a besoin d'une URI de redirection.",
-    "invalid_redirect": "Une URI de redirection est une adresse https complète (http seulement sur localhost), sans # ni utilisateur.",
+    "invalid_redirect": "Une URI de redirection est une adresse https complète (http seulement sur localhost, ou le schéma propre d'une appli publique comme com.example.app:/callback), sans # ni utilisateur.",
     "client_name_too_long": "Le nom d'une appli prend jusqu'à 80 caractères.",
     "invalid_group_name": "Le nom d'un groupe prend des minuscules, des chiffres, - et _, une fois chacun ; jusqu'à 20 groupes.",
     "client_taken": "Une appli a déjà cet identifiant.",
     "env_client": "Cette appli est définie dans KIPITID_CLIENTS : changez-la là.",
-    "oidc_off": "Les applis demandent KIPITID_SECRET_KEY : définissez-la pour en ajouter une."
+    "oidc_off": "Les applis demandent KIPITID_SECRET_KEY : définissez-la pour en ajouter une.",
+    "public_client": "Une appli publique n'a pas de secret."
   }
 }

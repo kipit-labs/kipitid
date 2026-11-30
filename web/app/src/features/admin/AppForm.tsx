@@ -13,7 +13,7 @@ import { parseURIs } from "@/lib/apps";
 import { errorMessage } from "@/lib/errors";
 import { parseDomains } from "@/lib/providers";
 
-/** A secret just made: the only time it shows. */
+/** A secret just made: the only time it shows. A public app has none (""). */
 export type AppSecret = { id: string; secret: string };
 
 const fields = (a?: AdminApp) => ({
@@ -25,6 +25,7 @@ const fields = (a?: AdminApp) => ({
   skipConsent: a?.skipConsent ?? false,
   mfa: a?.mfa ?? false,
   restricted: a?.restricted ?? false,
+  public: false,
 });
 
 /** The dialog's form making an app (app unset) or changing one. onSaved gets the secret of an app just made. */
@@ -35,7 +36,7 @@ export function AppForm({ app, onSaved }: { app?: AdminApp; onSaved: (made?: App
     value: f[k],
     onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }),
   });
-  const check = (k: "skipConsent" | "mfa" | "restricted") => ({ checked: f[k], onCheckedChange: (v: boolean) => setF({ ...f, [k]: v }) });
+  const check = (k: "skipConsent" | "mfa" | "restricted" | "public") => ({ checked: f[k], onCheckedChange: (v: boolean) => setF({ ...f, [k]: v }) });
   const save = useMutation({
     meta: { error: false },
     mutationFn: async (): Promise<AppSecret | undefined> => {
@@ -49,7 +50,7 @@ export function AppForm({ app, onSaved }: { app?: AdminApp; onSaved: (made?: App
         restricted: f.restricted,
       };
       if (app) return void (await api.updateClient(app.id, set));
-      const made = await api.addClient({ id: f.id.trim(), ...set });
+      const made = await api.addClient({ id: f.id.trim(), public: f.public, ...set });
       return { id: made.client.id, secret: made.secret };
     },
     onSuccess: onSaved,
@@ -74,6 +75,8 @@ export function AppForm({ app, onSaved }: { app?: AdminApp; onSaved: (made?: App
         <FloatingInput label={t("admin.appGroupNames")} description={t("admin.appGroupNamesHint")} autoComplete="off" className="md:col-span-2" {...text("groups")} />
       </div>
       <div className="space-y-3">
+        {/* Set once: a secret can't be added or taken away later. */}
+        {!app && <CheckboxField label={t("admin.publicApp")} description={t("admin.publicAppHint")} {...check("public")} />}
         <CheckboxField label={t("admin.skipConsent")} description={t("admin.skipConsentHint")} {...check("skipConsent")} />
         <CheckboxField label={t("admin.appMFA")} description={t("admin.appMFAHint")} {...check("mfa")} />
         <CheckboxField label={t("admin.restricted")} description={t("admin.restrictedHint")} {...check("restricted")} />
@@ -92,19 +95,20 @@ export function AppForm({ app, onSaved }: { app?: AdminApp; onSaved: (made?: App
   );
 }
 
-/** What an app is set up with: its client ID, the secret just made, and the issuer, each to copy. */
+/** What an app is set up with: its client ID, the secret just made (none for a public app), and the issuer, each to
+ * copy. */
 export function AppSecretView({ made, onDone }: { made: AppSecret; onDone: () => void }) {
   const { t } = useTranslation();
   const values: [string, string][] = [
     [t("admin.issuer"), window.location.origin],
     [t("admin.clientId"), made.id],
-    [t("admin.clientSecret"), made.secret],
+    ...(made.secret ? [[t("admin.clientSecret"), made.secret] as [string, string]] : []),
   ];
   return (
     <>
       <DialogHeader>
         <DialogTitle>{t("admin.appSecretTitle")}</DialogTitle>
-        <DialogDescription>{t("admin.appSecretDescription")}</DialogDescription>
+        <DialogDescription>{t(made.secret ? "admin.appSecretDescription" : "admin.publicAppDescription")}</DialogDescription>
       </DialogHeader>
       {values.map(([label, value]) => (
         <div key={label} role="group" aria-label={label} className="space-y-1.5">

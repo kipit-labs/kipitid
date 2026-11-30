@@ -15,11 +15,13 @@ func TestClients(t *testing.T) {
 		`"postLogoutRedirectURIs":["https://trek.example.com/"],"poke":"http://trek:8080/api/kipitid/poke"},` +
 		`{"id":"kipitfit","secrets":["` + secret + `"],"redirectURIs":["http://127.0.0.1/cb"],"poke":"http://fit:8080/api/kipitid/poke"},` +
 		`{"id":"grafana","profile":"oidc","name":"Grafana","skipConsent":true,"secrets":["` + secret + `"],"redirectURIs":["https://grafana.example.com/cb"],` +
-		`"groups":["admin","editor"],"restricted":true,"mfa":true}]`
+		`"groups":["admin","editor"],"restricted":true,"mfa":true},` +
+		`{"id":"photos","profile":"oidc","public":true,"redirectURIs":["com.example.photos:/cb","http://127.0.0.1/cb","https://photos.example.com/cb"]}]`
 	list, err := clients(ok)
-	if err != nil || len(list) != 3 || list[0].ID != "kipitrek" || len(list[0].Secrets) != 2 || list[0].Poke == "" ||
+	if err != nil || len(list) != 4 || list[0].ID != "kipitrek" || len(list[0].Secrets) != 2 || list[0].Poke == "" ||
 		list[0].Profile != "kipit" || list[1].Profile != "" || list[2].Profile != "oidc" ||
-		list[2].Name != "Grafana" || !list[2].SkipConsent || strings.Join(list[2].Groups, ",") != "admin,editor" || !list[2].Restricted || !list[2].MFA {
+		list[2].Name != "Grafana" || !list[2].SkipConsent || strings.Join(list[2].Groups, ",") != "admin,editor" || !list[2].Restricted || !list[2].MFA ||
+		!list[3].Public || list[2].Public {
 		t.Fatalf("clients = %+v, %v", list, err)
 	}
 	if list, err := clients(""); err != nil || list != nil {
@@ -57,6 +59,13 @@ func TestClients(t *testing.T) {
 		"a group with a colon":            `[{"id":"a","groups":["x:y"],"secrets":[` + s + `],"redirectURIs":[` + r + `]}]`,
 		"an empty group":                  `[{"id":"a","groups":[""],"secrets":[` + s + `],"redirectURIs":[` + r + `]}]`,
 		"the same group twice":            `[{"id":"a","groups":["editor","editor"],"secrets":[` + s + `],"redirectURIs":[` + r + `]}]`,
+		"a public client with a secret":   `[{"id":"a","profile":"oidc","public":true,"secrets":[` + s + `],"redirectURIs":[` + r + `]}]`,
+		"a public kipit client":           `[{"id":"a","profile":"kipit","public":true,"redirectURIs":[` + r + `]}]`,
+		"a public client without profile": `[{"id":"a","public":true,"redirectURIs":[` + r + `]}]`,
+		"a public client's http redirect": `[{"id":"a","profile":"oidc","public":true,"redirectURIs":["http://a.example.com/cb"]}]`,
+		"a scheme that isn't a domain":    `[{"id":"a","profile":"oidc","public":true,"redirectURIs":["photos:/cb"]}]`,
+		"a public client's fragment":      `[{"id":"a","profile":"oidc","public":true,"redirectURIs":["com.example.photos:/cb#x"]}]`,
+		"a confidential app's own scheme": client("a", s, `"com.example.photos:/cb"`, ""),
 		"too many groups":                 `[{"id":"a","groups":[` + manyGroups + `],"secrets":[` + s + `],"redirectURIs":[` + r + `]}]`,
 	} {
 		if _, err := clients(raw); err == nil {

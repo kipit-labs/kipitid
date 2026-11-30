@@ -17,7 +17,8 @@ const panelClients = new Map<string, typeof RP_CLIENT>();
 const clientOf = (as: string | null) =>
   panelClients.get(as ?? "") ?? ({ gallery: RP_OIDC_CLIENT, vault: RP_RESTRICTED_CLIENT, locker: RP_MFA_CLIENT })[as ?? ""] ?? RP_CLIENT;
 
-/** Has the app sign in as a client made in the admin panel with /login?as=<as>, with the secret it showed. */
+/** Has the app sign in as a client made in the admin panel with /login?as=<as>, with the secret it showed ("" for a
+ * public one). */
 export async function registerClient(as: string, client: typeof RP_CLIENT) {
   const res = await fetch(`${RP}/e2e/client?${new URLSearchParams({ as, ...client })}`, { method: "POST" });
   if (!res.ok) throw new Error(`registerClient: ${res.status}`);
@@ -111,11 +112,12 @@ async function handle(kipitid: string, req: IncomingMessage, res: ServerResponse
       if (!state || url.searchParams.get("state") !== state) throw new Error("wrong state");
       const refused = url.searchParams.get("error");
       if (refused) return page(res, 200, `<h1>Trail</h1><p>kipitid answered ${escape(refused)}.</p>`);
+      // A public client (no secret) names itself in the form: PKCE is its proof.
       const token = await fetch(`${kipitid}/oidc/token`, {
         method: "POST",
-        headers: { Authorization: basic(client), "Content-Type": "application/x-www-form-urlencoded" },
+        headers: { ...(client.secret && { Authorization: basic(client) }), "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ grant_type: "authorization_code", code: url.searchParams.get("code") ?? "",
-          redirect_uri: `${RP}/callback`, code_verifier: verifier }),
+          redirect_uri: `${RP}/callback`, code_verifier: verifier, ...(!client.secret && { client_id: client.id }) }),
       });
       if (!token.ok) throw new Error(`token: ${token.status} ${await token.text()}`);
       const { id_token: idToken } = await token.json();

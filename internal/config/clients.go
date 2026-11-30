@@ -41,7 +41,12 @@ func checkClient(c domain.OIDCClient) error {
 	if err := provider.CheckClient(c); err != nil {
 		return err
 	}
-	if len(c.Secrets) == 0 || len(c.Secrets) > 2 {
+	switch {
+	case c.Public && !provider.ProfileOf(c).Public:
+		return fmt.Errorf(`public is for oidc apps only: set "profile": "oidc"`)
+	case c.Public && len(c.Secrets) > 0:
+		return fmt.Errorf("a public app has no secret")
+	case !c.Public && (len(c.Secrets) == 0 || len(c.Secrets) > 2):
 		return fmt.Errorf("needs one secret, or two during a rotation")
 	}
 	for _, s := range c.Secrets {

@@ -143,7 +143,7 @@ KIPITID_CLIENTS='[
 ```
 
 No `kipit` client, so no `/api/v1`, no `kipitid_changes_endpoint`, and no unit or visibility on the account page.
-Mobile apps' private-use scheme redirects come with public clients (phase 8).
+Mobile apps' private-use scheme redirects come with public clients (`"public": true`, no `secrets`).
 
 "kipit social", as kipitiny's `kipit-world` template writes it, with a third-party app in the same world:
 
@@ -389,6 +389,8 @@ updated with it.
    admin page *Apps*; OpenID Connect is on with `KIPITID_SECRET_KEY`, clients or not. Refresh tokens are revoked with
    the client once phase 9 adds them.
 8. **Public clients.** `public` (panel and env), `token_endpoint_auth_method` `none`, RFC 8252 redirects, `oidc` only.
+   Done: a public client is op's native type with `AuthMethodNone` (op then insists on the verifier, and matches
+   loopback redirects on any port); `provider.CheckClient` lets it use a reversed-domain scheme; set once, when made.
 9. **Refresh tokens.** `offline_access` for `oidc` clients with a grant; `refresh_tokens` hashed, rotating, family
    revoked on reuse; revoked by the events listed above; the revocation endpoint (RFC 7009). zitadel's `op` already
    has the grant; `storage.go` stops refusing it.

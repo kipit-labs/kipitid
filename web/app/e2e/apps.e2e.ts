@@ -85,5 +85,35 @@ test("an app's id and redirect URIs are checked", async ({ admin }) => {
   await form.getByLabel("Client ID").fill(`e2e-twin-${crypto.randomUUID().slice(0, 8)}`);
   await form.getByLabel("Redirect URIs", { exact: true }).fill("http://photos.example/callback");
   await form.getByRole("button", { name: "Add the app" }).click();
-  await expect(form.getByRole("alert")).toHaveText("A redirect URI is a full https address (http only on localhost), without # or a user.");
+  await expect(form.getByRole("alert")).toHaveText("A redirect URI is a full https address (http only on localhost, or a public app's own scheme such as com.example.app:/callback), without # or a user.");
+});
+
+test("a public app has no secret, and signs people in with PKCE alone", async ({ admin, member }) => {
+  const id = `e2e-notes-${crypto.randomUUID().slice(0, 8)}`;
+  const name = `Notes ${id.slice(-8)}`;
+  await admin.goto("/admin/apps");
+  await admin.getByRole("button", { name: "Add an app" }).click();
+  const form = admin.getByRole("dialog", { name: "Add an app" });
+  await form.getByLabel("Client ID").fill(id);
+  await form.getByLabel("Name people see").fill(name);
+  await form.getByLabel("Redirect URIs", { exact: true }).fill(`${RP}/callback`);
+  await form.getByRole("checkbox", { name: "Public" }).check();
+  await form.getByRole("checkbox", { name: "No consent screen" }).check();
+  await form.getByRole("button", { name: "Add the app" }).click();
+  const dialog = admin.getByRole("dialog", { name: "Set the app up" });
+  await expect(dialog.getByText("A public app has no secret: it signs in with its client ID and PKCE.")).toBeVisible();
+  await expect(dialog.getByRole("group", { name: "Client ID" })).toContainText(id);
+  await expect(dialog.getByRole("group", { name: "Client secret" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Done" }).click();
+  const row = admin.getByRole("list", { name: "Apps" }).getByRole("listitem", { name });
+  await expect(row).toContainText("Public");
+  await expect(admin.getByRole("button", { name: `New secret for ${name}` })).toHaveCount(0);
+
+  await registerClient(id, { id, secret: "" });
+  await member.page.goto(`${RP}/login?as=${id}`);
+  await expect(member.page.getByText(`Signed in as ${member.account.name} (${member.account.email})`)).toBeVisible();
+
+  await admin.getByRole("button", { name: `Remove ${name}` }).click();
+  await admin.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await expect(row).toHaveCount(0);
 });

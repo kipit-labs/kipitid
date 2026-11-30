@@ -162,7 +162,10 @@
     "removeAppTitle": "Remove {{name}}?",
     "removeAppDescription": "No one signs in to it any more, and what people allowed it goes too. Its id can be used again.",
     "appRemoved": "{{name}} removed.",
-    "removeApp": "Remove"
+    "removeApp": "Remove",
+    "publicApp": "Public",
+    "publicAppHint": "For an app that can't keep a secret, on a phone or all in the browser: it has none, PKCE proves it, and it may use its own scheme (com.example.app:/callback) or a loopback address on any port.",
+    "publicAppDescription": "A public app has no secret: it signs in with its client ID and PKCE."
   },
   "audit": {
     "kinds": {
