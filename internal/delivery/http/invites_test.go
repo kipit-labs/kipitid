@@ -24,7 +24,7 @@ func TestPreviewInvite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, _ := url.QueryUnescape(strings.SplitN(inv.Link, "#token=", 2)[1])
+	token := tokenOf(inv.Link)
 	preview := func(body, remote string) *httptest.ResponseRecorder {
 		return do(a, req{method: "POST", path: "/api/invites/preview", body: body, remote: remote})
 	}
@@ -43,4 +43,21 @@ func TestPreviewInvite(t *testing.T) {
 	if w := preview(ok, "203.0.113.9:1234"); w.Code != http.StatusOK {
 		t.Errorf("another network: %d %s", w.Code, w.Body)
 	}
+
+	// An invite whose email got an account since is a right token: it counts for nothing against the network.
+	first, _ := a.auth.CreateInvite(context.Background(), admin, "bo@b.c", false)
+	second, _ := a.auth.CreateInvite(context.Background(), admin, "bo@b.c", false)
+	if _, _, err := a.auth.AcceptInvite(context.Background(), tokenOf(first.Link), "Bo", "a long enough password"); err != nil {
+		t.Fatal(err)
+	}
+	taken := `{"token":"` + tokenOf(second.Link) + `"}`
+	for i := range 11 {
+		want(t, fmt.Sprint("taken ", i), preview(taken, "192.0.2.50:1234"), http.StatusConflict, "email_taken")
+	}
+	want(t, "a guess after them", preview(`{"token":"guess"}`, "192.0.2.50:1234"), http.StatusBadRequest, "invalid_invite")
+}
+
+func tokenOf(link string) string {
+	token, _ := url.QueryUnescape(strings.SplitN(link, "#token=", 2)[1])
+	return token
 }
