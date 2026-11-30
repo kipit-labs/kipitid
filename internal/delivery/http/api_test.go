@@ -360,25 +360,27 @@ func TestForgotMailServerDown(t *testing.T) {
 // every audit kind a label.
 func TestErrorCodesTranslated(t *testing.T) {
 	for _, lang := range []string{"en", "fr"} {
-		raw, err := os.ReadFile(filepath.Join("..", "..", "..", "web", "app", "src", "locales", lang+".json"))
-		if err != nil {
-			t.Fatal(err)
-		}
 		var cat struct {
 			Errors map[string]string
 			Audit  struct{ Kinds map[string]string }
 		}
-		if err := json.Unmarshal(raw, &cat); err != nil {
-			t.Fatalf("%s.json: %v", lang, err)
+		for _, file := range []string{"errors.json", "admin.json"} {
+			raw, err := os.ReadFile(filepath.Join("..", "..", "..", "web", "app", "src", "locales", lang, file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(raw, &cat); err != nil {
+				t.Fatalf("%s/%s: %v", lang, file, err)
+			}
 		}
 		for _, c := range append(append([]string{}, domain.Codes...), apiCodes...) {
 			if cat.Errors[c] == "" {
-				t.Errorf("%s.json: missing errors.%s", lang, c)
+				t.Errorf("%s/errors.json: missing errors.%s", lang, c)
 			}
 		}
 		for _, k := range domain.AuditKinds {
 			if cat.Audit.Kinds[string(k)] == "" {
-				t.Errorf("%s.json: missing audit.kinds.%s", lang, k)
+				t.Errorf("%s/admin.json: missing audit.kinds.%s", lang, k)
 			}
 		}
 	}
