@@ -20,6 +20,7 @@
     "registration_closed": "L'inscription se fait sur invitation.",
     "invalid_invite": "Ce lien d'invitation est invalide, déjà utilisé ou expiré.",
     "invalid_reset": "Ce lien est invalide, déjà utilisé ou expiré : demandez-en un nouveau.",
+    "recovery_needs_admin": "Votre second facteur ne peut pas être validé sans votre clé d'accès : demandez à votre administrateur.",
     "email_disabled": "Ce serveur n'envoie pas d'e-mail : demandez un lien à un admin.",
     "invalid_language": "La langue doit être l'anglais ou le français.",
     "invalid_unit": "L'unité doit être kg ou lb.",

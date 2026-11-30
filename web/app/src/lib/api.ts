@@ -168,7 +168,7 @@ export type Link = { link?: string; emailSent: boolean };
 export const auditCategories = {
   signIn: ["sign_in", "sign_in_pending", "step_up", "session_revoked", "other_sessions_revoked"],
   failure: ["sign_in_failed", "password_check_failed", "locked", "mfa_failed", "passkey_cloned", "external_refused", "token_refused"],
-  secondFactor: ["totp_enabled", "totp_disabled", "recovery_code_used", "passkey_added", "passkey_renamed", "passkey_removed"],
+  secondFactor: ["totp_enabled", "totp_disabled", "recovery_code_used", "passkey_added", "passkey_recovered", "passkey_renamed", "passkey_removed"],
   account: ["registered", "password_changed", "password_reset", "external_linked", "external_unlinked", "username_changed", "account_deleted"],
   admin: ["setup", "banned", "unbanned", "group_added", "group_removed", "password_link"],
   invite: ["invite_created", "invite_opened", "invite_deleted", "invite_accepted"],
@@ -219,6 +219,10 @@ export const api = {
     send<ExternalStart>("POST", `/auth/external/${encodeURIComponent(id)}/invite`, b),
   forgotPassword: (email: string) => send<void>("POST", "/auth/password/forgot", { email }),
   resetPassword: (b: { token: string; password: string }) => send<SignedIn>("POST", "/auth/password/reset", b),
+  /** A reset link adds a passkey instead; `code` says the account's second factor must pass too. */
+  recoverOptions: (token: string) => send<Ceremony<CreationOptions> & { code: boolean }>("POST", "/auth/recover/options", { token }),
+  recover: (b: { token: string; code: string; ceremony: string; name: string; credential: unknown }) =>
+    send<{ user: User; recoveryCodes?: string[] }>("POST", "/auth/recover", b),
   updateMe: (b: Profile) => send<User>("PATCH", "/me", b),
   deleteMe: (password: string) => send<void>("DELETE", "/me", { password }),
   changePassword: (b: { currentPassword: string; password: string }) => send<void>("PUT", "/me/password", b),

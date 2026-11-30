@@ -78,6 +78,8 @@ const (
 	AuditRefreshReused AuditKind = "refresh_reused"
 	// The account took a username; detail: the old one → the new one.
 	AuditUsernameChanged AuditKind = "username_changed"
+	// AuditPasskeyRecovered is a passkey added with a reset link, by whoever lost theirs; detail: its name.
+	AuditPasskeyRecovered AuditKind = "passkey_recovered"
 )
 
 // AuditKinds is every kind, for the test that each has a label.
@@ -89,7 +91,8 @@ var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPa
 	AuditStepUp, AuditPasskeyCloned, AuditSignInPending, AuditPasskeyRenamed, AuditProviderAdded, AuditProviderRemoved,
 	AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused, AuditProviderSignInOff, AuditProviderSignInOn,
 	AuditConsentGranted, AuditConsentRevoked, AuditInviteOpened, AuditAppRefused,
-	AuditClientCreated, AuditClientUpdated, AuditClientSecretRotated, AuditClientDeleted, AuditRefreshReused, AuditUsernameChanged}
+	AuditClientCreated, AuditClientUpdated, AuditClientSecretRotated, AuditClientDeleted, AuditRefreshReused, AuditUsernameChanged,
+	AuditPasskeyRecovered}
 
 // AuditEvent is one security event. Emails are copied in, so the log outlives the accounts.
 type AuditEvent struct {

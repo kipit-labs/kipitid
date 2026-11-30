@@ -408,7 +408,9 @@ updated with it.
     the admin's recovery link and `kipitid recovery-link`. Useful with passwords on too. Done (11a): a passkey added
     to an account without recovery codes brings them (`AddRecoveryCodes`, one conditional insert); they last while a
     second factor does (`SetTOTP` off keeps a passkey's, `DeletePasskey` drops them with the last factor, both in the
-    write); a recovery code passes without the app.
+    write); a recovery code passes without the app. Then (11b): *Lost your passkey?* is the reset link's other way
+    (`auth.RecoverWithPasskey`, `/api/auth/recover`), on the reset page; with passwords on it is the same link, so a
+    phase 12 page renames it.
 12. **Passkey-only: passwords off.** `KIPITID_PASSWORDS=false`; setup, invites and sign-up with a passkey;
     `passwords_off`; password step-ups replaced. Journeys on a passkey-only `wire()`, Playwright on Chromium (virtual
     authenticator).

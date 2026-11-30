@@ -121,6 +121,14 @@ func (f *fakeRepos) GetReset(_ context.Context, userID string) (domain.PasswordR
 	return domain.PasswordReset{}, domain.ErrNotFound
 }
 
+func (f *fakeRepos) FindReset(_ context.Context, tokenHash string) (domain.PasswordReset, error) {
+	r, ok := f.resets[tokenHash]
+	if !ok || !r.ExpiresAt.After(f.now()) {
+		return domain.PasswordReset{}, domain.ErrNotFound
+	}
+	return r, f.err("FindReset")
+}
+
 func (f *fakeRepos) ConsumeReset(_ context.Context, tokenHash string) (domain.PasswordReset, error) {
 	r, ok := f.resets[tokenHash]
 	delete(f.resets, tokenHash)
@@ -136,7 +144,7 @@ func (f *fakeRepos) DeleteResets(_ context.Context, userID string) error {
 			delete(f.resets, h)
 		}
 	}
-	return nil
+	return f.err("DeleteResets")
 }
 
 func (f *fakeRepos) ReplaceSignUp(_ context.Context, s domain.SignUp) error {

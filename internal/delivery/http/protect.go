@@ -31,6 +31,8 @@ var publicRoutes = map[string]bool{
 	"POST /api/auth/logout":          true,
 	"POST /api/auth/password/forgot": true,
 	"POST /api/auth/password/reset":  true, // the reset token is the credential
+	"POST /api/auth/recover":         true, // the reset token, the passkey and a second factor's code
+	"POST /api/auth/recover/options": true,
 	"POST /api/invites/preview":      true, // the invite token is the credential
 	"POST /api/invites/accept":       true, // the invite token is the credential
 	"POST /api/auth/mfa":             true, // the pending sign-in's cookie and the second factor are the credentials
@@ -172,13 +174,18 @@ func (a *API) limited(w http.ResponseWriter, r *http.Request, body any, check fu
 		a.fail(w, err)
 		return
 	}
+	a.signIn(w, r, ip, v.ID, token, status, v)
+}
+
+// signIn ends a credential check that passed for userID: its new session's cookie, the device's, and body.
+func (a *API) signIn(w http.ResponseWriter, r *http.Request, ip, userID, token string, status int, body any) {
 	a.limiter.pass(r.Context(), ip)
 	if a.cookie(r, mfaCookie) != "" {
 		a.setCookie(w, mfaCookie, "", -1)
 	}
 	a.setSessionCookie(w, token, int(auth.SessionTTL.Seconds()))
-	a.setCookie(w, deviceCookie, a.auth.DeviceToken(v.ID), int(auth.DeviceTTL.Seconds()))
-	writeJSON(w, status, v)
+	a.setCookie(w, deviceCookie, a.auth.DeviceToken(userID), int(auth.DeviceTTL.Seconds()))
+	writeJSON(w, status, body)
 }
 
 // checked runs check, which needs the user's password or second factor, under the per-IP failure limiter: a wrong one

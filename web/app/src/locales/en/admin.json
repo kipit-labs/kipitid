@@ -196,6 +196,7 @@
       "totp_disabled": "Authenticator app removed",
       "recovery_code_used": "Recovery code used",
       "passkey_added": "Passkey added",
+      "passkey_recovered": "Passkey added with a reset link",
       "passkey_removed": "Passkey removed",
       "mfa_failed": "Wrong second factor",
       "step_up": "Confirmed it's them",

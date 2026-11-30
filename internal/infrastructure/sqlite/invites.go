@@ -98,6 +98,12 @@ func (s *Store) GetReset(ctx context.Context, userID string) (domain.PasswordRes
 	return r.domain(), mapErr(err)
 }
 
+func (s *Store) FindReset(ctx context.Context, tokenHash string) (domain.PasswordReset, error) {
+	var r resetRow
+	err := s.db.NewSelect().Model(&r).Where("token_hash = ? AND expires_at > ?", tokenHash, now()).Scan(ctx)
+	return r.domain(), mapErr(err)
+}
+
 func (s *Store) ConsumeReset(ctx context.Context, tokenHash string) (domain.PasswordReset, error) {
 	var r resetRow
 	res, err := s.db.NewDelete().Model(&r).Where("token_hash = ? AND expires_at > ?", tokenHash, now()).Returning("*").Exec(ctx)
