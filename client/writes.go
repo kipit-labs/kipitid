@@ -116,13 +116,6 @@ func (c *Client) RemoveFriend(ctx context.Context, from, to string) error {
 	return c.call(ctx, http.MethodDelete, "/friendships", FriendshipRequest{From: from, To: to}, nil)
 }
 
-// UpdateProfile changes subject's profile at kipitid, which every app then gets.
-func (c *Client) UpdateProfile(ctx context.Context, subject string, p ProfileRequest) (User, error) {
-	var u User
-	err := c.call(ctx, http.MethodPatch, "/users/"+url.PathEscape(subject), p, &u)
-	return u, err
-}
-
 // ImportFriendships pushes the app's friendships between linked users to kipitid, once on its first sync, and for
 // each person as they link: kipitid merges them (accepted wins over pending, pending both ways is accepted), skipping
 // pairs both of whose users the app imported already, and says how many it changed. req.Done and req.Linked say

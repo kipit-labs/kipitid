@@ -88,14 +88,6 @@ func (f *fakeRepos) GetPerson(ctx context.Context, id string) (social.Person, so
 	return f.Fake.GetPerson(ctx, id)
 }
 
-func (f *fakeRepos) UpdateProfile(_ context.Context, u domain.User) error {
-	if f.fail != nil {
-		return f.fail
-	}
-	f.users[u.ID] = u
-	return nil
-}
-
 func (f *fakeRepos) Changes(_ context.Context, after int64, _ int) (domain.Changes, error) {
 	err := f.changesErr
 	f.changesErr = nil

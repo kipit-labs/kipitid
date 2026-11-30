@@ -49,7 +49,8 @@
     "usernameSaved": "Nom d'utilisateur enregistré.",
     "usernameConfirmTitle": "Prendre le nom d'utilisateur {{username}} ?",
     "usernameConfirm": "Une appli qui reconnaît les gens à leur nom d'utilisateur vous verra comme quelqu'un de nouveau, avec un compte vide. L'ancien nom reste à vous.",
-    "usernameConfirmApps": "Une appli qui reconnaît les gens à leur nom d'utilisateur vous verra comme quelqu'un de nouveau, avec un compte vide. L'ancien nom reste à vous. Vos applis : {{apps}}."
+    "usernameConfirmApps": "Une appli qui reconnaît les gens à leur nom d'utilisateur vous verra comme quelqu'un de nouveau, avec un compte vide. L'ancien nom reste à vous. Vos applis : {{apps}}.",
+    "backTo": "Retour à {{app}}"
   },
   "mfa": {
     "title": "Connexion en deux étapes",

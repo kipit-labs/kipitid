@@ -149,28 +149,6 @@ func TestFriendsPullFails(t *testing.T) {
 	}
 }
 
-// A profile setting goes to kipitid as the user's subject, and the copy has it when it returns.
-func TestUpdateProfile(t *testing.T) {
-	e := newFriendsEnv(t, "ana")
-	ctx := context.Background()
-	if err := e.p.Sync(ctx); err != nil {
-		t.Fatal(err)
-	}
-	name, public := "Ana B", social.VisibilityPublic
-	u, err := e.p.UpdateProfile(ctx, "app-ana", client.ProfileRequest{Name: &name, Visibility: &public})
-	if err != nil || u.Name != name || e.app.users["ana"].Name != name || e.app.users["ana"].Visibility != public {
-		t.Errorf("profile = %+v, %v; the copy has %+v", u, err, e.app.users["ana"])
-	}
-	if _, err := e.p.UpdateProfile(ctx, "app-nobody", client.ProfileRequest{}); !errors.Is(err, social.ErrNotFound) {
-		t.Errorf("nobody: %v", err)
-	}
-	unit := "stone"
-	var apiErr *client.APIError
-	if _, err := e.p.UpdateProfile(ctx, "app-ana", client.ProfileRequest{Unit: &unit}); !errors.As(err, &apiErr) || apiErr.Code != "invalid_unit" {
-		t.Errorf("a bad unit: %v", err)
-	}
-}
-
 // linked makes the app's user of each subject before any sync, as its sign-in does for those who signed in with
 // kipitid, and a user of its own without one.
 func (e *friendsEnv) linked(subjects ...string) {

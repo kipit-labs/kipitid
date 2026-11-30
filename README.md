@@ -242,6 +242,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `DELETE /api/me/sessions` | signed in | 204: signs out every other session |
 | `GET /api/me/apps` | signed in | `[{id, name, scopes, grantedAt, skipsConsent}]`: the apps allowed, newest first |
 | `DELETE /api/me/apps/{id}` | signed in | 204: removes the grant, so the app's next sign-in asks again |
+| `GET /api/me/back/{id}` | signed in | `{name, url}`: the way back to app `id` from the account page, `url` the first of its `postLogoutRedirectURIs`; `404 not_found` for an app that isn't one, has none, or is `restricted` to groups the user isn't in |
 | `DELETE /api/me/sessions/{id}` | signed in | 204: signs out one, not the current |
 | `GET /api/me/mfa` | signed in | `{totp, recoveryCodes, passkeys: [{id, name, synced, createdAt, lastUsedAt?}]}` (`recoveryCodes`: how many are left) |
 | `POST /api/me/mfa` | signed in | `{code}` or `{ceremony, credential}` → 204: the step-up admin actions and factor changes need |
@@ -361,6 +362,11 @@ from the clients: with at least one `kipit` client, `/api/v1` is served and disc
   that is an ID token of a configured app (its `azp`) naming the signed-in user, nothing is signed out: a link, or an
   API holding an access token, can't sign people out. With an expired ID token, kipitid asks the user first
   (`/sign-out`).
+- **The account page:** the profile (name, language, unit, visibility) is edited there only, for every app. An app
+  links to it as `<issuer>/account?from=<client_id>` (any path ends on the account page, its query kept): past the
+  sign-in, the page shows "Back to <app>", a link to the first of the app's `postLogoutRedirectURIs`. The link never
+  goes where the URL says, only to a page the operator registered for that app, so `from` is no open redirect; an
+  app without one, or one the person may not sign in to (`restricted`), gets no link.
 - **Limits:** an address makes 60 sign-in requests per 10 minutes, and 30 token or revocation requests with a wrong
   client secret per 10 minutes (then `429`: a code refused to an app that gave its secret doesn't count, or anyone could
   block its sign-ins with bogus codes); past 10,000 sign-in requests waiting, apps hear `temporarily_unavailable`. `state` and `nonce` take up to
@@ -423,10 +429,9 @@ and out, `Cache-Control: no-store`; the types are the `client` module's (`client
 | `POST /api/v1/friendships` | `{from, to}` | `{relation}`: `from` asks `to`, or accepts `to`'s request |
 | `POST /api/v1/friendships/accept` | `{from, to}` | 204: `from` accepts `to`'s request; 404 without one |
 | `DELETE /api/v1/friendships` | `{from, to}` | 204: unfriends, cancels or declines; 404 without a friendship |
-| `PATCH /api/v1/users/{subject}` | `{name?, language?, unit?, visibility?}` | the user, under the account page's rules (`invalid_unit`…) |
 | `POST /api/v1/import/friendships` | `{friendships: [{requester, addressee, accepted}], done?: [subject], linked?: subject}`, 5000 friendships at most (`400 import_too_large`) | `{merged}`: how many changed, all in one transaction; pairs with an unknown or banned user are skipped, and so are pairs both of whose users this app named `done` before, unless one is `linked`; `done` is recorded with it |
 
-`from`, `to`, `subject`, `requester` and `addressee` are subjects (the `sub` of the ID token).
+`from`, `to`, `requester` and `addressee` are subjects (the `sub` of the ID token).
 
 **Imports happen once per user and app.** `done` names the users whose friendships the request completes: kipitid
 records them for that app (by its client id, `friendship_imports`) and holds their friendships from then on, so the
@@ -436,8 +441,8 @@ pairs merge though recorded, those friendships being new to kipitid. Another app
 pairs: a friendship removed in one app can come back from another app's copy, the merge as documented. Acting as an unknown
 user is `404 unknown_user`, as a banned one `403 user_banned`; befriending oneself `400 self_friend`.
 
-> **Trust:** an app asserts which user acts. A `kipit` app's secret can act as any user on friendships and the
-> profile, nothing else. Only the operator makes an app `kipit`; any other app (`oidc`) never reaches `/api/v1`.
+> **Trust:** an app asserts which user acts. A `kipit` app's secret can act as any user on friendships, nothing
+> else: the profile is edited on kipitid's [account page](#apps-openid-connect) only. Only the operator makes an app `kipit`; any other app (`oidc`) never reaches `/api/v1`.
 
 **What apps learn of people:** `{subject, name, username?, language, unit, visibility, banned, sessionsRevokedAt?}` of everyone in
 the world, never an email (the signed-in user's own comes in their ID token) nor a ban's reason. `sessionsRevokedAt` is
@@ -568,12 +573,12 @@ go puller.Run(ctx, func(err error) { log.Warn("kipitid sync", "err", err) })
   `kipitid_changes_endpoint` on the issuer's own scheme and host, reads 64 MiB of an answer at most, and stops with
   an error when a page says `more` without moving the cursor.
 - **The writes**, as the acting user's subject: `AddFriend(ctx, from, to)` (a `social.Relation`), `AcceptFriend`,
-  `RemoveFriend`, `UpdateProfile(ctx, subject, ProfileRequest)`, `ImportFriendships(ctx, ImportRequest)` (it
+  `RemoveFriend`, `ImportFriendships(ctx, ImportRequest)` (it
   returns how many kipitid merged). The app applies the result from the sync, like any change. kipitid's refusals come back
   as `social.ErrSelfFriend`, wrapped `social.ErrNotFound` / `social.ErrConflict`, or an `*APIError` with its `Status`
-  and `Code` (`user_banned`, `invalid_unit`…). An app calls them through the helpers below, by its own user ids.
+  and `Code` (`user_banned`…). An app calls them through the helpers below, by its own user ids.
 
-#### Friends, profile and import
+#### Friends and import
 
 The app's handlers take a `socialhttp.Service` (`social` v0.2.0); `main` picks it from the config:
 
@@ -592,9 +597,8 @@ socialhttp.Mount(mux, friends, opts)
   arrives, and finds the change in the copy; the sync stays its only writer, so nothing is applied twice or out of
   order. A pull that fails after kipitid took the write doesn't fail the write: it goes to `Puller.Log`, and the next
   poke or tick brings it.
-- **`Puller.UpdateProfile(ctx, userID, ProfileRequest)`** is the profile settings' write: whichever of `name`,
-  `language`, `unit`, `visibility` the app has (nil fields stay), sent as the user's subject, then pulled, so the
-  settings page reads the new values back from the copy. It returns kipitid's user, or its refusal (`invalid_unit`…).
+- **The profile** (name, language, unit, visibility) is edited on kipitid's account page only: the app links its
+  users there (`<issuer>/account?from=<client_id>`, which links back to the app) and gets the change from the sync.
 - **Import.** The very first sync (no cursor saved yet) pushes the friendships between the app's linked users
   (`Subjects`) to kipitid before its snapshot, which would otherwise drop them; kipitid merges (accepted wins over
   pending, pending both ways is accepted). Friends with someone not linked stay in the app. When the app links an

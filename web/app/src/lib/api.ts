@@ -183,6 +183,9 @@ export type AuditKind = (typeof auditCategories)[AuditCategory][number];
  * sign-in, so revoking it lasts until the next. */
 export type GrantedApp = { id: string; name: string; scopes: string[]; grantedAt: string; skipsConsent: boolean };
 
+/** The way back to the app that opened the account page: its name and the page registered for it. */
+export type Back = { name: string; url: string };
+
 export type AuditEvent = {
   id: string;
   at: string;
@@ -225,6 +228,7 @@ export const api = {
   revokeOtherSessions: () => send<void>("DELETE", "/me/sessions"),
   apps: () => request<GrantedApp[]>("/me/apps"),
   revokeApp: (id: string) => send<void>("DELETE", `/me/apps/${encodeURIComponent(id)}`),
+  back: (id: string) => request<Back>(`/me/back/${encodeURIComponent(id)}`),
   mfa: () => request<MFAState>("/me/mfa"),
   stepUp: (p: Proof) => send<void>("POST", "/me/mfa", p),
   stepUpOptions: () => send<Ceremony<RequestOptions>>("POST", "/me/mfa/options", {}),

@@ -193,7 +193,7 @@ func (k *fakeKipitid) api(w http.ResponseWriter, r *http.Request) {
 		var body json.RawMessage
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		k.writes = append(k.writes, r.Method+" "+r.URL.Path+" "+string(body))
-		k.answer(w, r)
+		k.answer(w, r, body)
 	}
 }
 
@@ -207,27 +207,26 @@ func (k *fakeKipitid) withRow(e *client.Event) {
 	}
 }
 
-// answer is what kipitid answers the writes of the tests.
-func (k *fakeKipitid) answer(w http.ResponseWriter, r *http.Request) {
-	switch r.URL.Path {
-	case "/api/v1/friendships":
-		if r.Method == http.MethodPost {
-			_ = json.NewEncoder(w).Encode(social.RelationReply{Relation: social.RelationOutgoing})
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	case "/api/v1/friendships/accept":
-		writeErr(w, http.StatusNotFound, "not_found")
-	case "/api/v1/users/self":
+// answer is what kipitid answers the writes of the tests: a friend request from self, banned or taken is refused
+// as kipitid refuses one.
+func (k *fakeKipitid) answer(w http.ResponseWriter, r *http.Request, body []byte) {
+	var req client.FriendshipRequest
+	_ = json.Unmarshal(body, &req)
+	switch {
+	case r.URL.Path == "/api/v1/friendships" && req.From == "self":
 		writeErr(w, http.StatusBadRequest, social.CodeSelfFriend)
-	case "/api/v1/users/banned":
+	case r.URL.Path == "/api/v1/friendships" && req.From == "banned":
 		writeErr(w, http.StatusForbidden, "user_banned")
-	case "/api/v1/users/taken":
+	case r.URL.Path == "/api/v1/friendships" && req.From == "taken":
 		writeErr(w, http.StatusConflict, "conflict")
-	case "/api/v1/import/friendships":
+	case r.URL.Path == "/api/v1/friendships" && r.Method == http.MethodPost:
+		_ = json.NewEncoder(w).Encode(social.RelationReply{Relation: social.RelationOutgoing})
+	case r.URL.Path == "/api/v1/friendships":
+		w.WriteHeader(http.StatusNoContent)
+	case r.URL.Path == "/api/v1/import/friendships":
 		_ = json.NewEncoder(w).Encode(client.ImportReply{Merged: 2})
 	default:
-		_ = json.NewEncoder(w).Encode(client.User{Subject: strings.TrimPrefix(r.URL.Path, "/api/v1/users/"), Name: "Ana B"})
+		writeErr(w, http.StatusNotFound, "not_found")
 	}
 }
 

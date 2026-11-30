@@ -55,7 +55,7 @@ func code(err error) string {
 	return ""
 }
 
-// The fake's writes run social's rules and kipitid's: who may act, the profile's fields, the import's merge.
+// The fake's writes run social's rules and kipitid's: who may act, the import's merge.
 func TestKipitidWrites(t *testing.T) {
 	k, c := newKipitid(t)
 	ctx := context.Background()
@@ -97,32 +97,6 @@ func TestKipitidWrites(t *testing.T) {
 	}
 	if err := c.RemoveFriend(ctx, "ana", "cy"); err != nil {
 		t.Errorf("decline: %v", err)
-	}
-
-	name, lb := "  Ana B ", "lb"
-	if u, err := c.UpdateProfile(ctx, "ana", client.ProfileRequest{Name: &name, Unit: &lb}); err != nil || u.Name != "Ana B" || u.Unit != "lb" {
-		t.Errorf("profile = %+v, %v", u, err)
-	}
-	if u, _ := k.User("ana"); u.Name != "Ana B" {
-		t.Errorf("kipitid holds %+v", u)
-	}
-	long, de, everyone, empty := strings.Repeat("é", 81), "de", social.Visibility("everyone"), ""
-	for want, p := range map[string]client.ProfileRequest{
-		// The first bad field is the one refused, in auth.Profile.Apply's order.
-		"name_too_long":      {Name: &long, Language: &de, Unit: &de, Visibility: &everyone},
-		"invalid_language":   {Language: &de, Unit: &de, Visibility: &everyone},
-		"invalid_unit":       {Unit: &de, Visibility: &everyone},
-		"invalid_visibility": {Visibility: &everyone},
-	} {
-		if _, err := c.UpdateProfile(ctx, "ana", p); code(err) != want {
-			t.Errorf("%s: %v", want, err)
-		}
-	}
-	if u, err := c.UpdateProfile(ctx, "ana", client.ProfileRequest{Language: &empty}); err != nil || u.Name != "Ana B" {
-		t.Errorf("no language = %+v, %v", u, err)
-	}
-	if _, err := c.UpdateProfile(ctx, "nobody", client.ProfileRequest{}); code(err) != "unknown_user" {
-		t.Errorf("nobody's profile: %v", err)
 	}
 
 	cy := person("cy", "Cy")

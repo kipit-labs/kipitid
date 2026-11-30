@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
-	"github.com/kipit-labs/kipitid/internal/usecase/auth"
 	"github.com/kipit-labs/kipitid/social"
 )
 
@@ -16,8 +15,6 @@ func newTestService(repos *fakeRepos, clients ...domain.OIDCClient) (*Service, *
 	return NewService(repos, Options{Clients: clients, Poker: p, Now: func() time.Time { return t0 }, Log: discard,
 		PokeTimeout: 10 * time.Millisecond}), p
 }
-
-func ptr[T any](v T) *T { return &v }
 
 // An app acts as one of its users: friend requests follow social's rules, and nobody acts as an unknown or banned user.
 func TestFriendships(t *testing.T) {
@@ -69,29 +66,6 @@ func TestFriendships(t *testing.T) {
 	repos.fail = errStorage
 	if _, err := s.AddFriend(ctx, ana.ID, bo.ID); !errors.Is(err, errStorage) {
 		t.Errorf("storage failing = %v", err)
-	}
-}
-
-// The profile follows the account page's rules.
-func TestUpdateProfile(t *testing.T) {
-	ctx := context.Background()
-	repos := newFakeRepos()
-	repos.addUser("ana", "Ana")
-	s, _ := newTestService(repos)
-	u, err := s.UpdateProfile(ctx, "ana", auth.Profile{Name: ptr(" Ana B "), Language: ptr("fr"), Unit: ptr(domain.UnitLb),
-		Visibility: ptr(social.VisibilityPublic)})
-	if err != nil || u.Name != "Ana B" || repos.users["ana"].Language != "fr" || repos.users["ana"].Unit != domain.UnitLb {
-		t.Fatalf("profile = %+v, %v", u, err)
-	}
-	if _, err := s.UpdateProfile(ctx, "ana", auth.Profile{Visibility: ptr(social.Visibility("everyone"))}); !errors.Is(err, auth.ErrInvalidVisibility) {
-		t.Errorf("bad visibility = %v", err)
-	}
-	if _, err := s.UpdateProfile(ctx, "nobody", auth.Profile{}); !errors.Is(err, ErrUnknownUser) {
-		t.Errorf("unknown = %v", err)
-	}
-	repos.ban("ana")
-	if _, err := s.UpdateProfile(ctx, "ana", auth.Profile{Name: ptr("Spam")}); !errors.Is(err, ErrUserBanned) || repos.users["ana"].Name != "Ana B" {
-		t.Errorf("banned = %v, name %q", err, repos.users["ana"].Name)
 	}
 }
 

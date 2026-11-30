@@ -10,11 +10,9 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/kipit-labs/kipitid/client"
 	"github.com/kipit-labs/kipitid/social"
@@ -23,9 +21,8 @@ import (
 
 // kipitid's limits, as its README gives them.
 const (
-	pageSize      = 500
-	maxImport     = 5000
-	maxNameLength = 80
+	pageSize  = 500
+	maxImport = 5000
 )
 
 var (
@@ -40,8 +37,8 @@ func invalid(code, msg string) *client.APIError {
 // Kipitid is a fake kipitid for an app's connected journeys: the Provider, whose discovery names the apps' API
 // (kipitid_changes_endpoint, so client.IsKipitid is true), and that API, /api/v1, on a world the test sets up. Every
 // change is an event of its log, as kipitid's; the writes run social's rules (social.Service) and kipitid's (who may
-// act, the profile's fields, the import's merge). It pokes the app only when the test calls Poke, so what the app
-// has pulled is the test's to say. People of the world sign in as any Provider user: SignIn(&User{Subject: ...}).
+// act, the import's merge). It pokes the app only when the test calls Poke, so what the app has pulled is the test's
+// to say. People of the world sign in as any Provider user: SignIn(&User{Subject: ...}).
 type Kipitid struct {
 	*Provider
 	// PokeURL is the app's poke URL (AppURL + client.PokePath), where Poke posts.
@@ -77,7 +74,6 @@ func NewKipitid(t testing.TB, clientID, clientSecret string) *Kipitid {
 		"POST /api/v1/friendships":        k.addFriend,
 		"POST /api/v1/friendships/accept": k.acceptFriend,
 		"DELETE /api/v1/friendships":      k.removeFriend,
-		"PATCH /api/v1/users/{subject}":   k.updateUser,
 		"POST /api/v1/import/friendships": k.importFriendships,
 		"/api/v1/":                        func(w http.ResponseWriter, _ *http.Request) { k.fail(w, social.ErrNotFound) },
 	} {
@@ -324,47 +320,6 @@ func (k *Kipitid) removeFriend(w http.ResponseWriter, r *http.Request) {
 	if k.decode(w, r, &b, func() string { return b.From }) {
 		k.reply(w, nil, k.svc.RemoveFriend(r.Context(), b.From, b.To))
 	}
-}
-
-// updateUser applies kipitid's account page rules.
-func (k *Kipitid) updateUser(w http.ResponseWriter, r *http.Request) {
-	subject := r.PathValue("subject")
-	var p client.ProfileRequest
-	if !k.decode(w, r, &p, func() string { return subject }) {
-		return
-	}
-	u, err := applyProfile(k.users[subject], p)
-	if err == nil {
-		k.users[subject] = u
-		k.repo.AddPersonWithID(subject, u.Name, u.Visibility)
-		k.event(client.EventUserUpserted, subject, "")
-	}
-	k.reply(w, u, err)
-}
-
-// applyProfile is auth.Profile.Apply: the fields in its order, the first bad one refused.
-func applyProfile(u client.User, p client.ProfileRequest) (client.User, error) {
-	if p.Name != nil {
-		if u.Name = strings.TrimSpace(*p.Name); utf8.RuneCountInString(u.Name) > maxNameLength {
-			return u, invalid("name_too_long", "name must be at most 80 characters")
-		}
-	}
-	if p.Language != nil {
-		if u.Language = *p.Language; u.Language != "" && u.Language != "en" && u.Language != "fr" {
-			return u, invalid("invalid_language", "language must be en or fr")
-		}
-	}
-	if p.Unit != nil {
-		if u.Unit = *p.Unit; u.Unit != "kg" && u.Unit != "lb" {
-			return u, invalid("invalid_unit", "unit must be kg or lb")
-		}
-	}
-	if p.Visibility != nil {
-		if u.Visibility = *p.Visibility; !u.Visibility.Valid() {
-			return u, invalid("invalid_visibility", "visibility must be private, friends or public")
-		}
-	}
-	return u, nil
 }
 
 // importFriendships merges as kipitid does: accepted wins over pending, a pair pending both ways is accepted, pairs
