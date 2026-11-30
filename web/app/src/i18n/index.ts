@@ -2,8 +2,8 @@ import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import { socialNamespace, socialResources } from "@kipit-labs/social";
 
-import en from "@/locales/en.json";
-import fr from "@/locales/fr.json";
+import en from "@/locales/en";
+import fr from "@/locales/fr";
 
 export const languages = ["en", "fr"] as const;
 export type Language = (typeof languages)[number];

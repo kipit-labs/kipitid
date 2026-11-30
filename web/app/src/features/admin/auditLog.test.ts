@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import i18n from "@/i18n";
 import { auditCategories, type AuditEvent } from "@/lib/api";
-import en from "@/locales/en.json";
+import en from "@/locales/en";
 
 import { activeFilters, alarming, apiQuery, byDay, describeDetail, noFilters, readFilters, writeFilters } from "./auditLog";
 

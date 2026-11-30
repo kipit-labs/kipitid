@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import en from '@/locales/en.json'
-import fr from '@/locales/fr.json'
+import en from '@/locales/en'
+import fr from '@/locales/fr'
 
 type Catalog = { [key: string]: string | Catalog }
 
