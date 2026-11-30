@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ApiError, api, type AuthState, type SignedIn, type User } from "./api";
 
@@ -10,7 +10,11 @@ export const authQuery = { queryKey: ["auth"], queryFn: api.authState, staleTime
 
 /** The signed-in user; only called under the signed-in layout. */
 export function useMe(): User {
-  return useQuery(authQuery).data!.user!;
+  const user = useQuery(authQuery).data?.user;
+  // Signing out resets the auth query: a page can render once more before App takes it down, with the last user.
+  const last = useRef(user);
+  if (user) last.current = user;
+  return last.current!;
 }
 
 /** Puts a user just signed in, or changed, into the auth state. */
