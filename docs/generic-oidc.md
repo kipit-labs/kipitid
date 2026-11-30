@@ -401,8 +401,9 @@ updated with it.
     the account page; `preferred_username`; `username_changed`; taken from a provider when valid and free. Done
     (10a): migration 00016 (`users.username`, `usernames`, and a `user.upserted` on a rename), the rules in
     `auth.Username`, the claim in the store's write itself (`sqlite/users.go` `claimUsername`), `PUT /api/me/username`
-    and the account page's card, `preferred_username`, a provider's `create` taking its own. Left (10b): asking for it
-    at setup, sign-up and invite acceptance.
+    and the account page's card, `preferred_username`, a provider's `create` taking its own. Then (10b): required at
+    setup, sign-up (kept with the emailed sign-up, `signups.username`, migration 00017; taken since, the account
+    comes without one) and invite acceptance, with a password or a provider.
 11. **Passkey-only: recovery codes and recovery links.** Recovery codes with the first passkey; *Lost your passkey?*;
     the admin's recovery link and `kipitid recovery-link`. Useful with passwords on too.
 12. **Passkey-only: passwords off.** `KIPITID_PASSWORDS=false`; setup, invites and sign-up with a passkey;

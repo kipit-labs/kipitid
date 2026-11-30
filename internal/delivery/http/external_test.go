@@ -156,7 +156,7 @@ func TestLinkRoutes(t *testing.T) {
 func TestExternalInviteRoutes(t *testing.T) {
 	a, admin, idp, p := withProvider(t, config.Config{})
 	idp.SignIn(&clienttest.User{Subject: "s"})
-	flow, back := start(t, a, "/api/auth/external/"+p.ID+"/invite", `{"token":"bogus","name":"Zoé"}`, "")
+	flow, back := start(t, a, "/api/auth/external/"+p.ID+"/invite", `{"token":"bogus","name":"Zoé","username":"zoe"}`, "")
 	w := callback(a, back, flow, "")
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/invite?external_error=invalid_invite#token=bogus" {
 		t.Fatalf("bad invite: %d %v", w.Code, w.Header())
@@ -164,7 +164,7 @@ func TestExternalInviteRoutes(t *testing.T) {
 	var inv struct{ Link string }
 	_ = json.Unmarshal(do(a, req{method: "POST", path: "/api/admin/invites", body: `{"email":"zoe@b.c"}`, cookie: admin}).Body.Bytes(), &inv)
 	token, _ := url.ParseQuery(strings.SplitN(inv.Link, "#", 2)[1])
-	flow, back = start(t, a, "/api/auth/external/"+p.ID+"/invite", `{"token":"`+token.Get("token")+`","name":"Zoé"}`, "")
+	flow, back = start(t, a, "/api/auth/external/"+p.ID+"/invite", `{"token":"`+token.Get("token")+`","name":"Zoé","username":"zoe"}`, "")
 	w = callback(a, back, flow, "")
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/" || cookieOf(w, sessionCookie) == nil {
 		t.Fatalf("accepted: %d %v", w.Code, w.Header())

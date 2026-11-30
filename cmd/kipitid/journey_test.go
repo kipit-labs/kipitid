@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -17,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -211,6 +213,11 @@ func (c *client) do(method, path string, body, out any) response {
 	return r
 }
 
+var usernames atomic.Int64
+
+// fresh is a username no other test account has.
+func fresh() string { return fmt.Sprintf("user%d", usernames.Add(1)) }
+
 // want fails the test unless r has status (and, for an error, code).
 func want(t *testing.T, what string, r response, status int, code ...string) {
 	t.Helper()
@@ -224,7 +231,7 @@ func (a *testApp) setUp(t *testing.T) *client {
 	t.Helper()
 	admin := a.client(t)
 	want(t, "setup", admin.do("POST", "/api/auth/setup",
-		map[string]string{"setupToken": setupToken, "email": "admin@kipitid.test", "name": "Admin", "password": password}, nil), http.StatusCreated)
+		map[string]string{"setupToken": setupToken, "email": "admin@kipitid.test", "name": "Admin", "username": "admin.k", "password": password}, nil), http.StatusCreated)
 	a.enroll(t, admin)
 	return admin
 }
@@ -273,7 +280,7 @@ func (a *testApp) join(t *testing.T, admin *client, email, name string) *client 
 	t.Helper()
 	_, token := invite(t, admin, email)
 	c := a.client(t)
-	want(t, "accept invite", c.do("POST", "/api/invites/accept", map[string]string{"token": token, "name": name, "password": password}, nil), http.StatusCreated)
+	want(t, "accept invite", c.do("POST", "/api/invites/accept", map[string]string{"token": token, "name": name, "username": fresh(), "password": password}, nil), http.StatusCreated)
 	return c
 }
 
@@ -348,15 +355,17 @@ func TestJourneyAccounts(t *testing.T) {
 	if opened != 1 {
 		t.Errorf("invite_opened logged %d times, want 1", opened)
 	}
-	want(t, "short password", ana.do("POST", "/api/invites/accept", map[string]string{"token": token, "name": "Ana", "password": "short"}, nil),
+	want(t, "short password", ana.do("POST", "/api/invites/accept", map[string]string{"token": token, "name": "Ana", "username": fresh(), "password": "short"}, nil),
 		http.StatusBadRequest, "password_too_short")
-	want(t, "accept", ana.do("POST", "/api/invites/accept", map[string]string{"token": token, "name": "Ana", "password": password}, nil), http.StatusCreated)
-	want(t, "accept twice", app.client(t).do("POST", "/api/invites/accept", map[string]string{"token": token, "name": "Eve", "password": password}, nil),
+	want(t, "the admin's username", ana.do("POST", "/api/invites/accept", map[string]string{"token": token, "name": "Ana", "username": "admin.k",
+		"password": password}, nil), http.StatusConflict, "username_taken")
+	want(t, "accept", ana.do("POST", "/api/invites/accept", map[string]string{"token": token, "name": "Ana", "username": "Ana.K", "password": password}, nil), http.StatusCreated)
+	want(t, "accept twice", app.client(t).do("POST", "/api/invites/accept", map[string]string{"token": token, "name": "Eve", "username": fresh(), "password": password}, nil),
 		http.StatusBadRequest, "invalid_invite")
 	want(t, "preview used", app.client(t).do("POST", "/api/invites/preview", map[string]string{"token": token}, nil), http.StatusBadRequest, "invalid_invite")
 
 	me := ana.me()
-	if me.Email != "ana@kipitid.test" || me.Name != "Ana" || len(me.Groups) != 0 || me.Unit != "kg" || me.Visibility != "friends" {
+	if me.Email != "ana@kipitid.test" || me.Name != "Ana" || me.Username != "ana.k" || len(me.Groups) != 0 || me.Unit != "kg" || me.Visibility != "friends" {
 		t.Fatalf("me = %+v", me)
 	}
 	want(t, "profile", ana.do("PATCH", "/api/me", map[string]string{"unit": "lb", "language": "fr", "visibility": "public", "name": "Ana B"}, &me), http.StatusOK)
@@ -373,7 +382,7 @@ func TestJourneyAccounts(t *testing.T) {
 		t.Fatalf("pending invites = %+v", pending)
 	}
 	want(t, "revoke", admin.do("DELETE", "/api/admin/invites/"+id, nil, nil), http.StatusNoContent)
-	want(t, "accept revoked", app.client(t).do("POST", "/api/invites/accept", map[string]string{"token": token, "name": "Bo", "password": password}, nil),
+	want(t, "accept revoked", app.client(t).do("POST", "/api/invites/accept", map[string]string{"token": token, "name": "Bo", "username": fresh(), "password": password}, nil),
 		http.StatusBadRequest, "invalid_invite")
 	want(t, "preview revoked", app.client(t).do("POST", "/api/invites/preview", map[string]string{"token": token}, nil), http.StatusBadRequest, "invalid_invite")
 
@@ -389,7 +398,7 @@ func TestJourneyAccounts(t *testing.T) {
 
 // Sign-up is by invite only unless the hoster turns registration on; then anyone signs up once the admin exists.
 func TestJourneyRegistration(t *testing.T) {
-	body := map[string]string{"email": "zoe@kipitid.test", "name": "Zoé", "password": password}
+	body := map[string]string{"email": "zoe@kipitid.test", "name": "Zoé", "username": "zoe", "password": password}
 	var state struct{ RegistrationOpen bool }
 
 	closed := newTestApp(t, nil)

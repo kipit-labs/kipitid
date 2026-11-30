@@ -17,7 +17,8 @@ test("signs up when registration is open", async ({ guest }) => {
   await guest.goto("/");
   await guest.getByRole("link", { name: "Create one" }).click();
   await expect(heading(guest, "Create your account")).toBeVisible();
-  await guest.getByLabel("Name").fill("Cy");
+  await guest.getByLabel("Name", { exact: true }).fill("Cy");
+  await guest.getByLabel("Username").fill(`cy${email.slice(4, 12)}`);
   await guest.getByLabel("Email").fill(email);
   await guest.getByLabel("Password").fill("short");
   await guest.getByRole("button", { name: "Create account" }).click();

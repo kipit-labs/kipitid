@@ -30,7 +30,7 @@ func (s *Service) registrationOpen(ctx context.Context) error {
 // SignUp starts a sign-up on a server sending email: the account is made when the link mailed to the address is
 // opened (VerifySignUp), so its email is verified. It answers at once and does the rest in the background, the same
 // whatever the address: one with an account gets an email saying so instead of a link.
-func (s *Service) SignUp(ctx context.Context, email, name, password string) error {
+func (s *Service) SignUp(ctx context.Context, email, name, username, password string) error {
 	if s.mailer == nil {
 		return ErrEmailDisabled
 	}
@@ -41,7 +41,7 @@ func (s *Service) SignUp(ctx context.Context, email, name, password string) erro
 	if err != nil {
 		return err
 	}
-	u, err := s.newUser(email, name, password)
+	u, err := s.newUser(email, name, username, password)
 	if err != nil {
 		return err
 	}
@@ -67,7 +67,7 @@ func (s *Service) sendSignUp(ctx context.Context, u domain.User) error {
 	}
 	token, now := randomToken(32), s.now()
 	if err := s.repos.ReplaceSignUp(ctx, domain.SignUp{TokenHash: hashToken(token), Email: u.Email, Name: u.Name,
-		PasswordHash: u.PasswordHash, CreatedAt: now, ExpiresAt: now.Add(SignUpTTL)}); err != nil {
+		Username: u.Username, PasswordHash: u.PasswordHash, CreatedAt: now, ExpiresAt: now.Add(SignUpTTL)}); err != nil {
 		return err
 	}
 	subject, body := emailsIn("").signUp.render(s.opts.AppURL + "/verify-email#token=" + url.QueryEscape(token))
@@ -88,7 +88,13 @@ func (s *Service) VerifySignUp(ctx context.Context, token string) (domain.User, 
 		return domain.User{}, "", err
 	}
 	verified := s.now()
-	u, err := s.repos.CreateUser(ctx, domain.User{Email: su.Email, Name: su.Name, PasswordHash: su.PasswordHash, EmailVerifiedAt: &verified})
+	u := domain.User{Email: su.Email, Name: su.Name, Username: su.Username, PasswordHash: su.PasswordHash, EmailVerifiedAt: &verified}
+	created, err := s.repos.CreateUser(ctx, u)
+	if errors.Is(err, domain.ErrUsernameTaken) { // taken since the sign-up: the link worked once, so the account page asks
+		u.Username = ""
+		created, err = s.repos.CreateUser(ctx, u)
+	}
+	u = created
 	if errors.Is(err, domain.ErrConflict) { // an invite or a provider made the account since
 		return domain.User{}, "", ErrEmailTaken
 	}

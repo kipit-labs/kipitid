@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
@@ -35,6 +36,11 @@ type fakeRepos struct {
 }
 
 var errStorage = errors.New("storage down")
+
+var usernames atomic.Int64
+
+// fresh is a username no other test account has.
+func fresh() string { return fmt.Sprintf("user%d", usernames.Add(1)) }
 
 func newFakeRepos(now func() time.Time) *fakeRepos {
 	return &fakeRepos{now: now, users: map[string]domain.User{}, sessions: map[string]domain.Session{},

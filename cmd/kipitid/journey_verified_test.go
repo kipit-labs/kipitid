@@ -20,7 +20,7 @@ func TestJourneyVerifiedEmails(t *testing.T) {
 	}
 	ana := app.client(t)
 	want(t, "accept the emailed invite", ana.do("POST", "/api/invites/accept",
-		map[string]string{"token": tokenIn(t, app.lastLink(t, "ana@kipitid.test")), "name": "Ana", "password": password}, nil), http.StatusCreated)
+		map[string]string{"token": tokenIn(t, app.lastLink(t, "ana@kipitid.test")), "name": "Ana", "username": fresh(), "password": password}, nil), http.StatusCreated)
 	app.join(t, admin, "bo@kipitid.test", "Bo") // the link, copied
 
 	party := app.app(t, appSecret)

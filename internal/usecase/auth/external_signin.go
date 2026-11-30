@@ -58,8 +58,8 @@ type externalFlow struct {
 	started time.Time
 	// Link: the account and its session's token hash, still signed in at the end.
 	userID, sessionHash string
-	// Invite: its token and the name given.
-	invite, name string
+	// Invite: its token, and the name and username given.
+	invite, name, username string
 }
 
 // ExternalStart is where to send the browser; State goes in its cookie.
@@ -114,12 +114,16 @@ func (s *Service) needsFresh(ctx context.Context, page, sessionToken string) (bo
 }
 
 // StartExternalInvite starts accepting an invite with a provider instead of a password.
-func (s *Service) StartExternalInvite(ctx context.Context, providerID, token, name string) (ExternalStart, error) {
+func (s *Service) StartExternalInvite(ctx context.Context, providerID, token, name, username string) (ExternalStart, error) {
 	name = strings.TrimSpace(name)
 	if len([]rune(name)) > maxNameLength {
 		return ExternalStart{}, ErrNameTooLong
 	}
-	return s.startExternal(ctx, externalFlow{purpose: extInvite, providerID: providerID, invite: token, name: name,
+	username, err := Username(username)
+	if err != nil {
+		return ExternalStart{}, err
+	}
+	return s.startExternal(ctx, externalFlow{purpose: extInvite, providerID: providerID, invite: token, name: name, username: username,
 		page: "/invite#token=" + url.QueryEscape(token)})
 }
 
@@ -374,11 +378,13 @@ func (s *Service) acceptExternalInvite(ctx context.Context, p domain.ExternalPro
 	} else if !errors.Is(err, domain.ErrNotFound) {
 		return domain.User{}, "", err
 	}
-	u, err := s.repos.AcceptInvite(ctx, hashToken(f.invite), domain.User{Name: f.name},
+	u, err := s.repos.AcceptInvite(ctx, hashToken(f.invite), domain.User{Name: f.name, Username: f.username},
 		&domain.ExternalIdentity{Issuer: p.Issuer, Subject: c.Subject, Email: c.Email})
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
 		return domain.User{}, "", ErrInvalidInvite
+	case errors.Is(err, domain.ErrUsernameTaken):
+		return domain.User{}, "", err
 	case errors.Is(err, domain.ErrConflict):
 		return domain.User{}, "", ErrEmailTaken
 	case err != nil:

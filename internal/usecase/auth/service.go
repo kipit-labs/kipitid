@@ -203,7 +203,7 @@ func (s *Service) AuthState(ctx context.Context, sessionToken string) (AuthState
 }
 
 // Setup creates the first admin account and returns it with a session token.
-func (s *Service) Setup(ctx context.Context, setupToken, email, name, password string) (domain.User, string, error) {
+func (s *Service) Setup(ctx context.Context, setupToken, email, name, username, password string) (domain.User, string, error) {
 	s.setupMu.Lock()
 	defer s.setupMu.Unlock()
 
@@ -219,7 +219,7 @@ func (s *Service) Setup(ctx context.Context, setupToken, email, name, password s
 	if err != nil {
 		return domain.User{}, "", err
 	}
-	u, err := s.newUser(email, name, password)
+	u, err := s.newUser(email, name, username, password)
 	if err != nil {
 		return domain.User{}, "", err
 	}
@@ -235,7 +235,7 @@ func (s *Service) Setup(ctx context.Context, setupToken, email, name, password s
 
 // Register creates an account for anyone when registration is on, once the admin exists, and returns it with a
 // session token; its email is unverified. A server sending email verifies it first: SignUp.
-func (s *Service) Register(ctx context.Context, email, name, password string) (domain.User, string, error) {
+func (s *Service) Register(ctx context.Context, email, name, username, password string) (domain.User, string, error) {
 	if s.mailer != nil {
 		return domain.User{}, "", errVerifyFirst
 	}
@@ -251,12 +251,12 @@ func (s *Service) Register(ctx context.Context, email, name, password string) (d
 	} else if !errors.Is(err, domain.ErrNotFound) {
 		return domain.User{}, "", err
 	}
-	u, err := s.newUser(email, name, password)
+	u, err := s.newUser(email, name, username, password)
 	if err != nil {
 		return domain.User{}, "", err
 	}
 	u, err = s.repos.CreateUser(ctx, u)
-	if errors.Is(err, domain.ErrConflict) { // signed up twice at once
+	if errors.Is(err, domain.ErrConflict) && !errors.Is(err, domain.ErrUsernameTaken) { // signed up twice at once
 		return domain.User{}, "", ErrEmailTaken
 	}
 	if err != nil {
@@ -268,16 +268,20 @@ func (s *Service) Register(ctx context.Context, email, name, password string) (d
 }
 
 // newUser checks name and password and hashes the password.
-func (s *Service) newUser(email, name, password string) (domain.User, error) {
+func (s *Service) newUser(email, name, username, password string) (domain.User, error) {
 	name = strings.TrimSpace(name)
 	if utf8.RuneCountInString(name) > maxNameLength {
 		return domain.User{}, ErrNameTooLong
+	}
+	username, err := Username(username)
+	if err != nil {
+		return domain.User{}, err
 	}
 	hash, err := s.hash(password)
 	if err != nil {
 		return domain.User{}, err
 	}
-	return domain.User{Email: email, Name: name, PasswordHash: hash}, nil
+	return domain.User{Email: email, Name: name, Username: username, PasswordHash: hash}, nil
 }
 
 // hash checks a new password and hashes it.

@@ -21,7 +21,7 @@ export default async function globalSetup(config: FullConfig) {
     if (!r.ok()) throw new Error(`${what}: ${r.status()} ${await r.text()}`);
     return r;
   };
-  await ok("setup", api.post("/api/auth/setup", { data: { setupToken: SETUP_TOKEN, email: ADMIN, name: "Admin", password: PASSWORD } }));
+  await ok("setup", api.post("/api/auth/setup", { data: { setupToken: SETUP_TOKEN, email: ADMIN, name: "Admin", username: "admin.e2e", password: PASSWORD } }));
   const { secret } = await (await ok("totp", api.post("/api/me/totp", { data: { password: PASSWORD } }))).json();
   await ok("enable totp", api.put("/api/me/totp", { data: { code: totp(secret) } }));
   await ok("logout", api.post("/api/auth/logout"));
@@ -32,7 +32,7 @@ export default async function globalSetup(config: FullConfig) {
   await api.dispose();
   // Registration opens once an admin exists.
   const mailing = await request.newContext({ baseURL: MAIL_APP });
-  await ok("setup, sending email", mailing.post("/api/auth/setup", { data: { setupToken: SETUP_TOKEN, email: ADMIN, name: "Admin", password: PASSWORD } }));
+  await ok("setup, sending email", mailing.post("/api/auth/setup", { data: { setupToken: SETUP_TOKEN, email: ADMIN, name: "Admin", username: "admin.e2e", password: PASSWORD } }));
   await mailing.dispose();
   const servers = [await startRP(baseURL), await startIdP(), await startMail()];
   return () => Promise.all(servers.map((s) => new Promise<void>((resolve) => s.close(() => resolve()))));

@@ -108,3 +108,21 @@ export function PasswordInput({ value, onChange, isNew, label }: { value: string
     />
   );
 }
+
+/** The username an account is made with: apps show it, and it stays the account's. */
+export function UsernameInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { t } = useTranslation();
+  return (
+    <FloatingInput
+      label={t("account.username")}
+      required
+      autoCapitalize="none"
+      autoCorrect="off"
+      spellCheck={false}
+      autoComplete="off"
+      description={t("auth.usernameHint")}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  );
+}

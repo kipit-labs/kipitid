@@ -215,26 +215,26 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 |---|---|---|
 | `GET /api/health` | anyone | 204 |
 | `GET /api/auth/state` | anyone | `{setupRequired, registrationOpen, emailEnabled, passkeys, world, mfa?, providers?, user?}`: `passkeys` when they work here; `world` when a `kipit` client is configured (the account page shows unit and visibility only then); `mfa`, the methods a sign-in from this browser waits for; `providers`, `[{id, name}]` to sign in with |
-| `POST /api/auth/setup` | anyone, once | `{setupToken, email, name, password}` → the admin, signed in |
+| `POST /api/auth/setup` | anyone, once | `{setupToken, email, name, username, password}` → the admin, signed in |
 | `POST /api/auth/login` | anyone | `{email, password}` → the user, signed in, or `202 {mfa}`: the [second step](#second-factors); locks under [sign-in protection](#sign-in-protection) |
 | `POST /api/auth/mfa` | the browser on its second step | `{code}` or `{ceremony, credential}` → the user, signed in |
 | `POST /api/auth/mfa/options` | the browser on its second step | `{}` → `{ceremony, options}`: a passkey ceremony for the account's passkeys |
 | `POST /api/auth/passkey/options` | anyone | `{}` → `{ceremony, options}`: a ceremony for any passkey of this site |
 | `POST /api/auth/passkey` | anyone | `{ceremony, credential}` → the user, signed in |
-| `POST /api/auth/register` | anyone, when registration is on | `{email, name, password}` → the user, signed in. With email on, `202 {verify: true}` whatever the address instead: a link to `/verify-email#token=` goes out (it works once, for a day; a new sign-up replaces it), or, to an address with an account, an email saying so; 5 per network per 15 minutes |
+| `POST /api/auth/register` | anyone, when registration is on | `{email, name, username, password}` → the user, signed in. With email on, `202 {verify: true}` whatever the address instead: a link to `/verify-email#token=` goes out (it works once, for a day; a new sign-up replaces it), or, to an address with an account, an email saying so; 5 per network per 15 minutes |
 | `POST /api/auth/register/verify` | anyone with a link | `{token}` → the user, signed in, its email verified; `invalid_signup` for a link used, replaced or expired |
 | `POST /api/auth/logout` | anyone | 204; drops a sign-in waiting for its second step too |
 | `POST /api/auth/password/forgot` | anyone, when email is on | `{email}` → 204, the same whether the account exists or not |
 | `POST /api/auth/password/reset` | anyone with a link | `{token, password}` → the user, signed in, every other session signed out; with a second factor `202 {mfa}`, and the new password is set (and the sessions signed out) once it passes |
 | `POST /api/invites/preview` | anyone with a link | `{token}` → `{email}`: whom the invite is for, shown before the account is made; `invalid_invite` for any invite it can't accept (unknown, used, expired, revoked), `email_taken` once the email has an account. A wrong token counts as a failed sign-in for the network ([sign-in protection](#sign-in-protection)); each opening is audited (`invite_opened`) |
-| `POST /api/invites/accept` | anyone with a link | `{token, name, password}` → the user, signed in |
+| `POST /api/invites/accept` | anyone with a link | `{token, name, username, password}` → the user, signed in; `username_taken` leaves the invite to try another |
 | `POST /api/auth/external/{id}/start` | anyone | `{page}` → `{url}`: the provider's page to send the browser to; back on `page` (a path, `/` by default) once done. When `page` resumes an app's request (`?authRequest=`) wanting a more recent sign-in than the browser's session, the provider is asked again |
-| `POST /api/auth/external/{id}/invite` | anyone with a link | `{token, name}` → `{url}`: accepts the invite with the provider instead of a password |
+| `POST /api/auth/external/{id}/invite` | anyone with a link | `{token, name, username}` → `{url}`: accepts the invite with the provider instead of a password |
 | `GET /api/auth/external/callback` | the browser back from the provider | 303: signed in, to `page` (or on to the app's request); to `page` with the cookie of the [second step](#second-factors) when the account has a second factor; to `page?external_error=<code>` when refused |
 | `GET` / `PATCH /api/me` | signed in | the user (`emailVerifiedAt` once the email is verified, `username` once picked); `{name?, language?, unit?, visibility?}` |
 | `DELETE /api/me` | signed in | `{password}` → 204; never the last admin |
 | `PUT /api/me/password` | signed in | `{currentPassword, password}` → 204, the other sessions signed out |
-| `PUT /api/me/username` | signed in | `{username}` → the user. 3 to 32 lowercase ASCII letters, digits, `.`, `-`, `_`, a letter or digit at each end, no two punctuation marks in a row; typed upper case is folded (`invalid_username`). A short list (`admin`, `root`, `kipitid`, `support`…) is `username_reserved`. A name stays with the account that held it, after a rename or its deletion too: `username_taken` for anyone else. Audited (`username_changed`, old → new) |
+| `PUT /api/me/username` | signed in | `{username}` → the user. Every new account is made with one (setup, sign-up, invite); accounts from before pick theirs here. 3 to 32 lowercase ASCII letters, digits, `.`, `-`, `_`, a letter or digit at each end, no two punctuation marks in a row; typed upper case is folded (`invalid_username`). A short list (`admin`, `root`, `kipitid`, `support`…) is `username_reserved`. A name stays with the account that held it, after a rename or its deletion too: `username_taken` for anyone else. Audited (`username_changed`, old → new) |
 | `GET /api/me/sessions` | signed in | `[{id, userAgent, ip, createdAt, lastUsedAt, current}]` |
 | `DELETE /api/me/sessions` | signed in | 204: signs out every other session |
 | `GET /api/me/apps` | signed in | `[{id, name, scopes, grantedAt, skipsConsent}]`: the apps allowed, newest first |

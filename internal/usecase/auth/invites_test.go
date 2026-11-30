@@ -17,7 +17,7 @@ func TestInviteDiesWithItsAdmin(t *testing.T) {
 	_ = e.svc.SetGroup(ctx, admin, bo.ID, domain.GroupAdmin, true)
 	inv, _ := e.svc.CreateInvite(ctx, e.repos.users[bo.ID], "cy@b.c", false)
 	_ = e.svc.SetGroup(ctx, admin, bo.ID, domain.GroupAdmin, false)
-	_, _, err := e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), "Cy", pw)
+	_, _, err := e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), "Cy", fresh(), pw)
 	is(t, "maker no longer admin", err, ErrInvalidInvite)
 }
 
@@ -47,13 +47,17 @@ func TestInvites(t *testing.T) {
 	if list, _ := e.svc.ListInvites(ctx, admin); len(list) != 1 || list[0].ID != inv.ID {
 		t.Fatalf("invites = %+v", list)
 	}
-	_, _, err = e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), "Ana", "short")
+	_, _, err = e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), "Ana", fresh(), "short")
 	is(t, "short password", err, errPasswordShort)
-	ana, token, err := e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), " Ana ", pw)
-	if err != nil || ana.Email != "ana@b.c" || ana.Name != "Ana" || ana.IsAdmin() || token == "" || ana.EmailVerifiedAt != nil {
+	_, _, err = e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), "Ana", "", pw)
+	is(t, "no username", err, ErrInvalidUsername)
+	_, _, err = e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), "Ana", admin.Username, pw)
+	is(t, "the admin's username", err, domain.ErrUsernameTaken)
+	ana, token, err := e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), " Ana ", "Ana", pw)
+	if err != nil || ana.Email != "ana@b.c" || ana.Name != "Ana" || ana.Username != "ana" || ana.IsAdmin() || token == "" || ana.EmailVerifiedAt != nil {
 		t.Fatalf("accept = %+v, %v", ana, err)
 	}
-	_, _, err = e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), "Eve", pw)
+	_, _, err = e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), "Eve", fresh(), pw)
 	is(t, "twice", err, ErrInvalidInvite)
 	if list, _ := e.svc.ListInvites(ctx, admin); len(list) != 0 {
 		t.Errorf("used invite listed: %+v", list)
@@ -69,22 +73,22 @@ func TestInvites(t *testing.T) {
 	if err := e.svc.DeleteInvite(ctx, admin, bo.ID); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err = e.svc.AcceptInvite(ctx, tokenOf(t, bo.Link), "Bo", pw)
+	_, _, err = e.svc.AcceptInvite(ctx, tokenOf(t, bo.Link), "Bo", fresh(), pw)
 	is(t, "revoked", err, ErrInvalidInvite)
 
 	cy, _ := e.svc.CreateInvite(ctx, admin, "cy@b.c", false)
 	e.clock.advance(InviteTTL)
-	_, _, err = e.svc.AcceptInvite(ctx, tokenOf(t, cy.Link), "Cy", pw)
+	_, _, err = e.svc.AcceptInvite(ctx, tokenOf(t, cy.Link), "Cy", fresh(), pw)
 	is(t, "expired", err, ErrInvalidInvite)
 
 	// Two invites for one email: the second to be used finds the email taken.
 	d1, _ := e.svc.CreateInvite(ctx, admin, "di@b.c", false)
 	d2, _ := e.svc.CreateInvite(ctx, admin, "di@b.c", false)
 	e.member(t, admin, "ed@b.c", "Ed")
-	if _, _, err := e.svc.AcceptInvite(ctx, tokenOf(t, d1.Link), "Di", pw); err != nil {
+	if _, _, err := e.svc.AcceptInvite(ctx, tokenOf(t, d1.Link), "Di", fresh(), pw); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err = e.svc.AcceptInvite(ctx, tokenOf(t, d2.Link), "Di", pw)
+	_, _, err = e.svc.AcceptInvite(ctx, tokenOf(t, d2.Link), "Di", fresh(), pw)
 	is(t, "email taken since", err, ErrEmailTaken)
 }
 
@@ -119,12 +123,12 @@ func TestInviteEmailedVerifies(t *testing.T) {
 	if err != nil || !inv.EmailSent || !inv.Emailed {
 		t.Fatalf("emailed invite = %+v, %v", inv, err)
 	}
-	ana, _, err := e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), "Ana", pw)
+	ana, _, err := e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), "Ana", fresh(), pw)
 	if err != nil || ana.EmailVerifiedAt == nil {
 		t.Fatalf("accepted = %+v, %v", ana, err)
 	}
 	copied, _ := e.svc.CreateInvite(ctx, admin, "bo@b.c", false)
-	if bo, _, err := e.svc.AcceptInvite(ctx, tokenOf(t, copied.Link), "Bo", pw); err != nil || bo.EmailVerifiedAt != nil {
+	if bo, _, err := e.svc.AcceptInvite(ctx, tokenOf(t, copied.Link), "Bo", fresh(), pw); err != nil || bo.EmailVerifiedAt != nil {
 		t.Errorf("a copied link verified %+v, %v", bo, err)
 	}
 	e.repos.fail["MarkInviteEmailed"] = true
@@ -146,7 +150,7 @@ func TestPreviewInvite(t *testing.T) {
 	expired := invite(admin, "ex@b.c")
 	e.clock.advance(InviteTTL)
 	live, used, revoked, taken := invite(admin, "ana@b.c"), invite(admin, "bo@b.c"), invite(admin, "cy@b.c"), invite(admin, "ed@b.c")
-	bo, _, err := e.svc.AcceptInvite(ctx, tokenOf(t, used.Link), "Bo", pw)
+	bo, _, err := e.svc.AcceptInvite(ctx, tokenOf(t, used.Link), "Bo", fresh(), pw)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,7 +13,7 @@ import (
 func TestJourneySignUpVerifiesEmail(t *testing.T) {
 	app := newTestApp(t, func(c *config.Config) { withMail(c); c.RegistrationEnabled = true })
 	admin := app.setUp(t)
-	body := map[string]string{"email": "zoe@kipitid.test", "name": "Zoé", "password": password}
+	body := map[string]string{"email": "zoe@kipitid.test", "name": "Zoé", "username": "zoe", "password": password}
 	zoe := app.client(t)
 	var answer struct{ Verify bool }
 	want(t, "sign up", zoe.do("POST", "/api/auth/register", body, &answer), http.StatusAccepted)

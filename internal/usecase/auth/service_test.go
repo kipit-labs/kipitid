@@ -56,7 +56,7 @@ var ctx = domain.WithClient(context.Background(), domain.Client{UserAgent: "Fire
 
 func (e *env) admin(t *testing.T) domain.User {
 	t.Helper()
-	u, _, err := e.svc.Setup(ctx, "setup", "Admin@Example.com ", "Admin", pw)
+	u, _, err := e.svc.Setup(ctx, "setup", "Admin@Example.com ", "Admin", fresh(), pw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func (e *env) member(t *testing.T, admin domain.User, email, name string) (domai
 	if err != nil {
 		t.Fatal(err)
 	}
-	u, token, err := e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), name, pw)
+	u, token, err := e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), name, fresh(), pw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,21 +90,23 @@ func TestSetup(t *testing.T) {
 	if !st.SetupRequired || st.RegistrationOpen || st.EmailEnabled {
 		t.Fatalf("fresh state = %+v", st)
 	}
-	_, _, err := e.svc.Setup(ctx, "wrong", "a@b.c", "", pw)
+	_, _, err := e.svc.Setup(ctx, "wrong", "a@b.c", "", fresh(), pw)
 	is(t, "wrong token", err, ErrWrongSetupToken)
-	_, _, err = e.svc.Setup(ctx, "setup", "a@b.c", "", "short")
+	_, _, err = e.svc.Setup(ctx, "setup", "a@b.c", "", fresh(), "short")
 	is(t, "short password", err, errPasswordShort)
-	_, _, err = e.svc.Setup(ctx, "setup", "a@b.c", "", string(make([]byte, 73))+"aaaaaaaaaa")
+	_, _, err = e.svc.Setup(ctx, "setup", "a@b.c", "", fresh(), string(make([]byte, 73))+"aaaaaaaaaa")
 	is(t, "long password", err, errPasswordLong)
-	_, _, err = e.svc.Setup(ctx, "setup", "not an email", "", pw)
+	_, _, err = e.svc.Setup(ctx, "setup", "not an email", "", fresh(), pw)
 	is(t, "bad email", err, ErrInvalidEmail)
-	_, _, err = e.svc.Setup(ctx, "setup", "a@b.c", string(make([]rune, 81)), pw)
+	_, _, err = e.svc.Setup(ctx, "setup", "a@b.c", string(make([]rune, 81)), fresh(), pw)
 	is(t, "long name", err, ErrNameTooLong)
+	_, _, err = e.svc.Setup(ctx, "setup", "a@b.c", "", "", pw)
+	is(t, "no username", err, ErrInvalidUsername)
 	u := e.admin(t)
 	if !u.IsAdmin() || u.Email != "admin@example.com" {
 		t.Fatalf("admin = %+v", u)
 	}
-	_, _, err = e.svc.Setup(ctx, "setup", "b@b.c", "", pw)
+	_, _, err = e.svc.Setup(ctx, "setup", "b@b.c", "", fresh(), pw)
 	is(t, "second setup", err, ErrSetupDone)
 	if st, _ := e.svc.AuthState(ctx, ""); st.SetupRequired || st.User != nil {
 		t.Fatalf("state after setup = %+v", st)
@@ -139,29 +141,31 @@ func TestInitAuthToken(t *testing.T) {
 func TestRegister(t *testing.T) {
 	closed := newEnv(t, false, Options{})
 	closed.admin(t)
-	_, _, err := closed.svc.Register(ctx, "zoe@b.c", "Zoé", pw)
+	_, _, err := closed.svc.Register(ctx, "zoe@b.c", "Zoé", fresh(), pw)
 	is(t, "closed", err, ErrRegistrationClosed)
 
 	open := newEnv(t, false, Options{Registration: true})
-	_, _, err = open.svc.Register(ctx, "zoe@b.c", "Zoé", pw)
+	_, _, err = open.svc.Register(ctx, "zoe@b.c", "Zoé", fresh(), pw)
 	is(t, "before setup", err, ErrRegistrationClosed)
 	open.admin(t)
 	if st, _ := open.svc.AuthState(ctx, ""); !st.RegistrationOpen {
 		t.Error("registration closed with it on")
 	}
-	_, _, err = open.svc.Register(ctx, "bad", "Zoé", pw)
+	_, _, err = open.svc.Register(ctx, "bad", "Zoé", fresh(), pw)
 	is(t, "bad email", err, ErrInvalidEmail)
-	_, _, err = open.svc.Register(ctx, "zoe@b.c", "Zoé", "short")
+	_, _, err = open.svc.Register(ctx, "zoe@b.c", "Zoé", fresh(), "short")
 	is(t, "short", err, errPasswordShort)
-	u, token, err := open.svc.Register(ctx, "Zoe@b.c", "Zoé", pw)
+	u, token, err := open.svc.Register(ctx, "Zoe@b.c", "Zoé", fresh(), pw)
 	if err != nil || u.IsAdmin() || u.Email != "zoe@b.c" {
 		t.Fatalf("register = %+v, %v", u, err)
 	}
 	if got, _, err := open.svc.Authenticate(ctx, token); err != nil || got.ID != u.ID {
 		t.Fatalf("session = %+v, %v", got, err)
 	}
-	_, _, err = open.svc.Register(ctx, "zoe@b.c", "Eve", pw)
+	_, _, err = open.svc.Register(ctx, "zoe@b.c", "Eve", fresh(), pw)
 	is(t, "twice", err, ErrEmailTaken)
+	_, _, err = open.svc.Register(ctx, "eve@b.c", "Eve", u.Username, pw)
+	is(t, "Zoé's username", err, domain.ErrUsernameTaken)
 }
 
 func TestLogin(t *testing.T) {

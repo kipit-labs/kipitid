@@ -103,6 +103,7 @@ type SignUp struct {
 	TokenHash    string
 	Email        string
 	Name         string
+	Username     string
 	PasswordHash string
 	CreatedAt    time.Time
 	ExpiresAt    time.Time

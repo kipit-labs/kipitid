@@ -93,8 +93,8 @@ func (s *Service) PreviewInvite(ctx context.Context, token string) (string, erro
 }
 
 // AcceptInvite creates the invited account and returns it with a session token.
-func (s *Service) AcceptInvite(ctx context.Context, token, name, password string) (domain.User, string, error) {
-	u, err := s.newUser("", name, password)
+func (s *Service) AcceptInvite(ctx context.Context, token, name, username, password string) (domain.User, string, error) {
+	u, err := s.newUser("", name, username, password)
 	if err != nil {
 		return domain.User{}, "", err
 	}
@@ -102,6 +102,8 @@ func (s *Service) AcceptInvite(ctx context.Context, token, name, password string
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
 		return domain.User{}, "", ErrInvalidInvite
+	case errors.Is(err, domain.ErrUsernameTaken):
+		return domain.User{}, "", err
 	case errors.Is(err, domain.ErrConflict): // the email got an account since
 		return domain.User{}, "", ErrEmailTaken
 	case err != nil:
