@@ -6,7 +6,8 @@ import { CardContent } from "@kipit-labs/kipitidy/card";
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 import { Loading } from "@kipit-labs/kipitidy/loading";
 
-import { api } from "@/lib/api";
+import { ListState } from "@/features/layout/ListState";
+import { api, ApiError } from "@/lib/api";
 import { authQuery, useLinkToken, useSignIn } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { passkeysSupported } from "@/lib/webauthn";
@@ -128,25 +129,33 @@ export function AcceptInvite() {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const accept = useSignIn(api.acceptInvite);
-  // Each opening is audited: asked once, not again on focus.
-  const preview = useQuery({ queryKey: ["invite", token], queryFn: () => api.previewInvite(token), retry: false, staleTime: Infinity, refetchOnWindowFocus: false });
+  // Asked once, not again on focus; a wrong token counts against the network like a wrong password.
+  const preview = useQuery({
+    queryKey: ["invite", token],
+    queryFn: () => api.previewInvite(token),
+    enabled: token !== "",
+    retry: false,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
   const providers = useQuery(authQuery).data?.providers ?? [];
   const back = <Switch to="/" link={t("auth.backToLogin")} />;
-  if (preview.isPending)
-    return (
-      <Shell title={t("auth.inviteTitle")}>
-        <Loading className="py-6" />
-      </Shell>
-    );
-  if (preview.isError)
+  const refused = preview.error instanceof ApiError && (preview.error.code === "invalid_invite" || preview.error.code === "email_taken");
+  if (!token || refused)
     return (
       <Shell title={t("auth.inviteBadTitle")} footer={back}>
         <CardContent>
           <p role="alert" className="text-sm">
-            {errorMessage(preview.error)}
+            {token ? errorMessage(preview.error) : t("auth.inviteNoToken")}
           </p>
           <p className="mt-2 text-sm text-muted-foreground">{t("auth.inviteBadHint")}</p>
         </CardContent>
+      </Shell>
+    );
+  if (!preview.isSuccess)
+    return (
+      <Shell title={t("auth.inviteTitle")} footer={back}>
+        <CardContent>{preview.isPending ? <Loading className="py-6" /> : <ListState query={preview} />}</CardContent>
       </Shell>
     );
   return (
