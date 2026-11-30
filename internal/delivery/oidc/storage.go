@@ -130,7 +130,7 @@ func (s *storage) userinfo(ctx context.Context, info *zoidc.UserInfo, clientID, 
 	}
 	if c.Email != "" {
 		info.Email = c.Email
-		info.AppendClaims("email_verified", c.EmailVerified) // false is said, not left out: apps must not trust it
+		info.AppendClaims("email_verified", c.EmailVerified) // false is said, not left out: apps must not trust an unverified email
 	}
 	if c.Name != "" {
 		info.Name = c.Name

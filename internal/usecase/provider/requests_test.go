@@ -256,7 +256,7 @@ func TestCompleteRefused(t *testing.T) {
 // What an app learns follows the scopes: the standard ones alone give nothing kipit-specific. Admin groups need a
 // sign-in that passed a second factor.
 func TestClaims(t *testing.T) {
-	s, repos, _ := newService(t)
+	s, repos, clk := newService(t)
 	groups := []string{"admin", "trek:admin"} // the app's own and kipitid's: not fit's, nor trekker's
 	for name, c := range map[string]struct {
 		scopes []string
@@ -271,10 +271,19 @@ func TestClaims(t *testing.T) {
 			Locale: "fr", Groups: groups, Unit: "lb"}},
 	} {
 		got, err := s.Claims(ctx, "trek", "u1", c.scopes, []string{"pwd", "otp", "mfa"})
-		if err != nil || got.Subject != c.want.Subject || got.Email != c.want.Email || got.EmailVerified || got.Name != c.want.Name ||
+		if err != nil || got.Subject != c.want.Subject || got.Email != c.want.Email || got.EmailVerified != c.want.EmailVerified || got.Name != c.want.Name ||
 			got.Locale != c.want.Locale || got.Unit != c.want.Unit || !slices.Equal(got.Groups, c.want.Groups) {
 			t.Errorf("%s: claims = %+v, %v", name, got, err)
 		}
+	}
+	verified := repos.users["u1"]
+	verified.EmailVerifiedAt = &clk.t
+	repos.users["u1"] = verified
+	if got, _ := s.Claims(ctx, "trek", "u1", []string{"openid", "email"}, nil); !got.EmailVerified {
+		t.Errorf("a verified email: %+v", got)
+	}
+	if got, _ := s.Claims(ctx, "trek", "u1", []string{"openid"}, nil); got.EmailVerified {
+		t.Errorf("verified without the email scope: %+v", got)
 	}
 	for _, amr := range [][]string{{"pwd"}, nil} {
 		if got, err := s.Claims(ctx, "trek", "u1", []string{"openid", "groups"}, amr); err != nil || got.Groups == nil || len(got.Groups) != 0 {

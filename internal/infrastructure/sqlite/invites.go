@@ -42,12 +42,20 @@ func (s *Store) AcceptInvite(ctx context.Context, tokenHash string, u domain.Use
 			return err
 		}
 		u.Email, u.Groups = i.Email, nil
+		if i.Emailed {
+			at := now()
+			u.EmailVerifiedAt = &at
+		}
 		if created, err = createUser(ctx, tx, u); err != nil || ext == nil {
 			return err
 		}
 		return linkIdentity(ctx, tx, created.ID, *ext)
 	})
 	return created, err
+}
+
+func (s *Store) MarkInviteEmailed(ctx context.Context, id string) error {
+	return affected(s.db.NewUpdate().Model((*inviteRow)(nil)).Set("emailed = 1").Where("id = ?", id).Exec(ctx))
 }
 
 func (s *Store) DeleteInvite(ctx context.Context, id string) (domain.Invite, error) {

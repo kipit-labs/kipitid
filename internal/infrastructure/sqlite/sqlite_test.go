@@ -247,8 +247,19 @@ func TestInvites(t *testing.T) {
 		t.Fatalf("invites = %+v", list)
 	}
 	ana, err := s.AcceptInvite(ctx, "live", domain.User{Name: "Ana", PasswordHash: "h", Groups: []string{"admin"}}, nil)
-	if err != nil || ana.Email != "ana@b.c" || ana.IsAdmin() {
+	if err != nil || ana.Email != "ana@b.c" || ana.IsAdmin() || ana.EmailVerifiedAt != nil {
 		t.Fatalf("accepted = %+v, %v", ana, err)
+	}
+	if err := s.MarkInviteEmailed(ctx, later.ID); err != nil {
+		t.Fatal(err)
+	}
+	is(t, "mark an unknown invite", s.MarkInviteEmailed(ctx, "nope"), domain.ErrNotFound)
+	bo, err := s.AcceptInvite(ctx, "later", domain.User{Name: "Bo", PasswordHash: "h"}, nil)
+	if err != nil || bo.EmailVerifiedAt == nil {
+		t.Fatalf("an emailed invite, accepted = %+v, %v", bo, err)
+	}
+	if got, err := s.GetUser(ctx, bo.ID); err != nil || got.EmailVerifiedAt == nil || !got.EmailVerifiedAt.Equal(*bo.EmailVerifiedAt) {
+		t.Errorf("stored = %+v, %v", got, err)
 	}
 	_, err = s.AcceptInvite(ctx, "live", domain.User{Name: "Eve", PasswordHash: "h"}, nil)
 	is(t, "twice", err, domain.ErrNotFound)
@@ -257,7 +268,7 @@ func TestInvites(t *testing.T) {
 	dup, _ := s.CreateInvite(ctx, domain.Invite{TokenHash: "dup", Email: "ana@b.c", CreatedBy: admin.ID, ExpiresAt: time.Now().Add(time.Hour)})
 	_, err = s.AcceptInvite(ctx, "dup", domain.User{PasswordHash: "h"}, nil)
 	is(t, "email taken", err, domain.ErrConflict)
-	if list, _ := s.ListInvites(ctx); len(list) != 2 {
+	if list, _ := s.ListInvites(ctx); len(list) != 1 {
 		t.Errorf("a failed accept used its invite: %+v", list)
 	}
 	if got, err := s.DeleteInvite(ctx, dup.ID); err != nil || got.Email != dup.Email {

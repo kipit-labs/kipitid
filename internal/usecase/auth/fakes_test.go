@@ -274,6 +274,16 @@ func (f *fakeRepos) ListInvites(context.Context) ([]domain.Invite, error) {
 	return out, nil
 }
 
+func (f *fakeRepos) MarkInviteEmailed(_ context.Context, id string) error {
+	i, ok := f.invites[id]
+	if !ok {
+		return domain.ErrNotFound
+	}
+	i.Emailed = true
+	f.invites[id] = i
+	return f.err("MarkInviteEmailed")
+}
+
 func (f *fakeRepos) AcceptInvite(ctx context.Context, tokenHash string, u domain.User, ext *domain.ExternalIdentity) (domain.User, error) {
 	for id, i := range f.invites {
 		if maker := f.users[i.CreatedBy]; i.TokenHash != tokenHash || i.UsedAt != nil || !i.ExpiresAt.After(f.now()) ||
@@ -281,6 +291,10 @@ func (f *fakeRepos) AcceptInvite(ctx context.Context, tokenHash string, u domain
 			continue
 		}
 		u.Email, u.Groups = i.Email, nil
+		if i.Emailed {
+			at := f.now()
+			u.EmailVerifiedAt = &at
+		}
 		if ext != nil {
 			if _, err := f.GetIdentity(ctx, ext.Issuer, ext.Subject); err == nil {
 				return domain.User{}, domain.ErrConflict

@@ -15,15 +15,16 @@ import (
 type userRow struct {
 	bun.BaseModel `bun:"table:users,alias:u"`
 
-	ID           string `bun:"id,pk"`
-	Email        string
-	Name         string
-	PasswordHash string
-	Language     string
-	Unit         domain.Unit
-	Visibility   social.Visibility
-	BannedAt     *time.Time
-	BanReason    string
+	ID              string `bun:"id,pk"`
+	Email           string
+	EmailVerifiedAt *time.Time
+	Name            string
+	PasswordHash    string
+	Language        string
+	Unit            domain.Unit
+	Visibility      social.Visibility
+	BannedAt        *time.Time
+	BanReason       string
 	// SessionsRevokedAt is written by revoke only.
 	SessionsRevokedAt *time.Time
 	CreatedAt         time.Time
@@ -40,7 +41,7 @@ type groupRow struct {
 }
 
 func newUserRow(u domain.User) userRow {
-	return userRow{ID: u.ID, Email: u.Email, Name: u.Name, PasswordHash: u.PasswordHash, Language: u.Language,
+	return userRow{ID: u.ID, Email: u.Email, EmailVerifiedAt: tsp(u.EmailVerifiedAt), Name: u.Name, PasswordHash: u.PasswordHash, Language: u.Language,
 		Unit: u.Unit, Visibility: u.Visibility, BannedAt: u.BannedAt, BanReason: u.BanReason, CreatedAt: u.CreatedAt, TOTPSecret: u.TOTPSecret}
 }
 
@@ -50,7 +51,7 @@ func (r userRow) domain() domain.User {
 	for i, g := range r.Groups {
 		groups[i] = g.Name
 	}
-	return domain.User{ID: r.ID, Email: r.Email, Name: r.Name, PasswordHash: r.PasswordHash, Groups: groups,
+	return domain.User{ID: r.ID, Email: r.Email, EmailVerifiedAt: r.EmailVerifiedAt, Name: r.Name, PasswordHash: r.PasswordHash, Groups: groups,
 		Language: r.Language, Unit: r.Unit, Visibility: r.Visibility, BannedAt: r.BannedAt, BanReason: r.BanReason,
 		SessionsRevokedAt: r.SessionsRevokedAt, CreatedAt: r.CreatedAt, TOTPSecret: r.TOTPSecret, MFA: r.MFA}
 }
@@ -88,11 +89,12 @@ type inviteRow struct {
 	CreatedAt time.Time
 	ExpiresAt time.Time
 	UsedAt    *time.Time
+	Emailed   bool
 }
 
 func (r inviteRow) domain() domain.Invite {
 	return domain.Invite{ID: r.ID, TokenHash: r.TokenHash, Email: r.Email, CreatedBy: r.CreatedBy,
-		CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, UsedAt: r.UsedAt}
+		CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, UsedAt: r.UsedAt, Emailed: r.Emailed}
 }
 
 type resetRow struct {

@@ -39,7 +39,13 @@ func (s *Service) CreateInvite(ctx context.Context, me domain.User, email string
 	s.record(ctx, domain.AuditEvent{Kind: domain.AuditInviteCreated, Email: email, Actor: me.Email})
 	out := InviteLink{Invite: i, Link: s.opts.AppURL + "/invite#token=" + url.QueryEscape(token)}
 	// Until they pick one, invitees get the language of the admin inviting them.
-	out.EmailSent = send && s.mail(ctx, email, emailsIn(me.Language).invite, out.Link)
+	if out.EmailSent = send && s.mail(ctx, email, emailsIn(me.Language).invite, out.Link); out.EmailSent {
+		// Only an emailed link, accepted, shows that the email reaches its owner.
+		if err := s.repos.MarkInviteEmailed(ctx, i.ID); err != nil {
+			return InviteLink{}, err
+		}
+		out.Emailed = true
+	}
 	return out, nil
 }
 

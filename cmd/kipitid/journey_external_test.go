@@ -66,7 +66,7 @@ func TestJourneyExternalProvider(t *testing.T) {
 	if e != "" {
 		t.Fatal(e)
 	}
-	if idt := tokens.IDTokenClaims; idt.Email != "zoe@home.test" || idt.Name != "Zoé" ||
+	if idt := tokens.IDTokenClaims; idt.Email != "zoe@home.test" || !bool(idt.EmailVerified) || idt.Name != "Zoé" ||
 		!slices.Equal(idt.AuthenticationMethodsReferences, []string{"ext"}) || idt.AuthenticationContextClassReference != provider.ACRExternal {
 		t.Errorf("ID token = %+v", idt)
 	}

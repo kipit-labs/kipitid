@@ -228,7 +228,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/auth/external/{id}/start` | anyone | `{page}` → `{url}`: the provider's page to send the browser to; back on `page` (a path, `/` by default) once done. When `page` resumes an app's request (`?authRequest=`) wanting a more recent sign-in than the browser's session, the provider is asked again |
 | `POST /api/auth/external/{id}/invite` | anyone with a link | `{token, name}` → `{url}`: accepts the invite with the provider instead of a password |
 | `GET /api/auth/external/callback` | the browser back from the provider | 303: signed in, to `page` (or on to the app's request); to `page` with the cookie of the [second step](#second-factors) when the account has a second factor; to `page?external_error=<code>` when refused |
-| `GET` / `PATCH /api/me` | signed in | the user; `{name?, language?, unit?, visibility?}` |
+| `GET` / `PATCH /api/me` | signed in | the user (`emailVerifiedAt` once the email is verified); `{name?, language?, unit?, visibility?}` |
 | `DELETE /api/me` | signed in | `{password}` → 204; never the last admin |
 | `PUT /api/me/password` | signed in | `{currentPassword, password}` → 204, the other sessions signed out |
 | `GET /api/me/sessions` | signed in | `[{id, userAgent, ip, createdAt, lastUsedAt, current}]` |
@@ -254,7 +254,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/admin/users/{id}/password-link` | admin | `{}` → `{link?, emailSent}`: a link valid 24 h, emailed to the user when email is on (and then not returned); not for admins or banned users |
 | `PUT` / `DELETE /api/admin/users/{id}/ban` | admin | `{reason}` → 204: bans and signs out everywhere / lifts it |
 | `PUT` / `DELETE /api/admin/users/{id}/groups/{group}` | admin | 204: adds to or removes from `admin` |
-| `GET` / `POST /api/admin/invites` | admin | pending invites / `{email, send}` → the invite with `{link, emailSent}`, valid 7 days |
+| `GET` / `POST /api/admin/invites` | admin | pending invites / `{email, send}` → the invite with `{link, emailSent, emailed}`, valid 7 days; accepting an `emailed` one verifies the email |
 | `DELETE /api/admin/invites/{id}` | admin | 204 |
 | `GET /api/admin/audit?kind=&email=&actor=&ip=&from=&to=&q=&before=` | admin | 100 security events, newest first, that match every filter given: `kind` a comma-separated list of kinds; `email`, `actor` whatever their case; `ip` its source, an IPv6 address's whole /64; `from`, `to` RFC 3339 times, both included; `q` text (100 characters at most) in the email, actor, detail, IP or user agent. `before` an event ID gives the page after it. A filter that can't be used is `400 invalid_filter` |
 | `GET` / `POST /api/admin/providers` | admin | `[{id, name, issuer, clientId, policy, domains, signInOff, createdAt}]` / `{name, issuer, clientId, clientSecret, policy, domains}` → 201, the provider (the issuer's discovery must answer) |
@@ -343,7 +343,7 @@ from the clients: with at least one `kipit` client, `/api/v1` is served and disc
 | Claim | Scope | What |
 |---|---|---|
 | `sub` | `openid` | the user id: stable, never reused; key local users on it |
-| `email`, `email_verified` | `email` | `email_verified` is `false`: kipitid doesn't verify emails yet, so never link accounts by email |
+| `email`, `email_verified` | `email` | `email_verified` is `true` once kipitid knows the email reaches its owner: an invite sent by email and accepted, or a provider's verified email making the account. A copied invite link and the first admin's setup verify nothing. Link accounts by email only when it is `true` |
 | `name`, `locale` | `profile` | `locale` is `en` or `fr`, absent until picked |
 | `groups` | `groups` | `admin` (admin everywhere) and the app's own `<client>:…` groups, never another app's. `admin` and `<client>:admin` only when the sign-in passed a second factor (`amr` holds `mfa`): an admin who signs in without one is a member in the apps |
 | `kipitid_unit` | `kipit` | `kg` or `lb` |
@@ -478,8 +478,8 @@ mux.HandleFunc("GET "+client.CallbackPath, c.Callback)
   their admin rights to `Identity.Admin` (the `groups` claim holds `admin` or `<client id>:admin`), and starts its
   session; the browser then lands on `next`. `Failed(w, r, err)` answers a sign-in that didn't finish: `err` wraps
   `ErrUnavailable`, `ErrExpired` or `ErrRefused` (each a `*client.Error` with a `Code` in `client.Codes` to
-  translate), or is what `SignIn` returned. `Identity.EmailVerified` is `false` from kipitid: never link an existing
-  account by email.
+  translate), or is what `SignIn` returned. `Identity.EmailVerified` is kipitid's `email_verified`: never link an
+  existing account by an unverified email.
 - **Signing out:** the app keeps `Identity.IDToken` and `Identity.SID` (the kipitid session, the `sid` claim) with
   its session. Its sign-out ends that session, then
   sends the browser to `SignOutURL(ctx, idToken)`: kipitid's `end_session_endpoint` with `id_token_hint`, `client_id`
@@ -493,7 +493,7 @@ mux.HandleFunc("GET "+client.CallbackPath, c.Callback)
 - An admin's groups reach the app only from a sign-in with a second factor (kipitid's rule): `Identity.Admin` is
   false for an admin signed in with a password alone.
 - **Linking an existing account:** a first sign-in whose email is an account the app made before kipitid must not
-  be linked by that email (it isn't verified). The app holds the sign-in instead, `HoldLink(w, r, id)`, and shows its
+  be linked by that email unless `Identity.EmailVerified`. The app holds the sign-in instead, `HoldLink(w, r, id)`, and shows its
   link step on `LinkPath` (`/api/auth/oidc/link`), which asks for that account's password. The held sign-in lives in
   the app's memory for 5 minutes, found by a `kipitid_link` cookie of that browser (`__Host-kipitid_link` with secure
   cookies; HttpOnly, Lax): `PendingLink(r)` reads it (the email to show), `ClaimLink(r)` hands it to one request at a

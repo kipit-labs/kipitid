@@ -22,10 +22,13 @@ const GroupAdmin = "admin"
 var Groups = []string{GroupAdmin}
 
 type User struct {
-	ID           string `json:"id"`
-	Email        string `json:"email"`
-	Name         string `json:"name"`
-	PasswordHash string `json:"-"`
+	ID    string `json:"id"`
+	Email string `json:"email"`
+	// EmailVerifiedAt is when the email was shown to reach its owner (an emailed invite, a provider's verified
+	// email); nil while unverified.
+	EmailVerifiedAt *time.Time `json:"emailVerifiedAt,omitempty"`
+	Name            string     `json:"name"`
+	PasswordHash    string     `json:"-"`
 	// Groups the user belongs to, sorted; "admin" makes them an admin.
 	Groups []string `json:"groups"`
 	// Language is "en", "fr", or "" until picked.
@@ -73,6 +76,8 @@ type Invite struct {
 	CreatedAt time.Time  `json:"createdAt"`
 	ExpiresAt time.Time  `json:"expiresAt"`
 	UsedAt    *time.Time `json:"usedAt,omitempty"`
+	// Emailed is whether the link went out by email: accepting it then verifies the email.
+	Emailed bool `json:"emailed"`
 }
 
 // PasswordReset is a link to choose a new password; a user has at most one.
@@ -134,10 +139,12 @@ type InviteRepository interface {
 	CreateInvite(ctx context.Context, i Invite) (Invite, error)
 	// ListInvites returns the unused, unexpired invites, newest first.
 	ListInvites(ctx context.Context) ([]Invite, error)
-	// AcceptInvite marks the invite used and creates u with its email, in one
+	// AcceptInvite marks the invite used and creates u with its email, verified when the invite was emailed, in one
 	// transaction, linking ext to it when set; ErrNotFound for unknown, used or expired invites, ErrConflict when the
 	// email has an account or ext is linked.
 	AcceptInvite(ctx context.Context, tokenHash string, u User, ext *ExternalIdentity) (User, error)
+	// MarkInviteEmailed records that the invite's link went out by email.
+	MarkInviteEmailed(ctx context.Context, id string) error
 	// DeleteInvite deletes the invite and returns it.
 	DeleteInvite(ctx context.Context, id string) (Invite, error)
 }
