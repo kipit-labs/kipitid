@@ -42,7 +42,7 @@ export function Passkeys({ state }: { state: MFAState }) {
         </Button>
       }
     >
-      {!usable && <p className="text-sm text-amber-600 dark:text-amber-400">{t("passkeys.unavailable")}</p>}
+      {!usable && <p className="text-sm text-warning">{t("passkeys.unavailable")}</p>}
       {state.passkeys.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("passkeys.none", { host: window.location.hostname })}</p>
       ) : (

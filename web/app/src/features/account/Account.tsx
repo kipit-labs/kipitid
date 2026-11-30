@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { VisibilityPicker } from "@kipit-labs/social";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { Loading } from "@kipit-labs/kipitidy/loading";
+import { PageHeader } from "@kipit-labs/kipitidy/page-header";
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
 import { Section } from "@kipit-labs/kipitidy/section";
@@ -14,7 +15,6 @@ import { currentLanguage, isLanguage, setLanguage } from "@/i18n";
 import { api, type User } from "@/lib/api";
 import { authQuery, mfaQuery, stepUpQuery, useMe, useSetMe } from "@/lib/auth";
 
-import { PageTitle } from "@/features/layout/Layout";
 import { Apps } from "./Apps";
 import { DeleteAccount } from "./DeleteAccount";
 import { LinkedAccounts } from "./LinkedAccounts";
@@ -24,29 +24,40 @@ import { Sessions } from "./Sessions";
 import { StepUp } from "./StepUp";
 import { TwoFactor } from "./TwoFactor";
 
-/** The signed-in person's own account: profile, password, second factors, sessions, sign out, deletion. */
+/** The signed-in person's own account: profile and password, then the ways to sign in, side by side from lg; the
+ * sessions and the deletion under them. Adding or turning something on sits in a card's header, a form's submit at
+ * its foot. */
 export function Account() {
   const { t } = useTranslation();
   const me = useMe();
   const qc = useQueryClient();
   const logout = useMutation({ mutationFn: api.logout, onSuccess: () => qc.resetQueries() });
   return (
-    <>
-      <PageTitle>{t("account.title")}</PageTitle>
-      <div className="space-y-4">
-        <Profile me={me} />
-        <PasswordCard />
-        <LinkedAccounts />
-        <Apps />
-        <SecondFactors />
-        <Sessions />
-        <Button variant="outline" className="w-full" loading={logout.isPending} onClick={() => logout.mutate()}>
-          <LogOut data-icon="inline-start" />
-          {t("account.signOut")}
-        </Button>
-        <DeleteAccount />
+    <div className="space-y-6">
+      <PageHeader
+        title={t("account.title")}
+        description={t("account.description")}
+        actions={
+          <Button variant="outline" loading={logout.isPending} onClick={() => logout.mutate()}>
+            <LogOut data-icon="inline-start" />
+            {t("account.signOut")}
+          </Button>
+        }
+      />
+      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+        <div className="space-y-4">
+          <Profile me={me} />
+          <PasswordCard />
+        </div>
+        <div className="space-y-4">
+          <SecondFactors />
+          <LinkedAccounts />
+          <Apps />
+        </div>
       </div>
-    </>
+      <Sessions />
+      <DeleteAccount />
+    </div>
   );
 }
 

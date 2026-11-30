@@ -31,7 +31,12 @@ export function TwoFactor({ state }: { state: MFAState }) {
       title={t("mfa.appTitle")}
       description={t("mfa.appDescription")}
       actions={
-        !state.totp && (
+        state.totp ? (
+          <Button size="sm" variant="destructive" onClick={() => setOpen("disable")}>
+            <ShieldOff data-icon="inline-start" />
+            {t("mfa.turnOff")}
+          </Button>
+        ) : (
           <Button size="sm" onClick={() => setOpen("enable")}>
             <ShieldCheck data-icon="inline-start" />
             {t("mfa.turnOn")}
@@ -40,15 +45,7 @@ export function TwoFactor({ state }: { state: MFAState }) {
       }
     >
       {state.totp && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className={state.recoveryCodes <= 3 ? "text-sm text-amber-600 dark:text-amber-400" : "text-sm text-muted-foreground"}>
-            {t("mfa.appOn", { count: state.recoveryCodes })}
-          </p>
-          <Button size="sm" variant="outline" className="text-destructive" onClick={() => setOpen("disable")}>
-            <ShieldOff data-icon="inline-start" />
-            {t("mfa.turnOff")}
-          </Button>
-        </div>
+        <p className={state.recoveryCodes <= 3 ? "text-sm text-warning" : "text-sm text-muted-foreground"}>{t("mfa.appOn", { count: state.recoveryCodes })}</p>
       )}
       <Dialog open={open !== null} onOpenChange={(o) => !o && close()}>
         <DialogContent className="sm:max-w-md">
