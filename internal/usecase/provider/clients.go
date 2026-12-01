@@ -80,7 +80,7 @@ func (s *Service) AdminClients(ctx context.Context, me domain.User) ([]AdminClie
 	if err != nil {
 		return nil, err
 	}
-	var out []AdminClient
+	out := []AdminClient{}
 	for _, id := range slices.Sorted(maps.Keys(s.clients)) {
 		out = append(out, adminClient(s.clients[id], true))
 	}

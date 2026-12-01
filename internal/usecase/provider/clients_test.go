@@ -2,6 +2,8 @@ package provider
 
 import (
 	"errors"
+	"io"
+	"log/slog"
 	"slices"
 	"testing"
 
@@ -203,5 +205,14 @@ func TestClientsFailing(t *testing.T) {
 				t.Errorf("%s: audited %+v", method, e)
 			}
 		}
+	}
+}
+
+// No app anywhere yet is an empty list, not none: the panel offers to add the first one.
+func TestAdminClientsNone(t *testing.T) {
+	repos := newFakeRepos()
+	s := NewService(repos, fakeCrypt{"k"}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if list, err := s.AdminClients(ctx, admin); err != nil || list == nil || len(list) != 0 {
+		t.Errorf("list %#v, %v", list, err)
 	}
 }
