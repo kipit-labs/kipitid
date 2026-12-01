@@ -172,8 +172,9 @@ again. Passkeys work this way with passwords on too.
 
 ### Branding
 
-Admin › Branding names the server and picks its accents; each field left empty is kipitid's own. Every page has them
-(from `/api/auth/state`, signed in or not), and so do the emails.
+Admin › Branding names the server and picks its theme, starting from a preset (Nord, Forest, Paper…) or from
+scratch; each field left empty is kipitid's own. The whole UI shows the theme while it is edited, until it is saved or
+the page left. Every page has the saved one (from `/api/auth/state`, signed in or not), and the emails have the name.
 
 - **Name:** up to 40 characters, on one line. It replaces `kipitid` on every page, in the tab title and in the
   emails' subject and body (the sender's display name stays `KIPITID_SMTP_FROM`'s).
@@ -184,14 +185,18 @@ Admin › Branding names the server and picks its accents; each field left empty
   must reach WCAG AA (4.5:1) in its theme: the light one against white (the page, and the buttons' text), the dark one
   against `#171717` (the cards; the page and the buttons' text are darker). One colour can't do both themes. A colour
   goes into the page as a checked value, never as CSS.
+- **Tint:** a `#rrggbb` colour mixed lightly into backgrounds, surfaces and borders, in both themes.
+- **Corners** (`radius`: `none`, `small`, `medium`, `large`, `full`), **font** (`geist`, `system`, `serif`, `mono`)
+  and **density** (`comfortable`, `compact`): one of the choices each, refused otherwise (`invalid_theme`).
 - Every change is audited (`branding_changed`).
 
 ### Sign-in providers
 
 People can sign in to kipitid through an OpenID Connect provider (Google, Authentik, Pocket ID…), kipitid being its
-client. An admin adds one on the admin pages (*Providers*): a name for its button, the issuer URL (`https://`, or
-`http://` on localhost), the client ID and secret it gave kipitid (registered there with the redirect URI
-`<KIPITID_APP_URL>/api/auth/external/callback`), and what it does for someone no account is linked to:
+client. An admin adds one on the admin pages (*Providers*), picking Google, Microsoft Entra ID, Authentik, Keycloak
+(each with a step-by-step guide to registering kipitid there) or any other: a name for its button, the issuer URL
+(`https://`, or `http://` on localhost), the client ID and secret it gave kipitid (registered there with the redirect
+URI `<KIPITID_APP_URL>/api/auth/external/callback`), and what it does for someone no account is linked to:
 
 - **Link only** (default): they are refused (`external_not_linked`). They need an account, made by an invite or a
   sign-up, and link the provider from their account page. An invite can be accepted with a provider instead of a
@@ -303,7 +308,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/admin/users/{id}/recovery-link` | admin | `{}` → 204: a recovery link, valid 24 h, emailed to the user alone (admins too, not banned users); without email `400 recovery_needs_email` |
 | `POST /api/admin/users/{id}/password-link` | admin | `{}` → `{link?, emailSent}`: a link valid 24 h, emailed to the user when email is on (and then not returned); not for admins or banned users |
 | `PUT` / `DELETE /api/admin/users/{id}/ban` | admin | `{reason}` → 204: bans and signs out everywhere / lifts it |
-| `PUT /api/admin/branding` | admin | `{name, accent, accentDark}` → the [branding](#branding) saved (the logo stays); `invalid_brand_name`, `invalid_accent`, `accent_unreadable` |
+| `PUT /api/admin/branding` | admin | `{name, accent, accentDark, tint, radius, font, density}` → the [branding](#branding) saved (the logo stays); `invalid_brand_name`, `invalid_accent`, `accent_unreadable`, `invalid_theme` |
 | `PUT /api/admin/branding/logo` | admin | the image file as the body → the branding, with `logo`, the new logo's hash; `invalid_logo` for anything but a PNG or JPEG, `logo_too_large` |
 | `DELETE /api/admin/branding/logo` | admin | → the branding, back to kipitid's logo |
 | `GET /api/branding/logo` | anyone | the logo, `image/png`; kept for good by browsers at `?v=<logo>` (the hash in the state), `no-cache` otherwise; `404 no_logo` without one |

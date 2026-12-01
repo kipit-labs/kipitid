@@ -28,15 +28,16 @@ func TestSetBranding(t *testing.T) {
 	if st, _ := e.svc.AuthState(ctx, ""); st.Branding != (domain.Branding{}) {
 		t.Errorf("unbranded: %+v", st.Branding)
 	}
-	b, err := e.svc.SetBranding(ctx, admin, domain.Branding{Name: "  Acme ID ", Accent: "#0B5394", AccentDark: " #6fa8dc"})
-	want := domain.Branding{Name: "Acme ID", Accent: "#0b5394", AccentDark: "#6fa8dc"}
+	b, err := e.svc.SetBranding(ctx, admin, domain.Branding{Name: "  Acme ID ", Accent: "#0B5394", AccentDark: " #6fa8dc", Tint: "#4C566A ",
+		Radius: "large", Font: "serif", Density: "compact"})
+	want := domain.Branding{Name: "Acme ID", Accent: "#0b5394", AccentDark: "#6fa8dc", Tint: "#4c566a", Radius: "large", Font: "serif", Density: "compact"}
 	if err != nil || b != want {
 		t.Fatalf("set %+v, %v", b, err)
 	}
 	if st, _ := e.svc.AuthState(ctx, ""); st.Branding != want {
 		t.Errorf("state %+v", st.Branding)
 	}
-	if ev := e.lastEvent(); ev.Kind != domain.AuditBrandingChanged || ev.Actor != admin.Email || ev.Detail != "Acme ID #0b5394 #6fa8dc" {
+	if ev := e.lastEvent(); ev.Kind != domain.AuditBrandingChanged || ev.Actor != admin.Email || ev.Detail != "Acme ID #0b5394 #6fa8dc #4c566a large serif compact" {
 		t.Errorf("audit %+v", ev)
 	}
 	if err := e.svc.RequestPasswordReset(ctx, admin.Email); err != nil {
@@ -69,6 +70,10 @@ func TestSetBrandingRefused(t *testing.T) {
 		"three digits":                  {domain.Branding{Accent: "#c1f"}, ErrInvalidAccent},
 		"light, too pale for white":     {domain.Branding{Accent: "#ff4fa3"}, ErrAccentUnreadable},
 		"dark, too dark for its cards":  {domain.Branding{AccentDark: "#c81e6f"}, ErrAccentUnreadable},
+		"a tint that isn't a colour":    {domain.Branding{Tint: "grey"}, ErrInvalidTheme},
+		"unknown corners":               {domain.Branding{Radius: "huge"}, ErrInvalidTheme},
+		"an unknown font":               {domain.Branding{Font: "'Comic Sans'"}, ErrInvalidTheme},
+		"an unknown density":            {domain.Branding{Density: "airy"}, ErrInvalidTheme},
 		"a storage failure is no fault": {domain.Branding{Name: "ok"}, errStorage},
 	} {
 		e.repos.fail["SetBranding"] = name == "a storage failure is no fault"

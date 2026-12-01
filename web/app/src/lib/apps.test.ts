@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { hostOf, parseURIs } from "./apps";
+import { filled, hostOf } from "./apps";
 
-describe("parseURIs", () => {
+describe("filled", () => {
   it.each([
-    ["", []],
-    ["https://a.example/cb", ["https://a.example/cb"]],
-    ["https://a.example/cb\n\n  https://b.example/cb  ", ["https://a.example/cb", "https://b.example/cb"]],
-    ["https://a.example/cb?x=1,2 http://localhost:8080/", ["https://a.example/cb?x=1,2", "http://localhost:8080/"]],
-  ])("%j", (text, uris) => expect(parseURIs(text)).toEqual(uris));
+    [[], []],
+    [["https://a.example/cb"], ["https://a.example/cb"]],
+    // A field cleared but not yet left, and spaces around a pasted one.
+    [["https://a.example/cb", "", "  https://b.example/cb  "], ["https://a.example/cb", "https://b.example/cb"]],
+    [["https://a.example/cb?x=1,2"], ["https://a.example/cb?x=1,2"]],
+  ])("%j", (values, want) => expect(filled(values)).toEqual(want));
 });
 
 describe("hostOf", () => {

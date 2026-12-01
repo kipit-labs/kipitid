@@ -78,7 +78,12 @@ export type NewPasskeyFields = { ceremony?: string; passkeyName?: string; creden
 /** registrationOpen: anyone may sign up; emailEnabled: the server sends reset links itself; passkeys: it takes
  * passkeys; mfa: the second step a sign-in from this browser waits for. */
 /** The instance's name, its light and dark accents (#rrggbb) and its logo's hash; kipitid's own where unset. */
-export type Branding = { name?: string; accent?: string; accentDark?: string; logo?: string };
+export type Radius = "none" | "small" | "medium" | "large" | "full";
+export type Font = "geist" | "system" | "serif" | "mono";
+export type Density = "comfortable" | "compact";
+/** The instance's look: each field unset is kipitid's own. */
+export type Theme = { accent?: string; accentDark?: string; tint?: string; radius?: Radius; font?: Font; density?: Density };
+export type Branding = Theme & { name?: string; logo?: string };
 
 export type AuthState = {
   setupRequired: boolean;

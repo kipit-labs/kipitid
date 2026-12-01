@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { Badge } from "@kipit-labs/kipitidy/badge";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { ConfirmDialog } from "@kipit-labs/kipitidy/confirm-dialog";
-import { Dialog, DialogContent } from "@kipit-labs/kipitidy/dialog";
+import { ChoiceTile } from "@kipit-labs/kipitidy/choice-tile";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@kipit-labs/kipitidy/dialog";
 import { EmptyState } from "@kipit-labs/kipitidy/empty-state";
 import { PageHeader } from "@kipit-labs/kipitidy/page-header";
 import { Section } from "@kipit-labs/kipitidy/section";
@@ -16,6 +17,7 @@ import { api, type ExternalProvider } from "@/lib/api";
 
 import { ListState } from "@/features/layout/ListState";
 import { ProviderForm } from "./ProviderForm";
+import { presetFor, type ProviderPreset, providerPresets } from "./providerPresets";
 
 const providersKey = ["admin", "providers"];
 
@@ -23,7 +25,8 @@ const providersKey = ["admin", "providers"];
 export function AdminProviders() {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [adding, setAdding] = useState(false);
+  // Picking a preset, then filling its form.
+  const [adding, setAdding] = useState<ProviderPreset | "pick">();
   const providers = useQuery({ queryKey: providersKey, queryFn: api.providers });
   // The sign-in page lists them too.
   const changed = () => Promise.all([qc.invalidateQueries({ queryKey: providersKey }), qc.invalidateQueries({ queryKey: ["auth"] })]);
@@ -42,7 +45,7 @@ export function AdminProviders() {
     },
   });
   const addButton = (
-    <Button onClick={() => setAdding(true)}>
+    <Button onClick={() => setAdding("pick")}>
       <Plus data-icon="inline-start" />
       {t("admin.addProviderOpen")}
     </Button>
@@ -59,7 +62,10 @@ export function AdminProviders() {
             <ul aria-label={t("admin.providerList")} className="divide-y">
               {providers.data.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
-                  <div className="min-w-0 flex-1 basis-56">
+                  <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted [&>svg]:size-5">
+                    {presetFor(p.issuer).icon}
+                  </span>
+                  <div className="min-w-0 flex-1 basis-48">
                     <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                       {p.name}
                       <Badge variant="outline">
@@ -99,13 +105,35 @@ export function AdminProviders() {
           )}
         </Section>
       )}
-      <Dialog open={adding} onOpenChange={setAdding}>
+      <Dialog open={!!adding} onOpenChange={(open) => !open && setAdding(undefined)}>
         <DialogContent className="sm:max-w-2xl">
+          {adding === "pick" && (
+            <>
+              <DialogHeader>
+                <DialogTitle>{t("admin.providerTitle")}</DialogTitle>
+                <DialogDescription>{t("admin.providerPick")}</DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {providerPresets.map((p) => (
+                  <ChoiceTile
+                    key={p.id}
+                    icon={p.icon}
+                    title={t(`admin.providerPreset.${p.id}.label`)}
+                    description={t(`admin.providerPreset.${p.id}.description`)}
+                    onClick={() => setAdding(p)}
+                  />
+                ))}
+              </div>
+            </>
+          )}
           {/* Unmounts when closed: the secret doesn't stay. */}
-          {adding && (
+          {adding && adding !== "pick" && (
             <ProviderForm
+              key={adding.id}
+              preset={adding}
+              onBack={() => setAdding("pick")}
               onAdded={() => {
-                setAdding(false);
+                setAdding(undefined);
                 void changed();
               }}
             />

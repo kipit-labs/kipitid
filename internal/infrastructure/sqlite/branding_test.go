@@ -13,7 +13,10 @@ func TestBranding(t *testing.T) {
 	if b, err := s.GetBranding(ctx); err != nil || b != (domain.Branding{}) {
 		t.Fatalf("unset: %+v, %v", b, err)
 	}
-	for _, want := range []domain.Branding{{Name: "Acme", Accent: "#0b5394", AccentDark: "#6fa8dc"}, {Name: "Acme ID"}} {
+	for _, want := range []domain.Branding{
+		{Name: "Acme", Accent: "#0b5394", AccentDark: "#6fa8dc", Tint: "#4c566a", Radius: "full", Font: "mono", Density: "compact"},
+		{Name: "Acme ID"},
+	} {
 		if err := s.SetBranding(ctx, want); err != nil {
 			t.Fatal(err)
 		}
@@ -32,10 +35,10 @@ func TestBrandingLogo(t *testing.T) {
 	if err := s.SetLogo(ctx, []byte("png"), "h1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetBranding(ctx, domain.Branding{Name: "Acme", Logo: "ignored"}); err != nil {
+	if err := s.SetBranding(ctx, domain.Branding{Name: "Acme", Tint: "#4c566a", Logo: "ignored"}); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := s.GetBranding(ctx); b != (domain.Branding{Name: "Acme", Logo: "h1"}) {
+	if b, _ := s.GetBranding(ctx); b != (domain.Branding{Name: "Acme", Tint: "#4c566a", Logo: "h1"}) {
 		t.Errorf("branding %+v", b)
 	}
 	if png, err := s.GetLogo(ctx); err != nil || string(png) != "png" {
@@ -44,7 +47,7 @@ func TestBrandingLogo(t *testing.T) {
 	if err := s.SetLogo(ctx, nil, ""); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := s.GetBranding(ctx); b != (domain.Branding{Name: "Acme"}) {
+	if b, _ := s.GetBranding(ctx); b != (domain.Branding{Name: "Acme", Tint: "#4c566a"}) {
 		t.Errorf("removed: %+v", b)
 	}
 	if _, err := s.GetLogo(ctx); !errors.Is(err, domain.ErrNotFound) {

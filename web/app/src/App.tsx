@@ -22,11 +22,10 @@ import { Layout } from "./features/layout/Layout";
  * sign-in brought over it. */
 export function App() {
   return (
-    <>
-      <Brand />
+    <Brand>
       <Screen />
       <NewRecoveryCodes />
-    </>
+    </Brand>
   );
 }
 
