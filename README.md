@@ -183,8 +183,9 @@ the page left. Every page has the saved one (from `/api/auth/state`, signed in o
   like an image; that PNG is all it keeps and serves.
 - **Accents:** a `#rrggbb` colour for the light theme and one for the dark, for buttons, links and focus rings. Each
   must reach WCAG AA (4.5:1) in its theme: the light one against white (the page, and the buttons' text), the dark one
-  against `#171717` (the cards; the page and the buttons' text are darker). One colour can't do both themes. A colour
-  goes into the page as a checked value, never as CSS.
+  against `#171717` (the cards; the page and the buttons' text are darker). One colour can't do both themes, so each
+  applies to its own only: a theme without one keeps kipitid's rose. A colour goes into the page as a checked value,
+  never as CSS.
 - **Tint:** a `#rrggbb` colour mixed lightly into backgrounds, surfaces and borders, in both themes.
 - **Corners** (`radius`: `none`, `small`, `medium`, `large`, `full`), **font** (`geist`, `system`, `serif`, `mono`)
   and **density** (`comfortable`, `compact`): one of the choices each, refused otherwise (`invalid_theme`).

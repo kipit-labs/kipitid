@@ -8,8 +8,10 @@ import { applyName, brandStyle, logoURL } from "./branding";
 describe("brandStyle", () => {
   it.each([
     [{}, ""],
-    [{ accent: "#0b5394" }, ":root{--primary:#0b5394;--ring:#0b5394}"],
-    [{ accent: "#0b5394", accentDark: "#6fa8dc" }, ":root{--primary:#0b5394;--ring:#0b5394}.dark{--primary:#6fa8dc;--ring:#6fa8dc}"],
+    // A light accent alone leaves the dark theme kipitid's: no colour reads well in both.
+    [{ accent: "#0b5394" }, ":root:not(.dark){--primary:#0b5394;--ring:#0b5394}"],
+    [{ accentDark: "#6fa8dc" }, ".dark{--primary:#6fa8dc;--ring:#6fa8dc}"],
+    [{ accent: "#0b5394", accentDark: "#6fa8dc" }, ":root:not(.dark){--primary:#0b5394;--ring:#0b5394}.dark{--primary:#6fa8dc;--ring:#6fa8dc}"],
     [{ radius: "full", font: "serif", density: "compact" }, ":root{--radius:1.25rem;--app-font:ui-serif, Georgia, Cambria, 'Times New Roman', serif;--spacing:0.22rem}"],
     [
       { tint: "#4c566a" },
