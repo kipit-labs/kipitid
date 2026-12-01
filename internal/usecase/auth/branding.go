@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -19,6 +20,16 @@ var (
 	ErrInvalidAccent = domain.Coded(domain.ErrInvalid, "invalid_accent", "an accent is a #rrggbb colour")
 	// ErrAccentUnreadable is an accent that buttons' text, or the page, would be hard to read against.
 	ErrAccentUnreadable = domain.Coded(domain.ErrInvalid, "accent_unreadable", "the accent needs a 4.5:1 contrast with its theme")
+	// ErrInvalidTheme is a tint that isn't a #rrggbb colour, or corners, a font or a density that isn't one of the
+	// choices.
+	ErrInvalidTheme = domain.Coded(domain.ErrInvalid, "invalid_theme", "the tint is a #rrggbb colour; corners, font and density one of their choices")
+)
+
+// The theme's choices, the UI's: each one there maps to its CSS.
+var (
+	radii     = []string{"none", "small", "medium", "large", "full"}
+	fonts     = []string{"geist", "system", "serif", "mono"}
+	densities = []string{"comfortable", "compact"}
 )
 
 const (
@@ -58,7 +69,8 @@ func (s *Service) brandName(ctx context.Context) string {
 }
 
 // SetBranding replaces the instance's branding (an empty field is kipitid's own), for admins. Each accent must be
-// readable in its theme: against the page, and under the buttons' text.
+// readable in its theme: against the page, and under the buttons' text. Only known values make it in: the UI turns
+// them into CSS.
 func (s *Service) SetBranding(ctx context.Context, me domain.User, b domain.Branding) (domain.Branding, error) {
 	if !me.IsAdmin() {
 		return domain.Branding{}, ErrNotAdmin
@@ -82,10 +94,23 @@ func (s *Service) SetBranding(ctx context.Context, me domain.User, b domain.Bran
 			return domain.Branding{}, ErrAccentUnreadable
 		}
 	}
+	b.Tint = strings.ToLower(strings.TrimSpace(b.Tint))
+	if b.Tint != "" && !hexColour.MatchString(b.Tint) {
+		return domain.Branding{}, ErrInvalidTheme
+	}
+	for _, c := range []struct {
+		value   string
+		choices []string
+	}{{b.Radius, radii}, {b.Font, fonts}, {b.Density, densities}} {
+		if c.value != "" && !slices.Contains(c.choices, c.value) {
+			return domain.Branding{}, ErrInvalidTheme
+		}
+	}
 	if err := s.repos.SetBranding(ctx, b); err != nil {
 		return domain.Branding{}, err
 	}
-	s.record(ctx, domain.AuditEvent{Kind: domain.AuditBrandingChanged, Actor: me.Email, Detail: strings.Join([]string{b.Name, b.Accent, b.AccentDark}, " ")})
+	set := slices.DeleteFunc([]string{b.Name, b.Accent, b.AccentDark, b.Tint, b.Radius, b.Font, b.Density}, func(v string) bool { return v == "" })
+	s.record(ctx, domain.AuditEvent{Kind: domain.AuditBrandingChanged, Actor: me.Email, Detail: strings.Join(set, " ")})
 	return b, nil
 }
 

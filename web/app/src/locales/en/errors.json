@@ -25,6 +25,7 @@
     "invalid_brand_name": "The name is at most 40 characters, on one line.",
     "invalid_accent": "An accent is a colour like #0b5394.",
     "accent_unreadable": "This accent is hard to read in its theme: pick a darker one for the light theme, a lighter one for the dark.",
+    "invalid_theme": "The tint is a colour like #4c566a; corners, font and density are one of their choices.",
     "invalid_logo": "A logo is a PNG or JPEG image.",
     "logo_too_large": "A logo is at most 256 KB and 1024×1024 pixels.",
     "no_logo": "This server has no logo.",

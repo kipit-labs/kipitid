@@ -1,17 +1,18 @@
 import { useMutation } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { CheckboxField } from "@kipit-labs/kipitidy/checkbox-field";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@kipit-labs/kipitidy/collapsible";
 import { CopyField } from "@kipit-labs/kipitidy/copy-button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@kipit-labs/kipitidy/dialog";
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
-import { FloatingTextarea } from "@kipit-labs/kipitidy/floating-textarea";
+import { ListInput } from "@kipit-labs/kipitidy/list-input";
 
 import { api, type AdminApp, type AppSettings } from "@/lib/api";
-import { parseURIs } from "@/lib/apps";
+import { filled } from "@/lib/apps";
 import { errorMessage } from "@/lib/errors";
-import { parseDomains } from "@/lib/providers";
 
 /** A secret just made: the only time it shows. A public app has none (""). */
 export type AppSecret = { id: string; secret: string };
@@ -19,9 +20,9 @@ export type AppSecret = { id: string; secret: string };
 const fields = (a?: AdminApp) => ({
   id: a?.id ?? "",
   name: a?.name ?? "",
-  redirectURIs: a?.redirectURIs.join("\n") ?? "",
-  postLogoutRedirectURIs: a?.postLogoutRedirectURIs.join("\n") ?? "",
-  groups: a?.groups.join(" ") ?? "",
+  redirectURIs: a?.redirectURIs ?? [],
+  postLogoutRedirectURIs: a?.postLogoutRedirectURIs ?? [],
+  groups: a?.groups ?? [],
   skipConsent: a?.skipConsent ?? false,
   mfa: a?.mfa ?? false,
   restricted: a?.restricted ?? false,
@@ -32,19 +33,26 @@ const fields = (a?: AdminApp) => ({
 export function AppForm({ app, onSaved }: { app?: AdminApp; onSaved: (made?: AppSecret) => void }) {
   const { t } = useTranslation();
   const [f, setF] = useState(() => fields(app));
-  const text = (k: "id" | "name" | "redirectURIs" | "postLogoutRedirectURIs" | "groups") => ({
-    value: f[k],
-    onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }),
+  const text = (k: "id" | "name") => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) });
+  const list = (k: "redirectURIs" | "postLogoutRedirectURIs" | "groups") => ({
+    values: f[k],
+    onChange: (v: string[]) => setF({ ...f, [k]: v }),
+    removeLabel: (v: string) => t("admin.removeValue", { value: v }),
+    autoCapitalize: "none",
+    autoComplete: "off",
+    spellCheck: false,
   });
+  // Open from the start when the app already uses one of its settings.
+  const [advanced, setAdvanced] = useState(!!(app && (app.postLogoutRedirectURIs.length || app.groups.length || app.skipConsent)));
   const check = (k: "skipConsent" | "mfa" | "restricted" | "public") => ({ checked: f[k], onCheckedChange: (v: boolean) => setF({ ...f, [k]: v }) });
   const save = useMutation({
     meta: { error: false },
     mutationFn: async (): Promise<AppSecret | undefined> => {
       const set: AppSettings = {
         name: f.name,
-        redirectURIs: parseURIs(f.redirectURIs),
-        postLogoutRedirectURIs: parseURIs(f.postLogoutRedirectURIs),
-        groups: parseDomains(f.groups),
+        redirectURIs: filled(f.redirectURIs),
+        postLogoutRedirectURIs: filled(f.postLogoutRedirectURIs),
+        groups: filled(f.groups),
         skipConsent: f.skipConsent,
         mfa: f.mfa,
         restricted: f.restricted,
@@ -68,19 +76,49 @@ export function AppForm({ app, onSaved }: { app?: AdminApp; onSaved: (made?: App
         <DialogDescription>{t("admin.appFormDescription")}</DialogDescription>
       </DialogHeader>
       <div className="grid gap-4 md:grid-cols-2">
-        {!app && <FloatingInput label={t("admin.clientId")} description={t("admin.appIdHint")} autoFocus required autoComplete="off" {...text("id")} />}
-        <FloatingInput label={t("admin.appName")} required autoFocus={!!app} autoComplete="off" {...text("name")} />
-        <FloatingTextarea label={t("admin.redirectURIs")} description={t("admin.urisHint")} required className="md:col-span-2" {...text("redirectURIs")} />
-        <FloatingTextarea label={t("admin.postLogoutURIs")} description={t("admin.postLogoutHint")} className="md:col-span-2" {...text("postLogoutRedirectURIs")} />
-        <FloatingInput label={t("admin.appGroupNames")} description={t("admin.appGroupNamesHint")} autoComplete="off" className="md:col-span-2" {...text("groups")} />
+        <FloatingInput label={t("admin.appName")} required autoFocus autoComplete="off" {...text("name")} />
+        {!app && <FloatingInput label={t("admin.clientId")} description={t("admin.appIdHint")} required autoComplete="off" {...text("id")} />}
+        <ListInput
+          label={t("admin.redirectURIs")}
+          itemLabel={(i) => t("admin.redirectURIn", { n: i + 1 })}
+          description={t("admin.urisHint")}
+          type="url"
+          required
+          className="md:col-span-2"
+          {...list("redirectURIs")}
+        />
       </div>
-      <div className="space-y-3">
-        {/* Set once: a secret can't be added or taken away later. */}
-        {!app && <CheckboxField label={t("admin.publicApp")} description={t("admin.publicAppHint")} {...check("public")} />}
-        <CheckboxField label={t("admin.skipConsent")} description={t("admin.skipConsentHint")} {...check("skipConsent")} />
+      <div role="group" aria-label={t("admin.appAccess")} className="space-y-3">
+        <p className="text-sm font-medium">{t("admin.appAccess")}</p>
         <CheckboxField label={t("admin.appMFA")} description={t("admin.appMFAHint")} {...check("mfa")} />
         <CheckboxField label={t("admin.restricted")} description={t("admin.restrictedHint")} {...check("restricted")} />
       </div>
+      <Collapsible open={advanced} onOpenChange={setAdvanced} className="space-y-4">
+        <CollapsibleTrigger asChild>
+          <Button type="button" variant="link" size="sm" className="h-auto px-0 text-muted-foreground">
+            {t("admin.appAdvanced")}
+            <ChevronDown data-icon="inline-end" className={advanced ? "rotate-180 transition-transform" : "transition-transform"} />
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent className="space-y-4">
+          <ListInput
+            label={t("admin.postLogoutURIs")}
+            itemLabel={(i) => t("admin.postLogoutURIn", { n: i + 1 })}
+            description={t("admin.postLogoutHint")}
+            type="url"
+            {...list("postLogoutRedirectURIs")}
+          />
+          <ListInput
+            label={t("admin.appGroupNames")}
+            itemLabel={(i) => t("admin.appGroupN", { n: i + 1 })}
+            description={t("admin.appGroupNamesHint")}
+            {...list("groups")}
+          />
+          {/* Set once: a secret can't be added or taken away later. */}
+          {!app && <CheckboxField label={t("admin.publicApp")} description={t("admin.publicAppHint")} {...check("public")} />}
+          <CheckboxField label={t("admin.skipConsent")} description={t("admin.skipConsentHint")} {...check("skipConsent")} />
+        </CollapsibleContent>
+      </Collapsible>
       {save.isError && (
         <p role="alert" className="text-sm text-destructive">
           {errorMessage(save.error)}

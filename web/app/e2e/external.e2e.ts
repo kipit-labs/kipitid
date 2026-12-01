@@ -95,7 +95,15 @@ test("an admin adds a provider, shown on the sign-in page, turns its sign-in off
   await admin.goto("/admin");
   await navLink(admin, "Providers").click();
   await admin.getByRole("button", { name: "Add a provider" }).click();
-  await expect(admin.getByRole("dialog").getByText("/api/auth/external/callback")).toBeVisible();
+  // Each known provider has its own guide; Other is any OpenID Connect provider.
+  await admin.getByRole("button", { name: /^Google/ }).click();
+  await expect(admin.getByRole("heading", { name: "Connect Google" })).toBeVisible();
+  await expect(admin.getByLabel("Issuer URL")).toHaveCount(0);
+  await admin.getByRole("button", { name: "How do I set up Google?" }).click();
+  await expect(admin.getByRole("link", { name: "Open credentials" })).toHaveAttribute("href", "https://console.cloud.google.com/apis/credentials");
+  await admin.getByRole("button", { name: "Back" }).click();
+  await admin.getByRole("button", { name: /^Other/ }).click();
+  await expect(admin.getByRole("dialog").getByText("/api/auth/external/callback").first()).toBeVisible();
   await admin.getByLabel("Name on the button").fill(name);
   await admin.getByLabel("Issuer URL").fill(issuer());
   await admin.getByLabel("Client ID").fill(IDP_CLIENT.id);

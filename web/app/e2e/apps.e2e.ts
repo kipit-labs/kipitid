@@ -33,10 +33,15 @@ test("an admin adds an app that signs people in, changes it, gives it a new secr
   const form = admin.getByRole("dialog", { name: "Add an app" });
   await form.getByLabel("Client ID").fill(id);
   await form.getByLabel("Name people see").fill(name);
-  await form.getByLabel("Redirect URIs", { exact: true }).fill(`${RP}/callback`);
-  await form.getByLabel("Sign-out redirect URIs").fill(`${RP}/`);
+  // Filling the last field opens the next one.
+  await form.getByLabel("Redirect URI 1", { exact: true }).fill(`${RP}/callback`);
+  await form.getByLabel("Redirect URI 2", { exact: true }).fill("https://twin.example/callback");
+  await expect(form.getByLabel("Redirect URI 3", { exact: true })).toHaveValue("");
+  await form.getByRole("button", { name: "More settings" }).click();
+  await form.getByLabel("Sign-out redirect URI 1", { exact: true }).fill(`${RP}/`);
   await form.getByRole("button", { name: "Add the app" }).click();
   await registerClient(id, { id, secret: await shownSecret(admin, id) });
+  await expect(apps.getByRole("listitem", { name })).toContainText("twin.example");
 
   // Any app: asked before the first sign-in.
   await member.page.goto(`${RP}/login?as=${id}`);
@@ -47,12 +52,17 @@ test("an admin adds an app that signs people in, changes it, gives it a new secr
   const renamed = `${name} bis`;
   await admin.getByRole("button", { name: `Change ${name}` }).click();
   const edit = admin.getByRole("dialog", { name: `Change ${name}` });
-  await expect(edit.getByLabel("Redirect URIs", { exact: true })).toHaveValue(`${RP}/callback`);
+  await expect(edit.getByLabel("Redirect URI 1", { exact: true })).toHaveValue(`${RP}/callback`);
+  // It has a sign-out URI: its settings show from the start.
+  await expect(edit.getByLabel("Sign-out redirect URI 1", { exact: true })).toHaveValue(`${RP}/`);
+  await edit.getByRole("button", { name: "Remove https://twin.example/callback" }).click();
+  await expect(edit.getByLabel("Redirect URI 2", { exact: true })).toHaveValue("");
   await edit.getByLabel("Name people see").fill(renamed);
   await edit.getByRole("button", { name: "Save" }).click();
   await toast(admin, "App saved.");
   const row = apps.getByRole("listitem", { name: renamed });
   await expect(row).toContainText(id);
+  await expect(row).not.toContainText("twin.example");
 
   // A new secret: the old one works until it is retired, so the app can switch.
   await admin.getByRole("button", { name: `New secret for ${renamed}` }).click();
@@ -79,11 +89,11 @@ test("an app's id and redirect URIs are checked", async ({ admin }) => {
   const form = admin.getByRole("dialog", { name: "Add an app" });
   await form.getByLabel("Client ID").fill("e2e-gallery");
   await form.getByLabel("Name people see").fill("Twin");
-  await form.getByLabel("Redirect URIs", { exact: true }).fill(`${RP}/callback`);
+  await form.getByLabel("Redirect URI 1", { exact: true }).fill(`${RP}/callback`);
   await form.getByRole("button", { name: "Add the app" }).click();
   await expect(form.getByRole("alert")).toHaveText("An app already has this id.");
   await form.getByLabel("Client ID").fill(`e2e-twin-${crypto.randomUUID().slice(0, 8)}`);
-  await form.getByLabel("Redirect URIs", { exact: true }).fill("http://photos.example/callback");
+  await form.getByLabel("Redirect URI 1", { exact: true }).fill("http://photos.example/callback");
   await form.getByRole("button", { name: "Add the app" }).click();
   await expect(form.getByRole("alert")).toHaveText("A redirect URI is a full https address (http only on localhost, or a public app's own scheme such as com.example.app:/callback), without # or a user.");
 });
@@ -96,7 +106,8 @@ test("a public app has no secret, and signs people in with PKCE alone", async ({
   const form = admin.getByRole("dialog", { name: "Add an app" });
   await form.getByLabel("Client ID").fill(id);
   await form.getByLabel("Name people see").fill(name);
-  await form.getByLabel("Redirect URIs", { exact: true }).fill(`${RP}/callback`);
+  await form.getByLabel("Redirect URI 1", { exact: true }).fill(`${RP}/callback`);
+  await form.getByRole("button", { name: "More settings" }).click();
   await form.getByRole("checkbox", { name: "Public" }).check();
   await form.getByRole("checkbox", { name: "No consent screen" }).check();
   await form.getByRole("button", { name: "Add the app" }).click();

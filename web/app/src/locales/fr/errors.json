@@ -25,6 +25,7 @@
     "invalid_brand_name": "Le nom fait au plus 40 caractères, sur une ligne.",
     "invalid_accent": "Une couleur d'accent s'écrit comme #0b5394.",
     "accent_unreadable": "Cette couleur se lit mal dans son thème : prenez-en une plus foncée pour le thème clair, plus claire pour le sombre.",
+    "invalid_theme": "La teinte s'écrit comme #4c566a ; les coins, la police et la densité sont à choisir parmi les options proposées.",
     "invalid_logo": "Un logo est une image PNG ou JPEG.",
     "logo_too_large": "Un logo fait au plus 256 Ko et 1024×1024 pixels.",
     "no_logo": "Ce serveur n'a pas de logo.",

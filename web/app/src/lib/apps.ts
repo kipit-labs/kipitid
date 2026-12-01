@@ -1,5 +1,5 @@
-/** The URIs an admin typed, one per line or separated by spaces; a comma may be part of one. */
-export const parseURIs = (text: string): string[] => text.split(/\s+/).filter(Boolean);
+/** The values an admin typed in a list's fields, trimmed, the empty ones dropped. */
+export const filled = (values: string[]): string[] => values.map((v) => v.trim()).filter(Boolean);
 
 /** Where a URI goes, to tell apps apart at a glance; the URI itself when it doesn't parse. */
 export function hostOf(uri: string): string {
