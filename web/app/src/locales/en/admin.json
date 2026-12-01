@@ -89,34 +89,34 @@
       "google": {
         "label": "Google",
         "description": "Google accounts and Google Workspace.",
-        "console": "Open credentials",
+        "console": "Open clients",
         "step1": "Create an OAuth client",
-        "step1Text": "In Google Cloud › APIs & Services › Credentials: Create credentials › OAuth client ID, type Web application.",
+        "step1Text": "In Google Cloud › Google Auth Platform › Clients: Create client, type Web application. Set up branding first if asked.",
         "step2": "Add the redirect URI",
         "step2Text": "Under Authorized redirect URIs:",
         "step3": "Copy the client ID and secret",
-        "step3Text": "Google shows them once the client is created."
+        "step3Text": "Google shows the secret only once, when the client is created: copy or download it then."
       },
       "microsoft": {
         "label": "Microsoft Entra ID",
         "description": "Microsoft 365 and Azure accounts of your organization.",
         "console": "Open app registrations",
         "step1": "Register an application",
-        "step1Text": "In Entra ID › App registrations › New registration, with this Web redirect URI:",
+        "step1Text": "In Entra ID › App registrations › New registration, single tenant. Then Authentication › Add Redirect URI › Web, with this redirect URI:",
         "step2": "Note the tenant",
         "step2Text": "The issuer is https://login.microsoftonline.com/<Directory (tenant) ID>/v2.0; the client ID is the Application (client) ID.",
         "step3": "Create a client secret",
-        "step3Text": "Certificates & secrets › New client secret. Copy its value, not its ID."
+        "step3Text": "Certificates & secrets › Client secrets › New client secret. Copy its Value, not the Secret ID: it is shown only once."
       },
       "authentik": {
         "label": "Authentik",
         "description": "A self-hosted authentik instance.",
-        "step1": "Create a provider and an application",
-        "step1Text": "Applications › Create with provider: OAuth2/OpenID Provider, client type Confidential, with this redirect URI:",
+        "step1": "Create an application and its provider",
+        "step1Text": "Applications › Applications › New Application, provider type OAuth2/OpenID Connect, client type Confidential, with this redirect URI (Strict, Authorization):",
         "step2": "Copy the issuer",
         "step2Text": "The provider's OpenID Configuration Issuer, ending with the application's slug and a slash.",
         "step3": "Copy the client ID and secret",
-        "step3Text": "From the provider's page."
+        "step3Text": "Shown in the wizard's provider step; later in the provider's Edit form."
       },
       "keycloak": {
         "label": "Keycloak",

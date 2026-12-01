@@ -31,7 +31,7 @@ export const providerPresets: ProviderPreset[] = [
     issuer: "https://accounts.google.com",
     issuerPlaceholder: "https://accounts.google.com",
     matches: (i) => i.startsWith("https://accounts.google.com"),
-    console: "https://console.cloud.google.com/apis/credentials",
+    console: "https://console.cloud.google.com/auth/clients",
     steps: 3,
     copyAt: 1,
   },
