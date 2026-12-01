@@ -35,7 +35,7 @@ export function PresetTile({ id, theme, selected, onClick }: { id: string; theme
           <span className="h-3 w-8" style={{ background: theme.accent ?? "#c81e6f", borderRadius: `calc(${radius} * 0.5)` }} />
         </span>
         <span className="flex items-end p-2" style={{ background: dark }}>
-          <span className="h-3 w-8" style={{ background: theme.accentDark ?? theme.accent ?? "#ff4fa3", borderRadius: `calc(${radius} * 0.5)` }} />
+          <span className="h-3 w-8" style={{ background: theme.accentDark ?? "#ff4fa3", borderRadius: `calc(${radius} * 0.5)` }} />
         </span>
       </span>
       <span className="flex items-center justify-between px-0.5 text-sm font-medium" style={{ fontFamily: fonts[theme.font ?? "geist"] }}>
@@ -65,8 +65,7 @@ export function Colours({ form, set }: { form: FormTheme; set: (k: keyof FormThe
         {...common}
         label={t("admin.accentDark")}
         description={t("admin.accentDarkHint")}
-        // An accent alone shows in both themes.
-        emptyLabel={form.accent ? t("admin.sameAsLight") : t("admin.kipitidRose")}
+        emptyLabel={t("admin.kipitidRose")}
         swatches={darkSwatches}
         value={form.accentDark}
         onChange={(v) => set("accentDark", v)}

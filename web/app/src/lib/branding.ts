@@ -52,7 +52,8 @@ export function brandStyle({ accent, accentDark, tint, radius, font, density }: 
     ? rule(":root:not(.dark)", tinted.map(([k, l, base]) => [k, mix(l, base)])) + rule(".dark", tinted.map(([k, , , d, base]) => [k, mix(d, base)]))
     : "";
   return (
-    accentRule(":root", accent) +
+    // Only in the light theme: the dark one keeps kipitid's rose unless it has its own accent.
+    accentRule(":root:not(.dark)", accent) +
     accentRule(".dark", accentDark) +
     tints +
     rule(":root", [
