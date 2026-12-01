@@ -100,7 +100,7 @@ test("an admin adds a provider, shown on the sign-in page, turns its sign-in off
   await expect(admin.getByRole("heading", { name: "Connect Google" })).toBeVisible();
   await expect(admin.getByLabel("Issuer URL")).toHaveCount(0);
   await admin.getByRole("button", { name: "How do I set up Google?" }).click();
-  await expect(admin.getByRole("link", { name: "Open credentials" })).toHaveAttribute("href", "https://console.cloud.google.com/apis/credentials");
+  await expect(admin.getByRole("link", { name: "Open clients" })).toHaveAttribute("href", "https://console.cloud.google.com/auth/clients");
   await admin.getByRole("button", { name: "Back" }).click();
   await admin.getByRole("button", { name: /^Other/ }).click();
   await expect(admin.getByRole("dialog").getByText("/api/auth/external/callback").first()).toBeVisible();

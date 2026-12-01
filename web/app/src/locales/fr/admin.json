@@ -89,34 +89,34 @@
       "google": {
         "label": "Google",
         "description": "Comptes Google et Google Workspace.",
-        "console": "Ouvrir les identifiants",
+        "console": "Ouvrir les clients",
         "step1": "Créez un client OAuth",
-        "step1Text": "Dans Google Cloud › API et services › Identifiants : Créer des identifiants › ID client OAuth, type Application Web.",
+        "step1Text": "Dans Google Cloud › Google Auth Platform › Clients : Créer un client, type Application Web. Configurez d'abord la marque (branding) si on vous le demande.",
         "step2": "Ajoutez l'URI de redirection",
         "step2Text": "Sous URI de redirection autorisés :",
         "step3": "Copiez l'ID client et le secret",
-        "step3Text": "Google les affiche une fois le client créé."
+        "step3Text": "Google n'affiche le secret qu'une fois, à la création du client : copiez-le ou téléchargez-le à ce moment-là."
       },
       "microsoft": {
         "label": "Microsoft Entra ID",
         "description": "Les comptes Microsoft 365 et Azure de votre organisation.",
         "console": "Ouvrir les inscriptions d'applications",
         "step1": "Inscrivez une application",
-        "step1Text": "Dans Entra ID › Inscriptions d'applications › Nouvelle inscription, avec cet URI de redirection Web :",
+        "step1Text": "Dans Entra ID › Inscriptions d'applications › Nouvelle inscription, un seul tenant. Puis Authentification › Ajouter un URI de redirection › Web, avec cet URI :",
         "step2": "Notez le tenant",
         "step2Text": "L'émetteur est https://login.microsoftonline.com/<ID de l'annuaire (tenant)>/v2.0 ; l'ID client est l'ID d'application (client).",
         "step3": "Créez un secret client",
-        "step3Text": "Certificats et secrets › Nouveau secret client. Copiez sa valeur, pas son ID."
+        "step3Text": "Certificats et secrets › Secrets client › Nouveau secret client. Copiez sa Valeur, pas l'ID du secret : elle n'est affichée qu'une fois."
       },
       "authentik": {
         "label": "Authentik",
         "description": "Une instance authentik auto-hébergée.",
-        "step1": "Créez un fournisseur et une application",
-        "step1Text": "Applications › Créer avec un fournisseur : OAuth2/OpenID Provider, client de type Confidential, avec cet URI de redirection :",
+        "step1": "Créez une application et son fournisseur",
+        "step1Text": "Applications › Applications › New Application, fournisseur de type OAuth2/OpenID Connect, client Confidential, avec cet URI de redirection (Strict, Authorization) :",
         "step2": "Copiez l'émetteur",
         "step2Text": "L'OpenID Configuration Issuer du fournisseur, qui finit par le slug de l'application et une barre oblique.",
         "step3": "Copiez l'ID client et le secret",
-        "step3Text": "Depuis la page du fournisseur."
+        "step3Text": "Affichés à l'étape fournisseur de l'assistant ; ensuite dans le formulaire Edit du fournisseur."
       },
       "keycloak": {
         "label": "Keycloak",
