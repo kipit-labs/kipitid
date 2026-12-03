@@ -156,17 +156,15 @@ func Mount[U any](mux *http.ServeMux, svc Service[U], o Options[U]) *Server[U] {
 	if s.log == nil {
 		s.log = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	for _, r := range routes {
-		if r.public {
-			s.public[r.pattern] = true
-		}
-	}
 	for _, p := range o.Public {
 		s.public[p] = true
 	}
 	handlers := s.handlers()
 	for _, p := range o.Routes() {
 		mux.HandleFunc(p, handlers[p])
+		if Public(p) { // only what is served: an app's own route on a pattern left out needs a session
+			s.public[p] = true
+		}
 	}
 	return s
 }
