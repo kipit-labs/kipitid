@@ -19,8 +19,6 @@ const (
 	LockWindow        = lockWindow
 	MaxEmailBytes     = maxEmailBytes
 	MaxDetailBytes    = maxDetailBytes
-	MaxBanReason      = maxBanReason
-	MaxPasskeyName    = maxPasskeyName
 	MaxAuditSearch    = maxAuditSearch
 	RecoveryCodeCount = recoveryCodeCount
 	TOTPSetupTTL      = totpSetupTTL

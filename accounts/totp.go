@@ -71,14 +71,6 @@ func totpMatch(secret, code string, t time.Time) (int64, bool) {
 	return 0, false
 }
 
-// MFAState is the signed-in account's second factors.
-type MFAState struct {
-	TOTP bool `json:"totp"`
-	// RecoveryCodes is how many unused recovery codes are left.
-	RecoveryCodes int       `json:"recoveryCodes"`
-	Passkeys      []Passkey `json:"passkeys"`
-}
-
 func (s *Service[U]) MFAState(ctx context.Context, me U) (MFAState, error) {
 	m := s.acct(&me)
 	n, err := s.repo.CountRecoveryCodes(ctx, m.ID)
@@ -90,12 +82,6 @@ func (s *Service[U]) MFAState(ctx context.Context, me U) (MFAState, error) {
 		ps = []Passkey{}
 	}
 	return MFAState{TOTP: m.TOTPSecret != "", RecoveryCodes: n, Passkeys: ps}, err
-}
-
-type TOTPSetup struct {
-	Secret string `json:"secret"`
-	// URI is the otpauth:// link the QR code holds.
-	URI string `json:"uri"`
 }
 
 // BeginTOTP makes a secret for an authenticator app, once the account gives its password (and, with a passkey,

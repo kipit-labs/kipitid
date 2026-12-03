@@ -43,19 +43,6 @@ type Provider struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-// ExternalIdentity is a person at a provider, (Issuer, Subject), linked to an account. It outlives its provider: the
-// same issuer added again finds it.
-type ExternalIdentity struct {
-	ID      string `json:"id"`
-	UserID  string `json:"-"`
-	Issuer  string `json:"issuer"`
-	Subject string `json:"-"`
-	// Email is what the provider last said, for the person to tell their identities apart; never trusted.
-	Email      string     `json:"email"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
-}
-
 // Identity is who a provider signed in, from the ID token the app verified (signature, issuer, audience, expiry,
 // nonce): the module trusts nothing else of it.
 type Identity struct {
@@ -145,42 +132,42 @@ type IdentityRepo[U any] interface {
 var ErrProviderGone = errors.New("the identity's provider was removed")
 
 var (
-	ErrExternalExpired         = Coded(ErrUnauthorized, "external_expired", "this sign-in expired or was started in another browser: start again")
-	ErrProviderRefused         = Coded(ErrUnauthorized, "provider_refused", "the provider refused the sign-in")
-	ErrProviderUnavailable     = Coded(ErrInvalid, "provider_unavailable", "the provider can't be reached: try again later")
-	ErrProviderSignInOff       = Coded(ErrForbidden, "provider_sign_in_off", "sign-in through this provider is turned off")
-	ErrExternalNotLinked       = Coded(ErrUnauthorized, "external_not_linked", "no account here is linked to this one: sign in another way and link it from your account, or ask for an invite")
-	ErrExternalUnverified      = Coded(ErrForbidden, "external_unverified", "the provider didn't confirm this email: no account is made from it")
-	ErrExternalDomain          = Coded(ErrForbidden, "external_domain", "accounts aren't made for this email's domain")
-	ErrExternalEmailTaken      = Coded(ErrConflict, "external_email_taken", "an account uses this email: sign in to it, then link the provider from your account")
-	ErrExternalLinkedElsewhere = Coded(ErrConflict, "external_linked_elsewhere", "this account at the provider is linked to another account here")
-	ErrExternalNotFresh        = Coded(ErrUnauthorized, "external_not_fresh", "the provider didn't ask for your credentials again: sign out of it and retry")
-	ErrExternalNotYours        = Coded(ErrForbidden, "external_not_yours", "that account at the provider isn't the one linked to yours")
-	ErrLastSignIn              = Coded(ErrConflict, "last_sign_in", "it's how you sign in: set a password or link another first")
+	ErrExternalExpired         = Coded(ErrUnauthorized, CodeExternalExpired, "this sign-in expired or was started in another browser: start again")
+	ErrProviderRefused         = Coded(ErrUnauthorized, CodeProviderRefused, "the provider refused the sign-in")
+	ErrProviderUnavailable     = Coded(ErrInvalid, CodeProviderUnavailable, "the provider can't be reached: try again later")
+	ErrProviderSignInOff       = Coded(ErrForbidden, CodeProviderSignInOff, "sign-in through this provider is turned off")
+	ErrExternalNotLinked       = Coded(ErrUnauthorized, CodeExternalNotLinked, "no account here is linked to this one: sign in another way and link it from your account, or ask for an invite")
+	ErrExternalUnverified      = Coded(ErrForbidden, CodeExternalUnverified, "the provider didn't confirm this email: no account is made from it")
+	ErrExternalDomain          = Coded(ErrForbidden, CodeExternalDomain, "accounts aren't made for this email's domain")
+	ErrExternalEmailTaken      = Coded(ErrConflict, CodeExternalEmailTaken, "an account uses this email: sign in to it, then link the provider from your account")
+	ErrExternalLinkedElsewhere = Coded(ErrConflict, CodeExternalLinkedElsewhere, "this account at the provider is linked to another account here")
+	ErrExternalNotFresh        = Coded(ErrUnauthorized, CodeExternalNotFresh, "the provider didn't ask for your credentials again: sign out of it and retry")
+	ErrExternalNotYours        = Coded(ErrForbidden, CodeExternalNotYours, "that account at the provider isn't the one linked to yours")
+	ErrLastSignIn              = Coded(ErrConflict, CodeLastSignIn, "it's how you sign in: set a password or link another first")
 )
 
 // The home provider's errors.
 var (
 	// ErrLocalLoginOff is a password, passkey, invite or reset with Options.LocalOff: the provider is the only way in.
-	ErrLocalLoginOff = Coded(ErrForbidden, "local_login_off", "sign in with the provider: password sign-in is off here")
+	ErrLocalLoginOff = Coded(ErrForbidden, CodeLocalLoginOff, "sign in with the provider: password sign-in is off here")
 	// ErrHomeEmailMissing is a home sign-in without a subject or a valid email.
-	ErrHomeEmailMissing = Coded(ErrInvalid, "oidc_email_missing", "the sign-in provider sent no valid email address")
+	ErrHomeEmailMissing = Coded(ErrInvalid, CodeOidcEmailMissing, "the sign-in provider sent no valid email address")
 	// ErrHomeEmailTaken is the email of an account the home provider signs in as someone else.
-	ErrHomeEmailTaken = Coded(ErrConflict, "oidc_email_taken", "an account with this email already exists here")
+	ErrHomeEmailTaken = Coded(ErrConflict, CodeOidcEmailTaken, "an account with this email already exists here")
 	// ErrLinkRequired is a first home sign-in with the email of an account made here: the provider doesn't verify
 	// emails, so the account is handed over only once its own password or passkey proves it the person's (LinkHome).
-	ErrLinkRequired = Coded(ErrConflict, "link_required", "an account made here has this email: link it first")
-	ErrLinkExpired  = Coded(ErrInvalid, "link_expired", "this sign-in can no longer be linked: sign in again")
+	ErrLinkRequired = Coded(ErrConflict, CodeLinkRequired, "an account made here has this email: link it first")
+	ErrLinkExpired  = Coded(ErrInvalid, CodeLinkExpired, "this sign-in can no longer be linked: sign in again")
 	// ErrSignInRevoked is a home sign-in made before the provider signed the person out everywhere.
-	ErrSignInRevoked = Coded(ErrUnauthorized, "sign_in_revoked", "this sign-in was ended at the provider: sign in again")
+	ErrSignInRevoked = Coded(ErrUnauthorized, CodeSignInRevoked, "this sign-in was ended at the provider: sign in again")
 	// ErrAtProvider is a change to how an account the home provider signs in signs in, or to its admin: they are the
 	// provider's.
-	ErrAtProvider = Coded(ErrForbidden, "at_provider", "this account signs in at the provider: change it there")
+	ErrAtProvider = Coded(ErrForbidden, CodeAtProvider, "this account signs in at the provider: change it there")
 	// ErrReauthRequired is a change an account the home provider signs in makes without a sign-in there within
 	// ReauthWindow.
-	ErrReauthRequired = Coded(ErrForbidden, "reauth_required", "sign in again at the provider first")
+	ErrReauthRequired = Coded(ErrForbidden, CodeReauthRequired, "sign in again at the provider first")
 	// ErrProviderMFARequired is an admin of the home provider's signed in there without a second factor.
-	ErrProviderMFARequired = Coded(ErrForbidden, "provider_mfa_required", "sign in at the provider with a second factor to use the admin pages")
+	ErrProviderMFARequired = Coded(ErrForbidden, CodeProviderMfaRequired, "sign in at the provider with a second factor to use the admin pages")
 )
 
 const (
@@ -195,12 +182,4 @@ const (
 	// amrExternal is a sign-in through a provider. RFC 8176 has no value for it; "ext" says it isn't one of the app's
 	// own factors, and never counts as a second one.
 	amrExternal = "ext"
-)
-
-// AuditExternalLinked and AuditExternalUnlinked are an identity linked to an account or unlinked (detail: the
-// provider); AuditExternalRefused is a sign-in through one refused (detail: "<provider>: <code>").
-const (
-	AuditExternalLinked   AuditKind = "external_linked"
-	AuditExternalUnlinked AuditKind = "external_unlinked"
-	AuditExternalRefused  AuditKind = "external_refused"
 )

@@ -237,13 +237,6 @@ func (s *Service[U]) startSessionWith(ctx context.Context, sess Session) (string
 	return token, s.repo.CreateSession(ctx, sess)
 }
 
-// SessionView is a session as its owner sees it.
-type SessionView struct {
-	Session
-	// Current is the session the list was asked from.
-	Current bool `json:"current"`
-}
-
 // Sessions lists the account's live sessions, most recently used first; current is the one asking.
 func (s *Service[U]) Sessions(ctx context.Context, me U, current Session) ([]SessionView, error) {
 	list, err := s.repo.ListSessions(ctx, s.acct(&me).ID)

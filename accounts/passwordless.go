@@ -3,7 +3,6 @@ package accounts
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"strings"
 	"unicode/utf8"
@@ -11,13 +10,6 @@ import (
 
 // purposeNewAccount is a passkey ceremony for an account not made yet: setup, sign-up or an invite.
 const purposeNewAccount = "new-account"
-
-// PasskeyAnswer is the passkey the browser made for a NewAccountOptions ceremony, and its name.
-type PasskeyAnswer struct {
-	Ceremony   string          `json:"ceremony"`
-	Name       string          `json:"passkeyName"`
-	Credential json.RawMessage `json:"credential"`
-}
 
 // newAccount is what a new account signs in with: a password, or a passkey (made, once its ceremony passed).
 type newAccount struct {
@@ -88,7 +80,7 @@ func (s *Service[U]) credential(a *Account, c *newAccount) error {
 		return err
 	}
 	p := c.passkey
-	if name := strings.TrimSpace(p.Name); name == "" || utf8.RuneCountInString(name) > maxPasskeyName {
+	if name := strings.TrimSpace(p.Name); name == "" || utf8.RuneCountInString(name) > MaxPasskeyName {
 		return ErrPasskeyName
 	}
 	cer, _, ok := s.ceremonies.take(p.Ceremony)

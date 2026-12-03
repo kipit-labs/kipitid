@@ -6,20 +6,6 @@ import (
 	"slices"
 )
 
-// IdentityView is a linked identity as its owner sees it: Provider is its provider's name, or the issuer once the
-// provider is removed. ProviderID is the provider to confirm at: none once removed, or with sign-in off.
-type IdentityView struct {
-	ExternalIdentity
-	Provider   string `json:"provider"`
-	ProviderID string `json:"providerId,omitempty"`
-}
-
-// Identities are the ways the account signs in besides passkeys: a password or not, and its linked identities.
-type Identities struct {
-	Password   bool           `json:"password"`
-	Identities []IdentityView `json:"identities"`
-}
-
 func (s *Service[U]) Identities(ctx context.Context, me U) (Identities, error) {
 	a := s.acct(&me)
 	is, err := s.repo.ListIdentities(ctx, a.ID)

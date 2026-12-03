@@ -9,58 +9,6 @@ import (
 	"unicode/utf8"
 )
 
-// AuditKind names a security event. The app adds its own kinds (Options.AuditKinds).
-type AuditKind string
-
-const (
-	AuditSetup           AuditKind = "setup"
-	AuditSignIn          AuditKind = "sign_in"
-	AuditSignInFailed    AuditKind = "sign_in_failed"
-	AuditPasswordChanged AuditKind = "password_changed"
-	AuditPasswordReset   AuditKind = "password_reset"
-	AuditPasswordLink    AuditKind = "password_link"
-	AuditBanned          AuditKind = "banned"
-	AuditUnbanned        AuditKind = "unbanned"
-	AuditGroupAdded      AuditKind = "group_added"
-	AuditGroupRemoved    AuditKind = "group_removed"
-	AuditAccountDeleted  AuditKind = "account_deleted"
-	// AuditLocked is a sign-in or password check refused by a lock, the right password or not.
-	AuditLocked AuditKind = "locked"
-	// AuditPasswordCheckFailed is a wrong current password, to change the password or delete the account.
-	AuditPasswordCheckFailed  AuditKind = "password_check_failed"
-	AuditRegistered           AuditKind = "registered"
-	AuditInviteCreated        AuditKind = "invite_created"
-	AuditInviteDeleted        AuditKind = "invite_deleted"
-	AuditInviteAccepted       AuditKind = "invite_accepted"
-	AuditSessionRevoked       AuditKind = "session_revoked"
-	AuditOtherSessionsRevoked AuditKind = "other_sessions_revoked"
-	AuditTOTPEnabled          AuditKind = "totp_enabled"
-	AuditTOTPDisabled         AuditKind = "totp_disabled"
-	AuditRecoveryCodeUsed     AuditKind = "recovery_code_used"
-	AuditPasskeyAdded         AuditKind = "passkey_added"
-	AuditPasskeyRemoved       AuditKind = "passkey_removed"
-	// AuditMFAFailed is a wrong code or a refused passkey as a second factor: at sign-in, step-up or to turn TOTP off.
-	AuditMFAFailed AuditKind = "mfa_failed"
-	// AuditStepUp is a second factor passed again by a signed-in session, as admin actions need one within minutes.
-	AuditStepUp AuditKind = "step_up"
-	// AuditPasskeyCloned is a passkey whose signature counter didn't move forward: two devices hold it. Refused.
-	AuditPasskeyCloned AuditKind = "passkey_cloned"
-	// AuditSignInPending is a first factor passed, waiting for the second: detail "reset" for a reset link, or the
-	// first factor's amr when it isn't the password.
-	AuditSignInPending  AuditKind = "sign_in_pending"
-	AuditPasskeyRenamed AuditKind = "passkey_renamed" // detail: the new name
-	// AuditInviteOpened is an invite link opened: its page asked which email the invite is for.
-	AuditInviteOpened AuditKind = "invite_opened"
-	// The account took a username; detail: the old one → the new one.
-	AuditUsernameChanged AuditKind = "username_changed"
-	// AuditPasskeyRecovered is a passkey added with a reset link, by whoever lost theirs; detail: its name.
-	AuditPasskeyRecovered AuditKind = "passkey_recovered"
-	// AuditRecoveryLink is a recovery link sent by an admin (Actor) or printed on the server (detail: the command);
-	// AuditSecondFactorsRemoved is one used: the account's passkeys, authenticator app and recovery codes are gone.
-	AuditRecoveryLink         AuditKind = "recovery_link"
-	AuditSecondFactorsRemoved AuditKind = "second_factors_removed"
-)
-
 // AuditKinds is every kind the module writes.
 var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPasswordChanged, AuditPasswordReset,
 	AuditPasswordLink, AuditBanned, AuditUnbanned, AuditGroupAdded, AuditGroupRemoved, AuditAccountDeleted, AuditLocked,
@@ -69,22 +17,6 @@ var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPa
 	AuditPasskeyAdded, AuditPasskeyRemoved, AuditMFAFailed, AuditStepUp, AuditPasskeyCloned, AuditSignInPending,
 	AuditPasskeyRenamed, AuditInviteOpened, AuditUsernameChanged, AuditPasskeyRecovered, AuditRecoveryLink,
 	AuditSecondFactorsRemoved, AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused}
-
-// AuditEvent is one security event. Emails are copied in, so the log outlives the accounts.
-type AuditEvent struct {
-	ID   string    `json:"id"`
-	At   time.Time `json:"at"`
-	Kind AuditKind `json:"kind"`
-	// Email is whose account it is about (as typed, for a failed sign-in); Actor the admin's who did it, if not them.
-	Email string `json:"email"`
-	Actor string `json:"actor,omitempty"`
-	IP    string `json:"ip"`
-	// Net is NetOf(IP), what the sign-in lock counts by.
-	Net       string `json:"-"`
-	UserAgent string `json:"userAgent"`
-	// Detail is the ban reason, the group, a passkey's name, or how a sign-in went (its amr values).
-	Detail string `json:"detail,omitempty"`
-}
 
 // AuditFilter narrows the audit log; a zero field matches every event.
 type AuditFilter struct {

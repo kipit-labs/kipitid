@@ -10,13 +10,6 @@ import (
 
 const purposeRecover = "recover"
 
-// RecoveryStart starts adding a passkey with a reset link; Code is whether the account's second factor must pass too
-// (a code from the authenticator app or a recovery code).
-type RecoveryStart struct {
-	Ceremony
-	Code bool `json:"code"`
-}
-
 // RecoverOptions starts adding a passkey with a reset link (token), for whoever lost theirs. The link is the first
 // step only, as for a new password: an account with a second factor gives a code too, unless it is a recovery link,
 // which removes them.
@@ -58,7 +51,7 @@ func (s *Service[U]) RecoverWithPasskey(ctx context.Context, token, code, ceremo
 	}
 	var none U
 	name = strings.TrimSpace(name)
-	if name == "" || utf8.RuneCountInString(name) > maxPasskeyName {
+	if name == "" || utf8.RuneCountInString(name) > MaxPasskeyName {
 		return none, "", NewPasskey{}, ErrPasskeyName
 	}
 	r, u, err := s.resetUser(ctx, token)

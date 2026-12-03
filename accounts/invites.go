@@ -6,14 +6,6 @@ import (
 	"net/url"
 )
 
-// InviteLink is a new invite with the link to hand to the person; the link can't be shown again (only its hash is
-// stored). EmailSent is whether it was also emailed.
-type InviteLink struct {
-	Invite
-	Link      string `json:"link"`
-	EmailSent bool   `json:"emailSent"`
-}
-
 // CreateInvite makes a link to join with email, mailing it when send is set and the server sends email.
 func (s *Service[U]) CreateInvite(ctx context.Context, me U, email string, send bool) (InviteLink, error) {
 	m := s.acct(&me)

@@ -21,12 +21,6 @@ type ceremony struct {
 	state           []byte
 }
 
-// Ceremony starts one in the browser: Options go to navigator.credentials, its answer comes back with the ID.
-type Ceremony struct {
-	ID      string          `json:"ceremony"`
-	Options json.RawMessage `json:"options"`
-}
-
 func (s *Service[U]) begin(purpose, userID string, options json.RawMessage, state []byte, err error) (Ceremony, error) {
 	if err != nil {
 		return Ceremony{}, err
@@ -57,17 +51,11 @@ func (s *Service[U]) PasskeyOptions(ctx context.Context, me U, sess Session, pas
 	return s.begin(purposeRegister, m.ID, options, state, err)
 }
 
-// NewPasskey is a passkey just added, with the recovery codes it brought: shown this once, when the account had none.
-type NewPasskey struct {
-	Passkey
-	RecoveryCodes []string `json:"recoveryCodes,omitempty"`
-}
-
 // AddPasskey saves the passkey the browser made for the ceremony, under name. When it is the account's first factor,
 // the session has just passed it. An account without recovery codes gets them, so a lost passkey can be got over.
 func (s *Service[U]) AddPasskey(ctx context.Context, me U, sess Session, ceremonyID, name string, response []byte) (NewPasskey, error) {
 	name = strings.TrimSpace(name)
-	if name == "" || utf8.RuneCountInString(name) > maxPasskeyName {
+	if name == "" || utf8.RuneCountInString(name) > MaxPasskeyName {
 		return NewPasskey{}, ErrPasskeyName
 	}
 	m := s.acct(&me)
@@ -107,7 +95,7 @@ func (s *Service[U]) AddPasskey(ctx context.Context, me U, sess Session, ceremon
 // RenamePasskey renames one of the account's passkeys, in a session that passed a second factor lately.
 func (s *Service[U]) RenamePasskey(ctx context.Context, me U, sess Session, id, name string) error {
 	name = strings.TrimSpace(name)
-	if name == "" || utf8.RuneCountInString(name) > maxPasskeyName {
+	if name == "" || utf8.RuneCountInString(name) > MaxPasskeyName {
 		return ErrPasskeyName
 	}
 	m := s.acct(&me)
