@@ -89,6 +89,8 @@ func differs(got, want accounts.Account) string {
 		return "TOTPSecret differs"
 	case got.MFA != want.MFA:
 		return "MFA differs"
+	case got.LinkOwed != want.LinkOwed:
+		return "LinkOwed differs"
 	}
 	return ""
 }

@@ -827,8 +827,10 @@ u, token, err := svc.SignInHome(ctx, id) // after the client module verified the
   passkeys, second factors and sessions go. A banned account is refused (`banned`), one linked already or meanwhile
   is `link_expired`.
 - With `Kipitid`, kipitid's ban (`banned`) and sign-out everywhere (`sign_in_revoked`) refuse sign-ins and end the
-  sessions signed in before them. A linked account owes kipitid a link (`Linked`) before any session starts;
-  `FinishLinks` pays those still owed, after a sync.
+  sessions signed in before them. A linked account owes kipitid a link (`Account.LinkOwed`, paid by `Linked`)
+  before any session starts; `FinishLinks` pays those still owed, after a sync. An account the home provider makes
+  while it isn't kipitid (no `Kipitid`) owes one too, so should the provider become kipitid, its sync never widens
+  who sees the account's items before kipitid took them.
 - `LocalOff` turns off the password, passkey sign-in, setup token, sign-up, invites and resets (`local_login_off`);
   admins come from the provider at each sign-in. Deleting an account signed in only at the provider needs a session
   whose sign-in at the provider (`AuthTime`; none said counts as long ago) is within `ReauthWindow` (10 minutes):

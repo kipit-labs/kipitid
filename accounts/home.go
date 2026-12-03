@@ -18,17 +18,16 @@ type Kipitid[U any] interface {
 	// Linked hands kipitid what userID's account, linked to it, owes it: its friendships, and kipitid's profile
 	// pulled back. The link holds, and no session of the account starts, until it did.
 	Linked(ctx context.Context, userID string) error
-	// Synced is what the sync last wrote on u: kipitid's last sign-out everywhere (nil for none), its ban, and whether
-	// u still owes kipitid a link (Linked).
-	Synced(u U) (revokedAt *time.Time, banned, owed bool)
+	// Synced is what the sync last wrote on u: kipitid's last sign-out everywhere (nil for none) and its ban.
+	Synced(u U) (revokedAt *time.Time, banned bool)
 	// JoinUser gives id, a person the sync made, their email: on the app from now on. ErrConflict when another account
 	// has the email or they joined already.
 	JoinUser(ctx context.Context, id, email string) error
 	// HandOver links i to the account made here i.UserID, in place of the person the sync made for i who never signed
-	// in, if any (what the app keeps of them moves onto the account), and marks the account owing kipitid a link.
-	// ErrConflict when the account is linked already or i has an account.
+	// in, if any (what the app keeps of them moves onto the account), and marks the account owing kipitid a link
+	// (Account.LinkOwed). ErrConflict when the account is linked already or i has an account.
 	HandOver(ctx context.Context, i ExternalIdentity) error
-	// OwedLinks are the accounts owing kipitid a link; SettleLink records one paid.
+	// OwedLinks are the accounts owing kipitid a link (Account.LinkOwed); SettleLink records one paid, clearing it.
 	OwedLinks(ctx context.Context) ([]string, error)
 	SettleLink(ctx context.Context, userID string) error
 }
@@ -59,7 +58,7 @@ func (s *Service[U]) homeRefuses(u U, id Identity) error {
 	if s.opts.Kipitid == nil {
 		return nil
 	}
-	revoked, banned, _ := s.opts.Kipitid.Synced(u)
+	revoked, banned := s.opts.Kipitid.Synced(u)
 	if banned {
 		return Banned("")
 	}
@@ -140,7 +139,7 @@ func (s *Service[U]) settle(ctx context.Context, u U) error {
 		return nil
 	}
 	id := s.acct(&u).ID
-	if _, _, owed := s.opts.Kipitid.Synced(u); !owed {
+	if !s.acct(&u).LinkOwed {
 		return nil
 	}
 	if err := s.opts.Kipitid.Linked(ctx, id); err != nil {
@@ -213,7 +212,7 @@ func (s *Service[U]) homeSession(ctx context.Context, u *U, sess Session) error 
 		return nil
 	}
 	if s.opts.Kipitid != nil {
-		revoked, banned, _ := s.opts.Kipitid.Synced(*u)
+		revoked, banned := s.opts.Kipitid.Synced(*u)
 		if banned || revokedBefore(sess.CreatedAt, revoked) {
 			_ = s.repo.DeleteSession(ctx, sess.TokenHash)
 			return ErrSignedOut

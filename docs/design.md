@@ -296,7 +296,9 @@ kipitfit, kipitrek and kipitchat move onto it. The rules shared, the storage in 
     sign-in locks), and the link drops the local credentials and sessions. `LocalOff` makes the
     provider the only way in. With kipitid as the provider, the `Kipitid[U]` port is the app's synced world: its
     people join on their first sign-in, its bans and sign-outs everywhere refuse sign-ins and end sessions, and a
-    link is owed to kipitid (`Linked`, retried by `FinishLinks`) before any session starts. Deleting an account
+    link is owed to kipitid (`Account.LinkOwed`; `Linked`, retried by `FinishLinks`) before any session starts. An
+    account made while the provider isn't kipitid owes one as well (kipitfit's rule): should it become kipitid, the
+    sync never widens who sees the account's items. Deleting an account
     signed in only there needs a session whose `AuthTime` is within `ReauthWindow` (`reauth_required`).
   - Storage: `ProviderRepo`, `IdentityRepo[U]` (with `LinkFirstIdentity`, one identity per provider in the write
     itself) and the session's `id_token`, `sid`, `admin`; `accountstest.Run` checks them (`Fixture.Issuer` names a

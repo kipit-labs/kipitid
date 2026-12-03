@@ -25,15 +25,23 @@ func runIdentities[U any](t *testing.T, fx Fixture[U]) {
 	bo := create(t, fx, "bo@example.com", "Bo")
 	ana := create(t, fx, "ana@example.com", "Ana")
 
-	// An account made by a provider has no password and no groups, whatever it was given.
+	// An account made by a provider has no password and no groups, whatever it was given; it keeps owing kipitid a
+	// link, through every getter.
 	u := newUser(fx, "cy@example.com", "Cy", "cy", accounts.GroupAdmin)
+	fx.Account(&u).LinkOwed = true
 	created, err := fx.Repo.CreateExternalUser(ctx, u, ident(fx, "s-cy", "cy@idp.example"))
 	cy := *fx.Account(&created)
-	if err != nil || cy.ID == "" || cy.PasswordHash != "" || len(cy.Groups) != 0 || cy.Username != "cy" {
+	if err != nil || cy.ID == "" || cy.PasswordHash != "" || len(cy.Groups) != 0 || cy.Username != "cy" || !cy.LinkOwed {
 		t.Fatalf("CreateExternalUser = %+v, %v", cy, err)
 	}
-	if got := get(t, fx, cy.ID); got.PasswordHash != "" || len(got.Groups) != 0 || got.Email != "cy@example.com" {
+	if got := get(t, fx, cy.ID); got.PasswordHash != "" || len(got.Groups) != 0 || got.Email != "cy@example.com" || !got.LinkOwed {
 		t.Errorf("stored external user = %+v", got)
+	}
+	byEmail, err := fx.Repo.GetUserByEmail(ctx, "cy@example.com")
+	list, lerr := fx.Repo.ListUsers(ctx)
+	i := slices.IndexFunc(list, func(u U) bool { return fx.Account(&u).ID == cy.ID })
+	if err != nil || lerr != nil || i < 0 || !fx.Account(&byEmail).LinkOwed || !fx.Account(&list[i]).LinkOwed {
+		t.Errorf("LinkOwed through GetUserByEmail and ListUsers: %v, %v", err, lerr)
 	}
 	if i := getIdentity(t, fx, "s-cy"); i.ID == "" || i.UserID != cy.ID || i.Email != "cy@idp.example" || i.CreatedAt.IsZero() || i.LastUsedAt != nil {
 		t.Errorf("GetIdentity = %+v", i)

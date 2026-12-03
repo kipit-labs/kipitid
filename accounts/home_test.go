@@ -370,6 +370,13 @@ func TestSignInHomeEmailTakenMeanwhile(t *testing.T) {
 	e.repos.Fail["GetUserByEmail"] = true
 	_, _, err = e.svc.SignInHome(ctx, accounts.Identity{Subject: "s", Email: "bo@example.com"})
 	is(t, "storage", err, errStorage)
+	// Whether the account with the email is the provider's can't be read: nothing is made.
+	e.repos.Fail["GetUserByEmail"], e.repos.Fail["ListIdentities"] = false, true
+	_, _, err = e.svc.SignInHome(ctx, accounts.Identity{Subject: "s", Email: "ana@example.com"})
+	is(t, "storage", err, errStorage)
+	if e.identityOf("s") != "" {
+		t.Error("linked")
+	}
 }
 
 // The home provider's entry points are the app's wiring: without Options.Home they panic, and a link by passkey

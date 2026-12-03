@@ -76,6 +76,15 @@ func TestInitAuthToken(t *testing.T) {
 	if err := svc.InitAuth(ctx); err != nil || !strings.Contains(logs.String(), "setup token in APP_SETUP_TOKEN") {
 		t.Errorf("logs %q, %v", logs.String(), err)
 	}
+	// With local login off the home provider's groups make the admins: no token to claim the first one.
+	logs.Reset()
+	svc = newSvc("")
+	svc.SetOptions(func(o *accounts.Options[user]) {
+		o.Home, o.LocalOff = &accounts.Provider{Name: "kipitid", Issuer: homeIssuer}, true
+	})
+	if err := svc.InitAuth(ctx); err != nil || svc.SetupToken() != "" || logs.Len() != 0 {
+		t.Errorf("local login off: setup token %q, logs %q, %v", svc.SetupToken(), logs.String(), err)
+	}
 }
 
 func TestRegister(t *testing.T) {
