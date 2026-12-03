@@ -255,9 +255,12 @@ func (f *Fake[U]) ReplaceReset(_ context.Context, r accounts.PasswordReset) erro
 func (f *Fake[U]) GetReset(_ context.Context, userID string) (accounts.PasswordReset, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := f.err("GetReset"); err != nil {
+		return accounts.PasswordReset{}, err
+	}
 	for _, r := range f.resets {
 		if r.UserID == userID {
-			return r, f.err("GetReset")
+			return r, nil
 		}
 	}
 	return accounts.PasswordReset{}, accounts.ErrNotFound

@@ -20,7 +20,9 @@ type Fixture[U any] struct {
 // time.Now, which the store compares expiries with.
 func Run[U any](t *testing.T, newRepo func(t *testing.T) Fixture[U]) {
 	t.Run("users", func(t *testing.T) { runUsers(t, newRepo(t)) })
+	t.Run("every getter", func(t *testing.T) { runGetters(t, newRepo(t)) })
 	t.Run("admins", func(t *testing.T) { runAdmins(t, newRepo(t)) })
+	t.Run("last admin, concurrently", func(t *testing.T) { runLastAdminRace(t, newRepo(t)) })
 	t.Run("sessions", func(t *testing.T) { runSessions(t, newRepo(t)) })
 	t.Run("invites", func(t *testing.T) { runInvites(t, newRepo(t)) })
 	t.Run("links", func(t *testing.T) { runLinks(t, newRepo(t)) })
@@ -39,9 +41,15 @@ func newUser[U any](fx Fixture[U], email, name, username string, groups ...strin
 
 func create[U any](t *testing.T, fx Fixture[U], email, name string, groups ...string) accounts.Account {
 	t.Helper()
-	u, err := fx.Repo.CreateUser(ctx, newUser(fx, email, name, "", groups...))
+	return stored(t, fx, newUser(fx, email, name, "", groups...))
+}
+
+// stored creates u and returns its Account as created.
+func stored[U any](t *testing.T, fx Fixture[U], u U) accounts.Account {
+	t.Helper()
+	u, err := fx.Repo.CreateUser(ctx, u)
 	if err != nil {
-		t.Fatalf("CreateUser(%s) = %v", email, err)
+		t.Fatalf("CreateUser(%s) = %v", fx.Account(&u).Email, err)
 	}
 	return *fx.Account(&u)
 }
