@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { accountsApi, ApiError, request, type AuthState, type SignedIn } from "./api.js";
 import { useAccounts } from "./context.js";
-import { codeOf } from "./errors.js";
+import { codeOf, isHttpError } from "./errors.js";
 import type { Account } from "./types.gen.js";
 
 /** The query keys of the package: the app invalidates them, or reads them with its own queries. */
@@ -40,7 +40,14 @@ export function noteStepUp(qc: QueryClient, err: unknown) {
   if (stepUpCodes.includes(code as StepUpReason)) qc.setQueryData(accountsKeys.stepUp, code);
 }
 
-/** The account routes, through the app's fetcher; an error asking to confirm it's them turns the pages to it. */
+/** Refetches the sign-in state when err says the session (or the sign-in waiting for its second step) is gone: the
+ * app falls back to its sign-in, whether or not its own error handler does. */
+export function noteSignedOut(qc: QueryClient, err: unknown) {
+  if (isHttpError(err) && (err.status === 401 || err.code === "signed_out")) void qc.invalidateQueries({ queryKey: accountsKeys.state });
+}
+
+/** The account routes, through the app's fetcher; an error asking to confirm it's them turns the pages to it, one
+ * saying the session is gone refetches the sign-in state. */
 export function useApi() {
   const { fetcher } = useAccounts();
   const qc = useQueryClient();
@@ -51,6 +58,7 @@ export function useApi() {
         return await send<T>(url, init);
       } catch (err) {
         noteStepUp(qc, err);
+        noteSignedOut(qc, err);
         throw err;
       }
     });
