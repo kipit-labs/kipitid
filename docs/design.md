@@ -298,10 +298,18 @@ kipitfit, kipitrek and kipitchat move onto it. The rules shared, the storage in 
     people join on their first sign-in, its bans and sign-outs everywhere refuse sign-ins and end sessions, and a
     link is owed to kipitid (`Account.LinkOwed`; `Linked`, retried by `FinishLinks`) before any session starts. An
     account made while the provider isn't kipitid owes one as well (kipitfit's rule): should it become kipitid, the
-    sync never widens who sees the account's items. Deleting an account
-    signed in only there needs a session whose `AuthTime` is within `ReauthWindow` (`reauth_required`).
+    sync never widens who sees the account's items.
+  - An account the home provider signs in is the provider's: it sets no password here and its home identity is
+    never unlinked (`at_provider`), no admin here changes its admin, and every change confirming it's the person
+    (deleting it, its passkeys and second factors) needs a session signed in there within `ReauthWindow`
+    (`reauth_required`), whatever password or second factor it has. Its admin is what the provider's groups say at
+    each sign-in, the last admin's too (`SetProviderAdmin`, no last-admin condition), so its older sessions lose
+    admin with it. A sign-in waiting for its second factor is checked again against kipitid's ban and sign-out when
+    it finishes, and its session dates from the provider's `auth_time`. kipitid's ID tokens always carry
+    `auth_time` (zitadel's `op` writes the session's start), so counting a missing one as long ago costs nothing at
+    kipitid and keeps other providers from passing for fresh.
   - Storage: `ProviderRepo`, `IdentityRepo[U]` (with `LinkFirstIdentity`, one identity per provider in the write
-    itself) and the session's `id_token`, `sid`, `admin`; `accountstest.Run` checks them (`Fixture.Issuer` names a
+    itself, `JoinUser`, so a synced person joins with kipitid disconnected too, and `SetProviderAdmin`) and the session's `id_token`, `sid`, `admin`; `accountstest.Run` checks them (`Fixture.Issuer` names a
     provider the store has), `RunKipitid` an app's `Kipitid[U]` storage.
 - **`accountstest`**: `Run(t, newRepo)`, the contract every adapter passes (kipitid's SQLite runs it), `Fake`, an
   in-memory `Repo` with failure injection, `Kipitid`, a fake kipitid world on it, and fakes of the ports (`Hasher`,
@@ -317,7 +325,8 @@ behind `NeedsFresh`). Those are kipitid's, not every app's.
 Where kipitfit and kipitrek differed, the module takes the stricter rule: a ban at kipitid is `banned` and ends the
 session for good; a sign-out everywhere is `sign_in_revoked`; a provider sign-in without `auth_time` counts as long ago
 (no fresh session from it); a link counts toward the sign-in locks and refuses banned accounts; linking an account already linked is
-`link_expired`; a passkey counts as a second factor (a password link of an account with one gets `*SecondStep`).
+`link_expired`; a passkey counts as a second factor (a password link of an account with one gets `*SecondStep`); an
+account made while the provider isn't kipitid owes kipitid a link.
 
 Built in this order, one PR each: kipitid's rules as the module, kipitid on it; signing in at a provider in the
 module; `accountshttp` (`Mount(mux, svc, opts)` serving the account routes, the app bringing `WriteError` and its

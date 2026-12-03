@@ -823,19 +823,24 @@ u, token, err := svc.SignInHome(ctx, id) // after the client module verified the
 
 - `SignInHome` makes the account on the first sign-in (a person kipitid's sync brought joins with their email), or
   returns `*SecondStep`. An account made here with that email is `link_required`: `LinkHome` (its password) or
-  `LinkHomeWithPasskey` (`LinkHomeOptions` first) hands it over, counted by the sign-in locks, and its password,
-  passkeys, second factors and sessions go. A banned account is refused (`banned`), one linked already or meanwhile
-  is `link_expired`.
+  `LinkHomeWithPasskey` (`LinkHomeOptions` first; the passkey alone with passwords off) hands it over, counted by
+  the sign-in locks, and its password, passkeys, second factors and sessions go. A banned account is refused
+  (`banned`), one linked already or meanwhile is `link_expired`.
 - With `Kipitid`, kipitid's ban (`banned`) and sign-out everywhere (`sign_in_revoked`) refuse sign-ins and end the
   sessions signed in before them. A linked account owes kipitid a link (`Account.LinkOwed`, paid by `Linked`)
   before any session starts; `FinishLinks` pays those still owed, after a sync. An account the home provider makes
   while it isn't kipitid (no `Kipitid`) owes one too, so should the provider become kipitid, its sync never widens
   who sees the account's items before kipitid took them.
-- `LocalOff` turns off the password, passkey sign-in, setup token, sign-up, invites and resets (`local_login_off`);
-  admins come from the provider at each sign-in. Deleting an account signed in only at the provider needs a session
-  whose sign-in at the provider (`AuthTime`; none said counts as long ago) is within `ReauthWindow` (10 minutes):
-  `reauth_required` otherwise.
-- Storage: `IdentityRepo[U]` (`LinkFirstIdentity` links one identity per provider in the write itself) and sessions
+- `LocalOff` turns off the password, its change, passkey sign-in, setup token, sign-up, invites and resets
+  (`local_login_off`).
+- An account the home provider signs in is the provider's. It sets no password and never unlinks its home identity
+  (`at_provider`), and no admin here changes its admin (`at_provider`): the provider's groups make it admin or not at
+  each sign-in, the last admin too, and its older sessions follow. Deleting it, or changing its passkeys and second
+  factors, needs a session whose sign-in at the provider (`AuthTime`; none said counts as long ago) is within
+  `ReauthWindow` (10 minutes), whatever password or second factor it has: `reauth_required` otherwise. A sign-in
+  waiting for its second factor is refused if kipitid banned the person or signed them out everywhere meanwhile.
+- Storage: `IdentityRepo[U]` (`LinkFirstIdentity` links one identity per provider in the write itself, `JoinUser`,
+  `SetProviderAdmin` with no last-admin condition) and sessions
   keep `IDToken`, `SID` and `Admin`; `accountstest.Run` needs `Fixture.Issuer`, a provider the store has, and
   `accountstest.RunKipitid` checks the app's `Kipitid[U]` storage.
 - Outside providers (kipitid's): `StartExternal`, `StartExternalInvite`, `StartLink`, `StartConfirm` and
