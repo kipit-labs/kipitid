@@ -48,7 +48,8 @@ export type AccountsConfig = {
   afterSignIn?: () => string | null | undefined;
   /** The home provider: its button on the sign-in page, and where an admin of its signs in again when it asks. */
   home?: HomeProvider;
-  /** The signed-in account signs in at the home provider: it has no password, passkey or authenticator app here. */
+  /** Overrides State.atProvider (the signed-in account signs in at the home provider alone: no password, passkey or
+   * authenticator app here); the state says by default. */
   atProvider?: boolean;
   /** false when the app serves no outside providers (accountshttp.Options.ProvidersOff): no linked providers. */
   providers?: boolean;

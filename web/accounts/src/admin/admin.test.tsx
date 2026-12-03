@@ -14,16 +14,36 @@ const bob: Account = { ...ana, id: "bob", email: "bob@example.com", name: "Bob",
 const noFactors = { "GET /api/me/mfa": { json: { totp: false, recoveryCodes: 0, passkeys: [] } } };
 
 describe("AdminGate", () => {
-  it("asks an admin without a second factor to add one", () => {
+  it("asks an admin without a second factor to add one, as the server says", () => {
     mockApi(noFactors);
-    renderAccounts(<AdminGate>admin</AdminGate>, { auth: state({ user: { ...me, mfa: false } }) });
+    renderAccounts(<AdminGate>admin</AdminGate>, { auth: state({ user: { ...me, mfa: false }, adminAccess: "mfa_setup_required" }) });
     expect(screen.getByRole("heading", { name: "Admins need a second factor" })).toBeInTheDocument();
     expect(screen.queryByText("admin")).not.toBeInTheDocument();
   });
 
-  it("lets an account of the home provider's in without one", () => {
-    renderAccounts(<AdminGate>admin</AdminGate>, { auth: state({ user: { ...me, mfa: false } }), config: { atProvider: true } });
+  it("lets a home admin in without a second factor here", () => {
+    renderAccounts(<AdminGate>admin</AdminGate>, { auth: state({ user: { ...me, mfa: false }, atProvider: true }) });
     expect(screen.getByText("admin")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["provider_mfa_required", "Your admin rights need a sign-in at kipitid with your second factor."],
+    ["reauth_required", "Your admin rights need a recent sign-in at kipitid."],
+  ])("sends a home admin to sign in there again when the state says %s", (adminAccess, text) => {
+    renderAccounts(<AdminGate>admin</AdminGate>, {
+      auth: state({ user: { ...me, mfa: false }, atProvider: true, adminAccess }),
+      config: { home: { name: "kipitid", start: "/auth/kipitid" } },
+    });
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in again at kipitid" }).getAttribute("href")).toMatch(/^\/auth\/kipitid\?prompt=login&next=/);
+    expect(screen.queryByText("admin")).not.toBeInTheDocument();
+  });
+
+  it("asks to confirm it's you when the state says the second factor is stale", async () => {
+    mockApi({ ...noFactors, "GET /api/me/identities": { json: { password: true, identities: [] } } });
+    renderAccounts(<AdminGate>admin</AdminGate>, { auth: state({ user: me, adminAccess: "step_up_required" }) });
+    expect(await screen.findByText("Confirm it's you")).toBeInTheDocument();
+    expect(screen.queryByText("admin")).not.toBeInTheDocument();
   });
 
   it("asks to confirm it's you when an action asked for it", async () => {

@@ -42,9 +42,12 @@ describe("AccountPage", () => {
     expect(screen.queryByText("Username")).not.toBeInTheDocument();
   });
 
-  it("sends an account of the home provider's there for its password and second factors", async () => {
+  it("sends an account of the home provider's there for its password and second factors, as the state says", async () => {
     mockApi(routes);
-    renderAccounts(<AccountPage />, { auth: state({ user: me, providers: [{ id: "google", name: "Google" }] }), config: { atProvider: true, home: { name: "kipitid", start: "/auth/kipitid", account: "https://id.example.com/" } } });
+    renderAccounts(<AccountPage />, {
+      auth: state({ user: me, atProvider: true, providers: [{ id: "google", name: "Google" }] }),
+      config: { home: { name: "kipitid", start: "/auth/kipitid", account: "https://id.example.com/" } },
+    });
     expect(screen.getByText("You sign in with kipitid: your password, passkeys and authenticator app are there.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open your kipitid account" })).toHaveAttribute("href", "https://id.example.com/");
     expect(screen.queryByText("Authenticator app")).not.toBeInTheDocument();

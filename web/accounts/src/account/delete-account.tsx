@@ -7,7 +7,7 @@ import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 
 import { useAccounts } from "../context.js";
 import { codeOf, useErrorMessage } from "../errors.js";
-import { useApi, useHasPassword } from "../state.js";
+import { useApi, useAtProvider, useHasPassword } from "../state.js";
 import { useT } from "../t.js";
 import { HomeSignInAgain } from "./step-up.js";
 
@@ -36,7 +36,8 @@ function DeleteForm() {
   const message = useErrorMessage();
   const [password, setPassword] = useState("");
   const hasPassword = useHasPassword();
-  const { atProvider, home } = useAccounts();
+  const { home } = useAccounts();
+  const atProvider = useAtProvider();
   const remove = useMutation({
     meta: { error: false },
     mutationFn: () => api.deleteMe(password),

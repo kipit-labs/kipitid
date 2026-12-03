@@ -5,7 +5,7 @@ import { PageHeader } from "@kipit-labs/kipitidy/page-header";
 
 import { useAccounts } from "../context.js";
 import { useErrorToast } from "../errors.js";
-import { useAuthState, useSignOut } from "../state.js";
+import { useAtProvider, useAuthState, useSignOut } from "../state.js";
 import { useT } from "../t.js";
 import { DeleteAccount } from "./delete-account.js";
 import { LinkedProviders } from "./linked-providers.js";
@@ -33,7 +33,8 @@ export type AccountPageProps = {
  * its foot. What the server turned off isn't shown. */
 export function AccountPage({ before, profile, aside, children, usernameWarning }: AccountPageProps) {
   const { t } = useT();
-  const { atProvider, usernames, providers } = useAccounts();
+  const { usernames, providers } = useAccounts();
+  const atProvider = useAtProvider();
   const toastError = useErrorToast();
   const logout = useSignOut(toastError());
   const { passwordsOff, localOff } = useAuthState().data ?? {};

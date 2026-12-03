@@ -22,6 +22,7 @@ export {
   noteStepUp,
   stepUpCodes,
   useApi,
+  useAtProvider,
   useAuthState,
   useExternalError,
   useFinishSignIn,
