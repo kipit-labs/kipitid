@@ -54,7 +54,8 @@ and phase 7. See
 ## The server
 
 One Go binary with the React app embedded, on SQLite. Clean architecture: `internal/domain` (entities, ports, errors),
-`internal/usecase/auth` (every rule of accounts and admin), `internal/usecase/provider` (the OpenID Connect rules),
+`accounts` (every rule of accounts and admin, a module of its own) with `internal/usecase/auth` (providers,
+branding, app groups), `internal/usecase/provider` (the OpenID Connect rules),
 `internal/infrastructure` (SQLite with bun and goose migrations, bcrypt, SMTP, age), `internal/delivery/http` (routes,
 cookies, CSRF, rate limits), `internal/delivery/oidc` (the protocol, zitadel's `op`), wired in `cmd/kipitid`; the app
 is `web/app/`.
@@ -756,6 +757,42 @@ A feed filters visibility in SQL, which `CanView` cannot check. Run the feed que
 `socialtest.VisibilityCases` where `c.InFeed()`: friends' items they share, never the viewer's own. When the app's items
 have no visibility of their own (kipitrek's hikes follow their owner's), keep only the cases with `c.Item == ""`.
 
+## The `accounts` module
+
+```sh
+go get github.com/kipit-labs/kipitid/accounts
+```
+
+The account rules kipitid itself runs on, for an app's own accounts too (#74): the first admin with the setup token,
+sign-up (invites, open registration, email verification), password sign-in, sessions and the sessions list, password
+reset and change, bans, admins, deleting an account with the last-admin rule, passkeys, authenticator apps and
+recovery codes, passwordless instances, recovery links, and the audit log. Standard library only, Go 1.22 or later.
+Being built: signing in at a provider comes next, then `accountshttp` and `@kipit-labs/accounts`.
+
+| Package | What |
+|---|---|
+| `accounts` | `Service[U]` over the app's `Repo[U]`, where `U` is the app's user type, which embeds `Account`; the ports the app fills: `Hasher` (bcrypt), `Mailer`, `WebAuthn`, `Secrets` (sealing TOTP secrets) |
+| `accountstest` | `Run`, the contract every adapter passes; `Fake`, an in-memory store; fakes of the ports and a clock |
+
+```go
+type User struct {
+	accounts.Account
+	Unit string // the app's own settings
+}
+
+svc := accounts.New[User](store, accounts.Options[User]{
+	Account: func(u *User) *accounts.Account { return &u.Account },
+	Hasher:  bcryptHasher{}, Mailer: mailer, Name: "kipitfit", AppURL: cfg.AppURL, Registration: cfg.Registration,
+	Log: log,
+})
+```
+
+Admins are the `admin` group in `Account.Groups`. Emails, errors and the startup log name the app from `Options`
+(`Name`, `Brand`, `Pitch`, `KeyName`, `RecoveryCommand`, `SetupTokenName`), never kipitid. A sign-in that finds a
+second factor returns `*accounts.SecondStep`, never a session. Errors are `*accounts.Error` with a stable `Code`, all
+listed in `accounts.Codes`, under the kinds `ErrNotFound`, `ErrConflict`, `ErrInvalid`, `ErrUnauthorized`,
+`ErrForbidden` and `ErrLimited`; each code needs a translation in the app.
+
 ## The `@kipit-labs/social` package
 
 The friends, kudos and comments UI on those routes, in `web/social/`: React components, TanStack Query hooks and an
@@ -824,7 +861,7 @@ tags `social-ui/vX.Y.Z` (next to the Go module's `social/vX.Y.Z`), publishes to 
 ## Development
 
 `make test`, `make cover` (race detector, coverage floors), `make lint` (golangci-lint, pinned; oxlint, tsc and vitest
-for the app), `make e2e` (Playwright in Docker), each for the server and the `social` module. `make docker` builds the
+for the app), `make e2e` (Playwright in Docker), each for the server and the `social`, `client` and `accounts` modules. `make docker` builds the
 image. `make e2e` serves kipitid on port 8093 and its test app on 8094; `E2E_PORT=8193 make e2e` moves both (8193,
 8194), for runs side by side. `conformance/run.sh` runs the OpenID Foundation's Config OP tests against this
 checkout in Docker (ports 8443 and 8444), as `.github/workflows/conformance.yml` does weekly.
@@ -834,7 +871,7 @@ checkout in Docker (ports 8443 and 8444), as `.github/workflows/conformance.yml`
 The server's version is in `VERSION`. A release is a PR titled `chore(release): X.Y.Z` that changes only that file;
 merging it tags the commit `X.Y.Z`, publishes `ghcr.io/kipit-labs/kipitid:X.Y.Z` and `:latest` for amd64 and arm64,
 and creates the GitHub release (`.github/workflows/release.yml`). The version must be above the last plain `X.Y.Z`
-tag; the modules' `social/vX.Y.Z` and `client/vX.Y.Z` tags and the package's `social-ui/vX.Y.Z` don't count. The
+tag; the modules' `social/vX.Y.Z`, `client/vX.Y.Z` and `accounts/vX.Y.Z` tags and the package's `social-ui/vX.Y.Z` don't count. The
 binary logs its version at start (`kipitid listening ... version=X.Y.Z`); a local `make build` or `make docker` takes
 it from `VERSION`. The required `version` check (`.github/workflows/release-pr.yml`) fails a PR that changes `VERSION`,
 or `web/social/package.json`'s version, without the release title.

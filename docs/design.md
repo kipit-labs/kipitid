@@ -228,6 +228,58 @@ visibility) with the JSON types of `social`. `opts` brings the app's `CurrentUse
 sessions and the error shape (`{code, message, params}`) stay the app's. kipitid mounts it too for its own pages. Its
 HTTP contract tests live in the module; each app still lists the routes in its `routeAccess` test.
 
+### `github.com/kipit-labs/kipitid/accounts`: an app's own accounts (#74)
+
+An app's local accounts were written three times (kipitfit's `usecase/auth`, kipitrek's `usecase/account` + `auth`,
+kipitchat next), and kipitid's own accounts are the fullest of them. So the module is kipitid's account rules,
+moved out of `internal/usecase/auth` and made generic over each app's user type: kipitid runs on it first, then
+kipitfit, kipitrek and kipitchat move onto it. The rules shared, the storage in each app, as with the friend rules.
+
+- **Standard library only, Go 1.22**, as `social`. Password hashing (`Hasher`), mail (`Mailer`), WebAuthn
+  (`WebAuthn`), sealing the TOTP secrets (`Secrets`, age in kipitid), the audit log (`AuditRepo`, part of `Repo`) and
+  the clock (`Options.Now`) are ports or options the app fills: bcrypt, go-webauthn and age stay in its
+  infrastructure.
+- **The app's user type stays the app's.** It embeds `accounts.Account` (id, email and when verified, name, username,
+  password hash, groups, language, ban and reason, created, TOTP secret, MFA, last sign-in) and the service is
+  generic over it: `accounts.New[domain.User](repo, opts)` with `opts.Account func(*U) *Account`. `Authenticate`
+  returns the app's own user in one read; the module only reads and writes the embedded part. kipitid's
+  `domain.User` embeds it beside unit, visibility and when its sessions were revoked; the JSON is unchanged.
+- **Admin is a group**: `Account.Groups []string`, admin when it holds `"admin"` (`IsAdmin`). An app that knows
+  nothing but admins stores only that group; kipitid keeps the apps' `<client>:<name>` groups in the same list. One
+  representation for every app, so the last-admin rule is one SQL condition everywhere.
+- **`Repo[U]`**: `UserRepo[U]`, `SessionRepo`, `InviteRepo[U]`, `LinkRepo` (resets, sign-ups), `AuditRepo`,
+  `MFARepo`. Returns or wraps `accounts.ErrNotFound` / `ErrConflict`; the last-admin rules are conditions of the
+  write. IDs are `string`.
+- **What the rules cover**: setup token and the first admin; sign-up (open registration, invites); password sign-in
+  with the same answer and timing for a wrong email and a wrong password (a dummy hash); sessions (list, touch, sign
+  out one or the others, idle and absolute expiry); password reset and change, email verification; bans with a
+  reason, admin rights, delete account with the last-admin rule; passkeys and second factors (TOTP, recovery codes, a
+  sign-in that finds one returns `*SecondStep`, `Session.AMR`/`MFAAt`, step-up and the admin window); passwordless
+  instances and recovery links; and the audit events all these write.
+- **No app's name in what users see**: emails name `Options.Name` (or `Brand`, per request, for a renamed
+  instance), the invite's `Pitch` follows it; the errors that name a setting use `KeyName`, `RecoveryCommand` and
+  `Name`, the startup log `SetupTokenName`, and are generic without them. kipitid passes its own, so its output reads
+  as before.
+- **Coded errors** as `social`: `*accounts.Error` with stable codes, listed in `accounts.Codes`; kipitid's
+  `domain.Error` is that type and `domain.Codes` extends the list. kipitid's error kinds (`domain.ErrNotFound`…)
+  match the module's and `social`'s alike, so a store's error satisfies both modules' rules; code that tells a kind
+  apart uses `domain.IsKind`, which also takes the modules' own errors.
+- **`accountstest`**: `Run(t, newRepo)`, the contract every adapter passes (kipitid's SQLite runs it), `Fake`, an
+  in-memory `Repo` with failure injection, and fakes of the ports (`Hasher`, `Mailer`, `Secrets`, `WebAuthn`,
+  `Clock`).
+
+**What stays in kipitid's server** (`internal/usecase/auth`, a thin layer embedding `*accounts.Service[domain.User]`):
+the OpenID Connect provider (`usecase/provider`, `delivery/oidc`); branding and the logo; signing in at outside
+providers and linking them (`external*.go`), which call the module's exported hooks (`NewSession`,
+`StartSecondStep`, `ChangeFactors`, `Record`); groups beyond admin (`SetGroup` checks the name, then the module's
+rule); the profile (unit, visibility); and how recent a sign-in an app's request wants (`GetAuthRequest`). Those are
+kipitid's, not every app's.
+
+Built in this order, one PR each: kipitid's rules as the module, kipitid on it; signing in at a provider in the
+module; `accountshttp` (`Mount(mux, svc, opts)` serving the account routes, the app bringing `WriteError` and its
+`/api/me` body); `@kipit-labs/accounts` (`web/accounts/`, the account pages with their `en`/`fr` catalog); then
+kipitfit, kipitrek and kipitchat move onto them, their HTTP, journey and end-to-end tests unchanged.
+
 ## Shared social UI
 
 kipitrek (`features/social`, `UserAvatar` with blobatar) and kipitfit (`features/friends`, no blobatar yet) each have
@@ -324,6 +376,9 @@ the client (needs a kipitid admin API) and sets the env.
 6. **`kipit-world` template** in kipitiny. Done: kipitid 0.2.0, kipitrek 1.6.0 and kipitfit 0.6.0 on three domains,
    every secret generated (kipitid's key as hex).
 7. Later: a world feed (apps push activity), notifications in one place, "Connect to kipitid" in kipitiny.
+8. **Shared accounts** (#74): the `accounts` module, `accountstest`, `accountshttp` and `@kipit-labs/accounts` (see
+   [the module](#githubcomkipit-labskipitidaccounts-an-apps-own-accounts-74)); kipitfit moves onto them with its
+   tests unchanged, then kipitchat starts on them.
 
 ## Risks to settle before building
 
