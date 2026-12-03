@@ -32,9 +32,17 @@ const (
 )
 
 // openTOTP is a's authenticator app secret, unsealed.
+// keyName is Options.KeyName, or what to call the key without one.
+func (s *Service[U]) keyName(none string) string {
+	if s.opts.KeyName == "" {
+		return none
+	}
+	return s.opts.KeyName
+}
+
 func (s *Service[U]) openTOTP(a *Account) (string, error) {
 	if s.opts.Secrets == nil {
-		return "", errors.New("no key to open the TOTP secrets")
+		return "", errors.New("no " + s.keyName("key to open the TOTP secrets"))
 	}
 	sealed, err := base64.StdEncoding.DecodeString(a.TOTPSecret)
 	if err != nil {
@@ -161,6 +169,10 @@ func addAMR(amr []string, methods ...string) []string {
 // password can't lock the owner out. Checks under way count as failures until they end, so concurrent guesses can't
 // all pass the lock before any is recorded.
 func (s *Service[U]) verify(ctx context.Context, a *Account, p Proof) (string, error) {
+	net, err := clientNet(ctx)
+	if err != nil {
+		return "", err
+	}
 	busy := s.startVerify(a.ID)
 	defer s.endVerify(a.ID)
 	err = s.lock(ctx, AuditMFAFailed, a.Email, net, maxFailures-busy, lockWindow)
@@ -168,10 +180,6 @@ func (s *Service[U]) verify(ctx context.Context, a *Account, p Proof) (string, e
 		err = s.lock(ctx, AuditMFAFailed, a.Email, "", emailFailures-busy, emailWindow)
 	}
 	if errors.Is(err, ErrLocked) {
-	net, err := clientNet(ctx)
-	if err != nil {
-		return "", err
-	}
 		return "", ErrMFALocked
 	} else if err != nil {
 		return "", err
@@ -197,11 +205,7 @@ func (s *Service[U]) checkProof(ctx context.Context, a *Account, p Proof) (strin
 		// A secret that doesn't open (the key gone or changed) passes no code: recovery codes still work.
 		secret, err := s.openTOTP(a)
 		if err != nil {
-			key := s.opts.KeyName
-			if key == "" {
-				key = "the key"
-			}
-			s.log.Error("authenticator app secret doesn't open: is "+key+" the one it was sealed with?", "user", a.ID, "err", err)
+			s.log.Error("authenticator app secret doesn't open: is "+s.keyName("the key")+" the one it was sealed with?", "user", a.ID, "err", err)
 		} else if step, ok := totpMatch(secret, p.Code, s.now()); ok {
 			if err := s.repo.UseTOTPStep(ctx, a.ID, step); errors.Is(err, ErrConflict) {
 				return "", ErrCodeUsed
