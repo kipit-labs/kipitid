@@ -135,6 +135,14 @@ func (s *Service[U]) DeleteMe(ctx context.Context, me U, sess Session, password 
 	return nil
 }
 
+// AdminGroups are the groups an admin may put people in, for an admin.
+func (s *Service[U]) AdminGroups(ctx context.Context, me U) ([]string, error) {
+	if !s.acct(&me).IsAdmin() {
+		return nil, ErrNotAdmin
+	}
+	return s.groups(ctx)
+}
+
 // groups are the groups an admin may put people in.
 func (s *Service[U]) groups(ctx context.Context) ([]string, error) {
 	if s.opts.Groups == nil {

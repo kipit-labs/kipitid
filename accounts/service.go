@@ -184,6 +184,9 @@ func New[U any](repo Repo[U], opts Options[U]) *Service[U] {
 
 func (s *Service[U]) acct(u *U) *Account { return s.opts.Account(u) }
 
+// Account is the Account u embeds (Options.Account), for code generic over U.
+func (s *Service[U]) Account(u *U) *Account { return s.acct(u) }
+
 // Wait returns once the work started in the background is done, for a clean shutdown.
 func (s *Service[U]) Wait() { s.bg.Wait() }
 

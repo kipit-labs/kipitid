@@ -141,6 +141,11 @@ func TestAllowedGroups(t *testing.T) {
 	e := newEnv(t, false, accounts.Options[user]{})
 	admin := e.admin(t)
 	ana, _ := e.member(t, admin, "ana@b.c", "Ana")
+	if gs, err := e.svc.AdminGroups(ctx, admin); err != nil || !slices.Equal(gs, []string{accounts.GroupAdmin}) {
+		t.Fatalf("groups = %v, %v", gs, err)
+	}
+	_, err := e.svc.AdminGroups(ctx, ana)
+	is(t, "a member lists them", err, accounts.ErrNotAdmin)
 	is(t, "not listed", e.svc.SetGroup(ctx, admin, ana.ID, "editors", true), accounts.ErrUnknownGroup)
 	is(t, "a member asks first", e.svc.SetGroup(ctx, ana, admin.ID, "editors", true), accounts.ErrNotAdmin)
 	groups := []string{accounts.GroupAdmin, "editors"}
@@ -158,6 +163,8 @@ func TestAllowedGroups(t *testing.T) {
 		o.Groups = func(context.Context) ([]string, error) { return nil, accountstest.ErrStorage }
 	})
 	is(t, "listing fails", e.svc.SetGroup(ctx, admin, ana.ID, accounts.GroupAdmin, true), accountstest.ErrStorage)
+	_, err = e.svc.AdminGroups(ctx, admin)
+	is(t, "listing them fails", err, accountstest.ErrStorage)
 }
 
 // A ban whose sessions can't be ended fails, unaudited: the banned person mustn't stay signed in.
