@@ -455,16 +455,26 @@ built on it and behaves as before: its e2e tests are unchanged.
 - **The app's name** is `{{app}}` in the strings (`appName`), its logo over the signed-out card (`logo`).
 - **What the server turned off** comes from `GET /api/auth/state` (`localOff`, `passwordsOff`, `emailEnabled`,
   `passkeys`, `registrationOpen`, `providers`), and from the provider's props where the state can't say: `providers`
-  (`ProvidersOff`, as `providers` is omitted from an empty state), `usernames`, `atProvider` (an account of the home
-  provider's: no password, passkey or authenticator app here, a link to its account there instead) and `home`.
+  (`ProvidersOff`, as `providers` is omitted from an empty state), `usernames` and `home`. A signed-out page the
+  server turned off shows "not available here" (`Unavailable`), with the home provider's sign-in when there is one,
+  never a form the server would refuse.
+- **The account's standing comes from the state too**, never from a prop the app would have to guess: `atProvider`
+  (`homeOnly`: an account of the home provider's, no password, passkey or authenticator app here, a link to its
+  account there instead) and `adminAccess` (`AdminAccess`'s code for this session, empty when it may act as admin).
+  `AdminGate` follows `adminAccess`, so it asks exactly what the admin routes would refuse: a home admin is never
+  asked for a second factor here.
 - **Home admins.** `reauth_required` and `provider_mfa_required` turn the admin pages (and the second factors) to a
   button to `home.start?prompt=login&next=<page>`; `step_up_required` and `confirm_required` to the step-up form. The
   package's requests set the `["stepUp"]` query themselves; `noteStepUp` lets the app's error handler do it for its
   own admin pages.
+- **Signed out** is the package's to notice too (kipitrek has no global handler): a 401 or `signed_out` on any of its
+  requests refetches `["auth"]`, so the app falls back to its sign-in and an expired second step to the sign-in;
+  `noteSignedOut` does it for the app's own requests.
 - **Errors** show the app's `errors.<code>` (its default namespace) first, then the package's, then the server's
   message: kipitid's texts stay its own, and `TestErrorCodesTranslated` still checks its catalog. The package's
-  catalog test fails on a missing code of either `wire.go`, a missing French key or `_many`, a variable mismatch, or a
-  key the code asks for that isn't there.
+  catalog test fails on a missing code of either `wire.go`, a missing French key or `_many`, a variable mismatch, a
+  key the code asks for that isn't there, or a `t(` whose key isn't a string literal (a ternary picks between two
+  `t("…")` calls), so every key is visible to it.
 - **Requests** go through the app's `fetcher` when it has one, so its error class, retry rule and 401 handling see
   every request; the query keys are kipitid's (`["auth"]`, `["mfa"]`, `["admin", ...]`…), so the app's own queries
   and invalidations still meet them. Mutations show their own toasts (`meta: { error: false }`), as kipitid's cache
@@ -478,9 +488,12 @@ built on it and behaves as before: its e2e tests are unchanged.
 - **The audit log stays in kipitid.** Its categories and kinds are kipitid's (branding, providers, OIDC clients and
   consent among them), its filters live in react-router's query, and no app has one yet. The route is shared, so it
   can move once an app wants it; the members' sheet links to the app's page for it (`paths.audit`).
-- **Not in it yet**: the home provider's link step (an account made here before the app joined kipitid, linked with
-  its password or passkey: `link_required`, `/api/auth/oidc/link`). kipitfit and kipitrek each have their own page
-  for it; it moves when kipitfit does.
+- **The link step** (`LinkAccount`): an account made here before the app joined kipitid, linked with its password or
+  passkey (`link_required`, `/api/auth/oidc/link*`), or not (cancel drops the held sign-in). Ported from kipitfit's and
+  kipitrek's own pages, with their accessible names, so the three apps share one.
+- **Peer ranges** are every kipitidy version the package's typecheck, tests and build pass on: accounts 0.5 to 0.8
+  (`Badge`, `PageHeader`, `Table` and `ResponsiveSheet` came in 0.5), social 0.4 to 0.8 (`PersonAvatar` and
+  `PersonRow` came in 0.4), so an app can install both. kipitidy is 0.x: each minor is its own caret range.
 - **Kit candidates**, left in the package as the PR may not change kipitidy: `ListState` (a list's skeleton or its
   error with a retry), `Setting` (a labelled control on one line), `OrDivider` and the signed-out `Shell` (logo over a
   card). Each is generic; kipitidy should take them in its next release, and the package import them from there.
