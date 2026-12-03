@@ -31,6 +31,8 @@ func Run[U any](t *testing.T, newRepo func(t *testing.T) Fixture[U]) {
 	t.Run("audit", func(t *testing.T) { runAudit(t, newRepo(t)) })
 	t.Run("second factors", func(t *testing.T) { runMFA(t, newRepo(t)) })
 	t.Run("identities", func(t *testing.T) { runIdentities(t, newRepo(t)) })
+	t.Run("first identity, concurrently", func(t *testing.T) { runLinkFirstRace(t, newRepo(t)) })
+	t.Run("provider admin", func(t *testing.T) { runProviderAdmin(t, newRepo(t)) })
 	t.Run("provider sessions", func(t *testing.T) { runProviderSessions(t, newRepo(t)) })
 }
 

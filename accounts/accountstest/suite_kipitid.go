@@ -30,7 +30,7 @@ func runJoin[U any](t *testing.T, fx KipitidFixture[U]) {
 	if n, err := fx.Repo.CountUsers(ctx); err != nil || n != 0 {
 		t.Errorf("CountUsers counts who never signed in: %d, %v", n, err)
 	}
-	if err := fx.Kipitid.JoinUser(ctx, pa.ID, "p@example.com"); err != nil {
+	if err := fx.Repo.JoinUser(ctx, pa.ID, "p@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	if got := get(t, fx.Fixture, pa.ID); got.Email != "p@example.com" || got.Name != "P" {
@@ -39,8 +39,8 @@ func runJoin[U any](t *testing.T, fx KipitidFixture[U]) {
 	if n, _ := fx.Repo.CountUsers(ctx); n != 1 {
 		t.Errorf("CountUsers after a join = %d", n)
 	}
-	is(t, "joining twice", fx.Kipitid.JoinUser(ctx, pa.ID, "p2@example.com"), accounts.ErrConflict)
-	is(t, "joining with a taken email", fx.Kipitid.JoinUser(ctx, qa.ID, "p@example.com"), accounts.ErrConflict)
+	is(t, "joining twice", fx.Repo.JoinUser(ctx, pa.ID, "p2@example.com"), accounts.ErrConflict)
+	is(t, "joining with a taken email", fx.Repo.JoinUser(ctx, qa.ID, "p@example.com"), accounts.ErrConflict)
 	if got := get(t, fx.Fixture, qa.ID); got.Email != "" {
 		t.Errorf("a refused join = %+v", got)
 	}

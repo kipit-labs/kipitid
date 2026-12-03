@@ -289,3 +289,40 @@ func (f *Fake[U]) SetSessionConfirmed(_ context.Context, tokenHash string, at ti
 	}
 	return f.ConfirmSession(tokenHash, at)
 }
+
+func (f *Fake[U]) JoinUser(_ context.Context, id, email string) error {
+	f.race()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.err("JoinUser"); err != nil {
+		return err
+	}
+	u, ok := f.users[id]
+	if !ok {
+		return accounts.ErrNotFound
+	}
+	if f.acct(&u).Email != "" {
+		return accounts.ErrConflict
+	}
+	for _, o := range f.users {
+		if f.acct(&o).Email == email {
+			return accounts.ErrConflict
+		}
+	}
+	return f.update(id, func(a *accounts.Account) { a.Email = email })
+}
+
+func (f *Fake[U]) SetProviderAdmin(_ context.Context, id string, admin bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.err("SetProviderAdmin"); err != nil {
+		return err
+	}
+	return f.update(id, func(a *accounts.Account) {
+		a.Groups = slices.DeleteFunc(slices.Clone(a.Groups), func(g string) bool { return g == accounts.GroupAdmin })
+		if admin {
+			a.Groups = append(a.Groups, accounts.GroupAdmin)
+			slices.Sort(a.Groups)
+		}
+	})
+}

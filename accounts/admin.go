@@ -81,6 +81,14 @@ func (s *Service[U]) SetGroup(ctx context.Context, me U, id, group string, membe
 		return err
 	}
 	a := s.acct(&u)
+	if a.Email == "" { // a person the home provider's sync made, with no account here yet
+		return ErrNotFound
+	}
+	if group == GroupAdmin {
+		if err := s.notAtHome(ctx, a.ID); err != nil {
+			return err
+		}
+	}
 	if err := s.repo.SetGroup(ctx, a.ID, group, member); errors.Is(err, ErrConflict) {
 		if member {
 			return ErrBannedUser

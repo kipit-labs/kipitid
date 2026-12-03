@@ -263,6 +263,55 @@ func TestLinkHomeRefusedByKipitid(t *testing.T) {
 	is(t, "storage", err, errStorage)
 }
 
+// A sign-in waiting for its second factor is still the provider's: kipitid banning the person or signing them out
+// everywhere meanwhile refuses it, and the session dates from the sign-in at the provider, not from the second step.
+func TestSecondStepAtHome(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		then func(e *homeEnv, id string)
+		want error
+	}{
+		{name: "nothing meanwhile", then: func(*homeEnv, string) {}},
+		{name: "signed out everywhere", want: accounts.ErrSignInRevoked,
+			then: func(e *homeEnv, id string) { e.k.SignOutEverywhere(id, e.clock.Now()) }},
+		{name: "banned", want: accounts.ErrBanned, then: func(e *homeEnv, id string) { e.k.Ban(id, true) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newHomeEnv(t, false, true)
+			me, _, token := e.signIn(t, withAuthTime(ana, e.clock.Now()))
+			secret, _, _ := e.enroll(t, token)
+			authAt := e.clock.Now()
+			_, _, err := e.svc.SignInHome(ctx, withAuthTime(ana, authAt))
+			var step *accounts.SecondStep
+			if !errors.As(err, &step) {
+				t.Fatalf("want a second step: %v", err)
+			}
+			e.clock.Advance(40 * time.Second)
+			tc.then(e, me.ID)
+			e.clock.Advance(2 * time.Second)
+			_, tok, err := e.svc.FinishSignIn(ctx, step.Token, accounts.Proof{Code: accounts.TOTPCode(secret, e.clock.Now())})
+			is(t, "finish", err, tc.want)
+			if tc.want != nil {
+				return
+			}
+			if _, sess := e.session(t, tok); !sess.CreatedAt.Equal(authAt) {
+				t.Errorf("session from %v, signed in at the provider at %v", sess.CreatedAt, authAt)
+			}
+		})
+	}
+}
+
+// A person kipitid's sync made joins on their first sign-in, kipitid disconnected since too.
+func TestSignInHomeJoinsDisconnected(t *testing.T) {
+	e := newHomeEnv(t, false, true)
+	p := e.k.Sync(homeIssuer, ana.Subject, "Ana")
+	e.svc.SetOptions(func(o *accounts.Options[user]) { o.Kipitid = nil })
+	u, token, err := e.svc.SignInHome(ctx, ana)
+	if err != nil || token == "" || u.ID != p.ID || e.get(t, p.ID).Email != "ana@example.com" {
+		t.Errorf("sign-in = %+v, %v", u, err)
+	}
+}
+
 // An account the provider makes while it isn't kipitid keeps its own profile, which it owes kipitid should the
 // provider become kipitid; one kipitid makes owes nothing (kipitfit's TestOIDCUserOwesKipitid). Once kipitid is the
 // provider, the account's next sign-in pays the link before its session starts.

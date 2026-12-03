@@ -124,6 +124,12 @@ type IdentityRepo[U any] interface {
 	// AcceptExternalInvite is AcceptInvite linking i to the account, in the same transaction; ErrConflict when i is
 	// linked.
 	AcceptExternalInvite(ctx context.Context, tokenHash string, u U, i ExternalIdentity) (U, error)
+	// JoinUser gives id, a person the home provider's sync made (no email), their email: on the app from now on.
+	// ErrConflict when another account has the email or they joined already.
+	JoinUser(ctx context.Context, id, email string) error
+	// SetProviderAdmin puts the account in GroupAdmin or takes it out, as the home provider's groups say: no
+	// last-admin condition, the provider decides. ErrNotFound without the account.
+	SetProviderAdmin(ctx context.Context, id string, admin bool) error
 	// SetSessionConfirmed records that the session's account, having no password, proved it's them at at by a fresh
 	// sign-in at one of its providers (Session.ConfirmedAt).
 	SetSessionConfirmed(ctx context.Context, tokenHash string, at time.Time) error
@@ -161,6 +167,9 @@ var (
 	ErrLinkExpired  = Coded(ErrInvalid, "link_expired", "this sign-in can no longer be linked: sign in again")
 	// ErrSignInRevoked is a home sign-in made before the provider signed the person out everywhere.
 	ErrSignInRevoked = Coded(ErrUnauthorized, "sign_in_revoked", "this sign-in was ended at the provider: sign in again")
+	// ErrAtProvider is a change to how an account the home provider signs in signs in, or to its admin: they are the
+	// provider's.
+	ErrAtProvider = Coded(ErrForbidden, "at_provider", "this account signs in at the provider: change it there")
 	// ErrReauthRequired is a change an account the home provider signs in makes without a sign-in there within
 	// ReauthWindow.
 	ErrReauthRequired = Coded(ErrForbidden, "reauth_required", "sign in again at the provider first")

@@ -122,6 +122,14 @@ func (s *Service[U]) FinishSignIn(ctx context.Context, token string, p Proof) (U
 	if a.BannedAt != nil {
 		return none, "", Banned(a.BanReason)
 	}
+	signedIn := s.now()
+	if pv := pend.provider; pv != nil && pv.home {
+		if err := s.homeRefuses(u, pv.id); err != nil {
+			s.pending.take(HashToken(token))
+			return none, "", s.refused(ctx, s.home().Name, a.Email, err)
+		}
+		signedIn = s.signedInAt(pv.id.AuthTime)
+	}
 	method, err := s.verify(ctx, a, p)
 	if err != nil {
 		return none, "", err
@@ -143,7 +151,7 @@ func (s *Service[U]) FinishSignIn(ctx context.Context, token string, p Proof) (U
 	if pend.provider != nil {
 		id = pend.provider.id
 	}
-	session, err := s.startProviderSession(ctx, a.ID, amr, s.now(), id)
+	session, err := s.startProviderSession(ctx, a.ID, amr, signedIn, id)
 	if err != nil {
 		return none, "", err
 	}
