@@ -1,0 +1,119 @@
+package accountshttp
+
+import (
+	"context"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/kipit-labs/kipitid/accounts"
+)
+
+// Protect serves mux, this package's routes and the app's own alike: it refuses cross-origin mutations, records the
+// client on the request (accounts.WithClient), and requires a session on every route but the public ones (Public,
+// Options.Public), and on /api/admin/ an admin past their second factor, checked before anything else. Nothing is
+// cached: it is all someone's account. A route no one registered is the session check's too, so signed out it
+// answers signed_out, never which routes exist.
+func (s *Server[U]) Protect(mux *http.ServeMux) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if !sameOrigin(r) {
+			s.fail(w, r, ErrCrossOrigin)
+			return
+		}
+		r = r.WithContext(accounts.WithClient(r.Context(), accounts.Client{UserAgent: r.UserAgent(), IP: clientIP(r)}))
+		_, pattern := mux.Handler(r)
+		if s.public[pattern] {
+			mux.ServeHTTP(w, r)
+			return
+		}
+		u, sess, err := s.svc.Authenticate(r.Context(), s.SessionToken(r))
+		if err == nil && strings.Contains(pattern, " /api/admin/") {
+			err = s.svc.AdminAccess(u, sess)
+		}
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), signedInKey{}, signedIn[U]{u, sess})))
+	})
+}
+
+// sameOrigin rejects state-changing requests from another origin. SameSite=Lax keeps the cookie off cross-site
+// posts, but a sibling app (trek.example.com next to id.example.com) is same-site: the Origin must be this host
+// exactly, and browsers that say where a request comes from (Sec-Fetch-Site) must say same-origin.
+func sameOrigin(r *http.Request) bool {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return true
+	}
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+		return false
+	}
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true // non-browser client
+	}
+	u, err := url.Parse(origin)
+	return err == nil && u.Host == r.Host
+}
+
+// clientNet is the network the client's failures count against (accounts.NetOf).
+func clientNet(r *http.Request) string { return accounts.NetOf(clientIP(r)) }
+
+// clientIP is the client's address; RealIP already replaced RemoteAddr with the client's when a trusted proxy sent
+// the request. None ("") fails every sign-in closed (accounts.ErrNoClient).
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+const (
+	sessionCookie = "_session"
+	// deviceCookie marks a browser its user signed in on (DeviceToken); it outlives sign-out.
+	deviceCookie = "_device"
+	// mfaCookie names the sign-in waiting for its second factor (accounts.SecondStep): this browser's alone.
+	mfaCookie = "_mfa"
+	// externalCookie binds a sign-in at an outside provider to the browser that started it: it holds the flow's state.
+	externalCookie = "_external"
+	// externalTTL is how long the browser has at the provider (the flow's own lifetime).
+	externalTTL = 10 * 60
+)
+
+// SessionToken is the browser's session cookie, for the app's routes outside Protect (kipitid's OpenID Connect).
+func (s *Server[U]) SessionToken(r *http.Request) string { return s.cookie(r, sessionCookie) }
+
+// cookieName is the cookie's name, with the __Host- prefix over HTTPS: the browser then keeps the cookie to this host,
+// Secure, on every path, so a sibling subdomain can't plant one (a session of the attacker's, or a forged device).
+func (s *Server[U]) cookieName(suffix string) string {
+	if s.o.Secure {
+		return "__Host-" + s.o.Cookie + suffix
+	}
+	return s.o.Cookie + suffix
+}
+
+func (s *Server[U]) cookie(r *http.Request, suffix string) string {
+	c, err := r.Cookie(s.cookieName(suffix))
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+
+// setCookie sets a cookie HttpOnly (scripts never see it), Secure behind HTTPS, and SameSite=Lax: sent when an app
+// sends the browser here, never on another site's requests.
+func (s *Server[U]) setCookie(w http.ResponseWriter, suffix, value string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     s.cookieName(suffix),
+		Value:    value,
+		Path:     "/",
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   s.o.Secure,
+		SameSite: http.SameSiteLaxMode,
+	})
+}

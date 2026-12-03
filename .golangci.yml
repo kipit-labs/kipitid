@@ -93,6 +93,12 @@ linters:
               desc: accountstest is for tests
             - pkg: net/http
               desc: HTTP belongs in accountshttp
+        # The account routes serve the rules on the app's own store: the fakes are for their tests.
+        accountshttp:
+          files: ["**/accounts/accountshttp/*.go", "!$test"]
+          deny:
+            - pkg: github.com/kipit-labs/kipitid/accounts/accountstest
+              desc: accountstest is for tests
         # The rules know nothing of HTTP or of their test helpers.
         social-rules:
           files: ["**/social/*.go", "!$test"]
