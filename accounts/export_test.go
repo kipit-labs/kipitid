@@ -58,3 +58,16 @@ func (e Expiring) Len() int {
 	defer e.e.mu.Unlock()
 	return len(e.e.m)
 }
+
+// RenderEmails renders every email in every language with name, pitch and link, as subject and body pairs.
+func RenderEmails(name, pitch, link string) [][2]string {
+	var out [][2]string
+	for _, set := range emails {
+		for _, e := range []email{set.passwordReset, set.adminReset, set.invite, set.recoveryLink, set.passkeyReset,
+			set.adminPasskeyReset, set.signUp, set.signUpTaken} {
+			subject, body := e.render(name, pitch, link)
+			out = append(out, [2]string{subject, body})
+		}
+	}
+	return out
+}

@@ -1,6 +1,7 @@
 package accounts_test
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -50,14 +51,14 @@ func TestAppWording(t *testing.T) {
 		"this server sends no email: run app recover <email> on the server")
 
 	g := newEnv(t, false, accounts.Options[user]{})
-	g.svc.SetOptions(func(o *accounts.Options[user]) { o.Name, o.RecoveryCommand, o.Secrets = "", "", nil })
+	g.svc.SetOptions(func(o *accounts.Options[user]) { o.RecoveryCommand, o.Secrets = "", nil })
 	gAdmin := g.admin(t)
 	bo, token := g.member(t, gAdmin, "bo@b.c", "Bo")
 	u, sess, _ = g.svc.Authenticate(ctx, token)
 	_, err = g.svc.BeginTOTP(ctx, u, sess, pw)
 	says(t, err, accounts.ErrTOTPNeedsKey, "authenticator apps need a secret key on the server")
 	_, err = g.svc.SignInOptions()
-	says(t, err, accounts.ErrPasskeysOff, "passkeys need the app at a domain name")
+	says(t, err, accounts.ErrPasskeysOff, "passkeys need kipitid at a domain name")
 	says(t, g.svc.RecoveryLink(ctx, gAdmin, bo.ID), accounts.ErrRecoveryNeedsEmail,
 		"this server sends no email: ask its hoster for a recovery link")
 }
@@ -68,5 +69,26 @@ func says(t *testing.T, err, want error, msg string) {
 	var e *accounts.Error
 	if !errors.As(err, &e) || e.Msg != msg {
 		t.Errorf("message = %v, want %q", err, msg)
+	}
+}
+
+// The app's text is never a format: "100% Fit" reads as written, and the link stays whole, in every email.
+func TestEmailsWithPercent(t *testing.T) {
+	const link = "https://id.example/reset#token=abc%2Fdef"
+	for _, m := range accounts.RenderEmails("100% Fit", ", 100% yours", link) {
+		subject, body := m[0], m[1]
+		if strings.Contains(subject+body, "%!") || strings.Contains(subject+body, "{") || !strings.Contains(body, link) ||
+			!strings.Contains(subject+body, "100% Fit") {
+			t.Errorf("email %q:\n%s", subject, body)
+		}
+	}
+	e := newEnv(t, true, accounts.Options[user]{Brand: func(context.Context) string { return "100% Fit" }})
+	admin := e.admin(t)
+	if err := e.svc.RequestPasswordReset(ctx, admin.Email); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.Wait()
+	if m := e.mailer.Sent[0]; !strings.Contains(m.Body, "your 100% Fit account") || tokenOf(t, linkIn(m.Body)) == "" {
+		t.Errorf("reset email %+v", m)
 	}
 }

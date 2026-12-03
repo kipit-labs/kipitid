@@ -157,7 +157,7 @@ func (s *Service[U]) RecoveryLink(ctx context.Context, me U, id string) error {
 	if err != nil {
 		return err
 	}
-	subject, body := emailsIn(a.Language).recoveryLink.render(s.brand(ctx), link)
+	subject, body := emailsIn(a.Language).recoveryLink.render(s.brand(ctx), "", link)
 	if err := s.opts.Mailer.Send(ctx, a.Email, subject, body); err != nil {
 		_ = s.repo.DeleteResets(context.WithoutCancel(ctx), a.ID)
 		return err
