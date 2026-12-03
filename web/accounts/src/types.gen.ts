@@ -315,6 +315,16 @@ export interface State<U extends any> {
   localOff?: boolean;
   user?: U;
   /**
+   * AtProvider is whether the signed-in account signs in at the home provider alone: its password and second
+   * factors are there, and the module refuses them here (ErrAtProvider).
+   */
+  atProvider?: boolean;
+  /**
+   * AdminAccess is why this session may not act as admin yet (AdminAccess's code: mfa_setup_required,
+   * step_up_required, provider_mfa_required, reauth_required), for an admin; "" when it may, or for a member.
+   */
+  adminAccess?: string;
+  /**
    * MFA lists how the sign-in waiting for its second step can finish (PendingMethods), when one is: the app fills
    * it in from the browser's cookie.
    */

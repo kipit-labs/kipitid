@@ -223,7 +223,7 @@ func (s *Service[U]) State(ctx context.Context, sessionToken string) (State[U], 
 	if st.SetupRequired {
 		return st, nil
 	}
-	u, _, err := s.Authenticate(ctx, sessionToken)
+	u, sess, err := s.Authenticate(ctx, sessionToken)
 	if errors.Is(err, ErrUnauthorized) {
 		return st, nil
 	}
@@ -231,6 +231,13 @@ func (s *Service[U]) State(ctx context.Context, sessionToken string) (State[U], 
 		return State[U]{}, err
 	}
 	st.User = &u
+	if st.AtProvider, err = s.homeOnly(ctx, s.acct(&u).ID); err != nil {
+		return State[U]{}, err
+	}
+	var denied *Error
+	if err := s.AdminAccess(u, sess); !errors.Is(err, ErrNotAdmin) && errors.As(err, &denied) {
+		st.AdminAccess = denied.Code
+	}
 	return st, nil
 }
 

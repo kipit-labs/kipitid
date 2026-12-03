@@ -283,6 +283,12 @@ type State[U any] struct {
 	// LocalOff is whether the home provider is the only way in (Options.LocalOff).
 	LocalOff bool `json:"localOff,omitempty"`
 	User     *U   `json:"user,omitempty"`
+	// AtProvider is whether the signed-in account signs in at the home provider alone: its password and second
+	// factors are there, and the module refuses them here (ErrAtProvider).
+	AtProvider bool `json:"atProvider,omitempty"`
+	// AdminAccess is why this session may not act as admin yet (AdminAccess's code: mfa_setup_required,
+	// step_up_required, provider_mfa_required, reauth_required), for an admin; "" when it may, or for a member.
+	AdminAccess string `json:"adminAccess,omitempty"`
 	// MFA lists how the sign-in waiting for its second step can finish (PendingMethods), when one is: the app fills
 	// it in from the browser's cookie.
 	MFA []string `json:"mfa,omitempty"`
