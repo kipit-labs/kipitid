@@ -114,13 +114,29 @@ func (s *Store) LinkIdentity(ctx context.Context, i domain.ExternalIdentity) (do
 
 // LinkFirstIdentity is LinkIdentity refusing, in the statement itself, an account with an identity at i's issuer.
 func (s *Store) LinkFirstIdentity(ctx context.Context, i domain.ExternalIdentity) (domain.ExternalIdentity, error) {
+	return s.linkFirst(ctx, s.db, i)
+}
+
+// LinkOwedIdentity is LinkFirstIdentity marking the account owing kipitid a link, in one transaction.
+func (s *Store) LinkOwedIdentity(ctx context.Context, i domain.ExternalIdentity) (domain.ExternalIdentity, error) {
+	var linked domain.ExternalIdentity
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) (err error) {
+		if linked, err = s.linkFirst(ctx, tx, i); err != nil {
+			return err
+		}
+		return affected(tx.NewUpdate().Model((*userRow)(nil)).Set("link_owed = 1").Where("id = ?", i.UserID).Exec(ctx))
+	})
+	return linked, err
+}
+
+func (s *Store) linkFirst(ctx context.Context, db bun.IDB, i domain.ExternalIdentity) (domain.ExternalIdentity, error) {
 	r := newIdentityRow(i)
-	res, err := s.db.ExecContext(ctx, `INSERT INTO external_identities (id, user_id, issuer, subject, email, created_at)
+	res, err := db.ExecContext(ctx, `INSERT INTO external_identities (id, user_id, issuer, subject, email, created_at)
 		SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM external_providers WHERE issuer = ?)
 		AND NOT EXISTS (SELECT 1 FROM external_identities WHERE user_id = ? AND issuer = ?)`,
 		r.ID, r.UserID, r.Issuer, r.Subject, r.Email, r.CreatedAt, r.Issuer, r.UserID, r.Issuer)
 	if err = affected(res, err); errors.Is(err, domain.ErrNotFound) {
-		n, cerr := s.db.NewSelect().Model((*providerRow)(nil)).Where("issuer = ?", r.Issuer).Count(ctx)
+		n, cerr := db.NewSelect().Model((*providerRow)(nil)).Where("issuer = ?", r.Issuer).Count(ctx)
 		switch {
 		case cerr != nil:
 			return domain.ExternalIdentity{}, mapErr(cerr)

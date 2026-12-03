@@ -122,7 +122,7 @@ func (s *Service[U]) linkHeld(ctx context.Context, p Provider, u U, id Identity,
 	if s.opts.Kipitid != nil {
 		err = s.opts.Kipitid.HandOver(ctx, ext)
 	} else {
-		_, err = s.repo.LinkFirstIdentity(ctx, ext)
+		_, err = s.repo.LinkOwedIdentity(ctx, ext) // the provider may become kipitid: the account owes it a link then
 	}
 	if errors.Is(err, ErrConflict) || errors.Is(err, ErrNotFound) { // linked, or gone, meanwhile
 		return none, "", s.refused(ctx, p.Name, id.Email, ErrLinkExpired)

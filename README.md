@@ -829,7 +829,7 @@ u, token, err := svc.SignInHome(ctx, id) // after the client module verified the
 - With `Kipitid`, kipitid's ban (`banned`) and sign-out everywhere (`sign_in_revoked`) refuse sign-ins and end the
   sessions signed in before them. A linked account owes kipitid a link (`Account.LinkOwed`, paid by `Linked`)
   before any session starts; `FinishLinks` pays those still owed, after a sync. An account the home provider makes
-  while it isn't kipitid (no `Kipitid`) owes one too, so should the provider become kipitid, its sync never widens
+  while it isn't kipitid (no `Kipitid`), or links then, owes one too, so should the provider become kipitid, its sync never widens
   who sees the account's items before kipitid took them.
 - `LocalOff` turns off the password, its change, passkey sign-in, setup token, sign-up, invites and resets
   (`local_login_off`).
@@ -839,7 +839,8 @@ u, token, err := svc.SignInHome(ctx, id) // after the client module verified the
   factors, needs a session whose sign-in at the provider (`AuthTime`; none said counts as long ago) is within
   `ReauthWindow` (10 minutes), whatever password or second factor it has: `reauth_required` otherwise. A sign-in
   waiting for its second factor is refused if kipitid banned the person or signed them out everywhere meanwhile.
-- Storage: `IdentityRepo[U]` (`LinkFirstIdentity` links one identity per provider in the write itself, `JoinUser`,
+- Storage: `IdentityRepo[U]` (`LinkFirstIdentity` links one identity per provider in the write itself, `LinkOwedIdentity` also
+  marks the account owing kipitid a link, `JoinUser`,
   `SetProviderAdmin` with no last-admin condition) and sessions
   keep `IDToken`, `SID` and `Admin`; `accountstest.Run` needs `Fixture.Issuer`, a provider the store has, and
   `accountstest.RunKipitid` checks the app's `Kipitid[U]` storage.
