@@ -8,8 +8,8 @@ import { EmptyState } from "@kipit-labs/kipitidy/empty-state";
 import { PageHeader } from "@kipit-labs/kipitidy/page-header";
 import { Section } from "@kipit-labs/kipitidy/section";
 import { useIsMobile } from "@kipit-labs/kipitidy/use-mobile";
+import { ListState } from "@kipit-labs/accounts";
 
-import { ListState } from "@/features/layout/ListState";
 import { api, type AuditEvent } from "@/lib/api";
 
 import { AuditDays, AuditTable, type AddFilter } from "./AuditEntries";

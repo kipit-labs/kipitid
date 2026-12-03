@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "@kipit-labs/kipitidy/theme.css";
 @import "@kipit-labs/social/social.css";
+@import "@kipit-labs/accounts/accounts.css";
 
 /* Rose primary (#ff4fa3), kipitid's slot among the kipit-labs dots. Light mode uses a deeper rose so white text on
    buttons stays readable (5.4:1); dark mode uses it as is, with dark text (5.9:1). */

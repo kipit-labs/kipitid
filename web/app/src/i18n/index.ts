@@ -1,9 +1,12 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
+import { accountsNamespace, accountsResources } from "@kipit-labs/accounts";
 import { socialNamespace, socialResources } from "@kipit-labs/social";
 
 import en from "@/locales/en";
+import enAccounts from "@/locales/en/accounts.json";
 import fr from "@/locales/fr";
+import frAccounts from "@/locales/fr/accounts.json";
 
 export const languages = ["en", "fr"] as const;
 export type Language = (typeof languages)[number];
@@ -30,10 +33,10 @@ function initialLanguage(): Language {
 }
 
 void i18n.use(initReactI18next).init({
-  // The social package's strings (the visibility picker) in their own namespace.
+  // The social package's strings (the visibility picker) and the accounts package's in their own namespaces.
   resources: {
-    en: { translation: en, [socialNamespace]: socialResources.en },
-    fr: { translation: fr, [socialNamespace]: socialResources.fr },
+    en: { translation: en, [socialNamespace]: socialResources.en, [accountsNamespace]: accountsResources.en },
+    fr: { translation: fr, [socialNamespace]: socialResources.fr, [accountsNamespace]: accountsResources.fr },
   },
   lng: initialLanguage(),
   fallbackLng: "en",
@@ -43,6 +46,10 @@ void i18n.use(initReactI18next).init({
   // brand: the instance's name (lib/branding.ts).
   interpolation: { escapeValue: false, defaultVariables: { brand: "kipitid" } },
 });
+
+// kipitid's own wording where the package's is meant for any app (locales/*/accounts.json).
+i18n.addResourceBundle("en", accountsNamespace, enAccounts, true, true);
+i18n.addResourceBundle("fr", accountsNamespace, frAccounts, true, true);
 
 // Unit tests import this without a DOM.
 if (typeof document !== "undefined") {

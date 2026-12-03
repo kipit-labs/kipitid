@@ -1,0 +1,21 @@
+{
+  "auth": {
+    "usernameHint": "Lowercase letters, digits, dots, dashes and underscores. Apps show it, and it stays yours.",
+    "setupSubtitle": "The first account runs this kipitid. The setup token is in the server logs.",
+    "setupSubtitlePasskey": "The first account runs this kipitid. The setup token is in the server logs. Your device makes a passkey to sign in with.",
+    "loginSubtitle": "One account for every kipit-labs app.",
+    "loginSubtitlePasskey": "One account for every kipit-labs app. Sign in with your passkey.",
+    "registerSubtitle": "One account for every kipit-labs app of this server."
+  },
+  "account": {
+    "usernameDescription": "The name apps know you by. It stays yours for good: no one else can take it, even after you change it.",
+    "usernameConfirm": "An app that knows people by their username will see you as someone new, with an empty account there. Your old username stays yours."
+  },
+  "passkeys": {
+    "unavailable": "Passkeys need kipitid at its address over HTTPS (or at localhost), in a browser that supports them."
+  },
+  "admin": {
+    "appGroups": "App groups",
+    "grantDescription": "Admins invite people, ban them and make others admin, here and in every app."
+  }
+}

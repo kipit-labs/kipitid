@@ -1,31 +1,57 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Navigate, useLocation } from "react-router";
+import { Navigate, useLocation, useNavigate } from "react-router";
+import {
+  AcceptInvite,
+  AccountsProvider,
+  ForgotPassword,
+  NewRecoveryCodes,
+  Register,
+  ResetPassword,
+  SecondStep,
+  Setup,
+  SignIn,
+  VerifyEmail,
+} from "@kipit-labs/accounts";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { Loading } from "@kipit-labs/kipitidy/loading";
 
 import { isLanguage, setLanguage } from "@/i18n";
-import { authQuery, signedOutPaths, signInAgain } from "@/lib/auth";
+import { fetchJSON } from "@/lib/api";
+import { afterSignIn, authQuery, signedOutPaths, signInAgain } from "@/lib/auth";
+import { defaultName } from "@/lib/branding";
 
-import { AcceptInvite, Login, Register, Setup, VerifyEmail } from "./features/auth/Auth";
 import { AppSecondFactor } from "./features/auth/AppSecondFactor";
 import { Consent, NoAccess } from "./features/auth/Consent";
-import { NewRecoveryCodes } from "./features/auth/NewRecoveryCodes";
 import { Brand } from "./features/layout/Brand";
-import { ForgotPassword, ResetPassword } from "./features/auth/Password";
-import { SecondStep } from "./features/auth/SecondStep";
 import { SignOut } from "./features/auth/SignOut";
 import { Layout } from "./features/layout/Layout";
+import { Wordmark } from "./features/layout/Logo";
+
+const onLanguage = (lng: string) => isLanguage(lng) && setLanguage(lng);
+const auditOf = (email: string) => `/admin/audit?email=${encodeURIComponent(email)}`;
 
 /** Shows the sign-in screen the auth state calls for, else the app, in the instance's branding; the recovery codes a
  * sign-in brought over it. */
 export function App() {
+  const navigate = useNavigate();
+  const name = useQuery(authQuery).data?.branding?.name || defaultName;
   return (
-    <Brand>
-      <Screen />
-      <NewRecoveryCodes />
-    </Brand>
+    <AccountsProvider
+      appName={name}
+      logo={<Wordmark className="justify-center text-lg" />}
+      navigate={(href, options) => void navigate(href, options)}
+      fetcher={fetchJSON}
+      afterSignIn={afterSignIn}
+      paths={{ audit: auditOf }}
+      onLanguage={onLanguage}
+    >
+      <Brand>
+        <Screen />
+        <NewRecoveryCodes />
+      </Brand>
+    </AccountsProvider>
   );
 }
 
@@ -58,10 +84,10 @@ function Screen() {
     if (pathname === "/verify-email") return <VerifyEmail />;
     if (pathname === "/forgot-password") return <ForgotPassword />;
     if (pathname === "/reset-password") return <ResetPassword />;
-    return <Login />;
+    return <SignIn />;
   }
   // An app asks for a new sign-in: the password, then the second step if the account has one.
-  if (signInAgain(search)) return mfa?.length ? <SecondStep methods={mfa} /> : <Login />;
+  if (signInAgain(search)) return mfa?.length ? <SecondStep methods={mfa} /> : <SignIn />;
   if (signedOutPaths.includes(pathname)) return <Navigate to="/" replace />;
   if (pathname === "/sign-out") return <SignOut />;
   if (pathname === "/consent") return <Consent />;

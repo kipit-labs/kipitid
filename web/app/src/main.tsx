@@ -4,13 +4,14 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 import { toast } from "sonner";
+import { noteStepUp } from "@kipit-labs/accounts";
 import { Toaster } from "@kipit-labs/kipitidy/sonner";
 import { TooltipProvider } from "@kipit-labs/kipitidy/tooltip";
 
 import "./index.css";
 import i18n from "./i18n";
 import { App } from "./App";
-import { signedOutPaths, stepUpQuery } from "./lib/auth";
+import { signedOutPaths } from "./lib/auth";
 import { ApiError } from "./lib/api";
 import { errorMessage } from "./lib/errors";
 import { Account, ToAccount } from "./features/account/Account";
@@ -20,8 +21,7 @@ import { AdminApps, AdminAudit, AdminBranding, AdminInvites, AdminLayout, AdminP
 // sign-in. An admin action asking for a fresh second factor turns the admin pages to asking for one.
 const onError = (err: Error) => {
   if (err instanceof ApiError && err.status === 401) void queryClient.invalidateQueries({ queryKey: ["auth"] });
-  if (err instanceof ApiError && (err.code === "step_up_required" || err.code === "confirm_required"))
-    queryClient.setQueryData(stepUpQuery.queryKey, true);
+  noteStepUp(queryClient, err);
 };
 declare module "@tanstack/react-query" {
   interface Register {

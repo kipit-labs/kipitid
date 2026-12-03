@@ -1,11 +1,11 @@
 import { useTranslation } from "react-i18next";
 import { cn } from "cn";
+import { accountsNamespace, describeUserAgent } from "@kipit-labs/accounts";
 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@kipit-labs/kipitidy/table";
 import type { AuditEvent, AuditKind } from "@/lib/api";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import { currentLanguage } from "@/i18n";
-import { describeUserAgent } from "@/features/account/userAgent";
 
 import { alarming, byDay, categoryDot, categoryOf, describeDetail, type AuditFilters } from "./auditLog";
 
@@ -14,9 +14,16 @@ export type AddFilter = (f: Partial<AuditFilters>) => void;
 
 type EntriesProps = { events: AuditEvent[]; label: string; add: AddFilter };
 
+/** Names the device behind a user agent, as the account's sessions do. */
+function useDevice() {
+  const { t } = useTranslation(accountsNamespace);
+  return (ua: string) => describeUserAgent(ua, t).label;
+}
+
 /** The log on a desktop: a table, newest first. */
 export function AuditTable({ events, label, add }: EntriesProps) {
   const { t } = useTranslation();
+  const device = useDevice();
   return (
     <Table aria-label={label}>
       <TableHeader>
@@ -44,7 +51,7 @@ export function AuditTable({ events, label, add }: EntriesProps) {
             <TableCell className="max-w-56 truncate">{e.email && <Value onClick={() => add({ email: e.email })}>{e.email}</Value>}</TableCell>
             <TableCell className="max-w-48 truncate">{e.actor && <Value onClick={() => add({ actor: e.actor })}>{e.actor}</Value>}</TableCell>
             <TableCell className="whitespace-nowrap font-mono text-xs">{e.ip && <Value onClick={() => add({ ip: e.ip })}>{e.ip}</Value>}</TableCell>
-            <TableCell className="whitespace-nowrap text-muted-foreground">{e.userAgent && describeUserAgent(e.userAgent).label}</TableCell>
+            <TableCell className="whitespace-nowrap text-muted-foreground">{e.userAgent && device(e.userAgent)}</TableCell>
             <TableCell className="min-w-48 text-muted-foreground [overflow-wrap:anywhere]" title={e.detail}>
               {describeDetail(e, t)}
             </TableCell>
@@ -58,6 +65,7 @@ export function AuditTable({ events, label, add }: EntriesProps) {
 /** The log on a phone: a list per day, newest first. */
 export function AuditDays({ events, label, add }: EntriesProps) {
   const { t } = useTranslation();
+  const describe = useDevice();
   const time = new Intl.DateTimeFormat(currentLanguage(), { timeStyle: "short" });
   return (
     <section aria-label={label} className="space-y-4">
@@ -69,7 +77,7 @@ export function AuditDays({ events, label, add }: EntriesProps) {
           <ul aria-label={dayLabel(day, t)} className="divide-y">
             {events.map((e) => {
               const detail = describeDetail(e, t);
-              const device = e.userAgent && describeUserAgent(e.userAgent).label;
+              const device = e.userAgent && describe(e.userAgent);
               return (
                 <li key={e.id} className="space-y-0.5 py-2.5">
                   <div className="flex items-baseline justify-between gap-3">
