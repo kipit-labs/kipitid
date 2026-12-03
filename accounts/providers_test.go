@@ -1,7 +1,6 @@
 package accounts_test
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -10,17 +9,21 @@ import (
 )
 
 // An account without a password (a passkey's, or a provider's) signs in with no password, as slowly as a wrong one;
-// its reset email names the app's other ways in (SignsInWith), so a password adds one instead of surprising them.
+// its reset email names the providers it signs in with, so a password adds a way in instead of surprising them.
 func TestAccountWithoutPassword(t *testing.T) {
-	asked := ""
-	e := newEnv(t, true, accounts.Options[user]{Passkeys: &accountstest.WebAuthn{},
-		SignsInWith: func(_ context.Context, userID string) []string { asked = userID; return []string{"Home"} }})
+	e := newEnv(t, true, accounts.Options[user]{Passkeys: &accountstest.WebAuthn{}})
+	p := e.repos.AddProvider(accounts.Provider{Name: "Home", Issuer: "https://home.example"})
+	e.repos.AddProvider(accounts.Provider{Name: "Other", Issuer: "https://other.example"})
 	admin := e.admin(t)
 	inv, _ := e.svc.CreateInvite(ctx, admin, "bo@b.c", false)
-	p := e.newPasskey(t, "k-bo")
-	bo, _, _, err := e.svc.AcceptInviteWithPasskey(ctx, tokenOf(t, inv.Link), "Bo", fresh(), p)
+	bo, _, _, err := e.svc.AcceptInviteWithPasskey(ctx, tokenOf(t, inv.Link), "Bo", fresh(), e.newPasskey(t, "k-bo"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, sub := range []string{"bo-1", "bo-2"} { // one name per provider
+		if _, err := e.repos.LinkIdentity(ctx, accounts.ExternalIdentity{UserID: bo.ID, Issuer: p.Issuer, Subject: sub}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	_, _, err = e.svc.Login(ctx, "bo@b.c", "", "")
 	is(t, "no password", err, accounts.ErrWrongCredentials)
@@ -34,8 +37,8 @@ func TestAccountWithoutPassword(t *testing.T) {
 	for _, m := range e.mailer.Sent {
 		body[m.To] = m.Body
 	}
-	if !strings.Contains(body["bo@b.c"], "signs in with Home") || strings.Contains(body[admin.Email], "Home") || asked != bo.ID {
-		t.Errorf("asked for %q, sent %+v", asked, e.mailer.Sent)
+	if !strings.Contains(body["bo@b.c"], "signs in with Home:") || strings.Contains(body[admin.Email], "Home") {
+		t.Errorf("sent %+v", e.mailer.Sent)
 	}
 }
 
@@ -65,5 +68,18 @@ func TestResetStorageFails(t *testing.T) {
 	}
 	if len(e.mailer.Sent) != 0 {
 		t.Errorf("sent %+v", e.mailer.Sent)
+	}
+}
+
+// A passkey-only app offers no password among the ways in.
+func TestIdentitiesPasswordsOff(t *testing.T) {
+	e := newEnv(t, false, accounts.Options[user]{})
+	ana := e.admin(t)
+	if ids, err := e.svc.Identities(ctx, ana); err != nil || !ids.Password {
+		t.Errorf("identities %+v, %v", ids, err)
+	}
+	e.svc.SetOptions(func(o *accounts.Options[user]) { o.PasswordsOff = true })
+	if ids, err := e.svc.Identities(ctx, ana); err != nil || ids.Password {
+		t.Errorf("identities %+v, %v", ids, err)
 	}
 }
