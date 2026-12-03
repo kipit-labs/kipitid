@@ -1,0 +1,21 @@
+{
+  "auth": {
+    "usernameHint": "Lettres minuscules, chiffres, points, tirets et tirets bas. Les applis l'affichent, et il reste à vous.",
+    "setupSubtitle": "Le premier compte gère ce kipitid. Le jeton d'installation est dans les journaux du serveur.",
+    "setupSubtitlePasskey": "Le premier compte gère ce kipitid. Le jeton d'installation est dans les journaux du serveur. Votre appareil crée une clé d'accès pour vous connecter.",
+    "loginSubtitle": "Un seul compte pour toutes les applis kipit-labs.",
+    "loginSubtitlePasskey": "Un seul compte pour toutes les applis kipit-labs. Connectez-vous avec votre clé d'accès.",
+    "registerSubtitle": "Un seul compte pour toutes les applis kipit-labs de ce serveur."
+  },
+  "account": {
+    "usernameDescription": "Le nom sous lequel les applis vous connaissent. Il reste à vous : personne d'autre ne peut le prendre, même après un changement.",
+    "usernameConfirm": "Une appli qui reconnaît les gens à leur nom d'utilisateur vous verra comme quelqu'un de nouveau, avec un compte vide. L'ancien nom reste à vous."
+  },
+  "passkeys": {
+    "unavailable": "Les clés d'accès demandent kipitid à son adresse en HTTPS (ou sur localhost), dans un navigateur qui les prend en charge."
+  },
+  "admin": {
+    "appGroups": "Groupes des applis",
+    "grantDescription": "Les admins invitent, bannissent et nomment d'autres admins, ici et dans toutes les applis."
+  }
+}

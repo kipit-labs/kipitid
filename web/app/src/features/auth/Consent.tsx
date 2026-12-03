@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { Shell, Switch } from "@kipit-labs/accounts";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { CardContent } from "@kipit-labs/kipitidy/card";
 import { Loading } from "@kipit-labs/kipitidy/loading";
@@ -7,8 +8,6 @@ import { Loading } from "@kipit-labs/kipitidy/loading";
 import { pendingAuthRequest } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { oidc, screenQuery } from "@/lib/oidc";
-
-import { Shell, Switch } from "./Shell";
 
 /** The scopes a consent screen names, in the order it lists them; openid says nothing a person needs to read. */
 const shown = ["profile", "email", "groups", "offline_access"];

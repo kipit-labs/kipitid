@@ -1,14 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
+import { Shell } from "@kipit-labs/accounts";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { CardContent } from "@kipit-labs/kipitidy/card";
 
 import { api, ApiError } from "@/lib/api";
 import { appSignOut, useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
-
-import { Shell } from "./Shell";
 
 /** Posts the app's sign-out request back to kipitid, confirmed, and returns where kipitid sends the browser. */
 async function confirmSignOut(search: string): Promise<string> {

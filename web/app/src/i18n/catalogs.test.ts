@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
+import { accountsResources } from '@kipit-labs/accounts'
+
 import en from '@/locales/en'
+import enAccounts from '@/locales/en/accounts.json'
 import fr from '@/locales/fr'
+import frAccounts from '@/locales/fr/accounts.json'
 
 type Catalog = { [key: string]: string | Catalog }
 
@@ -67,5 +71,18 @@ describe('translation catalogs', () => {
     const variables = (k: string) => english.get(k) ?? english.get(k.replace(/_many$/, '_other'))
     const mismatched = [...french].filter(([k, vars]) => variables(k)?.join() !== vars.join())
     expect(mismatched.map(([k]) => k)).toEqual([])
+  })
+})
+
+describe('accounts overrides', () => {
+  // kipitid's wording of some of the accounts package's strings: no variable the package doesn't give but {{brand}},
+  // the instance's name.
+  it.each([
+    ['en', enAccounts, accountsResources.en],
+    ['fr', frAccounts, accountsResources.fr],
+  ])('%s overrides only keys of the package', (_, overrides, catalog) => {
+    const own = leaves(catalog as Catalog)
+    const wrong = [...leaves(overrides)].filter(([k, v]) => !own.has(k) || v.some((x) => x !== 'brand' && !own.get(k)!.includes(x)))
+    expect(wrong.map(([k]) => k)).toEqual([])
   })
 })

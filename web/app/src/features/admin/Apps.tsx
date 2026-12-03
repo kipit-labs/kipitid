@@ -10,11 +10,11 @@ import { Dialog, DialogContent } from "@kipit-labs/kipitidy/dialog";
 import { EmptyState } from "@kipit-labs/kipitidy/empty-state";
 import { PageHeader } from "@kipit-labs/kipitidy/page-header";
 import { Section } from "@kipit-labs/kipitidy/section";
+import { ListState } from "@kipit-labs/accounts";
 
 import { api, type AdminApp } from "@/lib/api";
 import { hostOf } from "@/lib/apps";
 
-import { ListState } from "@/features/layout/ListState";
 import { AppForm, type AppSecret, AppSecretView } from "./AppForm";
 
 const appsKey = ["admin", "clients"];

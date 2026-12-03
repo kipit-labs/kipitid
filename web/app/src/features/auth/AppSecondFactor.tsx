@@ -1,29 +1,26 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ProofForm, SecondFactors, Shell, useApi, useMFA, type Method } from "@kipit-labs/accounts";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { Loading } from "@kipit-labs/kipitidy/loading";
 import { PageHeader } from "@kipit-labs/kipitidy/page-header";
 
-import { api, type Method } from "@/lib/api";
-import { mfaQuery, pendingAuthRequest, useMe } from "@/lib/auth";
+import { pendingAuthRequest, useMe } from "@/lib/auth";
 import { screenQuery } from "@/lib/oidc";
-import { SecondFactors } from "@/features/account/Account";
-
-import { ProofForm } from "./SecondStep";
-import { Shell } from "./Shell";
 
 /** Where kipitid sends a sign-in to an app that takes only second factors (mfa) from a session without one: it asks
  * for one, or for one to be set up first, then goes back through kipitid to the app. */
 export function AppSecondFactor() {
   const { t } = useTranslation();
   const me = useMe();
+  const api = useApi();
   const id = pendingAuthRequest() ?? "";
   const resume = () => window.location.assign(`/oidc/login?id=${encodeURIComponent(id)}`);
   // Setting one up passes it too; the page stays until the recovery codes are put away, then the person goes on.
   const [enrolling] = useState(!me.mfa);
   const app = useQuery(screenQuery(id)).data?.app ?? "";
-  const mfa = useQuery(mfaQuery);
+  const mfa = useMFA();
   const stepUp = useMutation({ meta: { error: false }, mutationFn: api.stepUp, onSuccess: resume });
   if (enrolling)
     return (
