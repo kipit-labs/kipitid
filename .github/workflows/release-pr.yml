@@ -1,8 +1,10 @@
-# Merging a change of VERSION releases the server (release.yml), and one of web/social/package.json's version releases
-# @kipit-labs/social (release-social-ui.yml), so only a release PR may change either: titled `chore(release): X.Y.Z`
-# for the server, `chore(release): social-ui X.Y.Z` for the package. Runs on every PR, without a path filter, so it can
-# be a required check; and on title edits. A base without VERSION, or without the package's version, has nothing to
-# compare: the package's first version was published by hand (npm trusted publishing needs the package to exist).
+# Merging a change of VERSION releases the server (release.yml), one of web/social/package.json's version releases
+# @kipit-labs/social (release-social-ui.yml) and one of web/accounts/package.json's @kipit-labs/accounts
+# (release-accounts-ui.yml), so only a release PR may change any: titled `chore(release): X.Y.Z` for the server,
+# `chore(release): social-ui X.Y.Z` or `chore(release): accounts-ui X.Y.Z` for a package. Runs on every PR, without a
+# path filter, so it can be a required check; and on title edits. A base without VERSION, or without the package's
+# version, has nothing to compare: a package's first version is published by hand (npm trusted publishing needs the
+# package to exist).
 name: release-pr
 
 on:
@@ -37,5 +39,14 @@ jobs:
           old=$(git show FETCH_HEAD:web/social/package.json 2>/dev/null | jq -r .version) new=$(jq -r .version web/social/package.json)
           if [ -n "$old" ] && [ "$new" != "$old" ] && [ "$TITLE" != "chore(release): social-ui $new" ]; then
             echo "::error::version changes $old -> $new, so merging releases $new: title the PR \"chore(release): social-ui $new\", or revert the version."
+            exit 1
+          fi
+      - name: An accounts UI version change is a release PR
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          old=$(git show FETCH_HEAD:web/accounts/package.json 2>/dev/null | jq -r .version) new=$(jq -r .version web/accounts/package.json)
+          if [ -n "$old" ] && [ "$new" != "$old" ] && [ "$TITLE" != "chore(release): accounts-ui $new" ]; then
+            echo "::error::version changes $old -> $new, so merging releases $new: title the PR \"chore(release): accounts-ui $new\", or revert the version."
             exit 1
           fi
