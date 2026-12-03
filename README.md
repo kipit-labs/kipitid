@@ -851,8 +851,8 @@ The account rules kipitid itself runs on, for an app's own accounts too (#74): t
 sign-up (invites, open registration, email verification), password sign-in, sessions and the sessions list, password
 reset and change, bans, admins, deleting an account with the last-admin rule, passkeys, authenticator apps and
 recovery codes, passwordless instances, recovery links, the audit log, and signing in at a provider (kipitid's outside
-providers, an app's home provider). Standard library only, Go 1.22 or later. Being built:
-`@kipit-labs/accounts`.
+providers, an app's home provider). Standard library only, Go 1.22 or later. Its UI is
+[`@kipit-labs/accounts`](#the-kipit-labsaccounts-package).
 
 | Package | What |
 |---|---|
@@ -1005,6 +1005,101 @@ Releases: a PR titled `chore(release): social-ui X.Y.Z` bumping `version` in `we
 tags `social-ui/vX.Y.Z` (next to the Go module's `social/vX.Y.Z`), publishes to npm and creates the GitHub release
 (`.github/workflows/release-social-ui.yml`).
 
+## The `@kipit-labs/accounts` package
+
+The account UI on the `accountshttp` routes, in `web/accounts/`: the signed-out pages, the account page, the admin's
+members and invites, as React components and TanStack Query hooks, with an `en`/`fr` catalog. kipitid's own UI is
+built on it. No router: the app routes, and hands the package its `navigate` and its paths.
+
+```sh
+pnpm add @kipit-labs/accounts @kipit-labs/kipitidy @tanstack/react-query i18next react-i18next sonner
+```
+
+```css
+/* after tailwindcss and kipitidy's theme */
+@import "@kipit-labs/accounts/accounts.css";
+```
+
+```tsx
+import { AccountsProvider, accountsNamespace, accountsResources } from "@kipit-labs/accounts";
+
+for (const [lng, bundle] of Object.entries(accountsResources)) i18n.addResourceBundle(lng, accountsNamespace, bundle);
+
+<AccountsProvider
+  appName="kipitfit" // {{app}} in the strings: "Welcome back to kipitfit."
+  logo={<Logo />} // over the signed-out pages' card; the name alone without
+  navigate={(href, o) => navigate(href, o)} // react-router's: links change page without a reload
+  paths={{ forgotPassword: "/forgot", audit: (email) => `/admin/audit?email=${email}` }} // where they aren't the defaults
+  fetcher={(url, init) => api(url, init)} // optional: the app's request function, throwing its own error class
+  home={{ name: "kipitid", start: "/api/auth/oidc/start", account: "https://id.example.com/" }} // the home provider
+  atProvider={atHome} // true when this account signs in at the home provider: no password or second factor here
+  providers={false} // accountshttp.Options.ProvidersOff: no linked providers
+  usernames={false} // accounts.Options.Usernames off
+  onLanguage={(lng) => setLanguage(lng)} // the language picked on the account page, once saved
+  afterSignIn={() => null} // optional: a page to load once signed in, instead of staying in the app
+>
+```
+
+Inside kipitidy's `TooltipProvider` and with its `Toaster` mounted (errors and confirmations are sonner toasts).
+`paths` defaults to `/` (sign-in and home), `/register`, `/forgot-password`, `/admin` and `/admin/invites`; without
+`audit`, a member's sheet has no link to the audit log.
+
+What the server turned off is read from `GET /api/auth/state` (`localOff`, `passwordsOff`, `emailEnabled`, `passkeys`,
+`registrationOpen`, `providers`) and left out: no form when the home provider is the only way in, no password when
+passwords are off, an admin link to copy when there is no mail. An account of the home provider's (`atProvider`) sees
+a link to its account there instead of a password and second factors, and an admin of the home provider's asked to
+sign in again there (`reauth_required`, `provider_mfa_required`) gets a button to `home.start?prompt=login`, back to the
+page.
+
+| Export | What |
+|---|---|
+| `SignIn`, `SecondStep` `{methods}`, `Setup`, `Register`, `VerifyEmail`, `AcceptInvite`, `ForgotPassword`, `ResetPassword` | the signed-out pages, one per route of the app's; `ResetPassword` also adds a passkey from a recovery link |
+| `NewRecoveryCodes` | the recovery codes a sign-in's new passkey brought, over the page, before the sign-in goes on: mount it once |
+| `AccountPage` `{before?, profile?, aside?, children?, usernameWarning?}` | the account page: profile, username, password, passkeys, authenticator app and recovery codes, linked providers, sessions, deletion |
+| `ProfileSection`, `UsernameSection`, `PasswordSection`, `SecondFactors`, `Passkeys`, `AuthenticatorApp`, `RecoveryCodes`, `LinkedProviders`, `Sessions`, `DeleteAccount`, `AtProvider`, `StepUp`, `HomeSignInAgain` | its sections, for a page of the app's own |
+| `AdminGate` | the admin pages' gate: an admin without a second factor adds one, one asked to confirm it's them does |
+| `Members`, `Invites` | the admin's people (search, filters, ban, admin and groups, password and recovery links, details) and invites |
+| `Shell`, `Form`, `ProofForm`, `ProviderButtons`, `OrDivider`, `Switch`, `PasswordInput`, `UsernameInput`, `Setting`, `ListState` | the pieces, for the app's own signed-out pages and settings |
+| `useAuthState`, `useMe`, `useSetMe`, `useUpdateMe`, `useSignOut`, `useMFA`, `useIdentities`, `useStepUp`, `useApi`, `useFormat`, `useErrorMessage`, `useErrorToast` | the hooks behind them; `accountsKeys` for invalidating |
+| `ApiError`, `isHttpError`, `codeOf`, `noteStepUp`, `describeUserAgent`, `isAdmin` | helpers: the app's global error handler calls `noteStepUp(qc, err)` so its own admin pages turn to `AdminGate`'s step-up too |
+| `Account`, `State`, `Invite`, `SessionView`, `MFAState`, … and every `Code*` | the JSON and error codes, generated from `accounts/wire.go` and `accountshttp/wire.go` |
+
+**The app's own account fields** go in `AccountPage`'s slots: `profile` under name and language (a `Setting` row per
+field, saved with `useUpdateMe` to the app's `UpdateMe` hook), `aside` beside the ways to sign in, `children` above
+the deletion, `before` over the title. `useMe<User>()` and `useUpdateMe<User>()` take the app's user type:
+
+```tsx
+function Units() {
+  const me = useMe<User>();
+  const update = useUpdateMe<User>(useErrorToast()(t("saveFailed")));
+  return (
+    <Setting label={t("unit")}>
+      <Segmented value={me.unit} onValueChange={(unit) => update.mutate({ unit })}>…</Segmented>
+    </Setting>
+  );
+}
+
+<AccountPage profile={<Units />} aside={<Strava />} />
+```
+
+**Strings** are in the `accounts` namespace; to reword one, add the same key there after the package's bundle
+(`addResourceBundle(lng, accountsNamespace, mine, true, true)`). An error shows the app's `errors.<code>` (default
+namespace) when it has one, else the package's, else the server's message.
+
+**Requests**: `fetcher` gets the full URL (`/api/...`); without it, the package fetches with the session cookie and
+throws its `ApiError`. Either way it reads a failed request by its `status`, `code` and `params`. Its queries use the
+keys `["auth"]`, `["mfa"]`, `["identities"]`, `["sessions"]` and `["admin", ...]`; an error asking to confirm it's you
+sets `["stepUp"]`. Its mutations show their own toasts (`meta: { error: false }` for an app whose cache shows them).
+
+Development, in `web/accounts/`: `pnpm install`, then `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`.
+`pnpm types` regenerates `src/types.gen.ts` and `src/http.gen.ts` from the Go structs (tygo); CI fails when they are
+stale (`pnpm types:check`). kipitid's `web/app` takes it from `web/accounts` (`file:../accounts`) until it is on npm:
+`make ui-deps` builds it and installs it there.
+
+Releases: a PR titled `chore(release): accounts-ui X.Y.Z` bumping `version` in `web/accounts/package.json`; merging it
+tags `accounts-ui/vX.Y.Z`, publishes to npm and creates the GitHub release (`.github/workflows/release-accounts-ui.yml`).
+The first version is published by hand: until then, the workflow tags nothing.
+
 ## Development
 
 `make test`, `make cover` (race detector, coverage floors), `make lint` (golangci-lint, pinned; oxlint, tsc and vitest
@@ -1018,10 +1113,10 @@ checkout in Docker (ports 8443 and 8444), as `.github/workflows/conformance.yml`
 The server's version is in `VERSION`. A release is a PR titled `chore(release): X.Y.Z` that changes only that file;
 merging it tags the commit `X.Y.Z`, publishes `ghcr.io/kipit-labs/kipitid:X.Y.Z` and `:latest` for amd64 and arm64,
 and creates the GitHub release (`.github/workflows/release.yml`). The version must be above the last plain `X.Y.Z`
-tag; the modules' `social/vX.Y.Z`, `client/vX.Y.Z` and `accounts/vX.Y.Z` tags and the package's `social-ui/vX.Y.Z` don't count. The
+tag; the modules' `social/vX.Y.Z`, `client/vX.Y.Z` and `accounts/vX.Y.Z` tags and the packages' `social-ui/vX.Y.Z` and `accounts-ui/vX.Y.Z` don't count. The
 binary logs its version at start (`kipitid listening ... version=X.Y.Z`); a local `make build` or `make docker` takes
 it from `VERSION`. The required `version` check (`.github/workflows/release-pr.yml`) fails a PR that changes `VERSION`,
-or `web/social/package.json`'s version, without the release title.
+`web/social/package.json`'s or `web/accounts/package.json`'s version, without the release title.
 
 ## License
 

@@ -430,6 +430,61 @@ split by kipitidy's rule (kit-level only: no API, routes or wording):
 - `KudosButton` and `CommentsPanel` (kipitrek's `features/interactions`) move in too, taking the item's API path.
 - Stays in each app: its pages around these pieces (the feed, a hike's or a workout's page), its routes.
 
+## Shared accounts UI
+
+`@kipit-labs/accounts` (`web/accounts/`, #74) is kipitid's account UI taken out of `web/app`, for every app on the
+`accounts` module: the same stack and the same build as `@kipit-labs/social` (React 19, TanStack Query,
+react-i18next, kipitidy imported per file, tsc to `dist/`, `accounts.css` pointing Tailwind at it). kipitid's UI is
+built on it and behaves as before: its e2e tests are unchanged.
+
+| In the package | Stays in kipitid's `web/app` |
+|---|---|
+| sign-in with its second step, passkey and provider buttons; setup, sign-up, email verification; invite acceptance; forgotten and reset password; recovery link | the OIDC screens: consent, no access, an app's sign-out, an app asking for a second factor |
+| the account page: profile (name, language), username, password, passkeys, authenticator app and recovery codes, linked providers, sessions, deletion | its account page's own parts, in the package's slots: the way back to an app (`before`), unit and visibility (`profile`), the apps let in (`aside`), the username warning naming them |
+| the admin's members (search, filters, ban, admin and groups, password and recovery links, details) and invites; the admin gate (second factor first, then step-up) | branding, OIDC clients and apps, outside providers' admin, the audit log, the layout and its navigation, the wordmark |
+| TanStack Query hooks over the `accountshttp` routes; an `en`/`fr` catalog in the `accounts` namespace | kipitid's wording where it differs, as overrides in that namespace (`locales/*/accounts.json`) |
+
+- **Types from Go.** tygo generates `src/types.gen.ts` from `accounts/wire.go` and `src/http.gen.ts` from
+  `accounts/accountshttp/wire.go`, the role `social/wire.go` plays for social: the JSON types (moved there from the
+  files of each concern), their consts, the limits the UI shows (`MinPassword`, `MaxBanReason`…) and every `Code*`
+  const, the `Codes` lists built from them. `TestWireCodesAreCodes` parses both files so a code can't be added
+  elsewhere; the module stays standard library only and on Go 1.22. CI fails on stale files (`pnpm types:check`).
+- **No router.** The app passes `navigate` and its `paths` (sign-in, sign-up, forgotten password, home, admin,
+  invites, a person's audit); links are `<a href>` that go through `navigate` on a plain click. kipitid's routes are
+  the defaults.
+- **The app's name** is `{{app}}` in the strings (`appName`), its logo over the signed-out card (`logo`).
+- **What the server turned off** comes from `GET /api/auth/state` (`localOff`, `passwordsOff`, `emailEnabled`,
+  `passkeys`, `registrationOpen`, `providers`), and from the provider's props where the state can't say: `providers`
+  (`ProvidersOff`, as `providers` is omitted from an empty state), `usernames`, `atProvider` (an account of the home
+  provider's: no password, passkey or authenticator app here, a link to its account there instead) and `home`.
+- **Home admins.** `reauth_required` and `provider_mfa_required` turn the admin pages (and the second factors) to a
+  button to `home.start?prompt=login&next=<page>`; `step_up_required` and `confirm_required` to the step-up form. The
+  package's requests set the `["stepUp"]` query themselves; `noteStepUp` lets the app's error handler do it for its
+  own admin pages.
+- **Errors** show the app's `errors.<code>` (its default namespace) first, then the package's, then the server's
+  message: kipitid's texts stay its own, and `TestErrorCodesTranslated` still checks its catalog. The package's
+  catalog test fails on a missing code of either `wire.go`, a missing French key or `_many`, a variable mismatch, or a
+  key the code asks for that isn't there.
+- **Requests** go through the app's `fetcher` when it has one, so its error class, retry rule and 401 handling see
+  every request; the query keys are kipitid's (`["auth"]`, `["mfa"]`, `["admin", ...]`…), so the app's own queries
+  and invalidations still meet them. Mutations show their own toasts (`meta: { error: false }`), as kipitid's cache
+  did with the same titles.
+- **The app's own fields** go through `AccountPage`'s slots and `useUpdateMe<U>()` (`PATCH /api/me`, the app's
+  `UpdateMe` hook); `afterSignIn` says where a sign-in goes on to (kipitid: the app sign-in waiting, `/oidc/login`).
+- **kipitid takes it from `web/accounts`** (`file:../accounts`): it can't be published in the PR that makes it.
+  `make ui-deps`, the Dockerfile and CI build it before `web/app`'s install copies it in. A `shortcut:` until the
+  first version is on npm (published by hand: trusted publishing needs the package to exist; until then the release
+  workflow tags nothing).
+- **The audit log stays in kipitid.** Its categories and kinds are kipitid's (branding, providers, OIDC clients and
+  consent among them), its filters live in react-router's query, and no app has one yet. The route is shared, so it
+  can move once an app wants it; the members' sheet links to the app's page for it (`paths.audit`).
+- **Not in it yet**: the home provider's link step (an account made here before the app joined kipitid, linked with
+  its password or passkey: `link_required`, `/api/auth/oidc/link`). kipitfit and kipitrek each have their own page
+  for it; it moves when kipitfit does.
+- **Kit candidates**, left in the package as the PR may not change kipitidy: `ListState` (a list's skeleton or its
+  error with a retry), `Setting` (a labelled control on one line), `OrDivider` and the signed-out `Shell` (logo over a
+  card). Each is generic; kipitidy should take them in its next release, and the package import them from there.
+
 ## Standards
 
 kipitid follows the kipitfit/kipitrek `CLAUDE.md` rules from the first commit, copied from kipitfit and adapted:
