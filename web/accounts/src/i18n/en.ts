@@ -11,6 +11,13 @@ export const en = {
     justNow: "just now",
   },
   auth: {
+    linkTitle: "Link your existing account",
+    linkSubtitle: "You signed in at {{provider}} as {{email}}, the email of an account here. Prove it is yours to link the two: from then on, you sign in at {{provider}}.",
+    linkSubmit: "Link account",
+    linkPasskey: "Link with a passkey",
+    linkCancel: "Don't link, cancel",
+    linkWrongPassword: "That isn't this account's password.",
+    linkExpiredTitle: "Sign in again",
     unavailableTitle: "Not available here",
     unavailable: "{{app}} doesn't offer this page.",
     name: "Name",

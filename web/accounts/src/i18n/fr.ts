@@ -13,6 +13,13 @@ export const fr: Catalog = {
     justNow: "à l'instant",
   },
   auth: {
+    linkTitle: "Liez votre compte existant",
+    linkSubtitle: "Vous vous êtes connecté à {{provider}} en tant que {{email}}, l'e-mail d'un compte d'ici. Prouvez qu'il est à vous pour lier les deux : vous vous connecterez ensuite à {{provider}}.",
+    linkSubmit: "Lier le compte",
+    linkPasskey: "Lier avec une clé d'accès",
+    linkCancel: "Ne pas lier, annuler",
+    linkWrongPassword: "Ce n'est pas le mot de passe de ce compte.",
+    linkExpiredTitle: "Reconnectez-vous",
     unavailableTitle: "Pas disponible ici",
     unavailable: "{{app}} ne propose pas cette page.",
     name: "Nom",
