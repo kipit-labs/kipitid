@@ -588,7 +588,8 @@ mux.HandleFunc("GET "+client.CallbackPath, c.Callback)
   included, even with a session there; `Identity.AuthTime` (`auth_time`) says when the person last proved who they
   are, so an app without passwords can require a recent one (kipitfit's account deletion).
 - An admin's groups reach the app only from a sign-in with a second factor (kipitid's rule): `Identity.Admin` is
-  false for an admin signed in with a password alone.
+  false for an admin signed in with a password alone. `Identity.MFA` says a second factor passed (the `amr` claim
+  holds `mfa`); the `accounts` module's admin check takes it (`accounts.Identity.MFA`).
 - **Linking an existing account:** a first sign-in whose email is an account the app made before kipitid must not
   be linked by that email unless `Identity.EmailVerified`. The app holds the sign-in instead, `HoldLink(w, r, id)`, and shows its
   link step on `LinkPath` (`/api/auth/oidc/link`), which asks for that account's password. The held sign-in lives in
@@ -723,12 +724,18 @@ handler := accountshttp.RealIP(accountshttp.Proxies{Header: cfg.RealIPHeader, Tr
 
 - `Protect` wraps the whole mux: `Cache-Control: no-store`, a mutation from another origin is `cross_origin`, the
   client's IP and user agent go into `accounts.WithClient`, then every route needs a session unless public
-  (`accountshttp.Public(pattern)` or `Options.Public`), and every `/api/admin/` route, the app's too, an admin past
-  their second factor (`AdminAccess`), before the handler runs. A route nobody registered answers `signed_out` signed
+  (`accountshttp.Public(pattern)` when mounted, or `Options.Public`), and every route under `/api/admin`, the app's
+  too, however registered (method or not, host or not, a sub-mux), an admin past their second factor
+  (`AdminAccess`), before the handler runs. A route nobody registered answers `signed_out` signed
   out. Bodies are JSON only (`invalid_body` otherwise). `srv.User(r)` is the user and session in a handler.
 - The client's IP is `RemoteAddr` after `RealIP`, which reads `Proxies.Header` only from a peer in
-  `Proxies.Trusted` (for `X-Forwarded-For`, the rightmost hop that isn't a trusted proxy). No IP fails every sign-in
-  closed (`internal`, 500).
+  `Proxies.Trusted` (for `X-Forwarded-For`, the rightmost hop that isn't a trusted proxy). A peer that isn't an IP
+  (empty, a Unix socket) fails every route closed (`internal`, 500): behind a proxy on a Unix socket, reach the app
+  over TCP instead (the proxy on loopback, in `Trusted`, sending the header).
+- The app's `U` goes out whole: to the person (sign-ins, `/api/me`, `/api/auth/state`) and to admins
+  (`/api/admin/users`). Mark every private field `json:"-"`, and check it in the app's tests:
+  `accountstest.NoSecrets(t, u, "APIKey")` fails on `PasswordHash`, `TOTPSecret` or the fields named, by JSON key
+  or by value (fill them in `u`).
 - Sign-ins and password, code or passkey checks: 10 failures per network (IPv6 /64) per 15 minutes; reset mails 5;
   ceremonies and provider starts 30 (`too_many_attempts`). `accountshttp.NewLimiter(max, window)` is the same limiter
   for the app's own routes.
@@ -738,6 +745,7 @@ handler := accountshttp.RealIP(accountshttp.Proxies{Header: cfg.RealIPHeader, Tr
 - The home provider: the app's sign-in callback (the `client` module) calls `srv.SignInHome(w, r, identity)`, which
   sets the session's cookies (or the second step's, answered by `GET /api/auth/state`). `accounts.ErrLinkRequired`
   comes back: hold the sign-in (`HoldLink`) and send the browser to the link page, served by the `LinkPath` routes.
+  Map `client.Identity.MFA` into `accounts.Identity.MFA`: it is how the provider's admins reach the admin routes.
 - `accounts.Options.ProviderCallback` is `accountshttp.CallbackPath` for outside providers.
 - `Options.Routes()` lists what is served; a route an option turns off answers as an unknown one.
 
@@ -870,8 +878,10 @@ Run one replica, and set `DeviceKey`: second steps, passkey ceremonies, TOTP set
 concurrent writes (one statement, SERIALIZABLE, or row locks: READ COMMITTED with a separate count is not enough), and
 fill every field through every getter; `accountstest.Run` checks both. `New` panics without `Account`, `Hasher` or
 `Name`. Every sign-in needs `accounts.WithClient` with the request's IP (`ErrNoClient` otherwise), and an app's own
-way in (`NewSession`) is for accounts without a second factor: `StartSecondStep` for the others. `State[U]` sends the
-whole `U` to the browser: mark private fields `json:"-"`.
+way in (`NewSession`) is for accounts without a second factor: `StartSecondStep` for the others. Every way in and
+every token check needs it too (setup, sign-up, invites, resets, recovery, passkeys, providers, `SignInHome`).
+`State[U]`, `/api/me` and the admin's users list send the whole `U`: mark private fields `json:"-"`, and check with
+`accountstest.NoSecrets`.
 
 Admins are the `admin` group in `Account.Groups`; `Options.Groups` lists the groups an admin may give (admin alone by
 default), `ReservedUsernames` adds the app's own names to the generic reserved ones. Emails, errors and the startup log name the app from `Options`
@@ -884,8 +894,8 @@ listed in `accounts.Codes`, under the kinds `ErrNotFound`, `ErrConflict`, `ErrIn
 
 The app runs the protocol (an app's home provider with the `client` module; kipitid's outside providers through the
 `Federation` port) and hands the module an `accounts.Identity`: subject, email and whether the provider verified it,
-name, `AuthTime`, whether the provider said admin, the ID token and SID. The module never takes an `amr` or an admin
-it didn't verify: a provider's sign-in is `ext`, its admin lasts for that session only (`Session.Admin`).
+name, `AuthTime`, whether the provider said admin and whether a second factor passed there (`MFA`, the home
+provider's only), the ID token and SID. The module never takes an `amr` or an admin it didn't verify: a provider's sign-in is `ext`, its admin lasts for that session only (`Session.Admin`).
 
 ```go
 svc := accounts.New[User](store, accounts.Options[User]{
@@ -916,6 +926,11 @@ u, token, err := svc.SignInHome(ctx, id) // after the client module verified the
   factors, needs a session whose sign-in at the provider (`AuthTime`; none said counts as long ago) is within
   `ReauthWindow` (10 minutes), whatever password or second factor it has: `reauth_required` otherwise. A sign-in
   waiting for its second factor is refused if kipitid banned the person or signed them out everywhere meanwhile.
+- Its admin rights come through the provider's second factor: `Identity.MFA` (the ID token's `amr` holds `mfa`)
+  makes the session pass `AdminAccess` for `AdminMFAWindow` (15 minutes) after `AuthTime`, then
+  `reauth_required` (sign in at the provider again); without it, `provider_mfa_required` (the provider must ask for
+  a second factor). It adds no second factor here (TOTP, passkeys: `at_provider`) and can't step up here; a local
+  admin who links is admin the same way from then on.
 - Storage: `IdentityRepo[U]` (`LinkFirstIdentity` links one identity per provider in the write itself, `LinkOwedIdentity` also
   marks the account owing kipitid a link, `JoinUser`,
   `SetProviderAdmin` with no last-admin condition) and sessions

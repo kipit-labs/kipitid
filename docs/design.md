@@ -271,12 +271,16 @@ kipitfit, kipitrek and kipitchat move onto it. The rules shared, the storage in 
   setting use `KeyName`, `RecoveryCommand` and `Name`, the startup log `SetupTokenName`, and are generic without
   them. Reserved usernames are generic (admin, root…) plus the app's `ReservedUsernames`; the groups an admin may
   give are `Options.Groups` (admin alone by default). kipitid passes its own, so its output reads as before.
-- **`State[U]` goes to the browser whole**: a field of the app's `U` that must stay private needs `json:"-"`.
+- **The app's `U` goes out whole**: in `State[U]` and the sign-ins to the person, in `/api/me` to its owner, in the
+  users list to admins. A field of `U` that must stay private needs `json:"-"`; `accountstest.NoSecrets(t, u,
+  fields...)` fails when the JSON shows `PasswordHash`, `TOTPSecret` or a field the app names, by key or by value,
+  and each app calls it on its own `U`.
 - **Exported entry points don't skip the rules.** `NewSession`, for the app's own ways in, refuses an account with a
   second factor (`ErrSecondStepRequired`: `StartSecondStep` instead) and an `amr` claiming one (`ErrMFAClaimed`):
-  only the module's second step marks one passed. Sign-ins and second steps need the request's client
-  (`WithClient`): without it the per-network lock would count every network as one, so they fail with
-  `ErrNoClient`. `New` panics without `Account`, `Hasher` or `Name`.
+  only the module's second step marks one passed. Every way in (password, passkey, the setup, sign-up, invite, reset
+  and recovery tokens, a provider's callback, the home provider, the app's own `NewSession`) and every second step
+  needs the request's client (`WithClient`), checked before it uses a token or makes an account: without it the
+  per-network lock would count every network as one, so they fail with `ErrNoClient`. `New` panics without `Account`, `Hasher` or `Name`.
 - **Coded errors** as `social`: `*accounts.Error` with stable codes, listed in `accounts.Codes`; kipitid's
   `domain.Error` is that type and `domain.Codes` extends the list. kipitid's error kinds (`domain.ErrNotFound`…)
   match the module's and `social`'s alike, so a store's error satisfies both modules' rules; code that tells a kind
@@ -344,9 +348,11 @@ Standard library only and Go 1.22, as `accounts`; it never imports `accountstest
   groups) and `FinishExternal` (landing back in the app that sent the browser), and serves through it unchanged.
 - **`Server.Protect(mux)`** wraps the whole mux, the app's routes too, in the order kipitid had: `no-store`, then
   the same-origin check (`cross_origin`), then `accounts.WithClient` (user agent, IP), then the session, then for any
-  pattern under `/api/admin/` `AdminAccess` (admin, second factor, window) before the handler runs, so a member
-  learns nothing. It finds the route by `mux.Handler(r)`: every route needs a session unless the package lists it
-  public (`Public(pattern)`) or the app does (`Options.Public`). An unregistered path is behind the session too, so
+  route whose pattern's path is `/api/admin` or under it (with or without a method or a host, a sub-mux's root too)
+  `AdminAccess` (admin, second factor, window) before the handler runs, so a member learns nothing. It finds the
+  route by `mux.Handler(r)`: every route needs a session unless the package serves it as public (`Public(pattern)`,
+  and only when `Options` mount it: an app's own route on a pattern left out isn't) or the app lists it
+  (`Options.Public`). An unregistered path is behind the session too, so
   signed out it is `signed_out`, never which routes exist. `Server.User(r)` is the signed-in user and session in the
   app's own handlers.
 - **Cookies**: `<Options.Cookie>_session`, `_device`, `_mfa`, `_external`; with `Secure` they are `__Host-` (Secure,
@@ -360,8 +366,10 @@ Standard library only and Go 1.22, as `accounts`; it never imports `accountstest
 - **Client IP**: `RealIP(Proxies, log)` replaces `RemoteAddr` with the client's from `Proxies.Header`, read only from
   a peer in `Proxies.Trusted`; for `X-Forwarded-For`, the rightmost hop that isn't a trusted proxy. A client outside
   the list can't pick its IP; a range wider than /8 (/16 in IPv6) is warned about, and so are proxied-looking requests
-  with no header set. `HeaderSetting`/`TrustedSetting` name the app's settings in the warnings. A request without a
-  client IP fails closed (`ErrNoClient`, 500), never counted as everyone's network.
+  with no header set. `HeaderSetting`/`TrustedSetting` name the app's settings in the warnings. A request whose peer
+  address isn't an IP (empty, a Unix socket's `@`) has no client: `Protect` answers it 500 on every route, public ones
+  too, and a limiter never counts an empty network. A Unix-socket peer is never trusted either, so an app behind a
+  proxy on a Unix socket reaches it over TCP instead (the proxy on loopback, in `Trusted`, sending the header).
 - **Errors**: `WriteError` answers `{error, code, params}` with the status of the error's kind (400 invalid, 401,
   403, 404, 409, 429, 499 for a canceled request, 500 logged for anything uncoded). `Codes` are the package's own
   (`cross_origin`, `too_many_attempts`, `invalid_body`) and the kinds' fallbacks, for the app's translations.
@@ -379,6 +387,14 @@ Standard library only and Go 1.22, as `accounts`; it never imports `accountstest
   `Home` port (`Pending`, `Claim` with release, `Drop`), which the client module's `HoldLink`/`PendingLink`/
   `ClaimLink`/`DropLink` fill. A claim is one request at a time; it is used up once linked or waiting for its
   second step.
+- **Admins of the home provider's accounts** are admin through its second factor: `accounts.Identity.MFA` (the ID
+  token's `amr` holds `mfa`; `client.Identity.MFA` reads it) records one passed on the session, at the provider's
+  `auth_time`, only on the module's home path (`NewSession` still refuses a claimed `mfa`). `AdminAccess` then lets
+  them in for `AdminMFAWindow` after it, answers `reauth_required` past it (sign in at the provider again) and
+  `provider_mfa_required` when the provider said none (it must ask for one). These accounts add no second factor
+  here (`at_provider`: TOTP, passkeys, so recovery codes too) and can't step up here, so a session stolen fresh from
+  the provider can't enrol one of its own; a local admin who links is admin the same way from the link on, whatever
+  factor they had here. kipitid has no home provider: its admins are unchanged.
 - **Outside providers**: `CallbackPath` is fixed (`/api/auth/external/callback`), the app's
   `accounts.Options.ProviderCallback`. The callback redirects: on to `Next`, or back to the starting page with
   `?external_error=<code>`.
@@ -386,8 +402,9 @@ Standard library only and Go 1.22, as `accounts`; it never imports `accountstest
   `Service.Account(u)` (the embedded account, for the device cookie's user ID).
 - **Tests**: `accounts/accountshttp/*_test.go` run on `accountstest.Fake` with an app-like user type (a unit
   setting) and the app's own routes beside the package's: every route signed out and as a member, statuses and
-  codes, cookies, CSRF, headers, limiters, the IP failing closed, the routes Options turn off, the hooks, the link
-  step. kipitid's `routeAccess`, journeys and e2e are unchanged and still hold its wiring.
+  codes, cookies, CSRF, headers, limiters, the IP failing closed, admin patterns in every form, the routes Options
+  turn off and the public set following them, the hooks, the link step and home admins, and `NoSecrets` on what goes
+  out. kipitid's `routeAccess`, journeys and e2e are unchanged and still hold its wiring.
 
 **What stays in kipitid's `internal/delivery/http`**: branding and the logo, OIDC clients and apps (`/api/admin/
 clients`, `/api/me/apps`, `/api/me/back`), outside providers' admin (`/api/admin/providers`), the app import, its
