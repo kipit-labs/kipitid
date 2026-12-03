@@ -13,9 +13,9 @@ import (
 
 // Protect serves mux, this package's routes and the app's own alike: it refuses cross-origin mutations, records the
 // client on the request (accounts.WithClient), and requires a session on every route but the public ones (Public,
-// Options.Public), and on /api/admin/ an admin past their second factor, checked before anything else. Nothing is
-// cached: it is all someone's account. A route no one registered is the session check's too, so signed out it
-// answers signed_out, never which routes exist. A request whose peer isn't an IP (a Unix socket) has no client: it
+// Options.Public), and on /api/admin and under it an admin past their second factor, checked before anything else.
+// Nothing is cached: it is all someone's account. A route no one registered is the session check's too, so signed out
+// it answers signed_out, never which routes exist. A request whose peer isn't an IP (a Unix socket) has no client: it
 // fails closed, every route alike, so no limiter counts everyone as one network.
 func (s *Server[U]) Protect(mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -36,7 +36,7 @@ func (s *Server[U]) Protect(mux *http.ServeMux) http.Handler {
 			return
 		}
 		u, sess, err := s.svc.Authenticate(r.Context(), s.SessionToken(r))
-		if err == nil && strings.Contains(pattern, " /api/admin/") {
+		if err == nil && admin(pattern) {
 			err = s.svc.AdminAccess(u, sess)
 		}
 		if err != nil {
@@ -45,6 +45,13 @@ func (s *Server[U]) Protect(mux *http.ServeMux) http.Handler {
 		}
 		mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), signedInKey{}, signedIn[U]{u, sess})))
 	})
+}
+
+// admin is whether a route pattern ("[METHOD ][HOST]/PATH") is /api/admin or under it, however the app registered it.
+func admin(pattern string) bool {
+	_, path, ok := strings.Cut(pattern, "/")
+	path = "/" + path
+	return ok && (path == "/api/admin" || strings.HasPrefix(path, "/api/admin/"))
 }
 
 // sameOrigin rejects state-changing requests from another origin. SameSite=Lax keeps the cookie off cross-site
