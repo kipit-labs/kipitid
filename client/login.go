@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -102,12 +103,14 @@ func (c *Client) finish(r *http.Request, f flow, ok bool) (Identity, error) {
 		Groups        []string `json:"groups"`
 		AuthTime      int64    `json:"auth_time"`
 		SID           string   `json:"sid"`
+		AMR           []string `json:"amr"`
 	}
 	if err := idt.Claims(&claims); err != nil {
 		return Identity{}, refused("ID token claims: %v", err)
 	}
 	id := Identity{Subject: idt.Subject, Email: claims.Email, EmailVerified: claims.EmailVerified, Name: claims.Name,
-		Username: claims.Username, Admin: admin(claims.Groups, c.cfg.ClientID), IDToken: raw, SID: claims.SID}
+		Username: claims.Username, Admin: admin(claims.Groups, c.cfg.ClientID), IDToken: raw, SID: claims.SID,
+		MFA: slices.Contains(claims.AMR, "mfa")}
 	if claims.AuthTime > 0 {
 		id.AuthTime = time.Unix(claims.AuthTime, 0)
 	}

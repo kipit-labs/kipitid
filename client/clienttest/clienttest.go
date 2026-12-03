@@ -35,6 +35,8 @@ type User struct {
 	AuthTime time.Time
 	// SID is their session at the provider, the ID token's sid (Identity.SID); empty leaves it out.
 	SID string
+	// AMR is how they signed in there, the ID token's amr (Identity.AMR); nil leaves it out.
+	AMR []string
 }
 
 // Provider is the fake. Its one browser session is whoever SignIn last signed in: an authorization then answers
@@ -195,6 +197,9 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 	}
 	if g.user.SID != "" {
 		claims["sid"] = g.user.SID
+	}
+	if g.user.AMR != nil {
+		claims["amr"] = g.user.AMR
 	}
 	if tamper != nil {
 		tamper(claims)

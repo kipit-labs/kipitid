@@ -108,7 +108,8 @@ func get(t *testing.T, b *http.Client, u string) (at *url.URL, location string) 
 	return res.Request.URL, res.Header.Get("Location")
 }
 
-var ana = clienttest.User{Subject: "ana-sub", Email: "ana@example.com", Name: "Ana", Username: "ana", Groups: []string{"other:admin"}, SID: "ana-sid"}
+var ana = clienttest.User{Subject: "ana-sub", Email: "ana@example.com", Name: "Ana", Username: "ana", Groups: []string{"other:admin"}, SID: "ana-sid",
+	AMR: []string{"pwd", "otp", "mfa"}}
 
 // Someone signed in at the provider signs in to the app at once and lands on the page they started from.
 func TestSignIn(t *testing.T) {
@@ -123,8 +124,20 @@ func TestSignIn(t *testing.T) {
 	}
 	id := e.app.signedIn[0]
 	if id.Subject != "ana-sub" || id.Email != "ana@example.com" || id.Name != "Ana" || id.Username != "ana" || id.EmailVerified || id.Admin || id.IDToken == "" ||
-		id.SID != "ana-sid" {
+		id.SID != "ana-sid" || !id.MFA {
 		t.Errorf("identity = %+v", id)
+	}
+}
+
+// An ID token whose amr has no "mfa", or no amr, says no second factor passed.
+func TestSignInWithoutAMR(t *testing.T) {
+	for _, amr := range [][]string{nil, {"pwd"}, {"ext"}} {
+		e := newEnv(t)
+		e.idp.SignIn(&clienttest.User{Subject: "s", Email: "s@example.com", AMR: amr})
+		get(t, browser(t, false), e.appURL+client.StartPath)
+		if len(e.app.signedIn) != 1 || e.app.signedIn[0].MFA {
+			t.Errorf("amr %v: signed in %+v, failed %v", amr, e.app.signedIn, e.app.failed)
+		}
 	}
 }
 

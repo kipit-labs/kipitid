@@ -68,6 +68,9 @@ type Identity struct {
 	// SID is the provider's session the person signed in from (sid): keep it with the app's session, a
 	// user.sessions_revoked naming it ends that one. Empty when the provider didn't say.
 	SID string
+	// MFA is the provider's word that a second factor passed at the sign-in (its amr holds "mfa", RFC 8176): an
+	// app's admin rights take it (accounts.Identity.MFA). False when it didn't say.
+	MFA bool
 }
 
 // App is what the app does with a sign-in.
