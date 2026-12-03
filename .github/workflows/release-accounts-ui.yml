@@ -1,0 +1,79 @@
+# Merging a change of web/accounts/package.json's version (a release PR) into main tags that commit accounts-ui/v1.2.3,
+# publishes @kipit-labs/accounts@1.2.3 to npm and creates the GitHub release. npm trusted publishing (OIDC): no token,
+# provenance included. The tag reads like the Go module's (accounts/v1.2.3); Go ignores it, no module lives there.
+# Trusted publishing needs the package on npm: until its first version is published by hand, it tags nothing.
+name: release-accounts-ui
+
+on:
+  push:
+    branches: [main]
+    paths: [web/accounts/package.json]
+
+permissions:
+  contents: write
+  id-token: write # npm trusted publishing
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web/accounts
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the tags, to check the new version against
+      - name: Tag
+        id: tag
+        run: |
+          v=$(jq -r .version package.json)
+          tag="accounts-ui/v$v"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          last=$(git tag -l 'accounts-ui/v*' | sort -V | tail -1)
+          echo "last=$last" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            # A re-run finds its own tag; a tag elsewhere means package.json changed but not its version.
+            if [ "$(git rev-list -n1 "$tag")" = "$GITHUB_SHA" ]; then exit 0; fi
+            echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::version $v is not X.Y.Z"; exit 1; }
+          test -z "$last" || test "$(printf '%s\n%s\n' "$last" "$tag" | sort -V | tail -1)" = "$tag" || { echo "::error::$tag is not above $last"; exit 1; }
+          npm view @kipit-labs/accounts version >/dev/null 2>&1 || { echo "::notice::publish the first version by hand"; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0; }
+          git tag "$tag" && git push origin "$tag"
+      - uses: pnpm/action-setup@v4
+        if: steps.tag.outputs.skip != 'true'
+        with:
+          package_json_file: web/accounts/package.json
+      - uses: actions/setup-node@v5
+        if: steps.tag.outputs.skip != 'true'
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/accounts/pnpm-lock.yaml
+          registry-url: https://registry.npmjs.org
+      - name: Publish
+        if: steps.tag.outputs.skip != 'true'
+        run: |
+          pnpm install --frozen-lockfile
+          v=${{ steps.tag.outputs.version }}
+          # A re-run after a published version (or the first one, published by hand) goes straight to the release.
+          if npm view "@kipit-labs/accounts@$v" version >/dev/null 2>&1; then exit 0; fi
+          npm install -g npm@latest # trusted publishing needs npm >= 11.5.1
+          # npm view can miss a version npm is still validating (404), and publishing it again then fails with 409
+          # "Cannot publish over previously staged version": that version is there, go on to the release.
+          npm publish --access public 2>publish.err && s=0 || s=$? # prepack builds dist/
+          cat publish.err >&2
+          [ "$s" = 0 ] || grep -qi 'cannot publish over' publish.err
+      - name: GitHub release
+        if: steps.tag.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          LAST: ${{ steps.tag.outputs.last }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 && exit 0
+          # Notes since the previous accounts-ui tag, not the Go module's; the repo's latest release is the server's.
+          gh release create "$TAG" --title "@kipit-labs/accounts $VERSION" --generate-notes --verify-tag --latest=false \
+            ${LAST:+--notes-start-tag "$LAST"}

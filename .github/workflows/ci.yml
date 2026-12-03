@@ -1,5 +1,6 @@
 # Runs on every pull request; merges to main are already checked there. The server jobs come first, then the
-# social module's (social/, web/social/), the client module's (client/) and the accounts module's (accounts/).
+# social module's (social/, web/social/), the client module's (client/) and the accounts module's (accounts/,
+# web/accounts/).
 name: ci
 
 on:
@@ -52,9 +53,13 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-          cache-dependency-path: web/app/pnpm-lock.yaml
+          cache-dependency-path: |
+            web/app/pnpm-lock.yaml
+            web/accounts/pnpm-lock.yaml
 
-      - run: pnpm install --frozen-lockfile
+      # The app takes @kipit-labs/accounts from web/accounts (file:../accounts), built before the install copies it.
+      - run: make ui-deps
+        working-directory: .
       - run: pnpm lint
       - run: pnpm test
       # Type-checks too (tsc -b).
@@ -78,7 +83,9 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-          cache-dependency-path: web/app/pnpm-lock.yaml
+          cache-dependency-path: |
+            web/app/pnpm-lock.yaml
+            web/accounts/pnpm-lock.yaml
 
       # The real app in real browsers: WebKit at phone size, Chromium desktop.
       - run: make e2e
@@ -212,4 +219,38 @@ jobs:
       - run: pnpm build
 
       # Fails when src/types.gen.ts no longer matches the Go structs.
+      - run: pnpm types:check
+
+  accounts-ui:
+    name: accounts UI
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web/accounts
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/accounts/package.json
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/accounts/pnpm-lock.yaml
+
+      # tygo runs in the accounts module.
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26.x"
+          cache-dependency-path: accounts/go.mod
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+
+      # Fails when src/types.gen.ts or src/http.gen.ts no longer matches the Go structs.
       - run: pnpm types:check
