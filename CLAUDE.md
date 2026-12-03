@@ -17,6 +17,11 @@ nothing else:
   sessions, invites, resets, bans, admins, passkeys, TOTP, audit log), the contract every storage adapter passes, an
   in-memory store and fakes of the ports (`accountstest`), the account routes every app serves (`accountshttp`).
   Being built (#74).
+- `web/accounts/`: `@kipit-labs/accounts`, the React UI on those routes (sign-in, sign-up, the account page, the
+  admin's members and invites); its JSON types are generated from `accounts/wire.go` and `accounts/accountshttp/wire.go`
+  (tygo), so a changed JSON field means `pnpm types` there. Done when its `typecheck`, `lint`, `test`, `build` and
+  `types:check` scripts pass. `web/app` takes it from there (`file:../accounts`, built first by `make ui-deps`) until
+  it is published.
 - `client/`: connecting an app to kipitid: the sign-in handlers and sign-out URL (`client`), a fake provider for the
   apps' tests (`clienttest`). go-oidc and `golang.org/x/oauth2` only (depguard); the root module `replace`s it with
   `./client`, so `cmd/kipitid/journey_client_test.go` signs in to an app with it through the real `wire()`.
@@ -57,10 +62,14 @@ nothing else:
   WebAuthn library stays in `infrastructure/webauthn` behind `domain.WebAuthn`; `webauthntest.Authenticator` is a
   software passkey for adapter and journey tests. Time comes from `wire(..., now, ...)`: journeys advance it (TOTP
   codes work once per 30-second step).
-- UI components come from `@kipit-labs/kipitidy` (imported per file), the social ones from `@kipit-labs/social`.
+- UI components come from `@kipit-labs/kipitidy` (imported per file), the social ones from `@kipit-labs/social`, the
+  account ones (sign-in, account page, members, invites) from `@kipit-labs/accounts`: a change to those screens goes
+  there, for every app, and `web/app` keeps only what is kipitid's (OIDC screens, apps, branding, providers, audit).
 - Every UI string goes through react-i18next, in both `web/app/src/locales/en/` and `fr/` (`app`, `auth`, `admin`, `errors`.json, merged into one namespace; French plurals need
   `_many` too); API errors carry a `code` with a translation (`errors.<code>`). Tests enforce both
-  (`TestErrorCodesTranslated`, `catalogs.test.ts`).
+  (`TestErrorCodesTranslated`, `catalogs.test.ts`). The accounts package's strings are in its `accounts` namespace;
+  `locales/*/accounts.json` overrides the few kipitid words differently, and `errors.<code>` here wins over the
+  package's.
 - Mobile first: the app must work on an iPhone (WebKit).
 
 ## Social module rules
@@ -70,7 +79,8 @@ nothing else:
 - The rules live in `social`; storage stays in each app (its SQL, migrations, feed query), behind `social.Repo` and
   `social.InteractionRepo`. Adapters return or wrap `social.ErrNotFound` / `social.ErrConflict`.
 - JSON types, their consts and the error codes live in `social/wire.go` and nothing else does: the UI generates its
-  TypeScript from that file.
+  TypeScript from that file. The same goes for `accounts/wire.go` and `accounts/accountshttp/wire.go`
+  (`TestWireCodesAreCodes` checks their codes are the `Codes`).
 - User-facing errors are `*social.Error` with a stable `code`, listed in `social.Codes`; the apps map them to their
   own error type and translate each code. A new code is a change the apps must follow.
 - Sessions and the error JSON stay the app's: `socialhttp.Options` brings `CurrentUser` and `WriteError`. App data
@@ -124,7 +134,7 @@ nothing else:
 
 ## Testing
 A change is done when `make cover`, `make e2e` and `make lint` pass, run, not assumed (they cover the server and the
-`social`, `client` and `accounts` modules; `web/social` has its own scripts).
+`social`, `client` and `accounts` modules; `web/social` and `web/accounts` have their own scripts).
 
 Server, five layers, each one required for what it covers:
 
