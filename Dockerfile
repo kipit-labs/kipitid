@@ -14,10 +14,13 @@ FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS api
 ARG TARGETOS TARGETARCH VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
-# go.mod replaces the client module with ./client: the server uses its JSON types.
+# go.mod replaces the client module with ./client (the server uses its JSON types) and the accounts module with
+# ./accounts (the server's account rules).
 COPY client/go.mod client/go.sum client/
+COPY accounts/go.mod accounts/
 RUN go mod download
 COPY client/ client/
+COPY accounts/ accounts/
 COPY cmd/ cmd/
 COPY internal/ internal/
 COPY web/app/embed.go web/app/
