@@ -28,6 +28,9 @@ func (s *Service[U]) ChangePassword(ctx context.Context, me U, current Session, 
 // the background, so neither the time it takes nor a mail server down tells who has an account; unknown and banned
 // emails get nothing. Without a mail server it fails with ErrEmailDisabled: an admin hands out the link instead.
 func (s *Service[U]) RequestPasswordReset(ctx context.Context, email string) error {
+	if err := s.localOff(); err != nil {
+		return err
+	}
 	if s.opts.Mailer == nil {
 		return ErrEmailDisabled
 	}
@@ -47,6 +50,9 @@ func (s *Service[U]) sendReset(ctx context.Context, email string) error {
 	}
 	a := s.acct(&u)
 	if err != nil || a.BannedAt != nil {
+		return err
+	}
+	if home, err := s.homeOnly(ctx, a.ID); err != nil || home {
 		return err
 	}
 	prev, err := s.repo.GetReset(ctx, a.ID)
@@ -75,19 +81,13 @@ func (s *Service[U]) sendReset(ctx context.Context, email string) error {
 	return nil
 }
 
-// signsInWith names the other ways a signs in, when it has no password: a reset then gives it its first one, beside
-// them.
-func (s *Service[U]) signsInWith(ctx context.Context, a *Account) []string {
-	if a.PasswordHash != "" || s.opts.SignsInWith == nil {
-		return nil
-	}
-	return s.opts.SignsInWith(ctx, a.ID)
-}
-
 // PasswordLink is, for an admin, a link where account id chooses a new password, which is how people who forgot
 // theirs get back in. With email on it goes to them alone and link is "": an admin never holds a way into someone's
 // account. Without email the admin copies it to them. Not for admins: another admin would take their account.
 func (s *Service[U]) PasswordLink(ctx context.Context, me U, id string) (link string, emailed bool, err error) {
+	if err := s.localOff(); err != nil {
+		return "", false, err
+	}
 	u, err := s.Other(ctx, me, id)
 	a := s.acct(&u)
 	switch {
@@ -134,6 +134,10 @@ func (s *Service[U]) issueReset(ctx context.Context, userID string, ttl time.Dur
 // ResetPassword consumes a reset link, sets the new password, signs out every session and signs the account in. With
 // a second factor, all of that waits for it to pass (FinishSignIn): the link proves the email, not the second factor.
 func (s *Service[U]) ResetPassword(ctx context.Context, token, password string) (U, string, error) {
+	if err := s.localOff(); err != nil {
+		var none U
+		return none, "", err
+	}
 	var none U
 	if s.opts.PasswordsOff { // the link adds a passkey instead (RecoverWithPasskey)
 		return none, "", ErrPasswordsOff
@@ -160,6 +164,11 @@ func (s *Service[U]) ResetPassword(ctx context.Context, token, password string) 
 	if a.BannedAt != nil {
 		return none, "", Banned(a.BanReason)
 	}
+	if home, err := s.homeOnly(ctx, a.ID); err != nil {
+		return none, "", err
+	} else if home {
+		return none, "", ErrInvalidReset
+	}
 	hash, err := s.hash(password)
 	if err != nil {
 		return none, "", err
@@ -171,7 +180,7 @@ func (s *Service[U]) ResetPassword(ctx context.Context, token, password string) 
 		a.MFA = false
 	}
 	if a.MFA {
-		return none, "", s.secondStep(ctx, u, amrPassword, hash)
+		return none, "", s.secondStep(ctx, u, amrPassword, hash, nil)
 	}
 	if err := s.resetTo(ctx, a, hash); err != nil {
 		return none, "", err

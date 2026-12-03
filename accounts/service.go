@@ -65,11 +65,25 @@ type Options[U any] struct {
 	Passkeys WebAuthn
 	// Secrets seals the TOTP secrets as stored; nil turns authenticator apps off.
 	Secrets Secrets
-	// SignsInWith names the other ways an account without a password signs in (the app's providers), for the reset
-	// emails; nil for none.
-	SignsInWith func(ctx context.Context, userID string) []string
 	// AuditKinds are the kinds an admin may filter the audit log by: the module's and the app's. AuditKinds when nil.
 	AuditKinds []AuditKind
+	// Providers keeps the outside providers an admin adds, Federation runs the protocol at them (the app's go-oidc),
+	// and ProviderCallback is the path on AppURL they send the browser back to. Their flows need the three, and
+	// Secrets to open the providers' client secrets.
+	Providers        ProviderRepo
+	Federation       Federation
+	ProviderCallback string
+	// NeedsFresh says whether a sign-in at an outside provider from page, in the browser of sessionToken ("" for
+	// none), must be a fresh one there: an app's request asking for a recent sign-in, in kipitid. Never when nil.
+	NeedsFresh func(ctx context.Context, page, sessionToken string) (bool, error)
+	// Home is the app's own provider (kipitid for its apps), whose sign-ins SignInHome takes; nil for none.
+	Home *Provider
+	// LocalOff makes the home provider the only way in: no password, passkey, setup token, sign-up, invite or reset,
+	// and only the sessions it signed in hold.
+	LocalOff bool
+	// Kipitid is the app's kipitid world when the home provider is kipitid: its people, bans and sign-outs, and what
+	// an account linked to it owes it. Nil otherwise.
+	Kipitid Kipitid[U]
 }
 
 // Service signs people up and in: the first admin, invites, sessions, passwords, second factors. U is the app's user
@@ -90,6 +104,8 @@ type Service[U any] struct {
 	ceremonies *expiring[ceremony]
 	pending    *expiring[pendingSignIn]
 	totpSetups *expiring[string]
+	// externals are the sign-ins at an outside provider, by their state's hash.
+	externals *expiring[externalFlow]
 	// verifying counts the second-factor checks under way, by account ID (verify).
 	verifyMu  sync.Mutex
 	verifying map[string]int
@@ -161,6 +177,7 @@ func New[U any](repo Repo[U], opts Options[U]) *Service[U] {
 	}
 	clock := func() time.Time { return s.now() }
 	s.ceremonies, s.pending, s.totpSetups = newExpiring[ceremony](clock), newExpiring[pendingSignIn](clock), newExpiring[string](clock)
+	s.externals = newExpiring[externalFlow](clock)
 	s.verifying = map[string]int{}
 	return s
 }
@@ -181,6 +198,14 @@ func (s *Service[U]) background(what string, f func() error) {
 	}()
 }
 
+// localOff refuses the app's own ways in when the home provider is the only one.
+func (s *Service[U]) localOff() error {
+	if s.opts.LocalOff {
+		return ErrLocalLoginOff
+	}
+	return nil
+}
+
 // EmailEnabled reports whether a mail server is set.
 func (s *Service[U]) EmailEnabled() bool { return s.opts.Mailer != nil }
 
@@ -196,7 +221,9 @@ type State[U any] struct {
 	// Passkeys is whether passkeys work here; PasswordsOff whether only they do.
 	Passkeys     bool `json:"passkeys"`
 	PasswordsOff bool `json:"passwordsOff,omitempty"`
-	User         *U   `json:"user,omitempty"`
+	// LocalOff is whether the home provider is the only way in (Options.LocalOff).
+	LocalOff bool `json:"localOff,omitempty"`
+	User     *U   `json:"user,omitempty"`
 	// MFA lists how the sign-in waiting for its second step can finish (PendingMethods), when one is: the app fills
 	// it in from the browser's cookie.
 	MFA []string `json:"mfa,omitempty"`
@@ -207,9 +234,10 @@ func (s *Service[U]) State(ctx context.Context, sessionToken string) (State[U], 
 	if err != nil {
 		return State[U]{}, err
 	}
-	st := State[U]{SetupRequired: n == 0, RegistrationOpen: s.opts.Registration && n > 0, EmailEnabled: s.EmailEnabled(),
-		Passkeys: s.opts.Passkeys != nil, PasswordsOff: s.opts.PasswordsOff}
-	if n == 0 {
+	local := !s.opts.LocalOff
+	st := State[U]{SetupRequired: n == 0 && local, RegistrationOpen: s.opts.Registration && n > 0 && local, EmailEnabled: s.EmailEnabled(),
+		Passkeys: s.opts.Passkeys != nil && local, PasswordsOff: s.opts.PasswordsOff, LocalOff: !local}
+	if st.SetupRequired {
 		return st, nil
 	}
 	u, _, err := s.Authenticate(ctx, sessionToken)
@@ -226,6 +254,9 @@ func (s *Service[U]) State(ctx context.Context, sessionToken string) (State[U], 
 // InitAuth creates the one-time token required to create the first admin, so whoever reaches a fresh app first
 // can't claim it without access to the server logs.
 func (s *Service[U]) InitAuth(ctx context.Context) error {
+	if s.opts.LocalOff { // admins come from the home provider's groups
+		return nil
+	}
 	n, err := s.repo.CountUsers(ctx)
 	if err != nil || n > 0 {
 		return err
@@ -259,6 +290,10 @@ func (s *Service[U]) SetupWithPasskey(ctx context.Context, setupToken, email, na
 }
 
 func (s *Service[U]) setup(ctx context.Context, setupToken, email, name, username string, c *newAccount) (U, string, []string, error) {
+	if err := s.localOff(); err != nil {
+		var none U
+		return none, "", nil, err
+	}
 	var none U
 	s.setupMu.Lock()
 	defer s.setupMu.Unlock()
@@ -302,6 +337,10 @@ func (s *Service[U]) RegisterWithPasskey(ctx context.Context, email, name, usern
 }
 
 func (s *Service[U]) register(ctx context.Context, email, name, username string, c *newAccount) (U, string, []string, error) {
+	if err := s.localOff(); err != nil {
+		var none U
+		return none, "", nil, err
+	}
 	var none U
 	if s.opts.Mailer != nil {
 		return none, "", nil, errVerifyFirst

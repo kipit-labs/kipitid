@@ -1,0 +1,226 @@
+package accounts
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+)
+
+// The home provider (Options.Home): the app's own, kipitid for the kipit apps. The app runs the protocol (the client
+// module) and hands the module who it vouched for.
+
+// Kipitid is the app's kipitid world, when the home provider is kipitid: its sync makes a user for each person of the
+// world before they sign in here (no email: not joined), keeps what kipitid says of them, and takes the friendships of
+// an account linked to it. The storage methods keep the app's own tables; accountstest.RunKipitid is their contract.
+type Kipitid[U any] interface {
+	// Linked hands kipitid what userID's account, linked to it, owes it: its friendships, and kipitid's profile
+	// pulled back. The link holds, and no session of the account starts, until it did.
+	Linked(ctx context.Context, userID string) error
+	// Synced is what the sync last wrote on u: kipitid's last sign-out everywhere (nil for none), its ban, and whether
+	// u still owes kipitid a link (Linked).
+	Synced(u U) (revokedAt *time.Time, banned, owed bool)
+	// JoinUser gives id, a person the sync made, their email: on the app from now on. ErrConflict when another account
+	// has the email or they joined already.
+	JoinUser(ctx context.Context, id, email string) error
+	// HandOver links i to the account made here i.UserID, in place of the person the sync made for i who never signed
+	// in, if any (what the app keeps of them moves onto the account), and marks the account owing kipitid a link.
+	// ErrConflict when the account is linked already or i has an account.
+	HandOver(ctx context.Context, i ExternalIdentity) error
+	// OwedLinks are the accounts owing kipitid a link; SettleLink records one paid.
+	OwedLinks(ctx context.Context) ([]string, error)
+	SettleLink(ctx context.Context, userID string) error
+}
+
+// SignInHome signs in whom the home provider vouched for (id, from the ID token the app verified), making their
+// account on their first sign-in: it returns the account and a session token, or *SecondStep for an account with a
+// second factor. A first sign-in with the email of an account made here is ErrLinkRequired: the provider doesn't
+// verify emails, so the account is handed over only by its own password or passkey (LinkHome). Refusals are audited.
+func (s *Service[U]) SignInHome(ctx context.Context, id Identity) (U, string, error) {
+	p := s.home()
+	u, token, err := s.signInWith(ctx, p, id)
+	return u, token, s.refused(ctx, p.Name, id.Email, err)
+}
+
+func (s *Service[U]) home() Provider {
+	if s.opts.Home == nil {
+		panic("accounts: a home sign-in without Options.Home")
+	}
+	p := *s.opts.Home
+	p.Policy = ProviderHome
+	return p
+}
+
+// homeRefuses is why the home provider's sign-in id may not sign u in, as kipitid's sync says: banned there, or signed
+// out everywhere after it. Both are compared to the second, the ID token's auth_time precision: a sign-in right after
+// the sign-out isn't older than it.
+func (s *Service[U]) homeRefuses(u U, id Identity) error {
+	if s.opts.Kipitid == nil {
+		return nil
+	}
+	revoked, banned, _ := s.opts.Kipitid.Synced(u)
+	if banned {
+		return Banned("")
+	}
+	if revokedBefore(s.signedInAt(id.AuthTime), revoked) {
+		return ErrSignInRevoked
+	}
+	return nil
+}
+
+// revokedBefore is whether a sign-in at at came before a sign-out everywhere at revoked (nil for none).
+// shortcut: a sign-in in the same second as the sign-out but before it holds; keep the ended sids if that matters.
+func revokedBefore(at time.Time, revoked *time.Time) bool {
+	return revoked != nil && at.Before(revoked.Truncate(time.Second))
+}
+
+// homeEmail is id's email for a first sign-in here: ErrLinkRequired when an account made here has it.
+func (s *Service[U]) homeEmail(ctx context.Context, id Identity) (string, error) {
+	email, err := NormalizeEmail(id.Email)
+	if err != nil {
+		return "", ErrHomeEmailMissing
+	}
+	other, err := s.repo.GetUserByEmail(ctx, email)
+	if errors.Is(err, ErrNotFound) {
+		return email, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if linked, err := s.homeLinked(ctx, s.acct(&other).ID); err != nil {
+		return "", err
+	} else if linked {
+		return "", ErrHomeEmailTaken
+	}
+	return "", ErrLinkRequired
+}
+
+// homeLinked is whether account userID signs in at the home provider.
+func (s *Service[U]) homeLinked(ctx context.Context, userID string) (bool, error) {
+	is, err := s.repo.ListIdentities(ctx, userID)
+	return slices.ContainsFunc(is, func(i ExternalIdentity) bool { return i.Issuer == s.opts.Home.Issuer }), err
+}
+
+// homeOnly is whether account userID signs in only at the home provider: no password or passkey of its own, and no
+// reset link to set one.
+func (s *Service[U]) homeOnly(ctx context.Context, userID string) (bool, error) {
+	if s.opts.Home == nil {
+		return false, nil
+	}
+	return s.homeLinked(ctx, userID)
+}
+
+// join gives u, a person the sync made, id's email: they are on the app from now on.
+func (s *Service[U]) join(ctx context.Context, p Provider, u U, id Identity) (U, error) {
+	var none U
+	email, err := s.homeEmail(ctx, id)
+	if err != nil {
+		return none, err
+	}
+	a := s.acct(&u)
+	if err := s.opts.Kipitid.JoinUser(ctx, a.ID, email); errors.Is(err, ErrConflict) {
+		// Signed in twice at once (the other joined them), or the email got an account since.
+		if u, err := s.repo.GetUser(ctx, a.ID); err == nil && s.acct(&u).Email != "" {
+			return u, nil
+		}
+		return none, ErrHomeEmailTaken
+	} else if err != nil {
+		return none, err
+	}
+	a.Email = email
+	s.Record(ctx, AuditEvent{Kind: AuditRegistered, Email: email, Detail: p.Name})
+	return u, nil
+}
+
+// settle hands kipitid what u owes it, before any session of u starts: kipitid must hold the friendships of an
+// account linked to it, or nobody could remove them.
+func (s *Service[U]) settle(ctx context.Context, u U) error {
+	if s.opts.Kipitid == nil {
+		return nil
+	}
+	id := s.acct(&u).ID
+	if _, _, owed := s.opts.Kipitid.Synced(u); !owed {
+		return nil
+	}
+	if err := s.opts.Kipitid.Linked(ctx, id); err != nil {
+		s.log.Warn("kipitid didn't take a linked account's friendships: no session until it does", "user", id, "err", err)
+		return ErrProviderUnavailable
+	}
+	return s.opts.Kipitid.SettleLink(ctx, id)
+}
+
+// setHomeAdmin makes a admin or not as the home provider's groups say, at each sign-in. The last admin stays one in
+// the store (the write refuses), but only the sessions the provider said admin in act as one (Authenticate).
+func (s *Service[U]) setHomeAdmin(ctx context.Context, a *Account, p Provider, admin bool) {
+	if a.IsAdmin() == admin {
+		return
+	}
+	if err := s.repo.SetGroup(ctx, a.ID, GroupAdmin, admin); err != nil {
+		s.log.Warn("admin from the provider's groups", "user", a.ID, "admin", admin, "err", err)
+		return
+	}
+	kind := AuditGroupAdded
+	if !admin {
+		kind = AuditGroupRemoved
+	}
+	s.Record(ctx, AuditEvent{Kind: kind, Email: a.Email, Actor: p.Name, Detail: GroupAdmin})
+	a.Groups = slices.DeleteFunc(slices.Clone(a.Groups), func(g string) bool { return g == GroupAdmin })
+	if admin {
+		a.Groups = append(a.Groups, GroupAdmin)
+		slices.Sort(a.Groups)
+	}
+}
+
+// FinishLinks hands kipitid what the accounts linked before it took them owe it (kipitid down at the link, or the
+// links made before the app knew kipitid), after a first sync brought its people.
+func (s *Service[U]) FinishLinks(ctx context.Context) error {
+	if s.opts.Kipitid == nil {
+		return nil
+	}
+	owed, err := s.opts.Kipitid.OwedLinks(ctx)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, id := range owed {
+		if err := s.opts.Kipitid.Linked(ctx, id); err != nil {
+			errs = append(errs, fmt.Errorf("finishing %s's link: %w", id, err))
+		} else if err := s.opts.Kipitid.SettleLink(ctx, id); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// homeSession is how Authenticate holds a session of the home provider's: a session not signed in there holds only
+// while the account isn't the provider's, and never with LocalOff; one signed in there holds unless kipitid banned
+// the account or signed it out everywhere since (it goes then, for good), and is admin only if the provider said so.
+func (s *Service[U]) homeSession(ctx context.Context, u *U, sess Session) error {
+	a := s.acct(u)
+	if !slices.Contains(sess.AMR, amrExternal) {
+		if s.opts.LocalOff {
+			return ErrSignedOut
+		}
+		// Linking ends the password's sessions; this covers a link racing a sign-in.
+		linked, err := s.homeOnly(ctx, a.ID)
+		if err == nil && linked {
+			err = ErrSignedOut
+		}
+		return err
+	}
+	if s.opts.Home == nil {
+		return nil
+	}
+	if s.opts.Kipitid != nil {
+		revoked, banned, _ := s.opts.Kipitid.Synced(*u)
+		if banned || revokedBefore(sess.CreatedAt, revoked) {
+			_ = s.repo.DeleteSession(ctx, sess.TokenHash)
+			return ErrSignedOut
+		}
+	}
+	if !sess.Admin && a.IsAdmin() {
+		a.Groups = slices.DeleteFunc(slices.Clone(a.Groups), func(g string) bool { return g == GroupAdmin })
+	}
+	return nil
+}

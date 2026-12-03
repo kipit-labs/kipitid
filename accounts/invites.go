@@ -20,6 +20,9 @@ func (s *Service[U]) CreateInvite(ctx context.Context, me U, email string, send 
 	if !m.IsAdmin() {
 		return InviteLink{}, ErrNotAdmin
 	}
+	if err := s.localOff(); err != nil { // people join at the home provider
+		return InviteLink{}, err
+	}
 	email, err := NormalizeEmail(email)
 	if err != nil {
 		return InviteLink{}, err
@@ -104,6 +107,10 @@ func (s *Service[U]) AcceptInviteWithPasskey(ctx context.Context, token, name, u
 }
 
 func (s *Service[U]) acceptInvite(ctx context.Context, token, name, username string, c *newAccount) (U, string, []string, error) {
+	if err := s.localOff(); err != nil {
+		var none U
+		return none, "", nil, err
+	}
 	var none U
 	u, err := s.newUser("", name, username, c)
 	if err != nil {
