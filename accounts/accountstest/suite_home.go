@@ -61,3 +61,21 @@ func runProviderAdmin[U any](t *testing.T, fx Fixture[U]) {
 	}
 	is(t, "SetProviderAdmin of nobody", fx.Repo.SetProviderAdmin(ctx, "nobody", true), accounts.ErrNotFound)
 }
+
+// runLinkOwed checks LinkOwedIdentity links as LinkFirstIdentity does and marks the account owing kipitid a link in
+// the same write: a refused link marks nothing.
+func runLinkOwed[U any](t *testing.T, fx Fixture[U]) {
+	ed := create(t, fx, "ed@example.com", "Ed")
+	fi := create(t, fx, "fi@example.com", "Fi")
+	i, err := fx.Repo.LinkOwedIdentity(ctx, accounts.ExternalIdentity{UserID: ed.ID, Issuer: fx.Issuer, Subject: "s-ed"})
+	if err != nil || i.ID == "" || i.UserID != ed.ID || getIdentity(t, fx, "s-ed").UserID != ed.ID || !get(t, fx, ed.ID).LinkOwed {
+		t.Fatalf("LinkOwedIdentity = %+v, %v; owed %v", i, err, get(t, fx, ed.ID).LinkOwed)
+	}
+	_, err = fx.Repo.LinkOwedIdentity(ctx, accounts.ExternalIdentity{UserID: ed.ID, Issuer: fx.Issuer, Subject: "s-ed2"})
+	is(t, "LinkOwedIdentity of an account linked at the issuer", err, accounts.ErrConflict)
+	_, err = fx.Repo.LinkOwedIdentity(ctx, accounts.ExternalIdentity{UserID: fi.ID, Issuer: fx.Issuer, Subject: "s-ed"})
+	is(t, "LinkOwedIdentity of a linked identity", err, accounts.ErrConflict)
+	if get(t, fx, fi.ID).LinkOwed {
+		t.Error("a refused LinkOwedIdentity marked the account owing")
+	}
+}

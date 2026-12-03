@@ -83,6 +83,9 @@ func TestUnlinkHome(t *testing.T) {
 		t.Fatalf("identities = %+v, %v", ids, err)
 	}
 	is(t, "unlink", e.svc.Unlink(ctx, me, sess, ids.Identities[0].ID, pw), accounts.ErrAtProvider)
+	e.repos.Fail["ListIdentities"] = true
+	is(t, "unlink, the identities unreadable", e.svc.Unlink(ctx, me, sess, ids.Identities[0].ID, pw), errStorage)
+	e.repos.Fail["ListIdentities"] = false
 	if e.identityOf(ana.Subject) != me.ID {
 		t.Error("unlinked")
 	}

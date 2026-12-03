@@ -110,6 +110,9 @@ type IdentityRepo[U any] interface {
 	// LinkFirstIdentity is LinkIdentity for the account's first identity at i.Issuer: ErrConflict when it has one, in
 	// the write itself, so two links of one account at once link one.
 	LinkFirstIdentity(ctx context.Context, i ExternalIdentity) (ExternalIdentity, error)
+	// LinkOwedIdentity is LinkFirstIdentity marking the account owing kipitid a link (Account.LinkOwed), in the same
+	// write: an account linked to a home provider that isn't kipitid yet must not be one kipitid's sync widens later.
+	LinkOwedIdentity(ctx context.Context, i ExternalIdentity) (ExternalIdentity, error)
 	GetIdentity(ctx context.Context, issuer, subject string) (ExternalIdentity, error)
 	// ListIdentities returns the account's identities, oldest first.
 	ListIdentities(ctx context.Context, userID string) ([]ExternalIdentity, error)

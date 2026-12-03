@@ -257,7 +257,7 @@ func TestLinkHomeRace(t *testing.T) {
 // What the store failing does to a link: nothing is half done that the next try doesn't finish.
 func TestLinkHomeStorage(t *testing.T) {
 	for _, method := range []string{"GetUserByEmail", "ListIdentities", "GetIdentity", "LinkFirstIdentity", "UpdatePassword",
-		"RemoveSecondFactors", "DeleteUserSessions"} {
+		"RemoveSecondFactors", "DeleteUserSessions", "GetUser"} {
 		t.Run(method, func(t *testing.T) {
 			e, _, _ := newLinkEnv(t, false, false, false)
 			e.repos.Fail[method] = true
@@ -281,5 +281,25 @@ func TestLinkHomeNeedsClient(t *testing.T) {
 	is(t, "no client", err, accounts.ErrNoClient)
 	if e.identityOf(bo.Subject) == me.ID {
 		t.Error("linked")
+	}
+}
+
+// An account linked while the provider isn't kipitid owes kipitid a link, as one the provider makes then does (as
+// kipitfit's LinkSubject had it): should the provider become kipitid, its sync never widens who sees the account's
+// items before kipitid took them. The next sign-in with kipitid connected pays it.
+func TestLinkHomeOwesKipitid(t *testing.T) {
+	e, me, _ := newLinkEnv(t, false, false, false)
+	if _, _, err := e.svc.LinkHome(ctx, withAuthTime(bo, e.clock.Now()), pw, ""); err != nil || !e.get(t, me.ID).LinkOwed {
+		t.Fatalf("not kipitid: %v, owed %v", err, e.get(t, me.ID).LinkOwed)
+	}
+	e.svc.SetOptions(func(o *accounts.Options[user]) { o.Kipitid = e.k })
+	u, token, err := e.svc.SignInHome(ctx, bo)
+	if err != nil || token == "" || u.ID != me.ID || e.get(t, me.ID).LinkOwed || !slices.Equal(e.k.Paid, []string{me.ID}) {
+		t.Errorf("once kipitid = %+v, %v, linked %v", e.get(t, me.ID), err, e.k.Paid)
+	}
+
+	e, me, _ = newLinkEnv(t, false, true, false)
+	if _, _, err := e.svc.LinkHome(ctx, withAuthTime(bo, e.clock.Now()), pw, ""); err != nil || e.get(t, me.ID).LinkOwed {
+		t.Errorf("kipitid: %v, owed %v", err, e.get(t, me.ID).LinkOwed)
 	}
 }

@@ -126,6 +126,16 @@ func (f *Fake[U]) LinkFirstIdentity(_ context.Context, i accounts.ExternalIdenti
 	return f.link(i)
 }
 
+func (f *Fake[U]) LinkOwedIdentity(ctx context.Context, i accounts.ExternalIdentity) (accounts.ExternalIdentity, error) {
+	linked, err := f.LinkFirstIdentity(ctx, i)
+	if err != nil {
+		return linked, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return linked, f.update(i.UserID, func(a *accounts.Account) { a.LinkOwed = true })
+}
+
 func (f *Fake[U]) link(i accounts.ExternalIdentity) (accounts.ExternalIdentity, error) {
 	if !slices.ContainsFunc(f.providerList(), func(p accounts.Provider) bool { return p.Issuer == i.Issuer }) {
 		return accounts.ExternalIdentity{}, accounts.ErrProviderGone
