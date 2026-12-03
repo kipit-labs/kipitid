@@ -30,6 +30,9 @@ func (s *Service[U]) registrationOpen(ctx context.Context) error {
 // whatever the address: one with an account gets an email saying so instead of a link. With passwords off there is
 // none: the passkey is made when the link is opened (VerifySignUpWithPasskey).
 func (s *Service[U]) SignUp(ctx context.Context, email, name, username, password string) error {
+	if err := s.localOff(); err != nil {
+		return err
+	}
 	if s.opts.Mailer == nil {
 		return ErrEmailDisabled
 	}
@@ -95,6 +98,10 @@ func (s *Service[U]) VerifySignUpWithPasskey(ctx context.Context, token string, 
 }
 
 func (s *Service[U]) verifySignUp(ctx context.Context, token string, p *PasskeyAnswer) (U, string, []string, error) {
+	if err := s.localOff(); err != nil {
+		var none U
+		return none, "", nil, err
+	}
 	var none U
 	if err := s.registrationOpen(ctx); err != nil {
 		return none, "", nil, err

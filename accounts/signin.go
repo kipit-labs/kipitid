@@ -19,6 +19,9 @@ import (
 // browsers they use. An account with a second factor gets *SecondStep instead of a session.
 func (s *Service[U]) Login(ctx context.Context, email, password, device string) (U, string, error) {
 	var none U
+	if err := s.localOff(); err != nil {
+		return none, "", err
+	}
 	if s.opts.PasswordsOff {
 		return none, "", ErrPasswordsOff
 	}
@@ -26,11 +29,7 @@ func (s *Service[U]) Login(ctx context.Context, email, password, device string) 
 	if err != nil {
 		return none, "", ErrWrongCredentials
 	}
-	net, err := clientNet(ctx)
-	if err != nil {
-		return none, "", err
-	}
-	if err := s.lock(ctx, AuditSignInFailed, email, net, maxFailures, lockWindow); err != nil {
+	if err := s.netLock(ctx, email); err != nil {
 		return none, "", err
 	}
 	u, err := s.repo.GetUserByEmail(ctx, email)
@@ -38,22 +37,8 @@ func (s *Service[U]) Login(ctx context.Context, email, password, device string) 
 		return none, "", err
 	}
 	a := s.acct(&u)
-	if a.ID == "" || !s.knownDevice(device, a.ID) {
-		if err := s.lock(ctx, AuditSignInFailed, email, "", emailFailures, emailWindow); err != nil {
-			return none, "", err
-		}
-	}
-	if a.ID == "" {
-		_ = s.opts.Hasher.Compare(s.dummyHash(), password)
-		s.Record(ctx, AuditEvent{Kind: AuditSignInFailed, Email: email})
-		return none, "", ErrWrongCredentials
-	}
-	if a.PasswordHash == "" { // an account made by a provider: as slow as any other wrong password
-		_ = s.opts.Hasher.Compare(s.dummyHash(), password)
-	}
-	if a.PasswordHash == "" || s.opts.Hasher.Compare(a.PasswordHash, password) != nil {
-		s.Record(ctx, AuditEvent{Kind: AuditSignInFailed, Email: email})
-		return none, "", ErrWrongCredentials
+	if err := s.checkSignInPassword(ctx, email, a, password, device); err != nil {
+		return none, "", err
 	}
 	// Told only with the right password: the reason is theirs.
 	if a.BannedAt != nil {
@@ -69,6 +54,41 @@ func (s *Service[U]) Login(ctx context.Context, email, password, device string) 
 	}
 	s.Record(ctx, AuditEvent{Kind: AuditSignIn, Email: email})
 	return u, token, nil
+}
+
+// netLock refuses a sign-in to email from a network with too many wrong passwords for it.
+func (s *Service[U]) netLock(ctx context.Context, email string) error {
+	net, err := clientNet(ctx)
+	if err != nil {
+		return err
+	}
+	return s.lock(ctx, AuditSignInFailed, email, net, maxFailures, lockWindow)
+}
+
+// checkSignInPassword checks password is a's (none: no account has email), past the email's lock unless the browser
+// is a known device of a's. A wrong one is logged, and as slow whether the account exists or has a password.
+func (s *Service[U]) checkSignInPassword(ctx context.Context, email string, a *Account, password, device string) error {
+	if a.ID == "" || !s.knownDevice(device, a.ID) {
+		if err := s.lock(ctx, AuditSignInFailed, email, "", emailFailures, emailWindow); err != nil {
+			return err
+		}
+	}
+	hash := a.PasswordHash
+	// An account the home provider signs in has no password here, whatever its row says: whoever made it there with
+	// someone else's email can't share it through a password set some other way.
+	if home, err := s.homeOnly(ctx, a.ID); err != nil {
+		return err
+	} else if home {
+		hash = ""
+	}
+	if hash == "" { // no account, or one made by a provider
+		_ = s.opts.Hasher.Compare(s.dummyHash(), password)
+	}
+	if hash == "" || s.opts.Hasher.Compare(hash, password) != nil {
+		s.Record(ctx, AuditEvent{Kind: AuditSignInFailed, Email: email})
+		return ErrWrongCredentials
+	}
+	return nil
 }
 
 // lock refuses, and logs, when email has limit failures of kind within window (from net, or anywhere for "").
@@ -142,6 +162,9 @@ func (s *Service[U]) Authenticate(ctx context.Context, token string) (U, Session
 	if s.acct(&u).BannedAt != nil {
 		return none, Session{}, ErrSignedOut
 	}
+	if err := s.homeSession(ctx, &u, sess); err != nil {
+		return none, Session{}, err
+	}
 	if s.now().Sub(sess.LastUsedAt) >= IdleTTL {
 		_ = s.repo.ExpireSession(ctx, sess.TokenHash)
 		return none, Session{}, ErrSignedOut
@@ -195,11 +218,17 @@ func (s *Service[U]) NewSession(ctx context.Context, userID string, amr []string
 // startSession starts a session of userID signed in the ways amr says (with "mfa" among them, its second factor is
 // now), at signedIn, and returns its token.
 func (s *Service[U]) startSession(ctx context.Context, userID string, amr []string, signedIn time.Time) (string, error) {
+	return s.startSessionWith(ctx, Session{UserID: userID, AMR: amr, CreatedAt: signedIn})
+}
+
+// startSessionWith starts sess, its account, amr, sign-in time and what a provider said of it given, and returns its
+// token.
+func (s *Service[U]) startSessionWith(ctx context.Context, sess Session) (string, error) {
 	token := randomToken(32)
 	now, c := s.now(), ClientFrom(ctx)
-	sess := Session{ID: s.opts.NewID(), TokenHash: HashToken(token), UserID: userID, UserAgent: truncate(c.UserAgent, maxUserAgentLength),
-		IP: c.IP, CreatedAt: signedIn, LastUsedAt: now, ExpiresAt: now.Add(SessionTTL), AMR: amr}
-	if slices.Contains(amr, amrMFA) {
+	sess.ID, sess.TokenHash, sess.UserAgent, sess.IP = s.opts.NewID(), HashToken(token), truncate(c.UserAgent, maxUserAgentLength), c.IP
+	sess.LastUsedAt, sess.ExpiresAt = now, now.Add(SessionTTL)
+	if slices.Contains(sess.AMR, amrMFA) {
 		sess.MFAAt = &now
 	}
 	return token, s.repo.CreateSession(ctx, sess)

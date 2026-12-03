@@ -10,10 +10,12 @@ import (
 	"github.com/kipit-labs/kipitid/accounts"
 )
 
-// Fixture is an empty store under test and how to reach the Account in its user type.
+// Fixture is an empty store under test, how to reach the Account in its user type, and an issuer it takes identities
+// of (a store of outside providers has one of that issuer).
 type Fixture[U any] struct {
 	Repo    accounts.Repo[U]
 	Account func(*U) *accounts.Account
+	Issuer  string
 }
 
 // Run checks what every accounts.Repo must do. newRepo returns an empty store for each subtest. Times are relative to
@@ -28,6 +30,8 @@ func Run[U any](t *testing.T, newRepo func(t *testing.T) Fixture[U]) {
 	t.Run("links", func(t *testing.T) { runLinks(t, newRepo(t)) })
 	t.Run("audit", func(t *testing.T) { runAudit(t, newRepo(t)) })
 	t.Run("second factors", func(t *testing.T) { runMFA(t, newRepo(t)) })
+	t.Run("identities", func(t *testing.T) { runIdentities(t, newRepo(t)) })
+	t.Run("provider sessions", func(t *testing.T) { runProviderSessions(t, newRepo(t)) })
 }
 
 var ctx = context.Background()

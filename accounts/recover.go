@@ -21,6 +21,9 @@ type RecoveryStart struct {
 // step only, as for a new password: an account with a second factor gives a code too, unless it is a recovery link,
 // which removes them.
 func (s *Service[U]) RecoverOptions(ctx context.Context, token string) (RecoveryStart, error) {
+	if err := s.localOff(); err != nil {
+		return RecoveryStart{}, err
+	}
 	if s.opts.Passkeys == nil {
 		return RecoveryStart{}, s.errPasskeysOff()
 	}
@@ -49,6 +52,10 @@ func (s *Service[U]) RecoverOptions(ctx context.Context, token string) (Recovery
 // account's second factor passed with code when it has one. Every other session is signed out, pending links and
 // sign-ins die, and the account is signed in with the new passkey.
 func (s *Service[U]) RecoverWithPasskey(ctx context.Context, token, code, ceremonyID, name string, response []byte) (U, string, NewPasskey, error) {
+	if err := s.localOff(); err != nil {
+		var none U
+		return none, "", NewPasskey{}, err
+	}
 	var none U
 	name = strings.TrimSpace(name)
 	if name == "" || utf8.RuneCountInString(name) > maxPasskeyName {
@@ -135,6 +142,11 @@ func (s *Service[U]) resetUser(ctx context.Context, token string) (PasswordReset
 	if a := s.acct(&u); a.BannedAt != nil {
 		return r, none, Banned(a.BanReason)
 	}
+	if home, err := s.homeOnly(ctx, r.UserID); err != nil {
+		return r, none, err
+	} else if home {
+		return r, none, ErrInvalidReset
+	}
 	return r, u, nil
 }
 
@@ -142,6 +154,9 @@ func (s *Service[U]) resetUser(ctx context.Context, token string) (PasswordReset
 // then adds a passkey or sets a new password. It goes to the account's address alone, never to the admin, so an admin
 // may send one to another admin; without email, CommandRecoveryLink makes one on the server.
 func (s *Service[U]) RecoveryLink(ctx context.Context, me U, id string) error {
+	if err := s.localOff(); err != nil {
+		return err
+	}
 	u, err := s.Other(ctx, me, id)
 	if err != nil {
 		return err
@@ -170,6 +185,9 @@ func (s *Service[U]) RecoveryLink(ctx context.Context, me U, id string) error {
 // Options.RecoveryCommand, which the log names): without email, or for the last admin. Whoever has a shell there owns
 // the database anyway.
 func (s *Service[U]) CommandRecoveryLink(ctx context.Context, email string) (string, error) {
+	if err := s.localOff(); err != nil {
+		return "", err
+	}
 	email, err := NormalizeEmail(email)
 	if err != nil {
 		return "", err

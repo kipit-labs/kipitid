@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -165,4 +167,43 @@ func AnswerWith(options json.RawMessage, id, user string, synced, cloned bool) [
 	_ = json.Unmarshal(options, &o)
 	b, _ := json.Marshal(answer{ID: id, User: user, Challenge: o.Challenge, Synced: synced, Cloned: cloned})
 	return b
+}
+
+// Federation is a provider that signs in whoever Identity says, once its authorization URL was followed: the
+// response's state must be the flow's. Down fails the authorization URL, Err Finish.
+type Federation struct {
+	mu       sync.Mutex
+	Down     bool
+	Err      error
+	Identity accounts.Identity
+	// Flows are the authorization requests made; Secret the client secret Finish was last given.
+	Flows  []accounts.Flow
+	Secret string
+}
+
+func (f *Federation) AuthURL(_ context.Context, p accounts.Provider, fl accounts.Flow) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Down {
+		return "", errors.New("provider down")
+	}
+	f.Flows = append(f.Flows, fl)
+	return p.Issuer + "/authorize?state=" + url.QueryEscape(fl.State), nil
+}
+
+func (f *Federation) Finish(_ context.Context, _ accounts.Provider, secret string, fl accounts.Flow, resp url.Values) (accounts.Identity, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Secret = secret
+	if resp.Get("state") != fl.State {
+		return accounts.Identity{}, fmt.Errorf("%w: wrong state", accounts.ErrProviderRefused)
+	}
+	return f.Identity, f.Err
+}
+
+// Last is the last authorization request made.
+func (f *Federation) Last() accounts.Flow {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.Flows[len(f.Flows)-1]
 }

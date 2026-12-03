@@ -23,6 +23,7 @@ type Repo[U any] interface {
 	LinkRepo
 	AuditRepo
 	MFARepo
+	IdentityRepo[U]
 }
 
 // UserRepo keeps accounts.

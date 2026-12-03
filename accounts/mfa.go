@@ -110,6 +110,13 @@ func (s *Service[U]) confirmIdentity(ctx context.Context, me *Account, sess Sess
 	if me.MFA && sess.MFAAt != nil && s.now().Sub(*sess.MFAAt) < ConfirmWindow {
 		return nil
 	}
+	// The home provider has no confirming flow here: the person signs in there again, and the session dates from it.
+	if s.opts.Home != nil && slices.Contains(sess.AMR, amrExternal) {
+		if sess.UserID != me.ID || s.now().Sub(sess.CreatedAt) > ReauthWindow {
+			return ErrReauthRequired
+		}
+		return nil
+	}
 	if sess.ConfirmedAt == nil || s.now().Sub(*sess.ConfirmedAt) >= ConfirmWindow {
 		return ErrConfirmRequired
 	}

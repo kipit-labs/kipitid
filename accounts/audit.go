@@ -68,7 +68,7 @@ var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPa
 	AuditSessionRevoked, AuditOtherSessionsRevoked, AuditTOTPEnabled, AuditTOTPDisabled, AuditRecoveryCodeUsed,
 	AuditPasskeyAdded, AuditPasskeyRemoved, AuditMFAFailed, AuditStepUp, AuditPasskeyCloned, AuditSignInPending,
 	AuditPasskeyRenamed, AuditInviteOpened, AuditUsernameChanged, AuditPasskeyRecovered, AuditRecoveryLink,
-	AuditSecondFactorsRemoved}
+	AuditSecondFactorsRemoved, AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused}
 
 // AuditEvent is one security event. Emails are copied in, so the log outlives the accounts.
 type AuditEvent struct {

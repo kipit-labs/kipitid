@@ -22,17 +22,19 @@ type pendingSignIn struct {
 	userID    string
 	amr       []string
 	resetHash string
+	// provider is what a provider said at the first step, for the session; it may hand the account over (LinkHome).
+	provider *providerSession
 }
 
 // StartSecondStep starts the second step of u's sign-in, its first factor passed (first, its amr: the app's own way
 // in, a provider), and returns the *SecondStep to answer with, or why it can't.
 func (s *Service[U]) StartSecondStep(ctx context.Context, u U, first string) error {
-	return s.secondStep(ctx, u, first, "")
+	return s.secondStep(ctx, u, first, "", nil)
 }
 
 // secondStep starts the second step of u's sign-in after first, or after a reset link to resetHash. It replaces any
 // other waiting for u, so a password can't fill the memory with them.
-func (s *Service[U]) secondStep(ctx context.Context, u U, first, resetHash string) error {
+func (s *Service[U]) secondStep(ctx context.Context, u U, first, resetHash string, provider *providerSession) error {
 	a := s.acct(&u)
 	s.dropPending(a.ID)
 	methods := s.methods(ctx, a)
@@ -40,7 +42,7 @@ func (s *Service[U]) secondStep(ctx context.Context, u U, first, resetHash strin
 		return ErrNoSecondFactor
 	}
 	token := randomToken(32)
-	s.pending.put(HashToken(token), pendingSignIn{userID: a.ID, amr: []string{first}, resetHash: resetHash}, s.now().Add(SecondStepTTL))
+	s.pending.put(HashToken(token), pendingSignIn{userID: a.ID, amr: []string{first}, resetHash: resetHash, provider: provider}, s.now().Add(SecondStepTTL))
 	detail := ""
 	if resetHash != "" {
 		detail = "reset"
@@ -132,9 +134,16 @@ func (s *Service[U]) FinishSignIn(ctx context.Context, token string, p Proof) (U
 			return none, "", err
 		}
 	}
+	if pv := pend.provider; pv != nil && pv.link != nil {
+		return s.linkHeld(ctx, s.home(), u, pv.id, *pv.link)
+	}
 	_ = s.repo.DeleteExpiredSessions(ctx)
 	amr := addAMR(pend.amr, method, amrMFA)
-	session, err := s.startSession(ctx, a.ID, amr, s.now())
+	var id Identity
+	if pend.provider != nil {
+		id = pend.provider.id
+	}
+	session, err := s.startProviderSession(ctx, a.ID, amr, s.now(), id)
 	if err != nil {
 		return none, "", err
 	}

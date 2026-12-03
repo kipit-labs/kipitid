@@ -40,6 +40,10 @@ type Fake[U any] struct {
 	steps     map[string]int64
 	recovery  map[string]map[string]bool
 	n         int
+
+	providers  map[string]accounts.Provider
+	identities map[string]accounts.ExternalIdentity
+	racing     func()
 }
 
 // NewFake keeps users of type U, whose Account acct returns; now dates what it stores and what has expired.
@@ -47,7 +51,8 @@ func NewFake[U any](acct func(*U) *accounts.Account, now func() time.Time) *Fake
 	return &Fake[U]{acct: acct, now: now, Fail: map[string]bool{}, users: map[string]U{},
 		sessions: map[string]accounts.Session{}, invites: map[string]accounts.Invite{}, opened: map[string]bool{},
 		resets: map[string]accounts.PasswordReset{}, signups: map[string]accounts.SignUp{}, usernames: map[string]string{},
-		passkeys: map[string]accounts.Passkey{}, steps: map[string]int64{}, recovery: map[string]map[string]bool{}}
+		passkeys: map[string]accounts.Passkey{}, steps: map[string]int64{}, recovery: map[string]map[string]bool{},
+		providers: map[string]accounts.Provider{}, identities: map[string]accounts.ExternalIdentity{}}
 }
 
 func (f *Fake[U]) id() string {
@@ -62,10 +67,17 @@ func (f *Fake[U]) err(method string) error {
 	return nil
 }
 
+// CountUsers counts the accounts with an email: not the people an app's sync made who never signed in.
 func (f *Fake[U]) CountUsers(context.Context) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return len(f.users), f.err("CountUsers")
+	n := 0
+	for _, u := range f.users {
+		if f.acct(&u).Email != "" {
+			n++
+		}
+	}
+	return n, f.err("CountUsers")
 }
 
 func (f *Fake[U]) CreateUser(_ context.Context, u U) (U, error) {
@@ -81,7 +93,7 @@ func (f *Fake[U]) create(u U) (U, error) {
 	}
 	a := f.acct(&u)
 	for _, o := range f.users {
-		if f.acct(&o).Email == a.Email {
+		if a.Email != "" && f.acct(&o).Email == a.Email {
 			return none, accounts.ErrConflict
 		}
 	}
@@ -287,6 +299,11 @@ func (f *Fake[U]) forget(id string) {
 		}
 	}
 	delete(f.recovery, id)
+	for k, i := range f.identities {
+		if i.UserID == id {
+			delete(f.identities, k)
+		}
+	}
 }
 
 // Put stores u as is, for a test to stage what the rules couldn't: an account banned behind their back.

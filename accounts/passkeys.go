@@ -132,6 +132,9 @@ func (s *Service[U]) DeletePasskey(ctx context.Context, me U, sess Session, id, 
 
 // SignInOptions starts a sign-in with a passkey alone: the browser offers the ones it holds for this site.
 func (s *Service[U]) SignInOptions() (Ceremony, error) {
+	if err := s.localOff(); err != nil {
+		return Ceremony{}, err
+	}
 	if s.opts.Passkeys == nil {
 		return Ceremony{}, s.errPasskeysOff()
 	}
@@ -142,6 +145,10 @@ func (s *Service[U]) SignInOptions() (Ceremony, error) {
 // PasskeySignIn signs in with the passkey the browser answered the ceremony with. The device checked who holds it
 // (PIN, fingerprint, face), so it is a second factor on its own: no password, no code.
 func (s *Service[U]) PasskeySignIn(ctx context.Context, ceremonyID string, response []byte) (U, string, error) {
+	if err := s.localOff(); err != nil {
+		var none U
+		return none, "", err
+	}
 	var u, none U
 	p, err := s.finishLogin(ctx, ceremonyID, purposeSignIn, "", response, func(credentialID, userID string) ([]Passkey, error) {
 		p, err := s.repo.GetPasskeyByCredentialID(ctx, credentialID)
