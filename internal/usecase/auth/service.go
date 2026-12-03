@@ -78,7 +78,7 @@ func NewService(repos Repos, hasher domain.PasswordHasher, mailer domain.Mailer,
 		Mailer: mailer, Log: log, Now: s.now, NewID: ids.New, Name: DefaultBrandName, Brand: s.brandName,
 		SetupToken: opts.SetupToken, SetupTokenName: "KIPITID_SETUP_TOKEN", KeyName: "KIPITID_SECRET_KEY",
 		RecoveryCommand: "kipitid recovery-link", Pitch: pitch, AppURL: opts.AppURL, Registration: opts.Registration, PasswordsOff: opts.PasswordsOff,
-		Usernames: true, DeviceKey: opts.DeviceKey, Passkeys: opts.Passkeys, Secrets: opts.Secrets,
+		Usernames: true, ReservedUsernames: []string{"kipitid", "kipit"}, Groups: s.groups, DeviceKey: opts.DeviceKey, Passkeys: opts.Passkeys, Secrets: opts.Secrets,
 		SignsInWith: s.passwordlessVia, AuditKinds: domain.AuditKinds})
 	return s
 }

@@ -53,7 +53,7 @@ func TestInitAuthToken(t *testing.T) {
 	var logs strings.Builder
 	newSvc := func(token string) *accounts.Service[user] {
 		return accounts.New[user](accountstest.NewFake(account, c.Now), accounts.Options[user]{Account: account,
-			Hasher: accountstest.Hasher{}, SetupToken: token, Log: slog.New(slog.NewTextHandler(&logs, nil))})
+			Hasher: accountstest.Hasher{}, Name: "app", SetupToken: token, Log: slog.New(slog.NewTextHandler(&logs, nil))})
 	}
 	svc := newSvc("")
 	if err := svc.InitAuth(ctx); err != nil {
@@ -327,4 +327,33 @@ func TestStorageErrors(t *testing.T) {
 	fail("GetSession")
 	_, err = e.svc.State(ctx, token)
 	is(t, "session", err, accountstest.ErrStorage)
+	fail("CountUsers")
+	is(t, "init", e.svc.InitAuth(ctx), accountstest.ErrStorage)
+}
+
+// A missing required option is a programmer error: New says which, at startup.
+func TestNewRequires(t *testing.T) {
+	ok := accounts.Options[user]{Account: account, Hasher: accountstest.Hasher{}, Name: "app"}
+	for name, c := range map[string]struct {
+		repo   accounts.Repo[user]
+		change func(*accounts.Options[user])
+		want   string
+	}{
+		"repo":    {nil, func(*accounts.Options[user]) {}, "no Repo"},
+		"account": {accountstest.NewFake(account, time.Now), func(o *accounts.Options[user]) { o.Account = nil }, "Options.Account"},
+		"hasher":  {accountstest.NewFake(account, time.Now), func(o *accounts.Options[user]) { o.Hasher = nil }, "Options.Hasher"},
+		"name":    {accountstest.NewFake(account, time.Now), func(o *accounts.Options[user]) { o.Name = " " }, "Options.Name"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			defer func() {
+				if r := recover(); r == nil || !strings.Contains(fmt.Sprint(r), c.want) {
+					t.Errorf("recovered %v, want %q", r, c.want)
+				}
+			}()
+			opts := ok
+			c.change(&opts)
+			accounts.New[user](c.repo, opts)
+		})
+	}
+	accounts.New[user](accountstest.NewFake(account, time.Now), ok)
 }

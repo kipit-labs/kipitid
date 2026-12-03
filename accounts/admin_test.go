@@ -1,6 +1,7 @@
 package accounts_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -132,6 +133,42 @@ func TestGroupsAndUsers(t *testing.T) {
 	}
 	if !hasEvent(e.repos.Events(), accounts.AuditGroupAdded, "ana@b.c", "admin") || !hasEvent(e.repos.Events(), accounts.AuditGroupRemoved, "ana@b.c", "admin") {
 		t.Errorf("audit = %+v", e.repos.Events())
+	}
+}
+
+// Only the groups the app lists are given (admin alone by default); any comes off, a group no longer listed too.
+func TestAllowedGroups(t *testing.T) {
+	e := newEnv(t, false, accounts.Options[user]{})
+	admin := e.admin(t)
+	ana, _ := e.member(t, admin, "ana@b.c", "Ana")
+	is(t, "not listed", e.svc.SetGroup(ctx, admin, ana.ID, "editors", true), accounts.ErrUnknownGroup)
+	is(t, "a member asks first", e.svc.SetGroup(ctx, ana, admin.ID, "editors", true), accounts.ErrNotAdmin)
+	groups := []string{accounts.GroupAdmin, "editors"}
+	e.svc.SetOptions(func(o *accounts.Options[user]) {
+		o.Groups = func(context.Context) ([]string, error) { return groups, nil }
+	})
+	if err := e.svc.SetGroup(ctx, admin, ana.ID, "editors", true); err != nil {
+		t.Fatal(err)
+	}
+	groups = []string{accounts.GroupAdmin}
+	if err := e.svc.SetGroup(ctx, admin, ana.ID, "editors", false); err != nil || len(e.get(t, ana.ID).Groups) != 0 {
+		t.Fatalf("taken away: %v, %v", err, e.get(t, ana.ID).Groups)
+	}
+	e.svc.SetOptions(func(o *accounts.Options[user]) {
+		o.Groups = func(context.Context) ([]string, error) { return nil, accountstest.ErrStorage }
+	})
+	is(t, "listing fails", e.svc.SetGroup(ctx, admin, ana.ID, accounts.GroupAdmin, true), accountstest.ErrStorage)
+}
+
+// A ban whose sessions can't be ended fails, unaudited: the banned person mustn't stay signed in.
+func TestBanSessionsFail(t *testing.T) {
+	e := newEnv(t, false, accounts.Options[user]{})
+	admin := e.admin(t)
+	ana, _ := e.member(t, admin, "ana@b.c", "Ana")
+	e.repos.Fail["DeleteUserSessions"] = true
+	is(t, "ban", e.svc.Ban(ctx, admin, ana.ID, "spam"), accountstest.ErrStorage)
+	if hasEvent(e.repos.Events(), accounts.AuditBanned, "ana@b.c", "spam") {
+		t.Error("audited")
 	}
 }
 

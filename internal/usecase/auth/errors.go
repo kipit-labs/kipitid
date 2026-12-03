@@ -36,6 +36,7 @@ var (
 	ErrWrongCode          = accounts.ErrWrongCode
 	ErrCodeUsed           = accounts.ErrCodeUsed
 	ErrPasskeyRefused     = accounts.ErrPasskeyRefused
+	ErrUnknownGroup       = accounts.ErrUnknownGroup
 )
 
 // kipitid's own errors.
@@ -43,7 +44,6 @@ var (
 	ErrInvalidLanguage   = domain.Coded(domain.ErrInvalid, "invalid_language", "language must be en or fr")
 	ErrInvalidUnit       = domain.Coded(domain.ErrInvalid, "invalid_unit", "unit must be kg or lb")
 	ErrInvalidVisibility = domain.Coded(domain.ErrInvalid, "invalid_visibility", "visibility must be private, friends or public")
-	ErrUnknownGroup      = domain.Coded(domain.ErrInvalid, "unknown_group", "no such group")
 )
 
 // The accounts module's types, durations and helpers kipitid's handlers name.
@@ -75,7 +75,4 @@ const (
 	AuditPage      = accounts.AuditPage
 )
 
-var (
-	TOTPCode = accounts.TOTPCode
-	Username = accounts.Username
-)
+var TOTPCode = accounts.TOTPCode

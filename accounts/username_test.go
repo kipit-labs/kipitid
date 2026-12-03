@@ -27,7 +27,7 @@ func TestUsernameRules(t *testing.T) {
 		{"anaé", "", accounts.ErrInvalidUsername},
 		{"ana@b.c", "", accounts.ErrInvalidUsername},
 		{"Admin", "", accounts.ErrUsernameReserved},
-		{"kipitid", "", accounts.ErrUsernameReserved},
+		{"kipitid", "kipitid", nil}, // the app's own names are the app's to reserve
 	} {
 		got, err := accounts.Username(c.in)
 		if got != c.want {
@@ -71,4 +71,28 @@ func TestSetUsername(t *testing.T) {
 	e.repos.Fail["SetUsername"] = true
 	_, err = e.svc.SetUsername(ctx, me, "anne")
 	is(t, "storage", err, accountstest.ErrStorage)
+}
+
+// The app reserves its own names on top of the generic ones, for new accounts and renames alike.
+func TestAppReservedUsernames(t *testing.T) {
+	e := newEnv(t, false, accounts.Options[user]{ReservedUsernames: []string{"kipitfit"}})
+	admin := e.admin(t)
+	_, err := e.svc.Username(" KipitFit ")
+	is(t, "the app's", err, accounts.ErrUsernameReserved)
+	_, err = e.svc.Username("root")
+	is(t, "generic", err, accounts.ErrUsernameReserved)
+	_, err = e.svc.SetUsername(ctx, admin, "kipitfit")
+	is(t, "rename", err, accounts.ErrUsernameReserved)
+	inv, _ := e.svc.CreateInvite(ctx, admin, "ana@b.c", false)
+	_, _, err = e.svc.AcceptInvite(ctx, tokenOf(t, inv.Link), "Ana", "kipitfit", pw)
+	is(t, "new account", err, accounts.ErrUsernameReserved)
+}
+
+// Without usernames, no one picks one.
+func TestUsernamesOff(t *testing.T) {
+	e := newEnv(t, false, accounts.Options[user]{})
+	admin := e.admin(t)
+	e.svc.SetOptions(func(o *accounts.Options[user]) { o.Usernames = false })
+	_, err := e.svc.SetUsername(ctx, admin, "ana")
+	is(t, "off", err, accounts.ErrUsernamesOff)
 }
