@@ -168,7 +168,7 @@ func TestEmailVerified(t *testing.T) {
 }
 
 // An admin's issuer is fetched from the server: its discovery may not send kipitid elsewhere, by a redirect to
-// another host or by endpoints off HTTPS (or off the loopback, for a loopback issuer).
+// another host or by endpoints off HTTPS (or off the loopback, for a loopback issuer). It may move on its own host.
 func TestDiscoveryStaysPut(t *testing.T) {
 	var issuer string
 	meta := func(w http.ResponseWriter, extra map[string]string) {
@@ -186,17 +186,20 @@ func TestDiscoveryStaysPut(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		meta map[string]string
+		ok   bool
 	}{
-		{"a well-behaved one", nil},
-		{"an authorization endpoint not over HTTP", map[string]string{"authorization_endpoint": "javascript:alert(1)"}},
-		{"a token endpoint off HTTPS", map[string]string{"token_endpoint": "http://metadata.internal/token"}},
-		{"keys from a file", map[string]string{"jwks_uri": "file:///etc/passwd"}},
-		{"a redirect to another host", map[string]string{"redirect": strings.Replace(other.URL, "127.0.0.1", "localhost", 1)}},
+		{"a well-behaved one", nil, true},
+		{"endpoints over HTTPS", map[string]string{"token_endpoint": "https://idp.example/token"}, true},
+		{"a move on its own host", map[string]string{"redirect": ""}, true},
+		{"an authorization endpoint not over HTTP", map[string]string{"authorization_endpoint": "javascript:alert(1)"}, false},
+		{"a token endpoint off HTTPS", map[string]string{"token_endpoint": "http://metadata.internal/token"}, false},
+		{"keys from a file", map[string]string{"jwks_uri": "file:///etc/passwd"}, false},
+		{"a redirect to another host", map[string]string{"redirect": strings.Replace(other.URL, "127.0.0.1", "localhost", 1)}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if to := tc.meta["redirect"]; to != "" {
-					http.Redirect(w, r, to+r.URL.Path, http.StatusFound)
+				if to, ok := tc.meta["redirect"]; ok && !strings.HasPrefix(r.URL.Path, "/moved") {
+					http.Redirect(w, r, to+"/moved"+r.URL.Path, http.StatusFound)
 					return
 				}
 				meta(w, tc.meta)
@@ -204,7 +207,7 @@ func TestDiscoveryStaysPut(t *testing.T) {
 			t.Cleanup(srv.Close)
 			issuer = srv.URL
 			err := New(nil).Discover(ctx, srv.URL)
-			if ok := tc.meta == nil; ok != (err == nil) || err != nil && !errors.Is(err, domain.ErrProviderDown) {
+			if tc.ok != (err == nil) || err != nil && !errors.Is(err, domain.ErrProviderDown) {
 				t.Errorf("err = %v", err)
 			}
 		})

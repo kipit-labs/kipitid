@@ -3,21 +3,26 @@ package smtp
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
 )
 
-// fakeServer accepts one SMTP session without TLS or auth and returns the
-// commands and message data it received.
-func fakeServer(t *testing.T) (port int, got <-chan string) {
+// fakeServer accepts one SMTP session and returns the commands and message data it received. replies overrides the
+// reply to a command, by its verb; a 220 to STARTTLS starts TLS with a certificate nobody trusts.
+func fakeServer(t *testing.T, replies map[string]string) (port int, got <-chan string) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { ln.Close() })
+	untrusted := httptest.NewTLSServer(http.NotFoundHandler())
+	t.Cleanup(untrusted.Close)
 	out := make(chan string, 1)
 	go func() {
 		conn, err := ln.Accept()
@@ -36,7 +41,18 @@ func fakeServer(t *testing.T) (port int, got <-chan string) {
 				return
 			}
 			log.WriteString(line)
-			switch cmd := strings.ToUpper(strings.TrimSpace(line)); {
+			cmd := strings.ToUpper(strings.TrimSpace(line))
+			verb, _, _ := strings.Cut(cmd, " ")
+			if r, ok := replies[verb]; ok {
+				reply(r)
+				if verb == "STARTTLS" && strings.HasPrefix(r, "220") {
+					_ = tls.Server(conn, untrusted.TLS).Handshake()
+					out <- log.String()
+					return
+				}
+				continue
+			}
+			switch {
 			case strings.HasPrefix(cmd, "EHLO"):
 				reply("250 fake")
 			case cmd == "DATA":
@@ -62,7 +78,7 @@ func fakeServer(t *testing.T) (port int, got <-chan string) {
 }
 
 func TestSend(t *testing.T) {
-	port, got := fakeServer(t)
+	port, got := fakeServer(t, nil)
 	m, err := NewMailer(Config{Host: "127.0.0.1", Port: port, From: "kipitid <noreply@kipitid.test>"})
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +122,7 @@ func TestNewMailerRejectsBadFrom(t *testing.T) {
 // machine or Insecure says so: an attacker on the path would otherwise strip STARTTLS and read reset links.
 func TestSendRequiresTLS(t *testing.T) {
 	for _, insecure := range []bool{false, true} {
-		port, got := fakeServer(t)
+		port, got := fakeServer(t, nil)
 		m, err := NewMailer(Config{Host: "mail.example", Port: port, From: "noreply@kipitid.test", Insecure: insecure})
 		if err != nil {
 			t.Fatal(err)
@@ -123,6 +139,44 @@ func TestSendRequiresTLS(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "STARTTLS") || strings.Contains(session, "MAIL FROM") {
 			t.Errorf("sent in the clear: %v\n%s", err, session)
 		}
+	}
+}
+
+// A server that refuses a step gets an error back, never a mail taken for sent, and nothing past the step: wrong
+// credentials, a certificate that doesn't verify or a port 465 server without TLS get no mail at all.
+func TestSendRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		cfg     Config
+		replies map[string]string
+		want    string
+		notSent string
+	}{
+		{name: "the sender", replies: map[string]string{"MAIL": "550 no relay"}, want: "no relay", notSent: "RCPT"},
+		{name: "the recipient", replies: map[string]string{"RCPT": "550 no such user"}, want: "no such user", notSent: "DATA"},
+		{name: "the message", replies: map[string]string{"DATA": "554 rejected"}, want: "rejected", notSent: "Subject:"},
+		{name: "wrong credentials", cfg: Config{Username: "kipitid", Password: "wrong"},
+			replies: map[string]string{"AUTH": "535 bad credentials"}, want: "smtp auth", notSent: "MAIL FROM"},
+		{name: "a certificate that doesn't verify", replies: map[string]string{"EHLO": "250-fake\r\n250 STARTTLS", "STARTTLS": "220 ready"},
+			want: "starttls", notSent: "MAIL FROM"},
+		{name: "port 465 without TLS", cfg: Config{Port: 465}, want: "smtp dial", notSent: "MAIL FROM"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			port, got := fakeServer(t, tc.replies)
+			tc.cfg.Host, tc.cfg.From = "127.0.0.1", "noreply@kipitid.test"
+			if tc.cfg.Port == 0 {
+				tc.cfg.Port = port
+			}
+			m, err := NewMailer(tc.cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.addr = net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+			err = m.Send(context.Background(), "alice@example.com", "s", "b")
+			if session := <-got; err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(session, tc.notSent) {
+				t.Errorf("err = %v\n%s", err, session)
+			}
+		})
 	}
 }
 
