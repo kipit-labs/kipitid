@@ -15,7 +15,8 @@ nothing else:
   `types:check` scripts pass.
 - `accounts/`: the account rules kipitid runs on and the apps will (`accounts`: first admin, sign-up, sign-in,
   sessions, invites, resets, bans, admins, passkeys, TOTP, audit log), the contract every storage adapter passes, an
-  in-memory store and fakes of the ports (`accountstest`). Being built (#74).
+  in-memory store and fakes of the ports (`accountstest`), the account routes every app serves (`accountshttp`).
+  Being built (#74).
 - `client/`: connecting an app to kipitid: the sign-in handlers and sign-out URL (`client`), a fake provider for the
   apps' tests (`clienttest`). go-oidc and `golang.org/x/oauth2` only (depguard); the root module `replace`s it with
   `./client`, so `cmd/kipitid/journey_client_test.go` signs in to an app with it through the real `wire()`.
@@ -43,12 +44,13 @@ nothing else:
   translation. Free text going into the log is capped (`Service.Record`). Links carry tokens in the fragment (`#token=`).
   Unauthenticated routes answer the same whatever the account: mail they trigger goes out in the background.
   Rules about the last admin are conditions of the write itself (SQL), never a check before it.
-- Every route is behind `protect` (session, CSRF, `no-store`) unless listed in `publicRoutes`; admin checks are in the
-  usecase, before any other check, so a member learns nothing.
+- Every route is behind `accountshttp`'s `Protect` (session, CSRF, `no-store`) unless public in `accountshttp`
+  (`Public`) or in kipitid's `publicRoutes`; admin checks are in the usecase, before any other check, so a member
+  learns nothing.
 - Admins are the `admin` group; an admin may grant `domain.Groups` and the apps' declared `<client>:<name>` groups
   (`provider.Groups`, `auth.Options.Groups`).
 - Second factors (`accounts/mfa*.go`, `passkeys.go`): every `/api/admin/*` route goes through
-  `Service.AdminAccess` in `protect` (admin, then a second factor, then one passed within `AdminMFAWindow`), and
+  `Service.AdminAccess` in `Protect` (admin, then a second factor, then one passed within `AdminMFAWindow`), and
   `TestAdminRoutesNeedMFA` holds every admin route to it. A sign-in that finds a second factor returns
   `*auth.SecondStep`, never a session: a new caller of `Login`/`ResetPassword` handles it (it fails closed). Sessions
   keep how they signed in (`Session.AMR`, RFC 8176) and when a second factor last passed (`Session.MFAAt`). The
@@ -104,7 +106,13 @@ nothing else:
   steps, ceremonies, provider flows and the setup token are in memory: one replica.
 - User-facing errors are `*accounts.Error` with a stable `code`, listed in `accounts.Codes` (`domain.Error` is the
   same type). kipitid code telling error kinds apart uses `domain.IsKind`, which takes the modules' kinds too.
-- A renamed or removed exported type or JSON field is `feat!:`/`fix!:`. Tagged on its own (`accounts/v0.1.0`).
+- The account routes are `accountshttp`'s (standard library only, never `accountstest` outside its tests: depguard);
+  kipitid mounts them with its own error writer, `State` and `UpdateMe` hooks, and keeps only its own admin
+  (branding, OIDC clients and apps, outside providers) in `internal/delivery/http`. A route an app may lack is left
+  out by an `Options` flag (`routes.go`'s `needs`), with a case in `TestRoutesOff`; a new route goes into `routes`,
+  public only when a token or credential in the request is what it checks, and into kipitid's `routeAccess`.
+- A renamed or removed exported type, route or JSON field is `feat!:`/`fix!:`, and the PR says what each app must
+  change. Tagged on its own (`accounts/v0.1.0`).
 
 ## Both
 - Files stay under 500 lines (revive, oxlint); split by concern, not by size. Comments only for the why.
@@ -139,6 +147,7 @@ Accounts module:
 | Unit | `accounts/*_test.go`, on `accountstest.Fake` with an app-like user type, a hand-moved clock | the rules, edge cases, storage failures |
 | Adapter contract | `accountstest.Run` (run here on the fake, in each app on its store) | what every `Repo` must do |
 | Kipitid contract | `accountstest.RunKipitid` (here on the fake, in each app on its `Kipitid[U]` storage) | joining synced people, handing an account over |
+| HTTP contract | `accounts/accountshttp/*_test.go` (`httptest` on `accountstest.Fake`, an app-like user type and app routes) | status and error codes, cookies, CSRF, headers, signed-out and member access to every route, limiters, client IP, routes Options turn off, hooks |
 
 - A new route goes into `routeAccess`; a new user-facing flow adds or extends a journey in both end-to-end suites
   (API, and UI for what users click). A new page is opened by `e2e/pages.e2e.ts`, with data in it.

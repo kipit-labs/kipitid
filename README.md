@@ -687,6 +687,82 @@ kipitid's checks (`unknown_user`, `user_banned`, the profile's fields, `import_t
 pages are 500. It pokes only when the test calls `Poke()` (a POST to `PokeURL`), so the test decides when the app
 pulls; `Now` sets the events' clock (`time.Now` by default, which the app compares its sessions to).
 
+### Serving the routes: `accountshttp`
+
+`accountshttp.Mount` serves the account routes kipitid serves (bodies and answers in [API](#api)) on the app's
+`Service[U]`, with the session cookie, the CSRF check, the per-network limiters and the error statuses; `Protect`
+puts the app's own routes behind the same session check. Standard library only, Go 1.22 or later.
+
+```go
+mux := http.NewServeMux()
+srv := accountshttp.Mount(mux, svc, accountshttp.Options[User]{
+	Cookie: "kipitfit",          // kipitfit_session, _device, _mfa, _external; required
+	Secure: cfg.HTTPS,           // __Host- cookies
+	Log:    log,
+	WriteError: writeError,      // the app's error JSON; accountshttp.WriteError when nil
+	State:  func(ctx context.Context, st accounts.State[User]) any { return st }, // GET /api/auth/state's body
+	UpdateMe: func(ctx context.Context, me User, decode func(any) error) (User, error) {
+		var p struct{ Unit *string `json:"unit"` } // PATCH /api/me, the app's own fields; nil serves none
+		if err := decode(&p); err != nil {
+			return me, err
+		}
+		// …
+	},
+	Public:   []string{"GET /api/health", "GET /api/auth/oidc/start", "GET /api/auth/oidc/callback"},
+	LocalOff: cfg.LocalOff, PasswordsOff: !cfg.Passwords, MailOff: mailer == nil, PasskeysOff: webauthn == nil,
+	ProvidersOff: true,          // no outside providers (kipitid's admin adds them)
+	Home:   linkStep,            // accountshttp.Home over the client module's HoldLink/PendingLink/ClaimLink/DropLink
+})
+mux.HandleFunc("GET /api/workouts", func(w http.ResponseWriter, r *http.Request) {
+	me, _, _ := srv.User(r) // signed in: Protect let it through
+	// …
+})
+handler := accountshttp.RealIP(accountshttp.Proxies{Header: cfg.RealIPHeader, Trusted: cfg.TrustedProxies,
+	HeaderSetting: "KIPITFIT_REAL_IP_HEADER", TrustedSetting: "KIPITFIT_TRUSTED_PROXIES"}, log)(srv.Protect(mux))
+```
+
+- `Protect` wraps the whole mux: `Cache-Control: no-store`, a mutation from another origin is `cross_origin`, the
+  client's IP and user agent go into `accounts.WithClient`, then every route needs a session unless public
+  (`accountshttp.Public(pattern)` or `Options.Public`), and every `/api/admin/` route, the app's too, an admin past
+  their second factor (`AdminAccess`), before the handler runs. A route nobody registered answers `signed_out` signed
+  out. Bodies are JSON only (`invalid_body` otherwise). `srv.User(r)` is the user and session in a handler.
+- The client's IP is `RemoteAddr` after `RealIP`, which reads `Proxies.Header` only from a peer in
+  `Proxies.Trusted` (for `X-Forwarded-For`, the rightmost hop that isn't a trusted proxy). No IP fails every sign-in
+  closed (`internal`, 500).
+- Sign-ins and password, code or passkey checks: 10 failures per network (IPv6 /64) per 15 minutes; reset mails 5;
+  ceremonies and provider starts 30 (`too_many_attempts`). `accountshttp.NewLimiter(max, window)` is the same limiter
+  for the app's own routes.
+- `accountshttp.WriteError` answers `{error, code, params}` with the status of the error's kind (400, 401, 403, 404,
+  409, 429; 500 logged for an uncoded error). `accountshttp.Codes` are its own codes, to translate beside
+  `accounts.Codes`.
+- The home provider: the app's sign-in callback (the `client` module) calls `srv.SignInHome(w, r, identity)`, which
+  sets the session's cookies (or the second step's, answered by `GET /api/auth/state`). `accounts.ErrLinkRequired`
+  comes back: hold the sign-in (`HoldLink`) and send the browser to the link page, served by the `LinkPath` routes.
+- `accounts.Options.ProviderCallback` is `accountshttp.CallbackPath` for outside providers.
+- `Options.Routes()` lists what is served; a route an option turns off answers as an unknown one.
+
+| Routes | Signed out | Left out by |
+|---|---|---|
+| `GET /api/auth/state`, `POST /api/auth/logout`, `POST /api/auth/mfa` | yes | |
+| `POST /api/auth/setup`, `/register`, `/api/invites/preview`, `/api/invites/accept` | yes | `LocalOff` |
+| `POST /api/auth/login`, `/password/reset` | yes | `LocalOff`, `PasswordsOff` |
+| `POST /api/auth/register/verify`, `/password/forgot` | yes | `LocalOff`, `MailOff` |
+| `POST /api/auth/passkey`, `/passkey/options`, `/new-account/options`, `/recover/options`, `/recover` | yes | `LocalOff`, `PasskeysOff` |
+| `POST /api/auth/mfa/options` | yes | `PasskeysOff` |
+| `POST /api/auth/external/{id}/start`, `GET /api/auth/external/callback` | yes | `ProvidersOff` |
+| `POST /api/auth/external/{id}/invite` | yes | `LocalOff`, `ProvidersOff` |
+| `GET`/`DELETE /api/auth/oidc/link`, `POST /api/auth/oidc/link/passkey/options`, `/passkey` | yes | no `Home`; passkeys: `PasskeysOff` |
+| `POST /api/auth/oidc/link` | yes | no `Home`, `PasswordsOff` |
+| `GET`/`DELETE /api/me`, `PUT /api/me/username`, `GET`/`DELETE /api/me/sessions`, `DELETE /api/me/sessions/{id}` | 401 | |
+| `PATCH /api/me` | 401 | no `UpdateMe` |
+| `PUT /api/me/password` | 401 | `LocalOff`, `PasswordsOff` |
+| `GET`/`POST /api/me/mfa`, `POST`/`PUT`/`DELETE /api/me/totp` | 401 | |
+| `POST /api/me/mfa/options`, `POST /api/me/passkeys/options`, `POST /api/me/passkeys`, `PATCH`/`DELETE /api/me/passkeys/{id}` | 401 | `PasskeysOff` |
+| `POST /api/me/confirm`, `GET`/`POST /api/me/identities`, `DELETE /api/me/identities/{id}` | 401 | `ProvidersOff` |
+| `GET /api/admin/users`, `PUT`/`DELETE /api/admin/users/{id}/ban`, `GET /api/admin/groups`, `PUT`/`DELETE /api/admin/users/{id}/groups/{group}`, `GET /api/admin/audit` | 401, members 403 | |
+| `POST /api/admin/users/{id}/password-link`, `GET`/`POST /api/admin/invites`, `DELETE /api/admin/invites/{id}` | 401, members 403 | `LocalOff` |
+| `POST /api/admin/users/{id}/recovery-link` | 401, members 403 | `MailOff` |
+
 ## The `social` module
 
 ```sh
@@ -767,12 +843,13 @@ The account rules kipitid itself runs on, for an app's own accounts too (#74): t
 sign-up (invites, open registration, email verification), password sign-in, sessions and the sessions list, password
 reset and change, bans, admins, deleting an account with the last-admin rule, passkeys, authenticator apps and
 recovery codes, passwordless instances, recovery links, the audit log, and signing in at a provider (kipitid's outside
-providers, an app's home provider). Standard library only, Go 1.22 or later. Being built: `accountshttp` and
+providers, an app's home provider). Standard library only, Go 1.22 or later. Being built:
 `@kipit-labs/accounts`.
 
 | Package | What |
 |---|---|
 | `accounts` | `Service[U]` over the app's `Repo[U]`, where `U` is the app's user type, which embeds `Account`; the ports the app fills: `Hasher` (bcrypt), `Mailer`, `WebAuthn`, `Secrets` (sealing TOTP secrets) |
+| `accountshttp` | `Mount`: the account routes and the session check for the app's own (`Protect`), on the module's `Service[U]` ([below](#serving-the-routes-accountshttp)) |
 | `accountstest` | `Run`, the contract every adapter passes, and `RunKipitid` for an app's `Kipitid[U]` storage; `Fake`, an in-memory store; `Kipitid`, a fake kipitid world; fakes of the ports and a clock |
 
 ```go
