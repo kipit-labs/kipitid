@@ -92,7 +92,9 @@ type Service[U any] interface {
 	Audit(ctx context.Context, me U, q accounts.AuditQuery) ([]accounts.AuditEvent, error)
 }
 
-// Options are the app's. Cookie is required: Mount panics without it.
+// Options are the app's. Cookie is required: Mount panics without it. The app's U is sent whole, to its owner (the
+// sign-ins, GET /api/me, the auth state) and to admins (GET /api/admin/users): every private field of U needs
+// `json:"-"`, which accountstest.NoSecrets checks in the app's tests.
 type Options[U any] struct {
 	// Cookie starts the cookies' names: <Cookie>_session, _device (a browser its user signed in on), _mfa (a sign-in
 	// waiting for its second step), _external (a sign-in at an outside provider).
