@@ -1,0 +1,2 @@
+/* Lets Tailwind find the classes the components use: import it after tailwindcss and kipitidy's theme. */
+@source "./dist";

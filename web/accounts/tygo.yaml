@@ -1,0 +1,15 @@
+# Run from accounts/ (pnpm types): TypeScript for the JSON of the account routes, which the wire.go files hold alone.
+packages:
+  - path: github.com/kipit-labs/kipitid/accounts
+    output_path: ../web/accounts/src/types.gen.ts
+    include_files: [wire.go]
+    enum_style: union
+    preserve_comments: types
+    type_mappings:
+      time.Time: string
+      json.RawMessage: unknown
+  - path: github.com/kipit-labs/kipitid/accounts/accountshttp
+    output_path: ../web/accounts/src/http.gen.ts
+    include_files: [wire.go]
+    enum_style: union
+    preserve_comments: types

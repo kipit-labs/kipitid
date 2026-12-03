@@ -1,0 +1,67 @@
+import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+
+import { me, mockApi, renderAccounts, state } from "../test/render.js";
+import { AcceptInvite, Register } from "./new-account.js";
+import { ForgotPassword } from "./password.js";
+
+const signedOut = (s = {}) => ({ auth: state(s) });
+
+describe("Register", () => {
+  it("makes the account and goes home, without email", async () => {
+    const calls = mockApi({ "POST /api/auth/register": { json: me } });
+    const { navigate } = renderAccounts(<Register />, { ...signedOut({ emailEnabled: false }), config: { usernames: false, paths: { home: "/me" } } });
+    expect(screen.queryByLabelText("Username")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Name"), "Me");
+    await userEvent.type(screen.getByLabelText("Email"), "me@example.com");
+    await userEvent.type(screen.getByLabelText("Password", { selector: "input" }), "correct horse");
+    await userEvent.click(screen.getByRole("button", { name: "Create account" }));
+    await expect.poll(() => navigate.mock.calls).toContainEqual(["/me", { replace: true }]);
+    expect(calls[0].body).toMatchObject({ email: "me@example.com", name: "Me", password: "correct horse" });
+  });
+
+  it("mails a link first when the server sends email", async () => {
+    mockApi({ "POST /api/auth/register": { json: { verify: true } } });
+    renderAccounts(<Register />, signedOut());
+    await userEvent.type(screen.getByLabelText("Name"), "Me");
+    await userEvent.type(screen.getByLabelText("Username"), "me");
+    await userEvent.type(screen.getByLabelText("Email"), "me@example.com");
+    await userEvent.type(screen.getByLabelText("Password", { selector: "input" }), "correct horse");
+    await userEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("me@example.com");
+  });
+});
+
+describe("AcceptInvite", () => {
+  it("says the page lost its invite without a token", () => {
+    renderAccounts(<AcceptInvite />, signedOut());
+    expect(screen.getByRole("alert")).toHaveTextContent("This page has lost its invite");
+  });
+
+  it("shows whom the invite is for", async () => {
+    window.history.replaceState(null, "", "/invite#token=t1");
+    mockApi({ "POST /api/invites/preview": { json: { email: "new@example.com" } } });
+    renderAccounts(<AcceptInvite />, signedOut());
+    expect(await screen.findByLabelText("Email")).toHaveValue("new@example.com");
+    expect(window.location.hash).toBe("");
+    window.history.replaceState(null, "", "/");
+    sessionStorage.clear();
+  });
+});
+
+describe("ForgotPassword", () => {
+  it("sends the link", async () => {
+    const calls = mockApi({ "POST /api/auth/password/forgot": { status: 204 } });
+    renderAccounts(<ForgotPassword />, signedOut());
+    await userEvent.type(screen.getByLabelText("Email"), "me@example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Send the link" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("If me@example.com has an account");
+    expect(calls[0].body).toEqual({ email: "me@example.com" });
+  });
+
+  it("says to ask an admin when the server sends no email", () => {
+    renderAccounts(<ForgotPassword />, signedOut({ emailEnabled: false }));
+    expect(screen.getByText("This server sends no email: ask an admin for a link to choose a new password.")).toBeInTheDocument();
+  });
+});

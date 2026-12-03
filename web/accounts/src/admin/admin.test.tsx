@@ -1,0 +1,99 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+
+import { StepUp } from "../account/step-up.js";
+import { me, mockApi, renderAccounts, state } from "../test/render.js";
+import type { Account } from "../types.gen.js";
+import { AdminGate } from "./admin-gate.js";
+import { Invites } from "./invites.js";
+import { Members } from "./members.js";
+
+const ana: Account = { id: "ana", email: "ana@example.com", name: "Ana", groups: [], language: "en", createdAt: "2026-11-02T00:00:00Z", mfa: false };
+const bob: Account = { ...ana, id: "bob", email: "bob@example.com", name: "Bob", groups: ["admin"], mfa: false };
+const noFactors = { "GET /api/me/mfa": { json: { totp: false, recoveryCodes: 0, passkeys: [] } } };
+
+describe("AdminGate", () => {
+  it("asks an admin without a second factor to add one", () => {
+    mockApi(noFactors);
+    renderAccounts(<AdminGate>admin</AdminGate>, { auth: state({ user: { ...me, mfa: false } }) });
+    expect(screen.getByRole("heading", { name: "Admins need a second factor" })).toBeInTheDocument();
+    expect(screen.queryByText("admin")).not.toBeInTheDocument();
+  });
+
+  it("lets an account of the home provider's in without one", () => {
+    renderAccounts(<AdminGate>admin</AdminGate>, { auth: state({ user: { ...me, mfa: false } }), config: { atProvider: true } });
+    expect(screen.getByText("admin")).toBeInTheDocument();
+  });
+
+  it("asks to confirm it's you when an action asked for it", async () => {
+    mockApi({ ...noFactors, "GET /api/me/identities": { json: { password: true, identities: [] } } });
+    renderAccounts(<AdminGate>admin</AdminGate>, { stepUp: "step_up_required" });
+    expect(await screen.findByText("Confirm it's you")).toBeInTheDocument();
+    expect(screen.queryByText("admin")).not.toBeInTheDocument();
+  });
+});
+
+describe("StepUp", () => {
+  it("sends a home provider's admin to sign in there again", () => {
+    renderAccounts(<StepUp description="" reason="reauth_required" />, { config: { home: { name: "kipitid", start: "/auth/kipitid" } } });
+    expect(screen.getByText("Your admin rights need a recent sign-in at kipitid.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in again at kipitid" }).getAttribute("href")).toMatch(/^\/auth\/kipitid\?prompt=login&next=/);
+  });
+
+  it("asks for the home provider's second factor", () => {
+    renderAccounts(<StepUp description="" reason="provider_mfa_required" />, { config: { home: { name: "kipitid", start: "/auth/kipitid" } } });
+    expect(screen.getByText("Your admin rights need a sign-in at kipitid with your second factor.")).toBeInTheDocument();
+  });
+});
+
+describe("Members", () => {
+  it("lists, finds and bans people", async () => {
+    const calls = mockApi({
+      "GET /api/admin/users": { json: [me, ana, bob] },
+      "PUT /api/admin/users/ana/ban": { status: 204 },
+    });
+    renderAccounts(<Members />);
+    expect(await screen.findByText("Bob is an admin without a second factor", { exact: false })).toBeInTheDocument();
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search by name or email" }), "ana");
+    expect(screen.getByRole("status")).toHaveTextContent("1 person");
+    await userEvent.click(screen.getAllByRole("button", { name: "Actions for Ana" })[0]);
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Ban" }));
+    const dialog = await screen.findByRole("dialog", { name: "Ban Ana?" });
+    await userEvent.type(within(dialog).getByLabelText("Reason"), "spam");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Ban" }));
+    expect(await screen.findByText("Ana is banned.")).toBeInTheDocument();
+    expect(calls).toContainEqual({ method: "PUT", url: "/api/admin/users/ana/ban", body: { reason: "spam" } });
+  });
+
+  it("links to the invites and the person's audit through the app's pages", async () => {
+    mockApi({ "GET /api/admin/users": { json: [me, ana] }, "GET /api/admin/groups": { json: ["admin"] } });
+    const { navigate } = renderAccounts(<Members />, { config: { paths: { invites: "/people/invite", audit: (email) => `/log?email=${email}` } } });
+    await userEvent.click(screen.getByRole("link", { name: "Invite someone" }));
+    expect(navigate).toHaveBeenCalledWith("/people/invite");
+    await userEvent.click((await screen.findAllByRole("button", { name: "Ana" }))[0]);
+    expect(await screen.findByRole("link", { name: "See in the audit log" })).toHaveAttribute("href", "/log?email=ana@example.com");
+  });
+});
+
+describe("Invites", () => {
+  it("makes an invite with its link, and revokes one", async () => {
+    const invite = { id: "i1", email: "new@example.com", createdBy: "me", createdAt: "2026-11-29T00:00:00Z", expiresAt: "2026-12-06T00:00:00Z", emailed: false };
+    const calls = mockApi({
+      "GET /api/admin/invites": { json: [invite] },
+      "GET /api/admin/users": { json: [me] },
+      "POST /api/admin/invites": { json: { ...invite, link: "https://id.example.com/invite#token=t", emailSent: false } },
+      "DELETE /api/admin/invites/i1": { status: 204 },
+    });
+    renderAccounts(<Invites />, { auth: state({ user: me, emailEnabled: false }) });
+    await userEvent.type(screen.getByLabelText("Email"), "new@example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Invite" }));
+    expect(await screen.findByText("Invite for new@example.com")).toBeInTheDocument();
+    expect(calls).toContainEqual({ method: "POST", url: "/api/admin/invites", body: { email: "new@example.com", send: false } });
+    const list = screen.getByRole("list", { name: "Pending invites" });
+    expect(within(list).getByText("Invited by Me", { exact: false })).toBeInTheDocument();
+    await userEvent.click(within(list).getByRole("button", { name: "Revoke the invite of new@example.com" }));
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Revoke" }));
+    expect(await screen.findByText("Invite revoked.")).toBeInTheDocument();
+  });
+});

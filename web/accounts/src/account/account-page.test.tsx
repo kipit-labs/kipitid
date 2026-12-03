@@ -1,0 +1,62 @@
+import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+
+import { me, mockApi, renderAccounts, state } from "../test/render.js";
+import { AccountPage } from "./account-page.js";
+import { Setting } from "./profile.js";
+
+const routes = {
+  "GET /api/me/mfa": { json: { totp: false, recoveryCodes: 0, passkeys: [] } },
+  "GET /api/me/identities": { json: { password: true, identities: [] } },
+  "GET /api/me/sessions": { json: [] },
+};
+
+describe("AccountPage", () => {
+  it("shows every section, and the app's own", async () => {
+    mockApi(routes);
+    renderAccounts(
+      <AccountPage before={<a href="/back">Back</a>} profile={<Setting label="Units">metric</Setting>} aside={<section aria-label="Apps" />}>
+        <section aria-label="Extra" />
+      </AccountPage>,
+      { auth: state({ user: me, providers: [{ id: "google", name: "Google" }] }) },
+    );
+    expect(screen.getByRole("heading", { name: "Account" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back" })).toBeInTheDocument();
+    expect(screen.getByText("Units")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Apps" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Extra" })).toBeInTheDocument();
+    expect(await screen.findByText("Sign-in providers")).toBeInTheDocument();
+    expect(screen.getByText("Authenticator app")).toBeInTheDocument();
+    expect(screen.getByText("Where you're signed in")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Change password" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete my account" })).toBeInTheDocument();
+  });
+
+  it("leaves out what the server or the app turned off", async () => {
+    mockApi(routes);
+    renderAccounts(<AccountPage />, { auth: state({ user: me, passwordsOff: true, providers: [{ id: "google", name: "Google" }] }), config: { providers: false, usernames: false } });
+    expect(await screen.findByText("Authenticator app")).toBeInTheDocument();
+    expect(screen.queryByText("Sign-in providers")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Change password" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Username")).not.toBeInTheDocument();
+  });
+
+  it("sends an account of the home provider's there for its password and second factors", async () => {
+    mockApi(routes);
+    renderAccounts(<AccountPage />, { auth: state({ user: me, providers: [{ id: "google", name: "Google" }] }), config: { atProvider: true, home: { name: "kipitid", start: "/auth/kipitid", account: "https://id.example.com/" } } });
+    expect(screen.getByText("You sign in with kipitid: your password, passkeys and authenticator app are there.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open your kipitid account" })).toHaveAttribute("href", "https://id.example.com/");
+    expect(screen.queryByText("Authenticator app")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Change password" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Sign-in providers")).not.toBeInTheDocument();
+  });
+
+  it("saves the name and switches the language", async () => {
+    const calls = mockApi({ ...routes, "PATCH /api/me": (body) => ({ json: { ...me, ...(body as object) } }) });
+    const { i18n } = renderAccounts(<AccountPage />);
+    await userEvent.click(screen.getByRole("radio", { name: "Français" }));
+    await expect.poll(() => i18n.language).toBe("fr");
+    expect(calls).toContainEqual({ method: "PATCH", url: "/api/me", body: { language: "fr" } });
+  });
+});
