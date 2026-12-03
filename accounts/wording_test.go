@@ -3,6 +3,7 @@ package accounts_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -90,5 +91,21 @@ func TestEmailsWithPercent(t *testing.T) {
 	e.svc.Wait()
 	if m := e.mailer.Sent[0]; !strings.Contains(m.Body, "your 100% Fit account") || tokenOf(t, linkIn(m.Body)) == "" {
 		t.Errorf("reset email %+v", m)
+	}
+}
+
+// A secret that can't be opened names the app's key in the log.
+func TestKeyNameInLog(t *testing.T) {
+	var logs strings.Builder
+	e := newEnv(t, false, accounts.Options[user]{KeyName: "APP_KEY", Log: slog.New(slog.NewTextHandler(&logs, nil))})
+	admin := e.admin(t)
+	_, token := e.member(t, admin, "ana@b.c", "Ana")
+	secret, _, _ := e.enroll(t, token)
+	e.svc.SetOptions(func(o *accounts.Options[user]) { o.Secrets = nil })
+	step := e.secondStep(t, "ana@b.c")
+	_, _, err := e.svc.FinishSignIn(ctx, step.Token, accounts.Proof{Code: accounts.TOTPCode(secret, e.clock.Now())})
+	is(t, "no key", err, accounts.ErrWrongCode)
+	if !strings.Contains(logs.String(), "is APP_KEY the one") || !strings.Contains(logs.String(), "no APP_KEY") {
+		t.Errorf("logs %q", logs.String())
 	}
 }
