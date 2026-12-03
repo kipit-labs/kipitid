@@ -1,6 +1,7 @@
 package accounts_test
 
 import (
+	"encoding/base64"
 	"testing"
 	"time"
 
@@ -95,4 +96,16 @@ func (e *homeEnv) putSession(t *testing.T, id, token string, at time.Time, admin
 func withAuthTime(id accounts.Identity, at time.Time) accounts.Identity {
 	id.AuthTime = at
 	return id
+}
+
+// enrolledBefore gives account id an authenticator app, as one added before the home provider's accounts stopped
+// adding factors of their own, and returns its secret.
+func (e *homeEnv) enrolledBefore(t *testing.T, id string) string {
+	t.Helper()
+	const secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+	sealed, _ := accountstest.Secrets{}.Seal([]byte(secret))
+	if err := e.repos.SetTOTP(ctx, id, base64.StdEncoding.EncodeToString(sealed), nil); err != nil {
+		t.Fatal(err)
+	}
+	return secret
 }

@@ -48,13 +48,13 @@ func TestHomeAccountConfirmsAtProvider(t *testing.T) {
 			me, sess := e.session(t, token)
 			return me, sess, pw
 		}},
-		{name: "a second factor passed lately", passed: func(e *homeEnv, _ user, token string) (user, accounts.Session, string) {
-			secret, _, _ := e.enroll(t, token) // fresh from the provider: allowed
+		{name: "a second factor passed lately", passed: func(e *homeEnv, me user, token string) (user, accounts.Session, string) {
+			secret := e.enrolledBefore(t, me.ID)
 			e.clock.Advance(time.Hour)
 			me, sess := e.session(t, token)
-			if err := e.svc.StepUp(ctx, me, sess, accounts.Proof{Code: accounts.TOTPCode(secret, e.clock.Now())}); err != nil {
-				t.Fatal(err)
-			}
+			err := e.svc.StepUp(ctx, me, sess, accounts.Proof{Code: accounts.TOTPCode(secret, e.clock.Now())})
+			is(t, "step up here", err, accounts.ErrReauthRequired)
+			_ = e.repos.SetSessionMFA(ctx, sess.TokenHash, []string{"ext", "otp", "mfa"}, e.clock.Now()) // as before it was refused
 			me, sess = e.session(t, token)
 			return me, sess, ""
 		}},

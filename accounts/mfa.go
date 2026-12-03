@@ -70,6 +70,12 @@ func (s *Service[U]) AdminAccess(me U, sess Session) error {
 	switch {
 	case !m.IsAdmin():
 		return ErrNotAdmin
+	case s.atHome(sess) && !slices.Contains(sess.AMR, amrMFA):
+		return ErrProviderMFARequired
+	case s.atHome(sess) && s.stale(sess):
+		return ErrReauthRequired
+	case s.atHome(sess):
+		return nil
 	case !m.MFA:
 		return ErrMFASetupRequired
 	case s.stale(sess):
@@ -139,6 +145,9 @@ func (s *Service[U]) enrolled(ctx context.Context, me *Account, sess Session, me
 
 // StepUp passes a second factor again in the signed-in session, as admin actions need one within AdminMFAWindow.
 func (s *Service[U]) StepUp(ctx context.Context, me U, sess Session, p Proof) error {
+	if s.atHome(sess) {
+		return ErrReauthRequired // its second factor is the provider's
+	}
 	m := s.acct(&me)
 	method, err := s.verify(ctx, m, p)
 	if err != nil {

@@ -96,6 +96,7 @@
     "link_expired": "This sign-in can no longer be linked: sign in again.",
     "sign_in_revoked": "This sign-in was ended at the provider: sign in again.",
     "reauth_required": "Sign in again at the provider first.",
+    "provider_mfa_required": "Sign in at the provider with a second factor to use the admin pages.",
     "at_provider": "This account signs in at the provider: change it there.",
     "provider_sign_in_off": "Sign-in through this provider is turned off.",
     "invalid_filter": "One of these filters can't be used: check what you typed.",

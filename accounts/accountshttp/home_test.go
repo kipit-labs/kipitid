@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/accounts/accountshttp"
@@ -85,7 +86,11 @@ func homeApp(t *testing.T) (*app, *holder) {
 
 func (a *app) homeCallback(t *testing.T, h *holder, sub, email string) (*httptest.ResponseRecorder, string) {
 	t.Helper()
-	id := accounts.Identity{Issuer: "https://kipitid.test", Subject: sub, Email: email, Name: "Zoé", AuthTime: a.clock.Now()}
+	return a.homeSignIn(t, h, accounts.Identity{Issuer: "https://kipitid.test", Subject: sub, Email: email, Name: "Zoé", AuthTime: a.clock.Now()})
+}
+
+func (a *app) homeSignIn(t *testing.T, h *holder, id accounts.Identity) (*httptest.ResponseRecorder, string) {
+	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/auth/oidc/callback", func(w http.ResponseWriter, r *http.Request) {
 		err := a.srv.SignInHome(w, r, id)
@@ -176,4 +181,36 @@ func TestHomeLinkWithPasskey(t *testing.T) {
 		t.Fatalf("link: %d %s", w.Code, w.Body)
 	}
 	want(t, "used up", a.do(req{method: "GET", path: accountshttp.LinkPath, header: held}), http.StatusBadRequest, "link_expired")
+}
+
+// A home admin reaches the admin routes, the module's and the app's, through the provider's second factor (Identity.MFA),
+// until AdminMFAWindow after it passed; adding a second factor here is refused.
+func TestHomeAdminRoutes(t *testing.T) {
+	for name, c := range map[string]struct {
+		mfa    bool
+		later  time.Duration
+		status int
+		code   string
+	}{
+		"provider's second factor": {true, 0, http.StatusOK, ""},
+		"none there":               {false, 0, http.StatusForbidden, "provider_mfa_required"},
+		"window over":              {true, accounts.AdminMFAWindow, http.StatusForbidden, "reauth_required"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, h := homeApp(t)
+			res, _ := a.homeSignIn(t, h, accounts.Identity{Issuer: "https://kipitid.test", Subject: "boss", Email: "boss@b.c",
+				Admin: true, MFA: c.mfa, AuthTime: a.clock.Now()})
+			session := sessionOf(t, res).Value
+			a.clock.Advance(c.later)
+			for _, path := range []string{"/api/admin/users", "/api/admin/stats"} {
+				if w := a.do(req{method: "GET", path: path, cookie: session}); w.Code != c.status || code(w) != c.code {
+					t.Errorf("%s: %d %s", path, w.Code, w.Body)
+				}
+			}
+			want(t, "TOTP here", a.do(req{method: "POST", path: "/api/me/totp", body: `{"password":""}`, cookie: session}),
+				http.StatusForbidden, "at_provider")
+			want(t, "passkey here", a.do(req{method: "POST", path: "/api/me/passkeys/options", body: `{"password":""}`, cookie: session}),
+				http.StatusForbidden, "at_provider")
+		})
+	}
 }
