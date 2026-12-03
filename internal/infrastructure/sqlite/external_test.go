@@ -158,6 +158,8 @@ func TestIdentityNeedsItsProvider(t *testing.T) {
 	gone := domain.ExternalIdentity{Issuer: "https://gone.test", Subject: "s"}
 	_, err := s.LinkIdentity(ctx, domain.ExternalIdentity{UserID: u.ID, Issuer: gone.Issuer, Subject: gone.Subject})
 	is(t, "link", err, domain.ErrProviderGone)
+	_, err = s.LinkFirstIdentity(ctx, domain.ExternalIdentity{UserID: u.ID, Issuer: gone.Issuer, Subject: gone.Subject})
+	is(t, "first link", err, domain.ErrProviderGone)
 	cursor := latest(t, s)
 	_, err = s.CreateExternalUser(ctx, domain.User{Account: accounts.Account{Email: "new@b.c"}}, gone)
 	is(t, "create", err, domain.ErrProviderGone)

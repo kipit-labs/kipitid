@@ -13,7 +13,7 @@ import (
 func (s *Store) CreateSession(ctx context.Context, sess domain.Session) error {
 	row := sessionRow{ID: sess.ID, TokenHash: sess.TokenHash, UserID: sess.UserID, UserAgent: sess.UserAgent, IP: sess.IP,
 		CreatedAt: ts(sess.CreatedAt), LastUsedAt: ts(sess.LastUsedAt), ExpiresAt: ts(sess.ExpiresAt),
-		AMR: strings.Join(sess.AMR, " "), MFAAt: tsp(sess.MFAAt)}
+		AMR: strings.Join(sess.AMR, " "), MFAAt: tsp(sess.MFAAt), IDToken: sess.IDToken, SID: sess.SID, Admin: sess.Admin}
 	_, err := s.db.NewInsert().Model(&row).Exec(ctx)
 	return mapErr(err)
 }
