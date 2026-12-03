@@ -13,8 +13,7 @@ import (
 )
 
 // External providers: an admin adds OpenID Connect providers (Google, Authentik, Pocket ID…) people sign in to
-// kipitid through. Identities are matched by (issuer, subject); an email is trusted only when the provider says it
-// is verified, and never links an existing account: that takes being signed in to it.
+// kipitid through; the accounts module signs them in (external_flows.go).
 
 const (
 	maxProviderName = 40
@@ -25,17 +24,14 @@ const (
 )
 
 var (
-	ErrProviderName      = domain.Coded(domain.ErrInvalid, "provider_name", fmt.Sprintf("name the provider, in at most %d characters", maxProviderName))
-	ErrProviderIssuer    = domain.Coded(domain.ErrInvalid, "provider_issuer", "the issuer is an https URL, like https://auth.example.com/application/o/kipitid/")
-	ErrProviderClient    = domain.Coded(domain.ErrInvalid, "provider_client", "enter the client ID and secret the provider gave")
-	ErrProviderPolicy    = domain.Coded(domain.ErrInvalid, "provider_policy", "the policy is link or create")
-	ErrProviderDomains   = domain.Coded(domain.ErrInvalid, "provider_domains", fmt.Sprintf("domains are names like example.com, at most %d", maxDomains))
-	ErrProviderTaken     = domain.Coded(domain.ErrConflict, "provider_taken", "a provider with this issuer exists")
-	ErrProviderSignInOff = domain.Coded(domain.ErrForbidden, "provider_sign_in_off", "sign-in through this provider is turned off")
-	ErrProviderInUse     = domain.Coded(domain.ErrConflict, "provider_in_use", "some accounts sign in only through this provider: give them a password link first")
-	ErrProvidersNeedKey  = domain.Coded(domain.ErrInvalid, "providers_need_key", "providers need KIPITID_SECRET_KEY on the server, to seal their secrets")
-	// ErrProviderUnavailable is a provider that doesn't answer, or whose secret no longer opens.
-	ErrProviderUnavailable = domain.Coded(domain.ErrInvalid, "provider_unavailable", "the provider can't be reached: try again later")
+	ErrProviderName     = domain.Coded(domain.ErrInvalid, "provider_name", fmt.Sprintf("name the provider, in at most %d characters", maxProviderName))
+	ErrProviderIssuer   = domain.Coded(domain.ErrInvalid, "provider_issuer", "the issuer is an https URL, like https://auth.example.com/application/o/kipitid/")
+	ErrProviderClient   = domain.Coded(domain.ErrInvalid, "provider_client", "enter the client ID and secret the provider gave")
+	ErrProviderPolicy   = domain.Coded(domain.ErrInvalid, "provider_policy", "the policy is link or create")
+	ErrProviderDomains  = domain.Coded(domain.ErrInvalid, "provider_domains", fmt.Sprintf("domains are names like example.com, at most %d", maxDomains))
+	ErrProviderTaken    = domain.Coded(domain.ErrConflict, "provider_taken", "a provider with this issuer exists")
+	ErrProviderInUse    = domain.Coded(domain.ErrConflict, "provider_in_use", "some accounts sign in only through this provider: give them a password link first")
+	ErrProvidersNeedKey = domain.Coded(domain.ErrInvalid, "providers_need_key", "providers need KIPITID_SECRET_KEY on the server, to seal their secrets")
 )
 
 func init() {
