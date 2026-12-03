@@ -787,7 +787,16 @@ svc := accounts.New[User](store, accounts.Options[User]{
 })
 ```
 
-Admins are the `admin` group in `Account.Groups`. Emails, errors and the startup log name the app from `Options`
+Run one replica, and set `DeviceKey`: second steps, passkey ceremonies, TOTP setups, the setup token and, without
+`DeviceKey`, the key signing device cookies live in memory. A store must keep the last-admin conditions atomic under
+concurrent writes (one statement, SERIALIZABLE, or row locks: READ COMMITTED with a separate count is not enough), and
+fill every field through every getter; `accountstest.Run` checks both. `New` panics without `Account`, `Hasher` or
+`Name`. Every sign-in needs `accounts.WithClient` with the request's IP (`ErrNoClient` otherwise), and an app's own
+way in (`NewSession`) is for accounts without a second factor: `StartSecondStep` for the others. `State[U]` sends the
+whole `U` to the browser: mark private fields `json:"-"`.
+
+Admins are the `admin` group in `Account.Groups`; `Options.Groups` lists the groups an admin may give (admin alone by
+default), `ReservedUsernames` adds the app's own names to the generic reserved ones. Emails, errors and the startup log name the app from `Options`
 (`Name`, `Brand`, `Pitch`, `KeyName`, `RecoveryCommand`, `SetupTokenName`), never kipitid. A sign-in that finds a
 second factor returns `*accounts.SecondStep`, never a session. Errors are `*accounts.Error` with a stable `Code`, all
 listed in `accounts.Codes`, under the kinds `ErrNotFound`, `ErrConflict`, `ErrInvalid`, `ErrUnauthorized`,
