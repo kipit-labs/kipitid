@@ -53,6 +53,7 @@ export { PasskeySignIn, ProofForm, SecondStep, type ProofFormProps } from "./sig
 export { ProviderButtons } from "./signin/provider-buttons.js";
 export { AcceptInvite, Register, Setup, VerifyEmail } from "./signin/new-account.js";
 export { ForgotPassword, ResetPassword } from "./signin/password.js";
+export { Unavailable } from "./signin/unavailable.js";
 // The account page and its sections.
 export { AccountPage, type AccountPageProps } from "./account/account-page.js";
 export { ProfileSection, Setting } from "./account/profile.js";

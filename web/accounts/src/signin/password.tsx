@@ -12,6 +12,7 @@ import { useT } from "../t.js";
 import { MaxPasskeyName } from "../types.gen.js";
 import { createPasskey, passkeysSupported } from "../webauthn.js";
 import { Form, OrDivider, PasswordInput, Shell, Switch } from "./shell.js";
+import { useOff } from "./off.js";
 
 /** Asks for a reset link by email; without email, says to ask an admin. */
 export function ForgotPassword() {
@@ -22,6 +23,8 @@ export function ForgotPassword() {
   const [email, setEmail] = useState("");
   const forgot = useMutation({ meta: { error: false }, mutationFn: api.forgotPassword });
   const back = <Switch to={paths.signIn} link={t("auth.backToLogin")} />;
+  const off = useOff((s) => s.localOff);
+  if (off) return off;
   if (!emailEnabled)
     return (
       <Shell title={passwordsOff ? t("auth.forgotTitlePasskey") : t("auth.forgotTitle")} footer={back}>
@@ -69,6 +72,8 @@ export function ResetPassword() {
   const [needsCode, setNeedsCode] = useState<boolean>();
   const begin = useMutation({ meta: { error: false }, mutationFn: () => api.recoverOptions(token), onSuccess: (st) => setNeedsCode(st.code) });
   const done = () => (forget(), go(paths.home, { replace: true }));
+  const off = useOff((s) => s.localOff);
+  if (off) return off;
   if (needsCode !== undefined) return <RecoverWithPasskey token={token} needsCode={needsCode} onDone={done} />;
   return (
     <Shell

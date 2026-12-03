@@ -13,6 +13,8 @@ export const fr: Catalog = {
     justNow: "à l'instant",
   },
   auth: {
+    unavailableTitle: "Pas disponible ici",
+    unavailable: "{{app}} ne propose pas cette page.",
     name: "Nom",
     email: "E-mail",
     password: "Mot de passe",

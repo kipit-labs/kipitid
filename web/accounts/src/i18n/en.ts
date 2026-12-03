@@ -11,6 +11,8 @@ export const en = {
     justNow: "just now",
   },
   auth: {
+    unavailableTitle: "Not available here",
+    unavailable: "{{app}} doesn't offer this page.",
     name: "Name",
     email: "Email",
     password: "Password",
