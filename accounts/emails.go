@@ -162,10 +162,12 @@ func emailsIn(lang string) emailSet {
 	return emails["en"]
 }
 
-// render fills in the app's name and the link; an invite's {pitch} left is the empty one.
-func (e email) render(name, link string) (subject, body string) {
-	body = strings.ReplaceAll(strings.ReplaceAll(e.body, "{app}", name), "{pitch}", "")
-	return strings.ReplaceAll(e.subject, "{app}", name), fmt.Sprintf(body, link)
+// render fills in the app's name, the invite's pitch and the link (the body's %s). The app's text is never a format:
+// a "100% Fit" stays as written.
+func (e email) render(name, pitch, link string) (subject, body string) {
+	fill := strings.NewReplacer("{app}", name, "{pitch}", pitch).Replace
+	before, after, _ := strings.Cut(e.body, "%s")
+	return fill(e.subject), fill(before) + link + fill(after)
 }
 
 // withProviders adds to a reset email's body the providers an account without a password signs in with, if any.

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/url"
-	"strings"
 )
 
 // InviteLink is a new invite with the link to hand to the person; the link can't be shown again (only its hash is
@@ -132,13 +131,11 @@ func (s *Service[U]) mailInvite(ctx context.Context, to, lang, link string) bool
 	if s.opts.Mailer == nil {
 		return false
 	}
-	e := emailsIn(lang).invite
 	pitch, ok := s.opts.Pitch[lang]
 	if !ok {
 		pitch = s.opts.Pitch["en"]
 	}
-	e.body = strings.ReplaceAll(e.body, "{pitch}", pitch)
-	subject, body := e.render(s.brand(ctx), link)
+	subject, body := emailsIn(lang).invite.render(s.brand(ctx), pitch, link)
 	if err := s.opts.Mailer.Send(ctx, to, subject, body); err != nil {
 		s.log.Error("send email", "subject", subject, "err", err)
 		return false

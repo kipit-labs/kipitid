@@ -61,9 +61,9 @@ func (s *Service[U]) sendReset(ctx context.Context, email string) error {
 		return err
 	}
 	set := emailsIn(a.Language)
-	subject, body := set.passwordReset.render(s.brand(ctx), link)
+	subject, body := set.passwordReset.render(s.brand(ctx), "", link)
 	if s.opts.PasswordsOff {
-		subject, body = set.passkeyReset.render(s.brand(ctx), link)
+		subject, body = set.passkeyReset.render(s.brand(ctx), "", link)
 	} else {
 		body = set.withProviders(body, s.signsInWith(ctx, a))
 	}
@@ -103,9 +103,9 @@ func (s *Service[U]) PasswordLink(ctx context.Context, me U, id string) (link st
 	}
 	if s.opts.Mailer != nil {
 		set := emailsIn(a.Language)
-		subject, body := set.adminReset.render(s.brand(ctx), link)
+		subject, body := set.adminReset.render(s.brand(ctx), "", link)
 		if s.opts.PasswordsOff {
-			subject, body = set.adminPasskeyReset.render(s.brand(ctx), link)
+			subject, body = set.adminPasskeyReset.render(s.brand(ctx), "", link)
 		} else {
 			body = set.withProviders(body, s.signsInWith(ctx, a))
 		}
