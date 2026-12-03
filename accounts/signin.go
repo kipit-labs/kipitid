@@ -231,7 +231,7 @@ func (s *Service[U]) startSessionWith(ctx context.Context, sess Session) (string
 	now, c := s.now(), ClientFrom(ctx)
 	sess.ID, sess.TokenHash, sess.UserAgent, sess.IP = s.opts.NewID(), HashToken(token), truncate(c.UserAgent, maxUserAgentLength), c.IP
 	sess.LastUsedAt, sess.ExpiresAt = now, now.Add(SessionTTL)
-	if slices.Contains(sess.AMR, amrMFA) {
+	if sess.MFAAt == nil && slices.Contains(sess.AMR, amrMFA) {
 		sess.MFAAt = &now
 	}
 	return token, s.repo.CreateSession(ctx, sess)

@@ -76,6 +76,9 @@ type Identity struct {
 	IDToken, SID string
 	// AuthTime is when the person last proved who they are there (auth_time); zero when it didn't say.
 	AuthTime time.Time
+	// MFA is the home provider's word that a second factor passed (its amr holds "mfa", RFC 8176): the second factor
+	// of its accounts, an admin's rights holding for AdminMFAWindow after AuthTime. Outside providers' is ignored.
+	MFA bool
 }
 
 // Flow is one sign-in at a provider: what the authorization request carries and its response is checked against.
@@ -176,6 +179,8 @@ var (
 	// ErrReauthRequired is a change an account the home provider signs in makes without a sign-in there within
 	// ReauthWindow.
 	ErrReauthRequired = Coded(ErrForbidden, "reauth_required", "sign in again at the provider first")
+	// ErrProviderMFARequired is an admin of the home provider's signed in there without a second factor.
+	ErrProviderMFARequired = Coded(ErrForbidden, "provider_mfa_required", "sign in at the provider with a second factor to use the admin pages")
 )
 
 const (

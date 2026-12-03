@@ -43,6 +43,9 @@ func (s *Service[U]) PasskeyOptions(ctx context.Context, me U, sess Session, pas
 		return Ceremony{}, s.errPasskeysOff()
 	}
 	m := s.acct(&me)
+	if err := s.notAtHome(ctx, m.ID); err != nil {
+		return Ceremony{}, err
+	}
 	if err := s.changeFactors(ctx, m, sess, &password); err != nil {
 		return Ceremony{}, err
 	}
@@ -68,6 +71,9 @@ func (s *Service[U]) AddPasskey(ctx context.Context, me U, sess Session, ceremon
 		return NewPasskey{}, ErrPasskeyName
 	}
 	m := s.acct(&me)
+	if err := s.notAtHome(ctx, m.ID); err != nil {
+		return NewPasskey{}, err
+	}
 	c, _, ok := s.ceremonies.take(ceremonyID)
 	if !ok || c.purpose != purposeRegister || c.userID != m.ID || s.opts.Passkeys == nil {
 		return NewPasskey{}, ErrPasskeyRefused

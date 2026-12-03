@@ -147,7 +147,7 @@ func (s *Service[U]) externalSession(ctx context.Context, u U, p Provider, id Id
 		return none, "", s.secondStep(ctx, u, amrExternal, "", &providerSession{id: id, home: p.Policy == ProviderHome})
 	}
 	_ = s.repo.DeleteExpiredSessions(ctx)
-	token, err := s.startProviderSession(ctx, a.ID, []string{amrExternal}, s.signedInAt(id.AuthTime), id)
+	token, err := s.startProviderSession(ctx, a.ID, []string{amrExternal}, s.signedInAt(id.AuthTime), id, p.Policy == ProviderHome)
 	if err != nil {
 		return none, "", err
 	}
@@ -178,9 +178,22 @@ type providerSession struct {
 	link *ExternalIdentity
 }
 
-// startProviderSession starts a session signed in the ways amr says, at signedIn, keeping what id says of it.
-func (s *Service[U]) startProviderSession(ctx context.Context, userID string, amr []string, signedIn time.Time, id Identity) (string, error) {
-	return s.startSessionWith(ctx, Session{UserID: userID, AMR: amr, CreatedAt: signedIn, IDToken: id.IDToken, SID: id.SID, Admin: id.Admin})
+// startProviderSession starts a session signed in the ways amr says, at signedIn, keeping what id says of it. A home
+// sign-in's second factor is the provider's alone (id.MFA), passed at signedIn: one passed here doesn't count.
+func (s *Service[U]) startProviderSession(ctx context.Context, userID string, amr []string, signedIn time.Time, id Identity, home bool) (string, error) {
+	sess := Session{UserID: userID, AMR: amr, CreatedAt: signedIn, IDToken: id.IDToken, SID: id.SID, Admin: id.Admin}
+	if home {
+		sess.AMR = slices.DeleteFunc(slices.Clone(amr), func(m string) bool { return m == amrMFA })
+		if id.MFA {
+			sess.AMR, sess.MFAAt = append(sess.AMR, amrMFA), &signedIn
+		}
+	}
+	return s.startSessionWith(ctx, sess)
+}
+
+// atHome is whether sess was signed in at the home provider, whose accounts' second factor is its own.
+func (s *Service[U]) atHome(sess Session) bool {
+	return s.opts.Home != nil && slices.Contains(sess.AMR, amrExternal)
 }
 
 // flowUser is the account that started f, still signed in in the session it started from.

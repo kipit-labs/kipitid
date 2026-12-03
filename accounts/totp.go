@@ -102,6 +102,9 @@ type TOTPSetup struct {
 // passed a second factor lately); EnableTOTP turns it on with a first code from the app.
 func (s *Service[U]) BeginTOTP(ctx context.Context, me U, sess Session, password string) (TOTPSetup, error) {
 	m := s.acct(&me)
+	if err := s.notAtHome(ctx, m.ID); err != nil {
+		return TOTPSetup{}, err
+	}
 	if m.TOTPSecret != "" {
 		return TOTPSetup{}, ErrTOTPOn
 	}
@@ -120,6 +123,9 @@ func (s *Service[U]) BeginTOTP(ctx context.Context, me U, sess Session, password
 // When it is the account's first factor, the session has just passed it.
 func (s *Service[U]) EnableTOTP(ctx context.Context, me U, sess Session, code string) ([]string, error) {
 	m := s.acct(&me)
+	if err := s.notAtHome(ctx, m.ID); err != nil {
+		return nil, err
+	}
 	secret, exp, ok := s.totpSetups.take(m.ID)
 	if !ok {
 		return nil, ErrTOTPSetupExpired

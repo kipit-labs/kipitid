@@ -278,8 +278,8 @@ func TestSecondStepAtHome(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newHomeEnv(t, false, true)
-			me, _, token := e.signIn(t, withAuthTime(ana, e.clock.Now()))
-			secret, _, _ := e.enroll(t, token)
+			me, _, _ := e.signIn(t, withAuthTime(ana, e.clock.Now()))
+			secret := e.enrolledBefore(t, me.ID)
 			authAt := e.clock.Now()
 			_, _, err := e.svc.SignInHome(ctx, withAuthTime(ana, authAt))
 			var step *accounts.SecondStep
