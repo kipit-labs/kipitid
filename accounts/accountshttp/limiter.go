@@ -28,8 +28,11 @@ func newFailLimiter(maxFails int, window time.Duration) *failLimiter {
 }
 
 // allow reports whether ip may make an attempt, which then counts until it
-// fails or ctx (the request's) ends.
+// fails or ctx (the request's) ends. No ip never may: it would be everyone's.
 func (l *failLimiter) allow(ctx context.Context, ip string) bool {
+	if ip == "" {
+		return false
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if len(l.recent(ip))+len(l.busy[ip]) >= l.max {

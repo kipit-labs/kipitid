@@ -35,6 +35,10 @@ type Kipitid[U any] interface {
 // second factor. A first sign-in with the email of an account made here is ErrLinkRequired: the provider doesn't
 // verify emails, so the account is handed over only by its own password or passkey (LinkHome). Refusals are audited.
 func (s *Service[U]) SignInHome(ctx context.Context, id Identity) (U, string, error) {
+	if err := needClient(ctx); err != nil {
+		var none U
+		return none, "", err
+	}
 	p := s.home()
 	u, token, err := s.signInWith(ctx, p, id)
 	return u, token, s.refused(ctx, p.Name, id.Email, err)

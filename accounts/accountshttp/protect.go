@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 
@@ -14,7 +15,8 @@ import (
 // client on the request (accounts.WithClient), and requires a session on every route but the public ones (Public,
 // Options.Public), and on /api/admin/ an admin past their second factor, checked before anything else. Nothing is
 // cached: it is all someone's account. A route no one registered is the session check's too, so signed out it
-// answers signed_out, never which routes exist.
+// answers signed_out, never which routes exist. A request whose peer isn't an IP (a Unix socket) has no client: it
+// fails closed, every route alike, so no limiter counts everyone as one network.
 func (s *Server[U]) Protect(mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -22,7 +24,12 @@ func (s *Server[U]) Protect(mux *http.ServeMux) http.Handler {
 			s.fail(w, r, ErrCrossOrigin)
 			return
 		}
-		r = r.WithContext(accounts.WithClient(r.Context(), accounts.Client{UserAgent: r.UserAgent(), IP: clientIP(r)}))
+		ip := clientIP(r)
+		if ip == "" {
+			s.fail(w, r, accounts.ErrNoClient)
+			return
+		}
+		r = r.WithContext(accounts.WithClient(r.Context(), accounts.Client{UserAgent: r.UserAgent(), IP: ip}))
 		_, pattern := mux.Handler(r)
 		if s.public[pattern] {
 			mux.ServeHTTP(w, r)
@@ -63,13 +70,17 @@ func sameOrigin(r *http.Request) bool {
 func clientNet(r *http.Request) string { return accounts.NetOf(clientIP(r)) }
 
 // clientIP is the client's address; RealIP already replaced RemoteAddr with the client's when a trusted proxy sent
-// the request. None ("") fails every sign-in closed (accounts.ErrNoClient).
+// the request. "" when it isn't an IP.
 func clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
 	}
-	return host
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return ""
+	}
+	return ip.String()
 }
 
 const (

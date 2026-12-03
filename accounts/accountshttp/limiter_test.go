@@ -78,3 +78,11 @@ func TestLimiter(t *testing.T) {
 		t.Error("a pass counted")
 	}
 }
+
+// An attempt without a network is never allowed: counted, it would be everyone's.
+func TestFailLimiterNoNetwork(t *testing.T) {
+	l := newFailLimiter(10, time.Minute)
+	if l.allow(context.Background(), "") {
+		t.Error("allowed no network")
+	}
+}

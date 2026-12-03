@@ -21,7 +21,9 @@ type Proxies struct {
 // audit log see the real client. The header is only read when the connection comes from one of p.Trusted, so
 // clients cannot pick their own IP. For X-Forwarded-For, the address taken is the rightmost one that is not itself a
 // trusted proxy. Without a header, RemoteAddr stays the socket address, and log warns once if requests look proxied.
-// A trusted range covering the internet is warned about at once.
+// A trusted range covering the internet is warned about at once. A peer that isn't an IP (a Unix socket) is never
+// trusted, and Protect fails its requests closed: an app behind a proxy on a Unix socket reaches it over TCP instead
+// (the proxy on loopback, in Trusted, sending Header).
 func RealIP(p Proxies, log *slog.Logger) func(http.Handler) http.Handler {
 	header := http.CanonicalHeaderKey(p.Header)
 	for _, t := range p.Trusted {

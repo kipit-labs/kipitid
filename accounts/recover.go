@@ -21,7 +21,7 @@ type RecoveryStart struct {
 // step only, as for a new password: an account with a second factor gives a code too, unless it is a recovery link,
 // which removes them.
 func (s *Service[U]) RecoverOptions(ctx context.Context, token string) (RecoveryStart, error) {
-	if err := s.localOff(); err != nil {
+	if err := s.wayIn(ctx); err != nil {
 		return RecoveryStart{}, err
 	}
 	if s.opts.Passkeys == nil {
@@ -52,7 +52,7 @@ func (s *Service[U]) RecoverOptions(ctx context.Context, token string) (Recovery
 // account's second factor passed with code when it has one. Every other session is signed out, pending links and
 // sign-ins die, and the account is signed in with the new passkey.
 func (s *Service[U]) RecoverWithPasskey(ctx context.Context, token, code, ceremonyID, name string, response []byte) (U, string, NewPasskey, error) {
-	if err := s.localOff(); err != nil {
+	if err := s.wayIn(ctx); err != nil {
 		var none U
 		return none, "", NewPasskey{}, err
 	}
