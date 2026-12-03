@@ -76,12 +76,15 @@ type sessionRow struct {
 	AMR         string `bun:"amr"`
 	MFAAt       *time.Time
 	ConfirmedAt *time.Time
+	IDToken     string `bun:"id_token"`
+	SID         string `bun:"sid"`
+	Admin       bool
 }
 
 func (r sessionRow) domain() domain.Session {
 	return domain.Session{ID: r.ID, TokenHash: r.TokenHash, UserID: r.UserID, UserAgent: r.UserAgent, IP: r.IP,
 		CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, ExpiresAt: r.ExpiresAt, AMR: strings.Fields(r.AMR), MFAAt: r.MFAAt,
-		ConfirmedAt: r.ConfirmedAt}
+		ConfirmedAt: r.ConfirmedAt, IDToken: r.IDToken, SID: r.SID, Admin: r.Admin}
 }
 
 type inviteRow struct {

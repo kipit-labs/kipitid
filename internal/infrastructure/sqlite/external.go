@@ -112,6 +112,26 @@ func (s *Store) LinkIdentity(ctx context.Context, i domain.ExternalIdentity) (do
 	return insertIdentity(ctx, s.db, i)
 }
 
+// LinkFirstIdentity is LinkIdentity refusing, in the statement itself, an account with an identity at i's issuer.
+func (s *Store) LinkFirstIdentity(ctx context.Context, i domain.ExternalIdentity) (domain.ExternalIdentity, error) {
+	r := newIdentityRow(i)
+	res, err := s.db.ExecContext(ctx, `INSERT INTO external_identities (id, user_id, issuer, subject, email, created_at)
+		SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM external_providers WHERE issuer = ?)
+		AND NOT EXISTS (SELECT 1 FROM external_identities WHERE user_id = ? AND issuer = ?)`,
+		r.ID, r.UserID, r.Issuer, r.Subject, r.Email, r.CreatedAt, r.Issuer, r.UserID, r.Issuer)
+	if err = affected(res, err); errors.Is(err, domain.ErrNotFound) {
+		n, cerr := s.db.NewSelect().Model((*providerRow)(nil)).Where("issuer = ?", r.Issuer).Count(ctx)
+		switch {
+		case cerr != nil:
+			return domain.ExternalIdentity{}, mapErr(cerr)
+		case n == 0:
+			return domain.ExternalIdentity{}, domain.ErrProviderGone
+		}
+		return domain.ExternalIdentity{}, domain.ErrConflict
+	}
+	return r.domain(), err
+}
+
 // insertIdentity stores i if a provider has its issuer, in the statement itself: a provider removed meanwhile is
 // ErrProviderGone, not a dormant identity for an account that may have no other way in.
 func insertIdentity(ctx context.Context, db bun.IDB, i domain.ExternalIdentity) (domain.ExternalIdentity, error) {
