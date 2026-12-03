@@ -1029,10 +1029,9 @@ for (const [lng, bundle] of Object.entries(accountsResources)) i18n.addResourceB
   appName="kipitfit" // {{app}} in the strings: "Welcome back to kipitfit."
   logo={<Logo />} // over the signed-out pages' card; the name alone without
   navigate={(href, o) => navigate(href, o)} // react-router's: links change page without a reload
-  paths={{ forgotPassword: "/forgot", audit: (email) => `/admin/audit?email=${email}` }} // where they aren't the defaults
+  paths={{ forgotPassword: "/forgot", audit: (email) => `/admin/audit?email=${encodeURIComponent(email)}` }} // where they aren't the defaults
   fetcher={(url, init) => api(url, init)} // optional: the app's request function, throwing its own error class
   home={{ name: "kipitid", start: "/api/auth/oidc/start", account: "https://id.example.com/" }} // the home provider
-  atProvider={atHome} // true when this account signs in at the home provider: no password or second factor here
   providers={false} // accountshttp.Options.ProvidersOff: no linked providers
   usernames={false} // accounts.Options.Usernames off
   onLanguage={(lng) => setLanguage(lng)} // the language picked on the account page, once saved
@@ -1040,33 +1039,43 @@ for (const [lng, bundle] of Object.entries(accountsResources)) i18n.addResourceB
 >
 ```
 
-Inside kipitidy's `TooltipProvider` and with its `Toaster` mounted (errors and confirmations are sonner toasts).
-`paths` defaults to `/` (sign-in and home), `/register`, `/forgot-password`, `/admin` and `/admin/invites`; without
-`audit`, a member's sheet has no link to the audit log.
+**What the app provides**: a `QueryClientProvider` around it, i18next with the package's bundle added, kipitidy's
+`TooltipProvider` and its `Toaster` mounted (errors and confirmations are sonner toasts), a route per page below, and
+the server's `accountshttp` routes under `/api`. `paths` defaults to `/` (sign-in and home), `/register`,
+`/forgot-password`, `/admin` and `/admin/invites`; without `audit`, a member's sheet has no link to the audit log.
 
-What the server turned off is read from `GET /api/auth/state` (`localOff`, `passwordsOff`, `emailEnabled`, `passkeys`,
-`registrationOpen`, `providers`) and left out: no form when the home provider is the only way in, no password when
-passwords are off, an admin link to copy when there is no mail. An account of the home provider's (`atProvider`) sees
-a link to its account there instead of a password and second factors, and an admin of the home provider's asked to
-sign in again there (`reauth_required`, `provider_mfa_required`) gets a button to `home.start?prompt=login`, back to the
-page.
+**What the server says** comes from `GET /api/auth/state`, read once under `["auth"]`:
+
+- what it turned off (`localOff`, `passwordsOff`, `emailEnabled`, `passkeys`, `registrationOpen`, `providers`), left
+  out of the pages: no form when the home provider is the only way in, no password when passwords are off, an admin
+  link to copy when there is no mail. A signed-out page the server turned off (`Setup` once set up, `Register` while
+  sign-up is closed, `VerifyEmail` too, the others when only the home provider signs in) shows `Unavailable`
+  instead of its form: "Not available here", with the home provider's sign-in when there is one.
+- `atProvider`: the account signs in at the home provider alone, so the account page links to its account there
+  instead of a password and second factors (the `atProvider` prop overrides it).
+- `adminAccess`: why this admin's session can't act as admin yet, as `AdminAccess` says. `AdminGate` follows it:
+  `mfa_setup_required` adds a second factor, `step_up_required` confirms it's them, `reauth_required` and
+  `provider_mfa_required` give a button to `home.start?prompt=login`, back to the page.
 
 | Export | What |
 |---|---|
 | `SignIn`, `SecondStep` `{methods}`, `Setup`, `Register`, `VerifyEmail`, `AcceptInvite`, `ForgotPassword`, `ResetPassword` | the signed-out pages, one per route of the app's; `ResetPassword` also adds a passkey from a recovery link |
+| `LinkAccount` | the link step: the home provider signed in someone with the email of an account made here (`link_required`); they link it with its password or a passkey, or cancel. The page the app's callback sends a held sign-in to (the client module's `HoldLink`) |
+| `Unavailable` | the signed-out pages' "not available here", for the app's own |
 | `NewRecoveryCodes` | the recovery codes a sign-in's new passkey brought, over the page, before the sign-in goes on: mount it once |
 | `AccountPage` `{before?, profile?, aside?, children?, usernameWarning?}` | the account page: profile, username, password, passkeys, authenticator app and recovery codes, linked providers, sessions, deletion |
 | `ProfileSection`, `UsernameSection`, `PasswordSection`, `SecondFactors`, `Passkeys`, `AuthenticatorApp`, `RecoveryCodes`, `LinkedProviders`, `Sessions`, `DeleteAccount`, `AtProvider`, `StepUp`, `HomeSignInAgain` | its sections, for a page of the app's own |
-| `AdminGate` | the admin pages' gate: an admin without a second factor adds one, one asked to confirm it's them does |
+| `AdminGate` | the admin pages' gate, as the state's `adminAccess` says, or as an admin request refused |
 | `Members`, `Invites` | the admin's people (search, filters, ban, admin and groups, password and recovery links, details) and invites |
 | `Shell`, `Form`, `ProofForm`, `ProviderButtons`, `OrDivider`, `Switch`, `PasswordInput`, `UsernameInput`, `Setting`, `ListState` | the pieces, for the app's own signed-out pages and settings |
-| `useAuthState`, `useMe`, `useSetMe`, `useUpdateMe`, `useSignOut`, `useMFA`, `useIdentities`, `useStepUp`, `useApi`, `useFormat`, `useErrorMessage`, `useErrorToast` | the hooks behind them; `accountsKeys` for invalidating |
-| `ApiError`, `isHttpError`, `codeOf`, `noteStepUp`, `describeUserAgent`, `isAdmin` | helpers: the app's global error handler calls `noteStepUp(qc, err)` so its own admin pages turn to `AdminGate`'s step-up too |
+| `useAuthState`, `useAtProvider`, `useMe`, `useSetMe`, `useUpdateMe`, `useSignOut`, `useMFA`, `useIdentities`, `useStepUp`, `useApi`, `useFormat`, `useErrorMessage`, `useErrorToast` | the hooks behind them; `accountsKeys` for invalidating |
+| `ApiError`, `isHttpError`, `codeOf`, `noteStepUp`, `noteSignedOut`, `describeUserAgent`, `isAdmin` | helpers for the app's global error handler, so its own requests do what the package's do |
 | `Account`, `State`, `Invite`, `SessionView`, `MFAState`, … and every `Code*` | the JSON and error codes, generated from `accounts/wire.go` and `accountshttp/wire.go` |
 
-**The app's own account fields** go in `AccountPage`'s slots: `profile` under name and language (a `Setting` row per
-field, saved with `useUpdateMe` to the app's `UpdateMe` hook), `aside` beside the ways to sign in, `children` above
-the deletion, `before` over the title. `useMe<User>()` and `useUpdateMe<User>()` take the app's user type:
+**The slots**: the app's own account fields go in `AccountPage`'s slots: `profile` under name and language (a
+`Setting` row per field, saved with `useUpdateMe` to the app's `UpdateMe` hook), `aside` beside the ways to sign in,
+`children` above the deletion, `before` over the title; `usernameWarning` is a text under the username. `useMe<User>()` and
+`useUpdateMe<User>()` take the app's user type:
 
 ```tsx
 function Units() {
@@ -1082,14 +1091,23 @@ function Units() {
 <AccountPage profile={<Units />} aside={<Strava />} />
 ```
 
-**Strings** are in the `accounts` namespace; to reword one, add the same key there after the package's bundle
-(`addResourceBundle(lng, accountsNamespace, mine, true, true)`). An error shows the app's `errors.<code>` (default
-namespace) when it has one, else the package's, else the server's message.
+**Strings** are in the `accounts` namespace (`accountsNamespace`); to reword one, add the same key there after the
+package's bundle (`addResourceBundle(lng, accountsNamespace, mine, true, true)`). An error shows the app's
+`errors.<code>` (default namespace) when it has one, else the package's, else the server's message.
 
 **Requests**: `fetcher` gets the full URL (`/api/...`); without it, the package fetches with the session cookie and
 throws its `ApiError`. Either way it reads a failed request by its `status`, `code` and `params`. Its queries use the
-keys `["auth"]`, `["mfa"]`, `["identities"]`, `["sessions"]` and `["admin", ...]`; an error asking to confirm it's you
-sets `["stepUp"]`. Its mutations show their own toasts (`meta: { error: false }` for an app whose cache shows them).
+keys `["auth"]`, `["mfa"]`, `["identities"]`, `["sessions"]` and `["admin", ...]`. Its mutations show their own toasts
+(`meta: { error: false }` for an app whose cache shows them). Without the app's help, the package handles two
+answers itself:
+
+- **Signed out**: a 401 or `signed_out` (the session expired, or the second step waited too long) refetches
+  `["auth"]`, so the app, which shows its sign-in when the state has no user, falls back to it. `noteSignedOut(qc, err)`
+  does the same for the app's own requests.
+- **Confirm it's you**: `step_up_required`, `confirm_required`, `reauth_required` or `provider_mfa_required` sets
+  `["stepUp"]`, so `AdminGate` asks for it. `noteStepUp(qc, err)` does the same for the app's own admin pages.
+
+Peers: kipitidy 0.5 to 0.8, React 19, TanStack Query 5, i18next 26 and react-i18next 17, sonner 2.
 
 Development, in `web/accounts/`: `pnpm install`, then `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`.
 `pnpm types` regenerates `src/types.gen.ts` and `src/http.gen.ts` from the Go structs (tygo); CI fails when they are
