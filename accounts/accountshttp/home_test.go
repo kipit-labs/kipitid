@@ -1,0 +1,179 @@
+package accountshttp_test
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/kipit-labs/kipitid/accounts"
+	"github.com/kipit-labs/kipitid/accounts/accountshttp"
+)
+
+// holder holds the home provider's sign-ins for the link step, by a cookie, as the client module does.
+type holder struct {
+	mu      sync.Mutex
+	held    map[string]accounts.Identity
+	claimed map[string]bool
+}
+
+func (h *holder) key(r *http.Request) string {
+	c, err := r.Cookie("link")
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+
+func (h *holder) hold(id accounts.Identity) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.held == nil {
+		h.held, h.claimed = map[string]accounts.Identity{}, map[string]bool{}
+	}
+	key := "k" + id.Subject
+	h.held[key] = id
+	return key
+}
+
+func (h *holder) Pending(r *http.Request) (accounts.Identity, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	id, ok := h.held[h.key(r)]
+	return id, ok
+}
+
+func (h *holder) Claim(r *http.Request) (accounts.Identity, func(bool), bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	key := h.key(r)
+	id, ok := h.held[key]
+	if !ok || h.claimed[key] {
+		return accounts.Identity{}, nil, false
+	}
+	h.claimed[key] = true
+	return id, func(done bool) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if h.claimed[key] = false; done {
+			delete(h.held, key)
+		}
+	}, true
+}
+
+func (h *holder) Drop(w http.ResponseWriter, r *http.Request) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.held, h.key(r))
+	http.SetCookie(w, &http.Cookie{Name: "link", MaxAge: -1})
+}
+
+// homeApp is an app whose home provider is kipitid: its callback (the client module's, here a route taking who the
+// provider vouched for from the query) signs in through SignInHome, and holds the sign-in for the link step when an
+// account made here has its email.
+func homeApp(t *testing.T) (*app, *holder) {
+	t.Helper()
+	h := &holder{}
+	a := newApp(t, config{opts: accounts.Options[user]{Home: &accounts.Provider{Name: "kipitid", Issuer: "https://kipitid.test"}},
+		http: accountshttp.Options[user]{Home: h, Public: []string{"GET /api/auth/oidc/callback"}}})
+	a.repo.AddProvider(accounts.Provider{Name: "kipitid", Issuer: "https://kipitid.test", Policy: accounts.ProviderHome})
+	return a, h
+}
+
+func (a *app) homeCallback(t *testing.T, h *holder, sub, email string) (*httptest.ResponseRecorder, string) {
+	t.Helper()
+	id := accounts.Identity{Issuer: "https://kipitid.test", Subject: sub, Email: email, Name: "Zoé", AuthTime: a.clock.Now()}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/auth/oidc/callback", func(w http.ResponseWriter, r *http.Request) {
+		err := a.srv.SignInHome(w, r, id)
+		if errors.Is(err, accounts.ErrLinkRequired) {
+			http.SetCookie(w, &http.Cookie{Name: "link", Value: h.hold(id)})
+			http.Redirect(w, r, "/link", http.StatusFound)
+			return
+		}
+		if err != nil {
+			http.Redirect(w, r, "/?error="+url.QueryEscape(err.Error()), http.StatusFound)
+			return
+		}
+		http.Redirect(w, r, "/", http.StatusFound)
+	})
+	w := httptest.NewRecorder()
+	a.srv.Protect(mux).ServeHTTP(w, httptest.NewRequest("GET", "/api/auth/oidc/callback", nil))
+	link := ""
+	if _, v, ok := strings.Cut(w.Header().Get("Set-Cookie"), "link="); ok {
+		link, _, _ = strings.Cut(v, ";")
+	}
+	return w, link
+}
+
+// The home provider's first sign-in makes the account and signs it in.
+func TestSignInHome(t *testing.T) {
+	a, h := homeApp(t)
+	res, _ := a.homeCallback(t, h, "zoe", "zoe@b.c")
+	if res.Code != http.StatusFound || res.Header().Get("Location") != "/" {
+		t.Fatalf("sign-in: %d %v", res.Code, res.Header())
+	}
+	session := sessionOf(t, res).Value
+	if w := a.do(req{method: "GET", path: "/api/me", cookie: session}); !strings.Contains(w.Body.String(), `"email":"zoe@b.c"`) {
+		t.Errorf("me: %s", w.Body)
+	}
+}
+
+// An account made here with the provider's email is handed over by its own password, at the link step, once; a wrong
+// password counts and gives the step back.
+func TestHomeLinkRoutes(t *testing.T) {
+	a, h := homeApp(t)
+	a.setUp(t)
+	want(t, "nothing held", a.do(req{method: "GET", path: accountshttp.LinkPath}), http.StatusBadRequest, "link_expired")
+	res, key := a.homeCallback(t, h, "admin-sub", "admin@b.c")
+	if res.Code != http.StatusFound || res.Header().Get("Location") != "/link" || key == "" {
+		t.Fatalf("callback: %d %v", res.Code, res.Header())
+	}
+	held := map[string]string{"Cookie": "link=" + key}
+	if w := a.do(req{method: "GET", path: accountshttp.LinkPath, header: held}); strings.TrimSpace(w.Body.String()) != `{"email":"admin@b.c"}` {
+		t.Errorf("pending: %d %s", w.Code, w.Body)
+	}
+	want(t, "wrong password", a.do(req{method: "POST", path: accountshttp.LinkPath, body: `{"password":"nope"}`, header: held}),
+		http.StatusUnauthorized, "invalid_credentials")
+	w := a.do(req{method: "POST", path: accountshttp.LinkPath, body: `{"password":"` + pw + `"}`, header: held})
+	if w.Code != http.StatusOK || cookieOf(w, "_session") == nil || !strings.Contains(w.Body.String(), `"email":"admin@b.c"`) {
+		t.Fatalf("link: %d %s", w.Code, w.Body)
+	}
+	want(t, "used up", a.do(req{method: "POST", path: accountshttp.LinkPath, body: `{"password":"` + pw + `"}`, header: held}),
+		http.StatusBadRequest, "link_expired")
+	ceremony(t, a.do(req{method: "POST", path: accountshttp.LinkPath + "/passkey/options", body: `{}`}))
+	want(t, "with a passkey, nothing held", a.do(req{method: "POST", path: accountshttp.LinkPath + "/passkey", body: `{"ceremony":"x","credential":{}}`}),
+		http.StatusBadRequest, "link_expired")
+}
+
+// The person chooses another account: the held sign-in goes.
+func TestHomeLinkDropped(t *testing.T) {
+	a, h := homeApp(t)
+	a.setUp(t)
+	_, key := a.homeCallback(t, h, "admin-sub", "admin@b.c")
+	held := map[string]string{"Cookie": "link=" + key}
+	if w := a.do(req{method: "DELETE", path: accountshttp.LinkPath, header: held}); w.Code != http.StatusNoContent {
+		t.Fatalf("drop: %d %s", w.Code, w.Body)
+	}
+	want(t, "dropped", a.do(req{method: "GET", path: accountshttp.LinkPath, header: held}), http.StatusBadRequest, "link_expired")
+}
+
+// An account with a passkey hands itself over with it alone.
+func TestHomeLinkWithPasskey(t *testing.T) {
+	a, h := homeApp(t)
+	admin := a.setUp(t)
+	adminID := a.user(t, admin).ID
+	c := ceremony(t, a.do(req{method: "POST", path: "/api/me/passkeys/options", body: `{"password":"` + pw + `"}`, cookie: admin}))
+	a.do(req{method: "POST", path: "/api/me/passkeys", body: answer(c, adminID, map[string]any{"name": "Laptop"}), cookie: admin})
+	_, key := a.homeCallback(t, h, "admin-sub", "admin@b.c")
+	held := map[string]string{"Cookie": "link=" + key}
+	c = ceremony(t, a.do(req{method: "POST", path: accountshttp.LinkPath + "/passkey/options", body: `{}`, header: held}))
+	w := a.do(req{method: "POST", path: accountshttp.LinkPath + "/passkey", body: answer(c, adminID, nil), header: held})
+	if w.Code != http.StatusOK || cookieOf(w, "_session") == nil {
+		t.Fatalf("link: %d %s", w.Code, w.Body)
+	}
+	want(t, "used up", a.do(req{method: "GET", path: accountshttp.LinkPath, header: held}), http.StatusBadRequest, "link_expired")
+}
