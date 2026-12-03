@@ -213,8 +213,9 @@ func (s *Service[U]) localOff() error {
 func (s *Service[U]) EmailEnabled() bool { return s.opts.Mailer != nil }
 
 // State is what the sign-in pages need to know, and who is signed in, if anyone. It goes to the browser whole, User
-// with every field of the app's U: a field the app must keep private needs `json:"-"`, as Account's password hash
-// and TOTP secret have.
+// with every field of the app's U, as U goes to its owner (/api/me) and to admins (the users list): a field the app
+// must keep private needs `json:"-"`, as Account's password hash and TOTP secret have. accountstest.NoSecrets checks
+// it in the app's tests.
 type State[U any] struct {
 	SetupRequired bool `json:"setupRequired"`
 	// RegistrationOpen is whether the sign-up form takes new accounts.
