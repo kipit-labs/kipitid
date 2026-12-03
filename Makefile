@@ -16,14 +16,22 @@ PLAYWRIGHT_VERSION = $(shell node -p "require('./web/app/node_modules/@playwrigh
 DEV_ENV := KIPITID_ADDR=:8080 KIPITID_DATA_DIR=./data KIPITID_LOG_LEVEL=debug KIPITID_APP_URL=http://localhost:5173 \
 	KIPITID_SETUP_TOKEN=dev-setup-token KIPITID_SMTP_HOST=localhost KIPITID_SMTP_PORT=1025 KIPITID_SMTP_FROM="kipitid <id@kipitid.localhost>"
 
-.PHONY: all build ui ui-stub dev-api dev-web dev-mail test cover lint e2e docker clean \
+.PHONY: all build ui ui-deps ui-accounts ui-stub dev-api dev-web dev-mail test cover lint e2e docker clean \
 	test-server cover-server lint-server test-social cover-social lint-social \
 	test-client cover-client lint-client test-accounts cover-accounts lint-accounts
 
 all: build
 
-ui:
-	cd web/app && pnpm install --frozen-lockfile && pnpm build
+ui: ui-deps
+	cd web/app && pnpm build
+
+# shortcut: web/app takes @kipit-labs/accounts from web/accounts (file:../accounts) until it is published to npm: the
+# package is built first, then pnpm install copies its dist in. Depend on the published version once there is one.
+ui-accounts:
+	cd web/accounts && pnpm install --frozen-lockfile && pnpm build
+
+ui-deps: ui-accounts
+	cd web/app && pnpm install --frozen-lockfile
 
 # go:embed needs web/app/dist to exist; stub it when the UI hasn't been built.
 ui-stub:
@@ -38,7 +46,7 @@ build: ui
 dev-api: ui-stub
 	$(DEV_ENV) go run ./cmd/kipitid
 
-dev-web:
+dev-web: ui-deps
 	cd web/app && pnpm dev
 
 dev-mail:
@@ -48,7 +56,7 @@ test: test-server test-social test-client test-accounts
 cover: cover-server cover-social cover-client cover-accounts
 lint: lint-server lint-social lint-client lint-accounts
 
-test-server: ui-stub
+test-server: ui-stub ui-deps
 	go test ./...
 	cd web/app && pnpm test
 
@@ -58,7 +66,7 @@ cover-server: ui-stub
 	@go tool cover -func=cover.out | awk -v floor=$(COVERAGE_FLOOR) '/^total:/ { sub("%", "", $$3); print "server coverage " $$3 "% (floor " floor "%)"; if ($$3 + 0 < floor) exit 1 }'
 
 # gofmt, vet, the layer rules and file length (.golangci.yml); oxlint, types and the web tests.
-lint-server: ui-stub
+lint-server: ui-stub ui-deps
 	$(GOLANGCI_LINT) run ./...
 	cd web/app && pnpm lint && pnpm typecheck && pnpm test
 
@@ -105,4 +113,4 @@ docker:
 	docker build --build-arg VERSION=$(VERSION) -t kipitid -t ghcr.io/kipit-labs/kipitid:dev .
 
 clean:
-	rm -rf bin web/app/dist
+	rm -rf bin web/app/dist web/accounts/dist
