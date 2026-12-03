@@ -101,6 +101,12 @@ export function accountsApi(fetch: Fetcher) {
     startExternal: (provider: string, b: { page: string }) => send<{ url: string }>("POST", `/auth/external/${id(provider)}/start`, b),
     startExternalInvite: (provider: string, b: { token: string; name: string; username: string }) =>
       send<{ url: string }>("POST", `/auth/external/${id(provider)}/invite`, b),
+    /** The home provider's sign-in waiting to be linked to the account made here with its email (link_required). */
+    pendingLink: () => get<{ email: string }>("/auth/oidc/link"),
+    linkHome: (password: string) => send<SignedIn>("POST", "/auth/oidc/link", { password }),
+    linkHomeOptions: () => send<Ceremony & { options: RequestOptions }>("POST", "/auth/oidc/link/passkey/options", {}),
+    linkHomeWithPasskey: (p: Proof) => send<SignedIn>("POST", "/auth/oidc/link/passkey", p),
+    dropLink: () => send<void>("DELETE", "/auth/oidc/link"),
     forgotPassword: (email: string) => send<void>("POST", "/auth/password/forgot", { email }),
     resetPassword: (b: { token: string; password: string }) => send<SignedIn>("POST", "/auth/password/reset", b),
     /** A reset link adds a passkey instead; `code` says the account's second factor must pass too. */
