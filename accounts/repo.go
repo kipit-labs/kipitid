@@ -8,6 +8,14 @@ import (
 
 // Repo is the storage the Service runs on, in the app's own tables. U is the app's user type, which embeds Account.
 // Adapters return or wrap ErrNotFound and ErrConflict; accountstest.Run is what each must pass.
+//
+// The last-admin conditions (SetGroup, SetBan, DeleteUser) must hold under concurrent writes: one statement carrying
+// the condition (UPDATE … WHERE (SELECT count(*) …) > 1), or a SERIALIZABLE transaction, or row locks on the admins
+// (SELECT … FOR UPDATE). Under READ COMMITTED, Postgres' default, a count in one statement and the write in another
+// let two admins removing each other both see two admins left, and both go. SQLite serializes its writes.
+//
+// Every getter (GetUser, GetUserByEmail, ListUsers) fills every Account field the rules read, MFA included: a getter
+// that drops one lets the path reading it skip a rule.
 type Repo[U any] interface {
 	UserRepo[U]
 	SessionRepo
