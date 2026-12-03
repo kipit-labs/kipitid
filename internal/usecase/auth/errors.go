@@ -37,6 +37,19 @@ var (
 	ErrCodeUsed           = accounts.ErrCodeUsed
 	ErrPasskeyRefused     = accounts.ErrPasskeyRefused
 	ErrUnknownGroup       = accounts.ErrUnknownGroup
+
+	ErrExternalExpired         = accounts.ErrExternalExpired
+	ErrProviderRefused         = accounts.ErrProviderRefused
+	ErrProviderUnavailable     = accounts.ErrProviderUnavailable
+	ErrProviderSignInOff       = accounts.ErrProviderSignInOff
+	ErrExternalNotLinked       = accounts.ErrExternalNotLinked
+	ErrExternalUnverified      = accounts.ErrExternalUnverified
+	ErrExternalDomain          = accounts.ErrExternalDomain
+	ErrExternalEmailTaken      = accounts.ErrExternalEmailTaken
+	ErrExternalLinkedElsewhere = accounts.ErrExternalLinkedElsewhere
+	ErrExternalNotFresh        = accounts.ErrExternalNotFresh
+	ErrExternalNotYours        = accounts.ErrExternalNotYours
+	ErrLastSignIn              = accounts.ErrLastSignIn
 )
 
 // kipitid's own errors.

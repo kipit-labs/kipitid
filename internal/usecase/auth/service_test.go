@@ -112,30 +112,6 @@ func tokenOf(t *testing.T, link string) string {
 	return q.Get("token")
 }
 
-// enroll turns TOTP on for the account of token and returns its secret, the recovery codes and the session.
-func (e *env) enroll(t *testing.T, token string) (string, []string, domain.Session) {
-	t.Helper()
-	u, sess, err := e.svc.Authenticate(ctx, token)
-	if err != nil {
-		t.Fatal(err)
-	}
-	setup, err := e.svc.BeginTOTP(ctx, u, sess, pw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	codes, err := e.svc.EnableTOTP(ctx, u, sess, TOTPCode(setup.Secret, e.clock.Now()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, sess, _ = e.svc.Authenticate(ctx, token)
-	return setup.Secret, codes, sess
-}
-
-// otherKey opens nothing: KIPITID_SECRET_KEY changed or lost.
-type otherKey struct{ accountstest.Secrets }
-
-func (otherKey) Open([]byte) ([]byte, error) { return nil, errors.New("wrong key") }
-
 func hasEvent(evs []domain.AuditEvent, kind domain.AuditKind, email, detail string) bool {
 	return slices.ContainsFunc(evs, func(e domain.AuditEvent) bool {
 		return e.Kind == kind && e.Email == email && e.Detail == detail
@@ -230,19 +206,6 @@ func TestAppGroupsFailing(t *testing.T) {
 	is(t, "grant", e.svc.SetGroup(ctx, admin, ana.ID, domain.GroupAdmin, true), errStorage)
 	_, err := e.svc.AdminGroups(ctx, admin)
 	is(t, "list", err, errStorage)
-}
-
-// A passkey-only instance offers no password among the ways in.
-func TestIdentitiesPasswordsOff(t *testing.T) {
-	e := newEnv(t, false, Options{})
-	ana := e.admin(t)
-	if ids, err := e.svc.Identities(ctx, ana); err != nil || !ids.Password {
-		t.Errorf("identities %+v, %v", ids, err)
-	}
-	e.svc.opts.PasswordsOff = true
-	if ids, err := e.svc.Identities(ctx, ana); err != nil || ids.Password {
-		t.Errorf("identities %+v, %v", ids, err)
-	}
 }
 
 var _ accounts.Repo[domain.User] = (*fakeRepos)(nil)

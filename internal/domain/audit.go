@@ -44,21 +44,20 @@ const (
 	AuditPasskeyRecovered     = accounts.AuditPasskeyRecovered
 	AuditRecoveryLink         = accounts.AuditRecoveryLink
 	AuditSecondFactorsRemoved = accounts.AuditSecondFactorsRemoved
+	AuditExternalLinked       = accounts.AuditExternalLinked
+	AuditExternalUnlinked     = accounts.AuditExternalUnlinked
+	AuditExternalRefused      = accounts.AuditExternalRefused
 	// AuditTokenRefused is an app's token request refused (wrong secret, code or verifier); Detail "<client>: <error>".
 	AuditTokenRefused AuditKind = "token_refused"
 	// AuditAppSignedOut is a sign-out from an app, which ends the kipitid session; Detail is the client.
 	AuditAppSignedOut AuditKind = "app_signed_out"
 	// AuditKeyRotated is a new token signing key; Detail is its id.
 	AuditKeyRotated AuditKind = "key_rotated"
-	// External providers: added or removed, or sign-in through one turned off or on, by an admin (detail: its name); an identity at one linked to an account
-	// or unlinked (detail: the provider); a sign-in through one refused (detail: "<provider>: <code>").
+	// External providers: added or removed, or sign-in through one turned off or on, by an admin (detail: its name).
 	AuditProviderAdded     AuditKind = "provider_added"
 	AuditProviderRemoved   AuditKind = "provider_removed"
 	AuditProviderSignInOff AuditKind = "provider_sign_in_off"
 	AuditProviderSignInOn  AuditKind = "provider_sign_in_on"
-	AuditExternalLinked    AuditKind = "external_linked"
-	AuditExternalUnlinked  AuditKind = "external_unlinked"
-	AuditExternalRefused   AuditKind = "external_refused"
 	// A person let an app know what it asked (detail "<client>: <scopes>", ", skipped" when the app skips consent),
 	// or took it back from their account page (detail: the client).
 	AuditConsentGranted AuditKind = "consent_granted"

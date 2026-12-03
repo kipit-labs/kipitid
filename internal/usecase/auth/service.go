@@ -2,8 +2,6 @@ package auth
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"log/slog"
 	"strings"
 	"time"
@@ -18,9 +16,6 @@ type Repos interface {
 	accounts.Repo[domain.User]
 	// UpdateProfile saves u's name, language, unit and visibility.
 	UpdateProfile(ctx context.Context, u domain.User) error
-	AcceptExternalInvite(ctx context.Context, tokenHash string, u domain.User, ext domain.ExternalIdentity) (domain.User, error)
-	// SetSessionConfirmed records that the session's account confirmed it's them at at, by a provider.
-	SetSessionConfirmed(ctx context.Context, tokenHash string, at time.Time) error
 	domain.ExternalRepository
 	domain.BrandingRepository
 	// GetAuthRequest reads an app's sign-in request, for how recent a sign-in it wants (provider owns the rest).
@@ -62,8 +57,6 @@ type Service struct {
 	opts  Options
 	log   *slog.Logger
 	now   func() time.Time
-	// externals are the sign-ins at a provider, by their state's hash.
-	externals *expiring[externalFlow]
 }
 
 // NewService builds the service; mailer is nil when no mail server is set.
@@ -73,13 +66,13 @@ func NewService(repos Repos, hasher domain.PasswordHasher, mailer domain.Mailer,
 	if opts.Now != nil {
 		s.now = opts.Now
 	}
-	s.externals = newExpiring[externalFlow](s.now)
 	s.Service = accounts.New[domain.User](repos, accounts.Options[domain.User]{Account: domain.Account, Hasher: hasher,
 		Mailer: mailer, Log: log, Now: s.now, NewID: ids.New, Name: DefaultBrandName, Brand: s.brandName,
 		SetupToken: opts.SetupToken, SetupTokenName: "KIPITID_SETUP_TOKEN", KeyName: "KIPITID_SECRET_KEY",
 		RecoveryCommand: "kipitid recovery-link", Pitch: pitch, AppURL: opts.AppURL, Registration: opts.Registration, PasswordsOff: opts.PasswordsOff,
 		Usernames: true, ReservedUsernames: []string{"kipitid", "kipit"}, Groups: s.groups, DeviceKey: opts.DeviceKey, Passkeys: opts.Passkeys, Secrets: opts.Secrets,
-		SignsInWith: s.passwordlessVia, AuditKinds: domain.AuditKinds})
+		AuditKinds: domain.AuditKinds, Providers: repos, Federation: opts.Federation, ProviderCallback: ExternalCallbackPath,
+		NeedsFresh: s.needsFresh})
 	return s
 }
 
@@ -106,10 +99,4 @@ func (s *Service) AuthState(ctx context.Context, sessionToken string) (AuthState
 		out.Providers = s.buttons(ctx)
 	}
 	return out, nil
-}
-
-func randomToken(n int) string {
-	b := make([]byte, n)
-	_, _ = rand.Read(b) // never fails (crypto/rand panics on failure since Go 1.24)
-	return base64.RawURLEncoding.EncodeToString(b)
 }

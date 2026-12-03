@@ -71,7 +71,4 @@ type UserRepository interface {
 // InviteRepository keeps the links to join.
 type InviteRepository interface {
 	accounts.InviteRepo[User]
-	// AcceptExternalInvite is AcceptInvite linking ext to the account, in the same transaction; ErrConflict when ext
-	// is linked.
-	AcceptExternalInvite(ctx context.Context, tokenHash string, u User, ext ExternalIdentity) (User, error)
 }
