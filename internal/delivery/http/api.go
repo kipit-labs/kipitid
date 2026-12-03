@@ -8,8 +8,9 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
-	"time"
 
+	"github.com/kipit-labs/kipitid/accounts"
+	"github.com/kipit-labs/kipitid/accounts/accountshttp"
 	"github.com/kipit-labs/kipitid/internal/config"
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/usecase/auth"
@@ -22,67 +23,35 @@ var apiCodes = []string{"cross_origin", "too_many_attempts", "invalid_body", "no
 
 type API struct {
 	auth *auth.Service
+	acc  *accountshttp.Server[domain.User]
 	cfg  config.Config
 	log  *slog.Logger
-	// limiter counts failed credential checks per IP; resets counts every reset email asked for; ceremonies every
-	// passkey ceremony and external sign-in started, which the server keeps in memory until it ends.
-	limiter    *failLimiter
-	resets     *failLimiter
-	ceremonies *failLimiter
-	grants     Grants
-	clients    Clients
-	handler    http.Handler
+	// grants and clients are the OpenID Connect provider's, nil while it is off.
+	grants  Grants
+	clients Clients
+	handler http.Handler
 }
 
+// New serves the account routes (accountshttp) and kipitid's own beside them: health, branding, the apps people let
+// sign them in, the admin's apps and outside providers.
 func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
-	a := &API{auth: authSvc, cfg: cfg, log: log, limiter: newFailLimiter(10, 15*time.Minute), resets: newFailLimiter(5, 15*time.Minute),
-		ceremonies: newFailLimiter(30, 15*time.Minute)}
+	a := &API{auth: authSvc, cfg: cfg, log: log}
 	mux := http.NewServeMux()
+	a.acc = accountshttp.Mount(mux, authSvc, accountshttp.Options[domain.User]{Cookie: "kipitid", Secure: cfg.CookieSecure, Log: log,
+		WriteError: func(w http.ResponseWriter, _ *http.Request, err error) { a.fail(w, err) },
+		State:      func(ctx context.Context, st accounts.State[domain.User]) any { return authSvc.WithKipitid(ctx, st) },
+		UpdateMe: func(ctx context.Context, me domain.User, decode func(any) error) (domain.User, error) {
+			var p auth.Profile
+			if err := decode(&p); err != nil {
+				return domain.User{}, err
+			}
+			return authSvc.UpdateMe(ctx, me, p)
+		},
+		Public: publicRoutes})
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	mux.HandleFunc("GET /api/auth/state", a.authState)
-	mux.HandleFunc("POST /api/auth/setup", a.setup)
-	mux.HandleFunc("POST /api/auth/login", a.login)
-	mux.HandleFunc("POST /api/auth/register", a.register)
-	mux.HandleFunc("POST /api/auth/register/verify", a.verifySignUp)
-	mux.HandleFunc("POST /api/auth/logout", a.logout)
-	mux.HandleFunc("POST /api/auth/password/forgot", a.forgotPassword)
-	mux.HandleFunc("POST /api/auth/password/reset", a.resetPassword)
-	mux.HandleFunc("POST /api/auth/recover/options", a.recoverOptions)
-	mux.HandleFunc("POST /api/auth/recover", a.recoverWithPasskey)
-	mux.HandleFunc("POST /api/invites/preview", a.previewInvite)
-	mux.HandleFunc("POST /api/invites/accept", a.acceptInvite)
-	mux.HandleFunc("GET /api/me", a.me)
-	mux.HandleFunc("PATCH /api/me", a.updateMe)
-	mux.HandleFunc("DELETE /api/me", a.deleteMe)
-	mux.HandleFunc("PUT /api/me/password", a.changePassword)
-	mux.HandleFunc("PUT /api/me/username", a.setUsername)
-	mux.HandleFunc("GET /api/me/sessions", a.sessions)
-	mux.HandleFunc("DELETE /api/me/sessions", a.revokeOtherSessions)
-	mux.HandleFunc("DELETE /api/me/sessions/{id}", a.revokeSession)
 	mux.HandleFunc("GET /api/me/apps", a.myApps)
 	mux.HandleFunc("DELETE /api/me/apps/{id}", a.revokeApp)
 	mux.HandleFunc("GET /api/me/back/{id}", a.back)
-	mux.HandleFunc("POST /api/auth/mfa", a.finishSignIn)
-	mux.HandleFunc("POST /api/auth/mfa/options", a.secondStepOptions)
-	mux.HandleFunc("POST /api/auth/passkey", a.passkeySignIn)
-	mux.HandleFunc("POST /api/auth/passkey/options", a.passkeySignInOptions)
-	mux.HandleFunc("POST /api/auth/new-account/options", a.newAccountOptions)
-	mux.HandleFunc("GET /api/me/mfa", a.mfaState)
-	mux.HandleFunc("POST /api/me/mfa", a.stepUp)
-	mux.HandleFunc("POST /api/me/mfa/options", a.stepUpOptions)
-	mux.HandleFunc("POST /api/me/totp", a.beginTOTP)
-	mux.HandleFunc("PUT /api/me/totp", a.enableTOTP)
-	mux.HandleFunc("DELETE /api/me/totp", a.disableTOTP)
-	mux.HandleFunc("POST /api/me/passkeys/options", a.passkeyOptions)
-	mux.HandleFunc("POST /api/me/passkeys", a.addPasskey)
-	mux.HandleFunc("PATCH /api/me/passkeys/{id}", a.renamePasskey)
-	mux.HandleFunc("DELETE /api/me/passkeys/{id}", a.deletePasskey)
-	mux.HandleFunc("GET /api/admin/users", a.users)
-	mux.HandleFunc("POST /api/admin/users/{id}/password-link", a.passwordLink)
-	mux.HandleFunc("POST /api/admin/users/{id}/recovery-link", a.recoveryLink)
-	mux.HandleFunc("PUT /api/admin/users/{id}/ban", a.ban)
-	mux.HandleFunc("DELETE /api/admin/users/{id}/ban", a.unban)
-	mux.HandleFunc("GET /api/admin/groups", a.groups)
 	mux.HandleFunc("PUT /api/admin/branding", a.setBranding)
 	mux.HandleFunc("PUT /api/admin/branding/logo", a.setLogo)
 	mux.HandleFunc("DELETE /api/admin/branding/logo", a.removeLogo)
@@ -93,19 +62,6 @@ func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
 	mux.HandleFunc("DELETE /api/admin/clients/{id}", a.deleteClient)
 	mux.HandleFunc("POST /api/admin/clients/{id}/secret", a.rotateClientSecret)
 	mux.HandleFunc("DELETE /api/admin/clients/{id}/old-secret", a.endClientRotation)
-	mux.HandleFunc("PUT /api/admin/users/{id}/groups/{group}", a.addToGroup)
-	mux.HandleFunc("DELETE /api/admin/users/{id}/groups/{group}", a.removeFromGroup)
-	mux.HandleFunc("GET /api/admin/invites", a.listInvites)
-	mux.HandleFunc("POST /api/admin/invites", a.createInvite)
-	mux.HandleFunc("DELETE /api/admin/invites/{id}", a.deleteInvite)
-	mux.HandleFunc("GET /api/admin/audit", a.audit)
-	mux.HandleFunc("POST /api/auth/external/{id}/start", a.startExternal)
-	mux.HandleFunc("POST /api/auth/external/{id}/invite", a.startExternalInvite)
-	mux.HandleFunc("GET "+auth.ExternalCallbackPath, a.externalCallback)
-	mux.HandleFunc("POST /api/me/confirm", a.confirm)
-	mux.HandleFunc("GET /api/me/identities", a.identities)
-	mux.HandleFunc("POST /api/me/identities", a.link)
-	mux.HandleFunc("DELETE /api/me/identities/{id}", a.unlink)
 	mux.HandleFunc("GET /api/admin/providers", a.providers)
 	mux.HandleFunc("POST /api/admin/providers", a.addProvider)
 	mux.HandleFunc("DELETE /api/admin/providers/{id}", a.removeProvider)
@@ -114,9 +70,24 @@ func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such endpoint", nil)
 	})
-	a.handler = a.protect(mux)
+	a.handler = a.acc.Protect(mux)
 	return a
 }
+
+// publicRoutes are kipitid's own routes reachable without a session, beside the account routes' (accountshttp.Public).
+var publicRoutes = []string{
+	"GET /api/health",
+	"GET /api/branding/logo", // the sign-in pages show it
+}
+
+// user is the signed-in user accountshttp's session check put on the request.
+func (a *API) user(r *http.Request) domain.User {
+	u, _, _ := a.acc.User(r)
+	return u
+}
+
+// SessionToken is the browser's session cookie, for the OpenID Connect routes outside the API.
+func (a *API) SessionToken(r *http.Request) string { return a.acc.SessionToken(r) }
 
 func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.handler.ServeHTTP(w, r) }
 
@@ -205,4 +176,8 @@ func noContent(a *API, w http.ResponseWriter, err error) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func tooMany(w http.ResponseWriter) {
+	writeError(w, http.StatusTooManyRequests, "too_many_attempts", "too many attempts, try again later", nil)
 }

@@ -58,19 +58,6 @@ func callback(a *API, back *url.URL, flow *http.Cookie, session string) *httptes
 	return do(a, req{method: "GET", path: back.RequestURI(), header: h, cookie: session})
 }
 
-func TestExternalCookie(t *testing.T) {
-	for _, secure := range []bool{false, true} {
-		a, _, idp, p := withProvider(t, config.Config{CookieSecure: secure})
-		idp.SignIn(&clienttest.User{Subject: "z"})
-		flow, _ := start(t, a, "/api/auth/external/"+p.ID+"/start", `{"page":"/"}`, "")
-		// __Host- over HTTPS: a sibling subdomain can't plant a state of its own.
-		if !flow.HttpOnly || flow.SameSite != http.SameSiteLaxMode || flow.Secure != secure || flow.Path != "/" || flow.MaxAge != 600 ||
-			strings.HasPrefix(flow.Name, "__Host-") != secure {
-			t.Errorf("secure %v: %+v", secure, flow)
-		}
-	}
-}
-
 // A first sign-in through a creating provider: the account is made, signed in, and lands on the page it started from.
 func TestExternalSignInRoutes(t *testing.T) {
 	a, admin, idp, p := withProvider(t, config.Config{})
@@ -119,78 +106,6 @@ func TestExternalSignInRoutes(t *testing.T) {
 	w = do(a, req{method: "GET", path: "/api/admin/providers", cookie: admin})
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"policy":"create"`) || strings.Contains(w.Body.String(), "Secret") {
 		t.Errorf("providers: %s", w.Body)
-	}
-}
-
-// Linking needs the password, counted as sign-ins are; the identity then signs in to the account.
-func TestLinkRoutes(t *testing.T) {
-	a, admin, idp, p := withProvider(t, config.Config{})
-	want(t, "wrong password", do(a, req{method: "POST", path: "/api/me/identities", body: `{"provider":"` + p.ID + `","password":"wrong"}`, cookie: admin}),
-		http.StatusBadRequest, "wrong_password")
-	idp.SignIn(&clienttest.User{Subject: "admin-sub"})
-	flow, back := start(t, a, "/api/me/identities", `{"provider":"`+p.ID+`","password":"`+pw+`"}`, admin)
-	w := callback(a, back, flow, admin)
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/" || cookieOf(w, sessionCookie) != nil {
-		t.Fatalf("linked: %d %v", w.Code, w.Header())
-	}
-	// The admin has a second factor: the provider's sign-in waits for it.
-	flow, back = start(t, a, "/api/auth/external/"+p.ID+"/start", `{"page":"/"}`, "")
-	w = callback(a, back, flow, "")
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/" || cookieOf(w, sessionCookie) != nil || cookieOf(w, mfaCookie) == nil {
-		t.Fatalf("second step: %d %v", w.Code, w.Header())
-	}
-
-	var ids struct{ Identities []struct{ ID string } }
-	_ = json.Unmarshal(do(a, req{method: "GET", path: "/api/me/identities", cookie: admin}).Body.Bytes(), &ids)
-	want(t, "unlink, wrong password", do(a, req{method: "DELETE", path: "/api/me/identities/" + ids.Identities[0].ID, body: `{"password":"x"}`, cookie: admin}),
-		http.StatusBadRequest, "wrong_password")
-	if w := do(a, req{method: "DELETE", path: "/api/me/identities/" + ids.Identities[0].ID, body: `{"password":"` + pw + `"}`, cookie: admin}); w.Code != http.StatusNoContent {
-		t.Fatalf("unlink: %d %s", w.Code, w.Body)
-	}
-	if w := do(a, req{method: "DELETE", path: "/api/admin/providers/" + p.ID, cookie: admin}); w.Code != http.StatusNoContent {
-		t.Fatalf("remove: %d %s", w.Code, w.Body)
-	}
-}
-
-// An invite accepted through a provider goes back to the invite, its token in the fragment, when it fails.
-func TestExternalInviteRoutes(t *testing.T) {
-	a, admin, idp, p := withProvider(t, config.Config{})
-	idp.SignIn(&clienttest.User{Subject: "s"})
-	flow, back := start(t, a, "/api/auth/external/"+p.ID+"/invite", `{"token":"bogus","name":"Zoé","username":"zoe"}`, "")
-	w := callback(a, back, flow, "")
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/invite?external_error=invalid_invite#token=bogus" {
-		t.Fatalf("bad invite: %d %v", w.Code, w.Header())
-	}
-	var inv struct{ Link string }
-	_ = json.Unmarshal(do(a, req{method: "POST", path: "/api/admin/invites", body: `{"email":"zoe@b.c"}`, cookie: admin}).Body.Bytes(), &inv)
-	token, _ := url.ParseQuery(strings.SplitN(inv.Link, "#", 2)[1])
-	flow, back = start(t, a, "/api/auth/external/"+p.ID+"/invite", `{"token":"`+token.Get("token")+`","name":"Zoé","username":"zoe"}`, "")
-	w = callback(a, back, flow, "")
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/" || cookieOf(w, sessionCookie) == nil {
-		t.Fatalf("accepted: %d %v", w.Code, w.Header())
-	}
-}
-
-// Every start keeps a flow in memory: they count against the network, with the passkey ceremonies.
-func TestExternalStartsLimited(t *testing.T) {
-	a, _, _, p := withProvider(t, config.Config{})
-	var w *httptest.ResponseRecorder
-	for range 31 {
-		w = do(a, req{method: "POST", path: "/api/auth/external/" + p.ID + "/start", body: `{}`})
-	}
-	want(t, "31st", w, http.StatusTooManyRequests, "too_many_attempts")
-	want(t, "invites too", do(a, req{method: "POST", path: "/api/auth/external/" + p.ID + "/invite", body: `{}`}), http.StatusTooManyRequests, "too_many_attempts")
-}
-
-// The callback takes anyone's state: made-up ones count as failures against the network, as wrong passwords do.
-func TestExternalCallbackLimited(t *testing.T) {
-	a := newAPI(t, config.Config{}, nil)
-	var w *httptest.ResponseRecorder
-	for range 11 {
-		w = do(a, req{method: "GET", path: "/api/auth/external/callback?state=made-up&code=x"})
-	}
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/?external_error=too_many_attempts" {
-		t.Fatalf("11th: %d %v", w.Code, w.Header())
 	}
 }
 

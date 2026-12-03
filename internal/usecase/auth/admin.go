@@ -31,11 +31,3 @@ func (s *Service) groups(ctx context.Context) ([]string, error) {
 	}
 	return s.opts.Groups(ctx)
 }
-
-// AdminGroups are the groups an admin may put people in, for an admin.
-func (s *Service) AdminGroups(ctx context.Context, me domain.User) ([]string, error) {
-	if !me.IsAdmin() {
-		return nil, ErrNotAdmin
-	}
-	return s.groups(ctx)
-}

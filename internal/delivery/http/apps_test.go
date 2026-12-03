@@ -261,3 +261,10 @@ func TestKickAfterWrites(t *testing.T) {
 		}
 	}
 }
+
+// An import that isn't the JSON the app sends merges nothing.
+func TestAppsImportNeedsJSON(t *testing.T) {
+	h, _ := newApps(t)
+	want(t, "not JSON", call(h, "POST", "/api/v1/import/friendships", "friendships=all"), http.StatusBadRequest, "invalid_body")
+	want(t, "unknown field", call(h, "POST", "/api/v1/import/friendships", `{"users":[]}`), http.StatusBadRequest, "invalid_body")
+}

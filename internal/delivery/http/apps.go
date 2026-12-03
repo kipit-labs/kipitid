@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kipit-labs/kipitid/accounts/accountshttp"
 	kipitid "github.com/kipit-labs/kipitid/client"
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/usecase/people"
@@ -25,13 +26,13 @@ type apps struct {
 	check func(id, secret string) error
 	// limiter counts wrong secrets only, apart from the users' sign-ins: an app's own traffic, however busy, never
 	// locks it or the people behind its address out.
-	limiter *failLimiter
+	limiter accountshttp.Limiter
 	mux     *http.ServeMux
 }
 
 // Apps serves /api/v1 for the clients check accepts. Wrong secrets count against the address, 10 in 15 minutes.
 func (a *API) Apps(svc *people.Service, check func(id, secret string) error) http.Handler {
-	h := &apps{api: a, people: svc, check: check, limiter: newFailLimiter(10, 15*time.Minute), mux: http.NewServeMux()}
+	h := &apps{api: a, people: svc, check: check, limiter: accountshttp.NewLimiter(10, 15*time.Minute), mux: http.NewServeMux()}
 	h.mux.HandleFunc("GET /api/v1/changes", h.changes)
 	h.mux.HandleFunc("GET /api/v1/snapshot", h.snapshot)
 	h.mux.HandleFunc("POST /api/v1/friendships", h.addFriend)
@@ -46,10 +47,9 @@ func (a *API) Apps(svc *people.Service, check func(id, secret string) error) htt
 
 func (h *apps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	ip := clientNet(r)
 	// Only failures count, not checks running: a burst of guesses may all be checked, but a secret is 32
 	// characters or more (config.MinSecretLength), and the check costs a hash.
-	if h.limiter.failed(ip) {
+	if h.limiter.Failed(r) {
 		tooMany(w)
 		return
 	}
@@ -64,7 +64,7 @@ func (h *apps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		if ok { // a guess; no credentials at all guess nothing
-			h.limiter.fail(r.Context(), ip)
+			h.limiter.Fail(r)
 		}
 		w.Header().Set("WWW-Authenticate", `Basic realm="kipitid"`)
 		writeError(w, http.StatusUnauthorized, "invalid_client", "this app's client credentials are refused", nil)
