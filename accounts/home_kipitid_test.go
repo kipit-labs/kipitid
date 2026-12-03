@@ -79,6 +79,18 @@ func TestSignInHomeJoinRace(t *testing.T) {
 	if e.get(t, q.ID).Email != "" {
 		t.Error("q joined")
 	}
+	// ...or while it joined them.
+	e.repos.Racing(func() {
+		e.repos.Racing(nil)
+		if _, err := e.repos.CreateUser(ctx, user{Account: accounts.Account{Email: "q@example.com"}}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	_, _, err = e.svc.SignInHome(ctx, accounts.Identity{Subject: "sub-q", Email: "q@example.com"})
+	is(t, "the email taken while joining", err, accounts.ErrHomeEmailTaken)
+	if e.get(t, q.ID).Email != "" {
+		t.Error("q joined")
+	}
 }
 
 // kipitid not taking the account's friendships keeps the link but starts no session, nor makes it admin: the next
@@ -91,8 +103,8 @@ func TestLinkFailsAtKipitid(t *testing.T) {
 	_, _, err := e.svc.LinkHome(ctx, admin, pw, "")
 	is(t, "link", err, accounts.ErrProviderUnavailable)
 	got := e.get(t, me.ID)
-	if _, _, owed := e.k.Synced(got); e.identityOf(bo.Subject) != me.ID || got.PasswordHash != "" || !owed || got.IsAdmin() {
-		t.Errorf("after the failed link: %+v, owed %v", got, owed)
+	if e.identityOf(bo.Subject) != me.ID || got.PasswordHash != "" || !got.LinkOwed || got.IsAdmin() {
+		t.Errorf("after the failed link: %+v", got)
 	}
 	if n := e.sessionsOf(t, me.ID); n != 0 {
 		t.Errorf("%d sessions", n)
@@ -108,7 +120,7 @@ func TestLinkFailsAtKipitid(t *testing.T) {
 
 	e.k.LinkedErr = nil
 	u, token, err := e.svc.SignInHome(ctx, admin)
-	if _, _, owed := e.k.Synced(e.get(t, me.ID)); err != nil || token == "" || u.ID != me.ID || owed || !u.IsAdmin() {
+	if owed := e.get(t, me.ID).LinkOwed; err != nil || token == "" || u.ID != me.ID || owed || !u.IsAdmin() {
 		t.Errorf("sign-in = %+v, %v, owed %v", u, err, owed)
 	}
 	if !slices.Equal(e.k.Paid, []string{me.ID}) {
@@ -249,4 +261,24 @@ func TestLinkHomeRefusedByKipitid(t *testing.T) {
 	e.repos.Fail["HandOver"] = true
 	_, _, err = e.svc.LinkHome(ctx, accounts.Identity{Subject: "sub-x", Email: "admin@example.com"}, pw, "")
 	is(t, "storage", err, errStorage)
+}
+
+// An account the provider makes while it isn't kipitid keeps its own profile, which it owes kipitid should the
+// provider become kipitid; one kipitid makes owes nothing (kipitfit's TestOIDCUserOwesKipitid). Once kipitid is the
+// provider, the account's next sign-in pays the link before its session starts.
+func TestSignInHomeOwesKipitid(t *testing.T) {
+	e := newHomeEnv(t, false, false)
+	if u, _, err := e.svc.SignInHome(ctx, ana); err != nil || !e.get(t, u.ID).LinkOwed {
+		t.Errorf("not kipitid = %+v, %v", e.get(t, u.ID), err)
+	}
+	e.svc.SetOptions(func(o *accounts.Options[user]) { o.Kipitid = e.k })
+	u, token, err := e.svc.SignInHome(ctx, ana)
+	if err != nil || token == "" || e.get(t, u.ID).LinkOwed || !slices.Equal(e.k.Paid, []string{u.ID}) {
+		t.Errorf("once kipitid = %+v, %v, linked %v", e.get(t, u.ID), err, e.k.Paid)
+	}
+
+	e = newHomeEnv(t, false, true)
+	if u, _, err := e.svc.SignInHome(ctx, ana); err != nil || e.get(t, u.ID).LinkOwed {
+		t.Errorf("kipitid = %+v, %v", e.get(t, u.ID), err)
+	}
 }

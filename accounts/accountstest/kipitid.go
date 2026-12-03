@@ -20,12 +20,11 @@ type Kipitid[U any] struct {
 	km      sync.Mutex
 	revoked map[string]time.Time
 	banned  map[string]bool
-	owed    map[string]bool
 }
 
 // NewKipitid is f's kipitid world.
 func NewKipitid[U any](f *Fake[U]) *Kipitid[U] {
-	return &Kipitid[U]{Fake: f, revoked: map[string]time.Time{}, banned: map[string]bool{}, owed: map[string]bool{}}
+	return &Kipitid[U]{Fake: f, revoked: map[string]time.Time{}, banned: map[string]bool{}}
 }
 
 var _ accounts.Kipitid[struct{ accounts.Account }] = (*Kipitid[struct{ accounts.Account }])(nil)
@@ -60,9 +59,11 @@ func (k *Kipitid[U]) Ban(id string, banned bool) {
 
 // Owes marks account id owing kipitid a link, as the app's first sync finds the links made before it.
 func (k *Kipitid[U]) Owes(id string) {
-	k.km.Lock()
-	defer k.km.Unlock()
-	k.owed[id] = true
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if err := k.update(id, func(a *accounts.Account) { a.LinkOwed = true }); err != nil {
+		panic(err)
+	}
 }
 
 func (k *Kipitid[U]) Linked(_ context.Context, userID string) error {
@@ -75,7 +76,7 @@ func (k *Kipitid[U]) Linked(_ context.Context, userID string) error {
 	return nil
 }
 
-func (k *Kipitid[U]) Synced(u U) (*time.Time, bool, bool) {
+func (k *Kipitid[U]) Synced(u U) (*time.Time, bool) {
 	id := k.acct(&u).ID
 	k.km.Lock()
 	defer k.km.Unlock()
@@ -83,7 +84,7 @@ func (k *Kipitid[U]) Synced(u U) (*time.Time, bool, bool) {
 	if at, ok := k.revoked[id]; ok {
 		revoked = &at
 	}
-	return revoked, k.banned[id], k.owed[id]
+	return revoked, k.banned[id]
 }
 
 func (k *Kipitid[U]) JoinUser(_ context.Context, id, email string) error {
@@ -133,37 +134,27 @@ func (k *Kipitid[U]) HandOver(_ context.Context, i accounts.ExternalIdentity) er
 	if _, err := k.link(i); err != nil {
 		return err
 	}
-	k.km.Lock()
-	defer k.km.Unlock()
-	k.owed[i.UserID] = true
-	return nil
+	return k.update(i.UserID, func(a *accounts.Account) { a.LinkOwed = true })
 }
 
 func (k *Kipitid[U]) OwedLinks(context.Context) ([]string, error) {
 	k.mu.Lock()
-	err := k.err("OwedLinks")
-	k.mu.Unlock()
-	k.km.Lock()
-	defer k.km.Unlock()
+	defer k.mu.Unlock()
 	var out []string
-	for id, owed := range k.owed {
-		if owed {
+	for id, u := range k.users {
+		if k.acct(&u).LinkOwed {
 			out = append(out, id)
 		}
 	}
 	slices.Sort(out)
-	return out, err
+	return out, k.err("OwedLinks")
 }
 
 func (k *Kipitid[U]) SettleLink(_ context.Context, userID string) error {
 	k.mu.Lock()
-	err := k.err("SettleLink")
-	k.mu.Unlock()
-	if err != nil {
+	defer k.mu.Unlock()
+	if err := k.err("SettleLink"); err != nil {
 		return err
 	}
-	k.km.Lock()
-	defer k.km.Unlock()
-	delete(k.owed, userID)
-	return nil
+	return k.update(userID, func(a *accounts.Account) { a.LinkOwed = false })
 }

@@ -1,6 +1,7 @@
 package accounts_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -95,6 +96,10 @@ func TestLinkHome(t *testing.T) {
 			setup: func(e *homeEnv, me user) { e.repos.Forget(me.ID) }},
 		{name: "the account was linked since", link: byPassword(pw), want: accounts.ErrLinkExpired,
 			setup: func(e *homeEnv, me user) {
+				_, _ = e.repos.LinkIdentity(ctx, accounts.ExternalIdentity{UserID: me.ID, Issuer: homeIssuer, Subject: "sub-eve"})
+			}},
+		{name: "its passkey, the account linked since", link: byPasskey("cred-bo", "bo@example.com"), passkey: true,
+			want: accounts.ErrLinkExpired, setup: func(e *homeEnv, me user) {
 				_, _ = e.repos.LinkIdentity(ctx, accounts.ExternalIdentity{UserID: me.ID, Issuer: homeIssuer, Subject: "sub-eve"})
 			}},
 		{name: "the subject got an account since", link: byPassword(pw), want: accounts.ErrLinkExpired,
@@ -266,4 +271,15 @@ func TestLinkHomeStorage(t *testing.T) {
 	e.repos.Fail["GetUser"] = true
 	_, _, err := e.svc.LinkHome(ctx, bo, pw, "")
 	is(t, "GetUser", err, errStorage)
+}
+
+// A link checks a password as a sign-in does: without the client's network the sign-in locks can't count it, so it
+// fails closed.
+func TestLinkHomeNeedsClient(t *testing.T) {
+	e, me, _ := newLinkEnv(t, false, false, false)
+	_, _, err := e.svc.LinkHome(context.Background(), bo, pw, "")
+	is(t, "no client", err, accounts.ErrNoClient)
+	if e.identityOf(bo.Subject) == me.ID {
+		t.Error("linked")
+	}
 }

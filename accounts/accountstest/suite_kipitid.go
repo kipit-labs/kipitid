@@ -66,7 +66,7 @@ func runHandOver[U any](t *testing.T, fx KipitidFixture[U]) {
 			t.Fatal(err)
 		}
 		owed, err := fx.Kipitid.OwedLinks(ctx)
-		if _, _, got := fx.Kipitid.Synced(u); got != want || err != nil || slices.Contains(owed, id) != want {
+		if got := fx.Account(&u).LinkOwed; got != want || err != nil || slices.Contains(owed, id) != want {
 			t.Errorf("%s: owes = %v, OwedLinks = %v, %v", what, got, owed, err)
 		}
 	}

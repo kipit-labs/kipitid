@@ -75,6 +75,9 @@ func (s *Service[U]) createWith(ctx context.Context, p Provider, id Identity) (U
 	if s.opts.Usernames {
 		a.Username, _ = s.Username(id.Username) // the provider's when it's one, else none: its owner picks one later
 	}
+	// A home provider that isn't kipitid may become it: the account then owes kipitid a link, so kipitid's sync
+	// never widens who sees the items it made meanwhile.
+	a.LinkOwed = p.Policy == ProviderHome && s.opts.Kipitid == nil
 	ext := ExternalIdentity{Issuer: p.Issuer, Subject: id.Subject, Email: id.Email}
 	created, err := s.repo.CreateExternalUser(ctx, u, ext)
 	if errors.Is(err, ErrUsernameTaken) {

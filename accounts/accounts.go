@@ -43,6 +43,9 @@ type Account struct {
 	// LastSignInAt is when the account last signed in (SignInKinds in the audit log), nil if never. Read only, set by
 	// ListUsers alone.
 	LastSignInAt *time.Time `json:"lastSignInAt,omitempty"`
+	// LinkOwed is an account of the home provider's whose friendships kipitid hasn't taken yet (Kipitid.Linked): no
+	// session of it starts with kipitid connected until it did.
+	LinkOwed bool `json:"-"`
 }
 
 func (a Account) IsAdmin() bool { return slices.Contains(a.Groups, GroupAdmin) }
