@@ -224,6 +224,9 @@ func (s *Service[U]) startSession(ctx context.Context, userID string, amr []stri
 // startSessionWith starts sess, its account, amr, sign-in time and what a provider said of it given, and returns its
 // token.
 func (s *Service[U]) startSessionWith(ctx context.Context, sess Session) (string, error) {
+	if err := needClient(ctx); err != nil {
+		return "", err
+	}
 	token := randomToken(32)
 	now, c := s.now(), ClientFrom(ctx)
 	sess.ID, sess.TokenHash, sess.UserAgent, sess.IP = s.opts.NewID(), HashToken(token), truncate(c.UserAgent, maxUserAgentLength), c.IP

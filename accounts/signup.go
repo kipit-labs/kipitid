@@ -98,7 +98,7 @@ func (s *Service[U]) VerifySignUpWithPasskey(ctx context.Context, token string, 
 }
 
 func (s *Service[U]) verifySignUp(ctx context.Context, token string, p *PasskeyAnswer) (U, string, []string, error) {
-	if err := s.localOff(); err != nil {
+	if err := s.wayIn(ctx); err != nil {
 		var none U
 		return none, "", nil, err
 	}

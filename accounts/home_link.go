@@ -41,6 +41,9 @@ func (s *Service[U]) LinkHomeOptions() (Ceremony, error) {
 // LinkHomeWithPasskey is LinkHome with one of the account's passkeys, which is a second factor on its own.
 func (s *Service[U]) LinkHomeWithPasskey(ctx context.Context, id Identity, ceremonyID string, response []byte) (U, string, error) {
 	var none U
+	if err := needClient(ctx); err != nil {
+		return none, "", err
+	}
 	p := s.home()
 	u, _, err := s.linkable(ctx, p, id)
 	if err != nil {

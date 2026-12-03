@@ -5,6 +5,7 @@
 package accounts
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/netip"
@@ -167,6 +168,17 @@ func WithClient(ctx context.Context, c Client) context.Context {
 // ErrNoClient is a sign-in without WithClient on its context: the per-network lock would count every network's
 // failures as one, and let anyone lock any account. A programmer error, answered as an internal one.
 var ErrNoClient = errors.New("accounts: no client on the context: call WithClient with the request's IP")
+
+// wayIn is why a local way in, or a check of its token, can't go on: local login off, or no client.
+func (s *Service[U]) wayIn(ctx context.Context) error {
+	return cmp.Or(s.localOff(), needClient(ctx))
+}
+
+// needClient is ErrNoClient without the request's client: every way in and every check of a token needs it.
+func needClient(ctx context.Context) error {
+	_, err := clientNet(ctx)
+	return err
+}
 
 // clientNet is the network the request comes from (NetOf), or ErrNoClient.
 func clientNet(ctx context.Context) (string, error) {

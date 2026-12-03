@@ -145,7 +145,7 @@ func (s *Service[U]) SignInOptions() (Ceremony, error) {
 // PasskeySignIn signs in with the passkey the browser answered the ceremony with. The device checked who holds it
 // (PIN, fingerprint, face), so it is a second factor on its own: no password, no code.
 func (s *Service[U]) PasskeySignIn(ctx context.Context, ceremonyID string, response []byte) (U, string, error) {
-	if err := s.localOff(); err != nil {
+	if err := s.wayIn(ctx); err != nil {
 		var none U
 		return none, "", err
 	}

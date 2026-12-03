@@ -140,7 +140,7 @@ func (s *Service[U]) issueReset(ctx context.Context, userID string, ttl time.Dur
 // ResetPassword consumes a reset link, sets the new password, signs out every session and signs the account in. With
 // a second factor, all of that waits for it to pass (FinishSignIn): the link proves the email, not the second factor.
 func (s *Service[U]) ResetPassword(ctx context.Context, token, password string) (U, string, error) {
-	if err := s.localOff(); err != nil {
+	if err := s.wayIn(ctx); err != nil {
 		var none U
 		return none, "", err
 	}

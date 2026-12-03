@@ -293,7 +293,7 @@ func (s *Service[U]) SetupWithPasskey(ctx context.Context, setupToken, email, na
 }
 
 func (s *Service[U]) setup(ctx context.Context, setupToken, email, name, username string, c *newAccount) (U, string, []string, error) {
-	if err := s.localOff(); err != nil {
+	if err := s.wayIn(ctx); err != nil {
 		var none U
 		return none, "", nil, err
 	}
@@ -340,7 +340,7 @@ func (s *Service[U]) RegisterWithPasskey(ctx context.Context, email, name, usern
 }
 
 func (s *Service[U]) register(ctx context.Context, email, name, username string, c *newAccount) (U, string, []string, error) {
-	if err := s.localOff(); err != nil {
+	if err := s.wayIn(ctx); err != nil {
 		var none U
 		return none, "", nil, err
 	}

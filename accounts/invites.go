@@ -74,6 +74,9 @@ func (s *Service[U]) DeleteInvite(ctx context.Context, me U, id string) error {
 // PreviewInvite is the email an invite is for, shown on its page before the account is made: only to whoever holds
 // its token, with the same ErrInvalidInvite for an unknown, used, expired or revoked one (AcceptInvite's answer).
 func (s *Service[U]) PreviewInvite(ctx context.Context, token string) (string, error) {
+	if err := needClient(ctx); err != nil {
+		return "", err
+	}
 	i, err := s.repo.GetInvite(ctx, HashToken(token))
 	if errors.Is(err, ErrNotFound) {
 		return "", ErrInvalidInvite
@@ -107,7 +110,7 @@ func (s *Service[U]) AcceptInviteWithPasskey(ctx context.Context, token, name, u
 }
 
 func (s *Service[U]) acceptInvite(ctx context.Context, token, name, username string, c *newAccount) (U, string, []string, error) {
-	if err := s.localOff(); err != nil {
+	if err := s.wayIn(ctx); err != nil {
 		var none U
 		return none, "", nil, err
 	}

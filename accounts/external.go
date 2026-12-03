@@ -122,6 +122,9 @@ func (s *Service[U]) startExternal(ctx context.Context, f externalFlow) (Externa
 // holding cookieState. Page and Next are set whatever happens; a sign-in finding a second factor returns
 // *SecondStep. Refusals are audited.
 func (s *Service[U]) FinishExternal(ctx context.Context, cookieState string, response url.Values) (ExternalDone[U], error) {
+	if err := needClient(ctx); err != nil {
+		return ExternalDone[U]{Page: "/", Next: "/"}, err
+	}
 	state := response.Get("state")
 	f, _, ok := s.externals.take(HashToken(state))
 	if !ok || state == "" { // anyone can send one: not audited, the app's limiter counts it

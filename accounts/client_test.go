@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kipit-labs/kipitid/accounts"
+	"github.com/kipit-labs/kipitid/accounts/accountstest"
 )
 
 // Without the request's client, the per-network lock can't tell networks apart: sign-ins and second steps fail
@@ -59,4 +60,42 @@ func TestNewSession(t *testing.T) {
 	}
 	_, err = e.svc.NewSession(ctx, "nobody", []string{"ext"}, e.clock.Now())
 	is(t, "no account", err, accounts.ErrNotFound)
+}
+
+// Every way in, and every check of a token, fails closed without the client too, before it uses the token or makes
+// an account: the app's limiters would count every network as one.
+func TestNoClientEveryWayIn(t *testing.T) {
+	home := accounts.Provider{Name: "kipitid", Issuer: homeIssuer}
+	e := newEnv(t, false, accounts.Options[user]{Passkeys: &accountstest.WebAuthn{}, Home: &home, Federation: &accountstest.Federation{}})
+	e.repos.AddProvider(home)
+	admin := e.admin(t)
+	c := context.Background()
+	answer := accounts.PasskeyAnswer{Ceremony: "c"}
+	for name, call := range map[string]func() error{
+		"setup": func() error { _, _, err := e.svc.Setup(c, "setup", "a@b.c", "A", "aaa", pw); return err },
+		"setup by passkey": func() error {
+			_, _, _, err := e.svc.SetupWithPasskey(c, "setup", "a@b.c", "A", "aaa", answer)
+			return err
+		},
+		"register":          func() error { _, _, err := e.svc.Register(c, "a@b.c", "A", "aaa", pw); return err },
+		"register passkey":  func() error { _, _, _, err := e.svc.RegisterWithPasskey(c, "a@b.c", "A", "aaa", answer); return err },
+		"verify sign-up":    func() error { _, _, err := e.svc.VerifySignUp(c, "t"); return err },
+		"verify by passkey": func() error { _, _, _, err := e.svc.VerifySignUpWithPasskey(c, "t", answer); return err },
+		"preview invite":    func() error { _, err := e.svc.PreviewInvite(c, "t"); return err },
+		"accept invite":     func() error { _, _, err := e.svc.AcceptInvite(c, "t", "A", "aaa", pw); return err },
+		"accept by passkey": func() error { _, _, _, err := e.svc.AcceptInviteWithPasskey(c, "t", "A", "aaa", answer); return err },
+		"reset":             func() error { _, _, err := e.svc.ResetPassword(c, "t", pw); return err },
+		"recover options":   func() error { _, err := e.svc.RecoverOptions(c, "t"); return err },
+		"recover":           func() error { _, _, _, err := e.svc.RecoverWithPasskey(c, "t", "c", "x", "K", nil); return err },
+		"passkey sign-in":   func() error { _, _, err := e.svc.PasskeySignIn(c, "x", nil); return err },
+		"provider callback": func() error { _, err := e.svc.FinishExternal(c, "s", nil); return err },
+		"home":              func() error { _, _, err := e.svc.SignInHome(c, ana); return err },
+		"home by passkey":   func() error { _, _, err := e.svc.LinkHomeWithPasskey(c, ana, "x", nil); return err },
+		"own way in":        func() error { _, err := e.svc.NewSession(c, admin.ID, []string{"ext"}, e.clock.Now()); return err },
+	} {
+		is(t, name, call(), accounts.ErrNoClient)
+	}
+	if _, err := e.repos.GetIdentity(ctx, homeIssuer, ana.Subject); err == nil {
+		t.Error("the home sign-in made an account")
+	}
 }
