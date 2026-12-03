@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kipit-labs/kipitid/accounts"
+	"github.com/kipit-labs/kipitid/accounts/accountstest"
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
 
@@ -41,7 +43,7 @@ func (e *env) signedIn(t *testing.T, done ExternalDone, err error) domain.Sessio
 }
 
 // lastEvent is the last audit event recorded.
-func (e *env) lastEvent() domain.AuditEvent { return e.repos.audit[len(e.repos.audit)-1] }
+func (e *env) lastEvent() domain.AuditEvent { return e.repos.Events()[len(e.repos.Events())-1] }
 
 type extEnv struct {
 	*env
@@ -54,7 +56,13 @@ type extEnv struct {
 // newExtEnv has two providers: a link-only one Ana has linked, and one that creates accounts at home.test.
 func newExtEnv(t *testing.T) *extEnv {
 	t.Helper()
-	e := &extEnv{env: newEnv(t, false, Options{Passkeys: &fakeWebAuthn{}})}
+	return newExtEnvMail(t, false)
+}
+
+// newExtEnvMail is newExtEnv, mail on or off.
+func newExtEnvMail(t *testing.T, mail bool) *extEnv {
+	t.Helper()
+	e := &extEnv{env: newEnv(t, mail, Options{Passkeys: &accountstest.WebAuthn{}})}
 	e.admin = e.env.admin(t)
 	e.ana, e.anaToken = e.member(t, e.admin, "ana@b.c", "Ana")
 	e.link = e.provider(t, e.admin, ProviderInput{Name: "Google", Issuer: idp, ClientID: "kipitid", ClientSecret: "s3cret"})
@@ -68,7 +76,7 @@ func newExtEnv(t *testing.T) *extEnv {
 
 func TestExternalSignIn(t *testing.T) {
 	e := newExtEnv(t)
-	signedInThere := e.clock.now().Add(-2 * time.Hour)
+	signedInThere := e.clock.Now().Add(-2 * time.Hour)
 	e.fed.claims = domain.ExternalClaims{Subject: "ana-sub", Email: "ana@gmail.test", AuthTime: signedInThere}
 	st := e.start(t, e.link.ID, "/")
 	if fl := e.fed.flows[0]; fl.State != st.State || fl.Nonce == "" || len(fl.Verifier) < 43 || fl.Fresh ||
@@ -104,17 +112,17 @@ func TestExternalSignIn(t *testing.T) {
 	}
 
 	// A state kipitid doesn't know (made up, empty, or too late) isn't audited: anyone can send one.
-	n := len(e.repos.audit)
+	n := len(e.repos.Events())
 	st = e.start(t, e.link.ID, "/")
-	e.clock.advance(externalFlowTTL)
+	e.clock.Advance(externalFlowTTL)
 	_, err = e.finish(t, st)
 	is(t, "too late", err, ErrExternalExpired)
 	for _, state := range []string{"", "made-up"} {
 		_, err = e.svc.FinishExternal(ctx, state, url.Values{"state": {state}})
 		is(t, "state "+state, err, ErrExternalExpired)
 	}
-	if len(e.repos.audit) != n {
-		t.Errorf("audited %v", e.repos.kinds()[n:])
+	if len(e.repos.Events()) != n {
+		t.Errorf("audited %v", e.repos.Kinds()[n:])
 	}
 }
 
@@ -122,7 +130,7 @@ func TestExternalSignIn(t *testing.T) {
 // app's max_age takes it for recent.
 func TestExternalAuthTime(t *testing.T) {
 	e := newExtEnv(t)
-	for at, want := range map[time.Time]time.Time{{}: e.clock.now().Add(-SessionTTL), e.clock.now().Add(time.Hour): e.clock.now()} {
+	for at, want := range map[time.Time]time.Time{{}: e.clock.Now().Add(-SessionTTL), e.clock.Now().Add(time.Hour): e.clock.Now()} {
 		e.fed.claims = domain.ExternalClaims{Subject: "ana-sub", AuthTime: at}
 		done, err := e.finish(t, e.start(t, e.link.ID, "/"))
 		if sess := e.signedIn(t, done, err); !sess.CreatedAt.Equal(want) {
@@ -173,7 +181,7 @@ func TestExternalCreate(t *testing.T) {
 	if done.User.ID != u.ID || u.Name != "Zoé" || u.PasswordHash != "" || u.IsAdmin() || u.EmailVerifiedAt == nil {
 		t.Fatalf("created %+v", u)
 	}
-	if ev := e.repos.audit[len(e.repos.audit)-2]; ev.Kind != domain.AuditRegistered || ev.Detail != "Home" {
+	if ev := e.repos.Events()[len(e.repos.Events())-2]; ev.Kind != domain.AuditRegistered || ev.Detail != "Home" {
 		t.Errorf("audit %+v", ev)
 	}
 	// Signing in again finds the account.
@@ -203,7 +211,7 @@ func TestExternalCreate(t *testing.T) {
 		}
 	}
 
-	e.repos.fail["CreateUser"] = true
+	e.repos.Fail["CreateUser"] = true
 	e.fed.claims = domain.ExternalClaims{Subject: "y", Email: "y@anywhere.test", EmailVerified: true}
 	_, err = e.finish(t, e.start(t, open.ID, "/"))
 	is(t, "storage", err, errStorage)
@@ -213,7 +221,7 @@ func TestExternalCreate(t *testing.T) {
 func TestExternalSecondStep(t *testing.T) {
 	e := newExtEnv(t)
 	secret, _, _ := e.enroll(t, e.anaToken)
-	e.clock.advance(30 * time.Second)
+	e.clock.Advance(30 * time.Second)
 	e.fed.claims = domain.ExternalClaims{Subject: "ana-sub"}
 	_, err := e.finish(t, e.start(t, e.link.ID, "/"))
 	var step *SecondStep
@@ -223,7 +231,7 @@ func TestExternalSecondStep(t *testing.T) {
 	if ev := e.lastEvent(); ev.Kind != domain.AuditSignInPending || ev.Detail != "ext" {
 		t.Errorf("audit %+v", ev)
 	}
-	_, token, err := e.svc.FinishSignIn(ctx, step.Token, Proof{Code: TOTPCode(secret, e.clock.now())})
+	_, token, err := e.svc.FinishSignIn(ctx, step.Token, Proof{Code: TOTPCode(secret, e.clock.Now())})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,8 +245,8 @@ func TestExternalSecondStep(t *testing.T) {
 func TestExternalFresh(t *testing.T) {
 	e := newExtEnv(t)
 	zero := time.Duration(0)
-	e.repos.ext.requests["req1"] = domain.AuthRequest{ID: "req1", MaxAge: &zero, CreatedAt: e.clock.now()}
-	e.fed.claims = domain.ExternalClaims{Subject: "ana-sub", AuthTime: e.clock.now().Add(-2 * time.Minute)}
+	e.repos.ext.requests["req1"] = domain.AuthRequest{ID: "req1", MaxAge: &zero, CreatedAt: e.clock.Now()}
+	e.fed.claims = domain.ExternalClaims{Subject: "ana-sub", AuthTime: e.clock.Now().Add(-2 * time.Minute)}
 	st := e.start(t, e.link.ID, "/?authRequest=req1&login=1")
 	if !e.fed.flows[0].Fresh {
 		t.Fatal("not asked fresh")
@@ -251,10 +259,10 @@ func TestExternalFresh(t *testing.T) {
 	e.fed.claims.AuthTime = time.Time{}
 	_, err = e.finish(t, e.start(t, e.link.ID, "/?authRequest=req1&login=1"))
 	is(t, "not said", err, ErrExternalNotFresh)
-	e.fed.claims.AuthTime = e.clock.now().Add(-30 * time.Second) // clock skew
+	e.fed.claims.AuthTime = e.clock.Now().Add(-30 * time.Second) // clock skew
 	done, err = e.finish(t, e.start(t, e.link.ID, "/?authRequest=req1&login=1"))
 	// Signed in again for this request: the session starts now, not at the provider's skewed time before the request.
-	if sess := e.signedIn(t, done, err); !sess.CreatedAt.Equal(e.clock.now()) {
+	if sess := e.signedIn(t, done, err); !sess.CreatedAt.Equal(e.clock.Now()) {
 		t.Errorf("fresh session from %v", sess.CreatedAt)
 	}
 	// Signed in, the browser resumes the app's request.
@@ -269,8 +277,8 @@ func TestExternalNeedsFresh(t *testing.T) {
 	e := newExtEnv(t)
 	minute, hour := time.Minute, time.Hour
 	_, sess := e.session(t, e.anaToken)
-	e.clock.advance(10 * time.Minute) // Ana's session is 10 minutes old
-	now := e.clock.now()
+	e.clock.Advance(10 * time.Minute) // Ana's session is 10 minutes old
+	now := e.clock.Now()
 	e.repos.ext.requests["any"] = domain.AuthRequest{CreatedAt: now}
 	e.repos.ext.requests["login"] = domain.AuthRequest{MaxAge: new(time.Duration), CreatedAt: now}
 	e.repos.ext.requests["hour"] = domain.AuthRequest{MaxAge: &hour, CreatedAt: now}
@@ -299,7 +307,7 @@ func TestExternalNeedsFresh(t *testing.T) {
 			t.Errorf("%s (signed in %v): fresh %v", tc.page, tc.token != "", !tc.fresh)
 		}
 	}
-	e.repos.fail["GetAuthRequest"] = true
+	e.repos.Fail["GetAuthRequest"] = true
 	_, err := e.svc.StartExternal(ctx, e.link.ID, "/?authRequest=login", "")
 	is(t, "storage", err, errStorage)
 }
@@ -349,7 +357,7 @@ func TestExternalFailures(t *testing.T) {
 	e.svc.opts.Secrets = otherKey{}
 	_, err = e.finish(t, e.start(t, e.link.ID, "/"))
 	is(t, "other key", err, ErrProviderUnavailable)
-	e.svc.opts.Secrets = fakeSecrets{}
+	e.svc.opts.Secrets = accountstest.Secrets{}
 
 	// Banned: told only once the provider said who it is.
 	if err := e.svc.Ban(ctx, e.admin, e.ana.ID, "spam"); err != nil {
@@ -359,7 +367,32 @@ func TestExternalFailures(t *testing.T) {
 	_, err = e.finish(t, e.start(t, e.link.ID, "/"))
 	is(t, "banned", err, ErrBanned)
 
-	e.repos.fail["GetIdentity"] = true
+	e.repos.Fail["GetIdentity"] = true
 	_, err = e.finish(t, e.start(t, e.link.ID, "/"))
 	is(t, "storage", err, errStorage)
+}
+
+// The provider's username, taken here, is left out: the account picks one later.
+func TestExternalCreateUsernameTaken(t *testing.T) {
+	e := newExtEnv(t)
+	e.fed.claims = domain.ExternalClaims{Subject: "zoe-sub", Email: "zoe@home.test", EmailVerified: true, Username: e.ana.Username}
+	done, err := e.finish(t, e.start(t, e.make.ID, "/"))
+	e.signedIn(t, done, err)
+	if done.User.Email != "zoe@home.test" || done.User.Username != "" {
+		t.Errorf("created %+v", done.User)
+	}
+}
+
+// An account made with the email while the browser was at the provider keeps it.
+func TestExternalCreateRace(t *testing.T) {
+	e := newExtEnv(t)
+	e.repos.ext.racing = func() {
+		e.repos.ext.racing = nil
+		if _, err := e.repos.CreateUser(ctx, domain.User{Account: accounts.Account{Email: "zoe@home.test", Username: fresh()}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.fed.claims = domain.ExternalClaims{Subject: "zoe-sub", Email: "zoe@home.test", EmailVerified: true}
+	_, err := e.finish(t, e.start(t, e.make.ID, "/"))
+	is(t, "email taken meanwhile", err, ErrExternalEmailTaken)
 }

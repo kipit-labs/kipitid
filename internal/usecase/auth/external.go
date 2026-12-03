@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -107,13 +106,13 @@ func (s *Service) AddProvider(ctx context.Context, me domain.User, in ProviderIn
 		return domain.ExternalProvider{}, err
 	}
 	p, err = s.repos.CreateProvider(ctx, p)
-	if errors.Is(err, domain.ErrConflict) {
+	if domain.IsKind(err, domain.ErrConflict) {
 		return domain.ExternalProvider{}, ErrProviderTaken
 	}
 	if err != nil {
 		return domain.ExternalProvider{}, err
 	}
-	s.record(ctx, domain.AuditEvent{Kind: domain.AuditProviderAdded, Actor: me.Email, Detail: p.Name})
+	s.Record(ctx, domain.AuditEvent{Kind: domain.AuditProviderAdded, Actor: me.Email, Detail: p.Name})
 	return p, nil
 }
 
@@ -183,13 +182,13 @@ func (s *Service) RemoveProvider(ctx context.Context, me domain.User, id string)
 		return ErrNotAdmin
 	}
 	p, err := s.repos.DeleteProvider(ctx, id)
-	if errors.Is(err, domain.ErrConflict) {
+	if domain.IsKind(err, domain.ErrConflict) {
 		return ErrProviderInUse
 	}
 	if err != nil {
 		return err
 	}
-	s.record(ctx, domain.AuditEvent{Kind: domain.AuditProviderRemoved, Actor: me.Email, Detail: p.Name})
+	s.Record(ctx, domain.AuditEvent{Kind: domain.AuditProviderRemoved, Actor: me.Email, Detail: p.Name})
 	return nil
 }
 
@@ -207,6 +206,6 @@ func (s *Service) SetProviderSignIn(ctx context.Context, me domain.User, id stri
 	if !on {
 		kind = domain.AuditProviderSignInOff
 	}
-	s.record(ctx, domain.AuditEvent{Kind: kind, Actor: me.Email, Detail: p.Name})
+	s.Record(ctx, domain.AuditEvent{Kind: kind, Actor: me.Email, Detail: p.Name})
 	return nil
 }

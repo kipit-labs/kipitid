@@ -3,6 +3,7 @@ package provider
 import (
 	"testing"
 
+	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
 
@@ -29,7 +30,7 @@ func TestBack(t *testing.T) {
 		s, repos, _ := newService(t)
 		s = NewService(repos, fakeCrypt{"k"}, []domain.OIDCClient{plain, gallery, vault}, s.log)
 		repos.clients["wiki"] = domain.OIDCClient{ID: "wiki", Profile: "oidc", PostLogoutRedirectURIs: []string{"https://wiki.example.com/"}}
-		u := domain.User{ID: "u1", Groups: c.groups}
+		u := domain.User{Account: accounts.Account{ID: "u1", Groups: c.groups}}
 		got, err := s.Back(ctx, u, c.client)
 		if c.want == (Back{}) {
 			isErr(t, name, err, domain.ErrNotFound)
@@ -39,6 +40,6 @@ func TestBack(t *testing.T) {
 	}
 	s, repos, _ := newService(t)
 	repos.fail["GetClient"] = true
-	_, err := s.Back(ctx, domain.User{ID: "u1"}, "wiki")
+	_, err := s.Back(ctx, domain.User{Account: accounts.Account{ID: "u1"}}, "wiki")
 	isErr(t, "storage down", err, errStorage)
 }

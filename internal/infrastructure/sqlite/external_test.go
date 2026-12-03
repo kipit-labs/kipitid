@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
 
@@ -84,14 +85,14 @@ func TestIdentities(t *testing.T) {
 func TestLastWayToSignIn(t *testing.T) {
 	s := newStore(t)
 	google, authentik := provider(t, s, "https://google.test"), provider(t, s, "https://authentik.test")
-	u, err := s.CreateExternalUser(ctx, domain.User{Email: "ana@a.test", Name: "Ana"},
+	u, err := s.CreateExternalUser(ctx, domain.User{Account: accounts.Account{Email: "ana@a.test", Name: "Ana"}},
 		domain.ExternalIdentity{Issuer: google.Issuer, Subject: "g1", Email: "ana@a.test"})
 	if err != nil || u.ID == "" || u.PasswordHash != "" {
 		t.Fatalf("created %+v, %v", u, err)
 	}
-	_, err = s.CreateExternalUser(ctx, domain.User{Email: "ana@a.test"}, domain.ExternalIdentity{Issuer: google.Issuer, Subject: "g2"})
+	_, err = s.CreateExternalUser(ctx, domain.User{Account: accounts.Account{Email: "ana@a.test"}}, domain.ExternalIdentity{Issuer: google.Issuer, Subject: "g2"})
 	is(t, "email taken", err, domain.ErrConflict)
-	_, err = s.CreateExternalUser(ctx, domain.User{Email: "bo@a.test"}, domain.ExternalIdentity{Issuer: google.Issuer, Subject: "g1"})
+	_, err = s.CreateExternalUser(ctx, domain.User{Account: accounts.Account{Email: "bo@a.test"}}, domain.ExternalIdentity{Issuer: google.Issuer, Subject: "g1"})
 	is(t, "identity linked", err, domain.ErrConflict)
 	if _, err := s.GetUserByEmail(ctx, "bo@a.test"); err == nil {
 		t.Fatal("the account was made without its identity")
@@ -138,9 +139,9 @@ func TestAcceptInviteWithIdentity(t *testing.T) {
 	if _, err := s.LinkIdentity(ctx, domain.ExternalIdentity{UserID: other.ID, Issuer: "https://idp.test", Subject: "taken"}); err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.AcceptInvite(ctx, "h", domain.User{Name: "New"}, &domain.ExternalIdentity{Issuer: "https://idp.test", Subject: "taken"})
+	_, err = s.AcceptExternalInvite(ctx, "h", domain.User{Account: accounts.Account{Name: "New"}}, domain.ExternalIdentity{Issuer: "https://idp.test", Subject: "taken"})
 	is(t, "identity linked elsewhere", err, domain.ErrConflict)
-	u, err := s.AcceptInvite(ctx, "h", domain.User{Name: "New"}, &domain.ExternalIdentity{Issuer: "https://idp.test", Subject: "s"})
+	u, err := s.AcceptExternalInvite(ctx, "h", domain.User{Account: accounts.Account{Name: "New"}}, domain.ExternalIdentity{Issuer: "https://idp.test", Subject: "s"})
 	if err != nil || u.Email != inv.Email || u.PasswordHash != "" {
 		t.Fatalf("accepted %+v, %v", u, err)
 	}
@@ -158,7 +159,7 @@ func TestIdentityNeedsItsProvider(t *testing.T) {
 	_, err := s.LinkIdentity(ctx, domain.ExternalIdentity{UserID: u.ID, Issuer: gone.Issuer, Subject: gone.Subject})
 	is(t, "link", err, domain.ErrProviderGone)
 	cursor := latest(t, s)
-	_, err = s.CreateExternalUser(ctx, domain.User{Email: "new@b.c"}, gone)
+	_, err = s.CreateExternalUser(ctx, domain.User{Account: accounts.Account{Email: "new@b.c"}}, gone)
 	is(t, "create", err, domain.ErrProviderGone)
 	if _, err := s.GetUserByEmail(ctx, "new@b.c"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("the account stayed: %v", err)
@@ -170,9 +171,9 @@ func TestIdentityNeedsItsProvider(t *testing.T) {
 	if _, err := s.CreateInvite(ctx, domain.Invite{TokenHash: "h", Email: "inv@b.c", CreatedBy: adm.ID, ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.AcceptInvite(ctx, "h", domain.User{Name: "New"}, &gone)
+	_, err = s.AcceptExternalInvite(ctx, "h", domain.User{Account: accounts.Account{Name: "New"}}, gone)
 	is(t, "invite", err, domain.ErrProviderGone)
-	if _, err := s.AcceptInvite(ctx, "h", domain.User{Name: "New", PasswordHash: "x"}, nil); err != nil {
+	if _, err := s.AcceptInvite(ctx, "h", domain.User{Account: accounts.Account{Name: "New", PasswordHash: "x"}}); err != nil {
 		t.Fatalf("the invite was spent: %v", err)
 	}
 	if _, err := s.GetIdentity(ctx, gone.Issuer, gone.Subject); !errors.Is(err, domain.ErrNotFound) {

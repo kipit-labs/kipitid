@@ -110,7 +110,7 @@ func (s *Service) SetBranding(ctx context.Context, me domain.User, b domain.Bran
 		return domain.Branding{}, err
 	}
 	set := slices.DeleteFunc([]string{b.Name, b.Accent, b.AccentDark, b.Tint, b.Radius, b.Font, b.Density}, func(v string) bool { return v == "" })
-	s.record(ctx, domain.AuditEvent{Kind: domain.AuditBrandingChanged, Actor: me.Email, Detail: strings.Join(set, " ")})
+	s.Record(ctx, domain.AuditEvent{Kind: domain.AuditBrandingChanged, Actor: me.Email, Detail: strings.Join(set, " ")})
 	return b, nil
 }
 

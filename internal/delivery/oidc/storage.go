@@ -63,7 +63,7 @@ func (s *storage) CreateAuthRequest(ctx context.Context, r *zoidc.AuthRequest, _
 // authorizeError is what the app hears of a refused request, at its redirect URI.
 func authorizeError(err error) error {
 	switch {
-	case errors.Is(err, domain.ErrInvalid):
+	case domain.IsKind(err, domain.ErrInvalid):
 		return zoidc.ErrInvalidRequest().WithDescription("%s", err.Error())
 	case errors.Is(err, provider.ErrBusy):
 		return &zoidc.Error{ErrorType: "temporarily_unavailable", Description: err.Error()}

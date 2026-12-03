@@ -118,19 +118,19 @@ func TestSetLogoRefused(t *testing.T) {
 		"too tall":          {encoded(t, "jpeg", 8, maxLogoSide+1), ErrLogoTooLarge},
 		"a storage failure": {encoded(t, "png", 8, 8), errStorage},
 	} {
-		e.repos.fail["SetLogo"] = name == "a storage failure"
+		e.repos.Fail["SetLogo"] = name == "a storage failure"
 		_, err := e.svc.SetLogo(ctx, admin, c.data)
 		is(t, name, err, c.want)
 	}
 	if e.repos.brand.Logo != "" {
 		t.Errorf("kept %+v", e.repos.brand)
 	}
-	e.repos.fail["SetLogo"] = true
+	e.repos.Fail["SetLogo"] = true
 	_, err = e.svc.RemoveLogo(ctx, admin)
 	is(t, "remove, storage down", err, errStorage)
-	e.repos.fail["SetLogo"] = false
+	e.repos.Fail["SetLogo"] = false
 	_, _ = e.svc.SetLogo(ctx, admin, encoded(t, "png", 8, 8))
-	e.repos.fail["GetLogo"] = true
+	e.repos.Fail["GetLogo"] = true
 	_, _, err = e.svc.Logo(ctx)
 	is(t, "read, storage down", err, errStorage)
 }

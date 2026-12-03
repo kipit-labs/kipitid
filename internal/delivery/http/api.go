@@ -125,11 +125,11 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.As(err, &ce):
 		writeError(w, status(ce.Kind), ce.Code, ce.Msg, ce.Params)
-	case errors.Is(err, domain.ErrInvalid):
+	case domain.IsKind(err, domain.ErrInvalid):
 		writeError(w, http.StatusBadRequest, "invalid", err.Error(), nil)
-	case errors.Is(err, domain.ErrNotFound):
+	case domain.IsKind(err, domain.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", "not found", nil)
-	case errors.Is(err, domain.ErrConflict):
+	case domain.IsKind(err, domain.ErrConflict):
 		writeError(w, http.StatusConflict, "conflict", "already exists", nil)
 	case errors.Is(err, context.Canceled):
 		// The client went away (a reload, a closed tab): nobody reads the answer.
@@ -143,15 +143,15 @@ func (a *API) fail(w http.ResponseWriter, err error) {
 
 func status(kind error) int {
 	switch {
-	case errors.Is(kind, domain.ErrUnauthorized):
+	case domain.IsKind(kind, domain.ErrUnauthorized):
 		return http.StatusUnauthorized
-	case errors.Is(kind, domain.ErrForbidden):
+	case domain.IsKind(kind, domain.ErrForbidden):
 		return http.StatusForbidden
-	case errors.Is(kind, domain.ErrConflict):
+	case domain.IsKind(kind, domain.ErrConflict):
 		return http.StatusConflict
-	case errors.Is(kind, domain.ErrNotFound):
+	case domain.IsKind(kind, domain.ErrNotFound):
 		return http.StatusNotFound
-	case errors.Is(kind, domain.ErrLimited):
+	case domain.IsKind(kind, domain.ErrLimited):
 		return http.StatusTooManyRequests
 	case errors.Is(kind, domain.ErrGone):
 		return http.StatusGone

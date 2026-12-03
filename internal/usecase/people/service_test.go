@@ -35,17 +35,17 @@ func TestFriendships(t *testing.T) {
 		{"self", ana.ID, ana.ID, social.ErrSelfFriend},
 		{"to nobody", ana.ID, "nobody", domain.ErrNotFound},
 	} {
-		if _, err := s.AddFriend(ctx, c.from, c.to); !errors.Is(err, c.want) {
+		if _, err := s.AddFriend(ctx, c.from, c.to); !domain.IsKind(err, c.want) {
 			t.Errorf("%s: AddFriend = %v, want %v", c.name, err, c.want)
 		}
 	}
-	if err := s.AcceptFriend(ctx, bo.ID, ana.ID); !errors.Is(err, domain.ErrNotFound) {
+	if err := s.AcceptFriend(ctx, bo.ID, ana.ID); !domain.IsKind(err, domain.ErrNotFound) {
 		t.Errorf("accept with no request = %v", err)
 	}
 	if rel, err := s.AddFriend(ctx, ana.ID, bo.ID); err != nil || rel != social.RelationOutgoing {
 		t.Fatalf("request = %q, %v", rel, err)
 	}
-	if err := s.AcceptFriend(ctx, ana.ID, bo.ID); !errors.Is(err, domain.ErrNotFound) {
+	if err := s.AcceptFriend(ctx, ana.ID, bo.ID); !domain.IsKind(err, domain.ErrNotFound) {
 		t.Errorf("accepting one's own request = %v", err)
 	}
 	if err := s.AcceptFriend(ctx, bo.ID, ana.ID); err != nil {
@@ -292,5 +292,24 @@ func TestPokesSurviveStorageFailures(t *testing.T) {
 	case <-p.pokes:
 	case <-time.After(5 * time.Second):
 		t.Fatal("no poke once the log reads again")
+	}
+}
+
+// A friendship the store fails to read or write fails the whole import, rolled back.
+func TestImportStorageFails(t *testing.T) {
+	ctx := context.Background()
+	for _, method := range []string{"get", "create"} {
+		t.Run(method, func(t *testing.T) {
+			repos := newFakeRepos()
+			repos.addUser("ana", "ana")
+			repos.addUser("bo", "bo")
+			s, _ := newTestService(repos)
+			down := errors.New("store down")
+			repos.pairsFail = map[string]error{method: down}
+			n, err := s.Import(ctx, "fit", []social.Friendship{{RequesterID: "ana", AddresseeID: "bo"}}, nil, "")
+			if !errors.Is(err, down) || n != 0 || !errors.Is(repos.rolledBack, down) {
+				t.Errorf("import = %d, %v, rolled back on %v", n, err, repos.rolledBack)
+			}
+		})
 	}
 }

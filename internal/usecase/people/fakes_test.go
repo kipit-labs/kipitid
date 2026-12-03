@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/social"
 	"github.com/kipit-labs/kipitid/social/socialtest"
@@ -33,6 +34,22 @@ type fakeRepos struct {
 	// imported are the users whose friendships each app imported; importsFail fails reading them.
 	imported    map[string]map[string]bool
 	importsFail error
+	// pairsFail fails reading (get) or writing (create) friendships.
+	pairsFail map[string]error
+}
+
+func (f *fakeRepos) GetFriendship(ctx context.Context, a, b string) (social.Friendship, error) {
+	if err := f.pairsFail["get"]; err != nil {
+		return social.Friendship{}, err
+	}
+	return f.Fake.GetFriendship(ctx, a, b)
+}
+
+func (f *fakeRepos) CreateFriendship(ctx context.Context, fr social.Friendship) error {
+	if err := f.pairsFail["create"]; err != nil {
+		return err
+	}
+	return f.Fake.CreateFriendship(ctx, fr)
 }
 
 func newFakeRepos() *fakeRepos {
@@ -40,7 +57,7 @@ func newFakeRepos() *fakeRepos {
 }
 
 func (f *fakeRepos) addUser(id, name string) domain.User {
-	u := domain.User{ID: id, Name: name, Email: id + "@kipitid.test", Unit: domain.UnitKg, Visibility: "friends"}
+	u := domain.User{Account: accounts.Account{ID: id, Name: name, Email: id + "@kipitid.test"}, Unit: domain.UnitKg, Visibility: "friends"}
 	f.users[id] = u
 	f.AddPersonWithID(id, name, u.Visibility)
 	return u

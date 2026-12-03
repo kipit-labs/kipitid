@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"crypto/subtle"
-	"errors"
 	"regexp"
 	"slices"
 	"strings"
@@ -50,7 +49,7 @@ var pkceChallenge = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
 // one, whose user would sign in to someone else's request, is told it's gone.
 func (s *Service) AuthRequest(ctx context.Context, id, browser string) (domain.AuthRequest, error) {
 	r, err := s.repos.GetAuthRequest(ctx, id)
-	if errors.Is(err, domain.ErrNotFound) || err == nil && (s.now().Sub(r.CreatedAt) >= AuthRequestTTL || browser == "" ||
+	if domain.IsKind(err, domain.ErrNotFound) || err == nil && (s.now().Sub(r.CreatedAt) >= AuthRequestTTL || browser == "" ||
 		subtle.ConstantTimeCompare([]byte(r.BrowserHash), []byte(hashCode(browser))) != 1) {
 		return domain.AuthRequest{}, ErrRequestGone
 	}
@@ -86,7 +85,7 @@ func (s *Service) Complete(ctx context.Context, id, browser string, u domain.Use
 	}
 	amr := Methods(sess)
 	err = s.repos.CompleteAuthRequest(ctx, id, u.ID, sess.ID, sess.CreatedAt, amr)
-	if errors.Is(err, domain.ErrNotFound) {
+	if domain.IsKind(err, domain.ErrNotFound) {
 		return domain.AuthRequest{}, ErrRequestGone
 	}
 	r.UserID, r.SessionID, r.AuthTime, r.AMR = u.ID, sess.ID, sess.CreatedAt, amr
@@ -129,7 +128,7 @@ func ACR(amr []string) string {
 // SaveCode keeps a hash of the code handed to the app for a completed request; one code per request.
 func (s *Service) SaveCode(ctx context.Context, id, code string) error {
 	err := s.repos.SaveAuthCode(ctx, id, hashCode(code), s.now())
-	if errors.Is(err, domain.ErrNotFound) {
+	if domain.IsKind(err, domain.ErrNotFound) {
 		return ErrRequestGone
 	}
 	return err
@@ -140,7 +139,7 @@ func (s *Service) SaveCode(ctx context.Context, id, code string) error {
 // sessions when that session ends (its sid): a code redeemed after would start one nothing ends.
 func (s *Service) ExchangeCode(ctx context.Context, code string) (domain.AuthRequest, error) {
 	r, err := s.repos.ConsumeAuthCode(ctx, hashCode(code))
-	if errors.Is(err, domain.ErrNotFound) || err == nil && s.now().Sub(r.CodeAt) >= CodeTTL {
+	if domain.IsKind(err, domain.ErrNotFound) || err == nil && s.now().Sub(r.CodeAt) >= CodeTTL {
 		return domain.AuthRequest{}, ErrCodeInvalid
 	}
 	if err != nil {
@@ -149,7 +148,7 @@ func (s *Service) ExchangeCode(ctx context.Context, code string) (domain.AuthReq
 	if _, err := s.user(ctx, r.UserID); err != nil {
 		return domain.AuthRequest{}, err
 	}
-	if _, err := s.repos.GetSessionByID(ctx, r.SessionID); errors.Is(err, domain.ErrNotFound) {
+	if _, err := s.repos.GetSessionByID(ctx, r.SessionID); domain.IsKind(err, domain.ErrNotFound) {
 		return domain.AuthRequest{}, ErrSessionEnded
 	} else if err != nil {
 		return domain.AuthRequest{}, err
@@ -235,7 +234,7 @@ func (s *Service) Claims(ctx context.Context, clientID, id string, scopes, amr [
 // user returns the account of id while it may sign in.
 func (s *Service) user(ctx context.Context, id string) (domain.User, error) {
 	u, err := s.repos.GetUser(ctx, id)
-	if errors.Is(err, domain.ErrNotFound) || err == nil && u.BannedAt != nil {
+	if domain.IsKind(err, domain.ErrNotFound) || err == nil && u.BannedAt != nil {
 		return domain.User{}, ErrUserGone
 	}
 	return u, err

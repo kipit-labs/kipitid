@@ -6,13 +6,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/webauthn/webauthntest"
 )
 
 const origin = "https://id.example.com"
 
-func register(t *testing.T, p *Passkeys, a *webauthntest.Authenticator, u domain.User, existing []domain.Passkey) domain.Passkey {
+func register(t *testing.T, p *Passkeys, a *webauthntest.Authenticator, u accounts.Account, existing []domain.Passkey) domain.Passkey {
 	t.Helper()
 	opts, state, err := p.BeginRegistration(u, existing)
 	if err != nil {
@@ -50,7 +51,7 @@ func TestCeremonies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ana := domain.User{ID: "01ANA", Email: "ana@example.com", Name: "Ana"}
+	ana := accounts.Account{ID: "01ANA", Email: "ana@example.com", Name: "Ana"}
 	phone := &webauthntest.Authenticator{Origin: origin, Synced: true}
 	key := &webauthntest.Authenticator{Origin: origin}
 
@@ -119,7 +120,7 @@ func TestClonedPasskey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ana := domain.User{ID: "01ANA", Email: "ana@example.com"}
+	ana := accounts.Account{ID: "01ANA", Email: "ana@example.com"}
 	key := &webauthntest.Authenticator{Origin: origin}
 	pk := register(t, p, key, ana, nil)
 	clone := key.Clone()
@@ -151,7 +152,7 @@ func TestBrokenInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u := domain.User{ID: "u1", Email: "ana@b.c"}
+	u := accounts.Account{ID: "u1", Email: "ana@b.c"}
 	broken := []domain.Passkey{{ID: "p1", Credential: []byte("{")}}
 	find := func(string, string) ([]domain.Passkey, error) { return nil, nil }
 	for name, err := range map[string]error{
@@ -173,7 +174,7 @@ func TestBrokenInput(t *testing.T) {
 }
 
 // finishRegistration answers a registration ceremony of u's, then finishes it with existing as the stored passkeys.
-func finishRegistration(t *testing.T, p *Passkeys, u domain.User, existing []domain.Passkey) error {
+func finishRegistration(t *testing.T, p *Passkeys, u accounts.Account, existing []domain.Passkey) error {
 	t.Helper()
 	options, state, err := p.BeginRegistration(u, nil)
 	if err != nil {

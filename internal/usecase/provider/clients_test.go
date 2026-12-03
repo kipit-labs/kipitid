@@ -7,12 +7,13 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
 
 var (
-	admin  = domain.User{ID: "a", Email: "admin@b.c", Groups: []string{domain.GroupAdmin}}
-	member = domain.User{ID: "m", Email: "bo@b.c"}
+	admin  = domain.User{Account: accounts.Account{ID: "a", Email: "admin@b.c", Groups: []string{domain.GroupAdmin}}}
+	member = domain.User{Account: accounts.Account{ID: "m", Email: "bo@b.c"}}
 	vault  = ClientSettings{Name: "Vault", RedirectURIs: []string{"https://vault.example.com/cb"}, Groups: []string{"user"}, MFA: true}
 )
 

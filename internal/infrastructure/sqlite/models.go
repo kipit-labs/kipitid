@@ -4,6 +4,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kipit-labs/kipitid/accounts"
+
 	"github.com/uptrace/bun"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
@@ -53,10 +55,10 @@ func (r userRow) domain() domain.User {
 	for i, g := range r.Groups {
 		groups[i] = g.Name
 	}
-	return domain.User{ID: r.ID, Email: r.Email, EmailVerifiedAt: r.EmailVerifiedAt, Name: r.Name, Username: r.Username, PasswordHash: r.PasswordHash, Groups: groups,
-		Language: r.Language, Unit: r.Unit, Visibility: r.Visibility, BannedAt: r.BannedAt, BanReason: r.BanReason,
-		SessionsRevokedAt: r.SessionsRevokedAt, CreatedAt: r.CreatedAt, TOTPSecret: r.TOTPSecret, MFA: r.MFA,
-		LastSignInAt: r.LastSignInAt}
+	return domain.User{Account: accounts.Account{ID: r.ID, Email: r.Email, EmailVerifiedAt: r.EmailVerifiedAt, Name: r.Name,
+		Username: r.Username, PasswordHash: r.PasswordHash, Groups: groups, Language: r.Language, BannedAt: r.BannedAt,
+		BanReason: r.BanReason, CreatedAt: r.CreatedAt, TOTPSecret: r.TOTPSecret, MFA: r.MFA, LastSignInAt: r.LastSignInAt},
+		Unit: r.Unit, Visibility: r.Visibility, SessionsRevokedAt: r.SessionsRevokedAt}
 }
 
 type sessionRow struct {
