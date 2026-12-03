@@ -333,6 +333,66 @@ module; `accountshttp` (`Mount(mux, svc, opts)` serving the account routes, the 
 `/api/me` body); `@kipit-labs/accounts` (`web/accounts/`, the account pages with their `en`/`fr` catalog); then
 kipitfit, kipitrek and kipitchat move onto them, their HTTP, journey and end-to-end tests unchanged.
 
+### `accounts/accountshttp`: the account routes everywhere
+
+The account routes kipitid served from `internal/delivery/http` move into the module as `accountshttp`, so each app
+serves the same routes, with the same cookies, CSRF check, limiters and error statuses, on its own user type.
+Standard library only and Go 1.22, as `accounts`; it never imports `accountstest` outside its tests (depguard).
+
+- **`Mount(mux, svc, Options[U]) *Server[U]`**, as `socialhttp.Mount`. `svc` is the `Service[U]` interface, not
+  `*accounts.Service[U]`: kipitid's `auth.Service` embeds the module's and overrides `SetGroup` (undeclared app
+  groups) and `FinishExternal` (landing back in the app that sent the browser), and serves through it unchanged.
+- **`Server.Protect(mux)`** wraps the whole mux, the app's routes too, in the order kipitid had: `no-store`, then
+  the same-origin check (`cross_origin`), then `accounts.WithClient` (user agent, IP), then the session, then for any
+  pattern under `/api/admin/` `AdminAccess` (admin, second factor, window) before the handler runs, so a member
+  learns nothing. It finds the route by `mux.Handler(r)`: every route needs a session unless the package lists it
+  public (`Public(pattern)`) or the app does (`Options.Public`). An unregistered path is behind the session too, so
+  signed out it is `signed_out`, never which routes exist. `Server.User(r)` is the signed-in user and session in the
+  app's own handlers.
+- **Cookies**: `<Options.Cookie>_session`, `_device`, `_mfa`, `_external`; with `Secure` they are `__Host-` (Secure,
+  Path=/, no Domain), always HttpOnly and SameSite=Lax. The prefix is the app's (`kipitid`, `kipitfit`), so two apps
+  on sibling hosts never share a name. `Cookie` is required: `Mount` panics without it.
+- **CSRF**: the Origin must be the request's host and `Sec-Fetch-Site` same-origin; every body is JSON only
+  (`Content-Type: application/json`, 1 MB, unknown fields refused): a form post can't reach a route.
+- **Limiters** per network (`accounts.NetOf`, IPv6 by /64), in memory, counting running attempts too: sign-ins and
+  checks of a password, code or passkey 10 per 15 minutes, reset mails 5, ceremonies and provider starts 30.
+  `Limiter`/`NewLimiter` export the same limiter for the app's own routes (kipitid's app import, its OIDC login).
+- **Client IP**: `RealIP(Proxies, log)` replaces `RemoteAddr` with the client's from `Proxies.Header`, read only from
+  a peer in `Proxies.Trusted`; for `X-Forwarded-For`, the rightmost hop that isn't a trusted proxy. A client outside
+  the list can't pick its IP; a range wider than /8 (/16 in IPv6) is warned about, and so are proxied-looking requests
+  with no header set. `HeaderSetting`/`TrustedSetting` name the app's settings in the warnings. A request without a
+  client IP fails closed (`ErrNoClient`, 500), never counted as everyone's network.
+- **Errors**: `WriteError` answers `{error, code, params}` with the status of the error's kind (400 invalid, 401,
+  403, 404, 409, 429, 499 for a canceled request, 500 logged for anything uncoded). `Codes` are the package's own
+  (`cross_origin`, `too_many_attempts`, `invalid_body`) and the kinds' fallbacks, for the app's translations.
+  `Options.WriteError` replaces it with the app's own writer: kipitid keeps its `fail`, so its JSON is unchanged.
+- **Hooks**: `State` (GET `/api/auth/state`'s body: kipitid adds world, branding and providers), `UpdateMe`
+  (PATCH `/api/me`: the body decoded into the app's own type; nil serves no PATCH), `WriteError`, `Public`. GET
+  `/api/me` answers `U` whole; a sign-in answers `U` plus `recoveryCodes` when it made them.
+- **Routes Options turn off**: `LocalOff`, `PasswordsOff`, `MailOff`, `PasskeysOff`, `ProvidersOff` (set as the
+  app's `accounts.Options` are), `Home == nil` and `UpdateMe == nil` leave their routes out (`Options.Routes()` lists
+  what is served), so they answer as any unknown route. Left on, the service's own rule answers (`passwords_off`).
+- **The home provider**: the OIDC protocol stays out, in the app (the `client` module). Its callback calls
+  `Server.SignInHome(w, r, identity)`, which starts the session (or the second step); `ErrLinkRequired` and other
+  refusals come back to the app, which holds the sign-in for the link step. The link step's routes
+  (`LinkPath`: GET pending, POST password, passkey options and answer, DELETE) are served when the app passes a
+  `Home` port (`Pending`, `Claim` with release, `Drop`), which the client module's `HoldLink`/`PendingLink`/
+  `ClaimLink`/`DropLink` fill. A claim is one request at a time; it is used up once linked or waiting for its
+  second step.
+- **Outside providers**: `CallbackPath` is fixed (`/api/auth/external/callback`), the app's
+  `accounts.Options.ProviderCallback`. The callback redirects: on to `Next`, or back to the starting page with
+  `?external_error=<code>`.
+- **The module grew** `Service.AdminGroups` (the groups an admin may give, kipitid's moved in) and
+  `Service.Account(u)` (the embedded account, for the device cookie's user ID).
+- **Tests**: `accounts/accountshttp/*_test.go` run on `accountstest.Fake` with an app-like user type (a unit
+  setting) and the app's own routes beside the package's: every route signed out and as a member, statuses and
+  codes, cookies, CSRF, headers, limiters, the IP failing closed, the routes Options turn off, the hooks, the link
+  step. kipitid's `routeAccess`, journeys and e2e are unchanged and still hold its wiring.
+
+**What stays in kipitid's `internal/delivery/http`**: branding and the logo, OIDC clients and apps (`/api/admin/
+clients`, `/api/me/apps`, `/api/me/back`), outside providers' admin (`/api/admin/providers`), the app import, its
+error writer and codes, and `SecureHeaders`. They are kipitid's admin, not every app's.
+
 ## Shared social UI
 
 kipitrek (`features/social`, `UserAvatar` with blobatar) and kipitfit (`features/friends`, no blobatar yet) each have
