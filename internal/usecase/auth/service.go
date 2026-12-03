@@ -94,9 +94,14 @@ func (s *Service) AuthState(ctx context.Context, sessionToken string) (AuthState
 	if err != nil {
 		return AuthState{}, err
 	}
+	return s.WithKipitid(ctx, st), nil
+}
+
+// WithKipitid is the module's state with what kipitid adds: whether apps share it, its branding, its providers.
+func (s *Service) WithKipitid(ctx context.Context, st accounts.State[domain.User]) AuthState {
 	out := AuthState{State: st, World: s.opts.World, Branding: s.Branding(ctx)}
 	if !st.SetupRequired {
 		out.Providers = s.buttons(ctx)
 	}
-	return out, nil
+	return out
 }

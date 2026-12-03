@@ -29,7 +29,7 @@ func (a *API) listClients(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, []provider.AdminClient{})
 		return
 	}
-	list, err := a.clients.AdminClients(r.Context(), user(r))
+	list, err := a.clients.AdminClients(r.Context(), a.user(r))
 	reply(a, w, http.StatusOK, list, err)
 }
 
@@ -45,7 +45,7 @@ func (a *API) createClient(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, errOIDCOff)
 		return
 	}
-	c, secret, err := a.clients.CreateClient(r.Context(), user(r), b.ID, b.ClientSettings)
+	c, secret, err := a.clients.CreateClient(r.Context(), a.user(r), b.ID, b.ClientSettings)
 	reply(a, w, http.StatusCreated, struct {
 		Client provider.AdminClient `json:"client"`
 		Secret string               `json:"secret"`
@@ -61,7 +61,7 @@ func (a *API) updateClient(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, domain.ErrNotFound)
 		return
 	}
-	c, err := a.clients.UpdateClient(r.Context(), user(r), r.PathValue("id"), b)
+	c, err := a.clients.UpdateClient(r.Context(), a.user(r), r.PathValue("id"), b)
 	reply(a, w, http.StatusOK, c, err)
 }
 
@@ -74,7 +74,7 @@ func (a *API) rotateClientSecret(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, domain.ErrNotFound)
 		return
 	}
-	secret, err := a.clients.RotateClientSecret(r.Context(), user(r), r.PathValue("id"))
+	secret, err := a.clients.RotateClientSecret(r.Context(), a.user(r), r.PathValue("id"))
 	reply(a, w, http.StatusOK, struct {
 		Secret string `json:"secret"`
 	}{secret}, err)
@@ -85,7 +85,7 @@ func (a *API) endClientRotation(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, domain.ErrNotFound)
 		return
 	}
-	noContent(a, w, a.clients.EndClientRotation(r.Context(), user(r), r.PathValue("id")))
+	noContent(a, w, a.clients.EndClientRotation(r.Context(), a.user(r), r.PathValue("id")))
 }
 
 func (a *API) deleteClient(w http.ResponseWriter, r *http.Request) {
@@ -93,5 +93,5 @@ func (a *API) deleteClient(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, domain.ErrNotFound)
 		return
 	}
-	noContent(a, w, a.clients.DeleteClient(r.Context(), user(r), r.PathValue("id")))
+	noContent(a, w, a.clients.DeleteClient(r.Context(), a.user(r), r.PathValue("id")))
 }

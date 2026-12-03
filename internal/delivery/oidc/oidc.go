@@ -21,7 +21,7 @@ import (
 	zoidc "github.com/zitadel/oidc/v3/pkg/oidc"
 	"github.com/zitadel/oidc/v3/pkg/op"
 
-	httpdelivery "github.com/kipit-labs/kipitid/internal/delivery/http"
+	"github.com/kipit-labs/kipitid/accounts/accountshttp"
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/usecase/auth"
 	"github.com/kipit-labs/kipitid/internal/usecase/provider"
@@ -73,8 +73,8 @@ type handler struct {
 	storage    *storage
 	opts       Options
 	mux        *http.ServeMux
-	authorizes httpdelivery.Limiter
-	tokens     httpdelivery.Limiter
+	authorizes accountshttp.Limiter
+	tokens     accountshttp.Limiter
 }
 
 // New serves discovery at /.well-known/openid-configuration and the protocol under /oidc/.
@@ -102,7 +102,7 @@ func New(svc *provider.Service, authSvc *auth.Service, opts Options) (http.Handl
 		return nil, err
 	}
 	h := &handler{op: p, storage: st, opts: opts, mux: http.NewServeMux(),
-		authorizes: httpdelivery.NewLimiter(authorizeLimit, authorizeWindow), tokens: httpdelivery.NewLimiter(tokenLimit, tokenWindow)}
+		authorizes: accountshttp.NewLimiter(authorizeLimit, authorizeWindow), tokens: accountshttp.NewLimiter(tokenLimit, tokenWindow)}
 	h.mux.HandleFunc("GET /.well-known/openid-configuration", h.discovery)
 	h.mux.Handle(authorizePath, withIss(http.HandlerFunc(h.authorize), opts.Issuer))
 	h.mux.Handle("GET "+loginPath, withIss(http.HandlerFunc(h.login), opts.Issuer))

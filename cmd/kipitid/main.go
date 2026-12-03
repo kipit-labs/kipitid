@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/kipit-labs/kipitid/accounts/accountshttp"
 	"github.com/kipit-labs/kipitid/internal/config"
 	httpdelivery "github.com/kipit-labs/kipitid/internal/delivery/http"
 	oidcdelivery "github.com/kipit-labs/kipitid/internal/delivery/oidc"
@@ -308,5 +309,6 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 			handler = httpdelivery.KickAfterWrites(mux, ppl.Kick)
 		}
 	}
-	return httpdelivery.RealIP(cfg.RealIPHeader, cfg.TrustedProxies, log)(httpdelivery.SecureHeaders(handler, cfg.CookieSecure)), authSvc, nil
+	return accountshttp.RealIP(accountshttp.Proxies{Header: cfg.RealIPHeader, Trusted: cfg.TrustedProxies,
+		HeaderSetting: "KIPITID_REAL_IP_HEADER", TrustedSetting: "KIPITID_TRUSTED_PROXIES"}, log)(httpdelivery.SecureHeaders(handler, cfg.CookieSecure)), authSvc, nil
 }

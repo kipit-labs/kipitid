@@ -24,7 +24,7 @@ func (a *API) myApps(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, []provider.App{})
 		return
 	}
-	list, err := a.grants.Apps(r.Context(), user(r))
+	list, err := a.grants.Apps(r.Context(), a.user(r))
 	reply(a, w, http.StatusOK, list, err)
 }
 
@@ -33,7 +33,7 @@ func (a *API) revokeApp(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, domain.ErrNotFound)
 		return
 	}
-	noContent(a, w, a.grants.RevokeApp(r.Context(), user(r), r.PathValue("id")))
+	noContent(a, w, a.grants.RevokeApp(r.Context(), a.user(r), r.PathValue("id")))
 }
 
 // back is the account page's link back to the app that opened it (?from=<client_id>), from the app's registration.
@@ -42,6 +42,6 @@ func (a *API) back(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, domain.ErrNotFound)
 		return
 	}
-	b, err := a.grants.Back(r.Context(), user(r), r.PathValue("id"))
+	b, err := a.grants.Back(r.Context(), a.user(r), r.PathValue("id"))
 	reply(a, w, http.StatusOK, b, err)
 }
