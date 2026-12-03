@@ -94,20 +94,26 @@ export function PasswordLinkDialog({ user, onClose }: { user: Account; onClose: 
   const { emailEnabled, passwordsOff } = useAuthState().data ?? {};
   const link = useMutation({ meta: { error: false }, mutationFn: () => api.passwordLink(user.id), onError: toastError(t("admin.linkFailed")) });
   // On a passkey-only server, the same link adds a passkey.
-  const off = passwordsOff ? "Passkey" : "";
+  const description = emailEnabled
+    ? passwordsOff
+      ? t("admin.linkEmailDescriptionPasskey")
+      : t("admin.linkEmailDescription")
+    : passwordsOff
+      ? t("admin.linkDescriptionPasskey")
+      : t("admin.linkDescription");
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{t(`admin.linkTitle${off}`, { name: user.name })}</DialogTitle>
-          <DialogDescription>{t(`${emailEnabled ? "admin.linkEmailDescription" : "admin.linkDescription"}${off}`)}</DialogDescription>
+          <DialogTitle>{passwordsOff ? t("admin.linkTitlePasskey", { name: user.name }) : t("admin.linkTitle", { name: user.name })}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {link.data ? (
           <LinkResult link={link.data} email={user.email} />
         ) : (
           <DialogFooter>
             <Button loading={link.isPending} onClick={() => link.mutate()}>
-              {t(emailEnabled ? "admin.emailLink" : "admin.makeLink")}
+              {emailEnabled ? t("admin.emailLink") : t("admin.makeLink")}
             </Button>
           </DialogFooter>
         )}

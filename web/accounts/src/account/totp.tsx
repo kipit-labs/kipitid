@@ -149,7 +149,7 @@ function DisableTOTP({ onDone }: { onDone: () => void }) {
   const error = disable.isError ? errorMessage(disable.error) : null;
   const switchTo = (
     <Button type="button" variant="link" className="h-auto p-0" onClick={() => setByPassword(!byPassword)}>
-      {t(byPassword ? "mfa.useCode" : "mfa.usePassword")}
+      {byPassword ? t("mfa.useCode") : t("mfa.usePassword")}
     </Button>
   );
   if (byPassword)

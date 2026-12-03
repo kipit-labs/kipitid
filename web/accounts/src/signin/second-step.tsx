@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { KeyRound } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@kipit-labs/kipitidy/button";
@@ -45,7 +46,7 @@ export function ProofForm({ methods, options, onProof, pending, error, submit }:
       {code && (
         <FloatingInput
           label={t("mfa.code")}
-          description={t(methods.includes("totp") ? "mfa.codeHint" : "mfa.recoveryHint")}
+          description={methods.includes("totp") ? t("mfa.codeHint") : t("mfa.recoveryHint")}
           required
           autoFocus
           autoComplete="one-time-code"
@@ -76,10 +77,10 @@ export function ProofForm({ methods, options, onProof, pending, error, submit }:
   );
 }
 
-function subtitle(methods: Method[]) {
-  if (methods.includes("totp")) return "mfa.subtitle";
-  if (methods.includes("passkey") && passkeysSupported()) return methods.includes("recovery") ? "mfa.subtitlePasskeyRecovery" : "mfa.subtitlePasskey";
-  return methods.includes("recovery") ? "mfa.subtitleRecovery" : "mfa.subtitlePasskey";
+function subtitle(methods: Method[], t: TFunction) {
+  if (methods.includes("totp")) return t("mfa.subtitle");
+  if (methods.includes("passkey") && passkeysSupported()) return methods.includes("recovery") ? t("mfa.subtitlePasskeyRecovery") : t("mfa.subtitlePasskey");
+  return methods.includes("recovery") ? t("mfa.subtitleRecovery") : t("mfa.subtitlePasskey");
 }
 
 /** The sign-in's second step, after a right password on an account with a second factor: methods are the state's
@@ -95,7 +96,7 @@ export function SecondStep({ methods }: { methods: Method[] }) {
   return (
     <Shell
       title={t("mfa.title")}
-      subtitle={t(subtitle(methods))}
+      subtitle={subtitle(methods, t)}
       footer={
         <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={() => cancel.mutate()}>
           {t("mfa.otherAccount")}

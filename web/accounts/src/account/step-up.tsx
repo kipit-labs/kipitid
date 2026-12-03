@@ -90,7 +90,7 @@ export function HomeSignInAgain({ reason }: { reason: "reauth_required" | "provi
   if (!home) return null;
   const next = encodeURIComponent(window.location.pathname + window.location.search);
   return (
-    <Section title={t("mfa.stepUpTitle")} description={t(reason === "reauth_required" ? "mfa.homeReauth" : "mfa.homeMFA", { name: home.name })}>
+    <Section title={t("mfa.stepUpTitle")} description={reason === "reauth_required" ? t("mfa.homeReauth", { name: home.name }) : t("mfa.homeMFA", { name: home.name })}>
       <Button variant="outline" className="w-full" asChild>
         <a href={`${home.start}?prompt=login&next=${next}`}>
           <LogIn data-icon="inline-start" />

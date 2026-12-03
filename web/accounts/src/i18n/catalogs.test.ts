@@ -26,6 +26,18 @@ const english = leaves(en);
 const french = leaves(fr);
 const exists = (key: string) => english.has(key) || english.has(`${key}_one`);
 
+/** The package's source files but the tests, by path. */
+function* sources(): Generator<[string, string]> {
+  for (const file of readdirSync(src, { recursive: true, encoding: "utf8" }))
+    if (/\.tsx?$/.test(file) && !file.includes(".test.")) yield [file, readFileSync(join(src, file), "utf8")];
+}
+
+/** The keys t("...") asks for. */
+const keysAskedFor = (source: string) => [...source.matchAll(/\bt\(\s*"([\w.]+)"/g)].map((m) => m[1]);
+
+/** The lines calling t() with anything but a string literal first, unless marked i18n-dynamic. */
+const dynamicCalls = (source: string) => source.split("\n").filter((line) => /\bt\(\s*[^"\s)]/.test(line) && !line.includes("i18n-dynamic"));
+
 describe("accounts catalogs", () => {
   it("has every English key in French, and nothing more", () => {
     expect([...english.keys()].filter((k) => !french.has(k))).toEqual([]);
@@ -55,11 +67,21 @@ describe("accounts catalogs", () => {
 
   it("has every key the code asks for", () => {
     const missing: string[] = [];
-    for (const file of readdirSync(src, { recursive: true, encoding: "utf8" })) {
-      if (!/\.tsx?$/.test(file) || file.includes(".test.")) continue;
-      for (const m of readFileSync(join(src, file), "utf8").matchAll(/\bt\(\s*"([\w.]+)"/g))
-        if (!exists(m[1])) missing.push(`${file}: ${m[1]}`);
-    }
+    for (const [file, source] of sources()) for (const key of keysAskedFor(source)) if (!exists(key)) missing.push(`${file}: ${key}`);
     expect(missing).toEqual([]);
+  });
+
+  it("asks for every key by its literal name", () => {
+    // A key built at run time (a ternary or a template inside t()) escapes the check above: write cond ? t("a") : t("b").
+    const dynamic = [...sources()].flatMap(([file, source]) => dynamicCalls(source).map((line) => `${file}: ${line}`));
+    expect(dynamic).toEqual([]);
+  });
+
+  it("catches a renamed key, a ternary inside t() too", () => {
+    const signIn = readFileSync(join(src, "signin/sign-in.tsx"), "utf8");
+    const renamed = signIn.replace('t("auth.loginSubtitlePasskey")', 't("auth.loginSubtitlePasskeyRenamed")');
+    expect(renamed).not.toBe(signIn);
+    expect(keysAskedFor(renamed).filter((k) => !exists(k))).toEqual(["auth.loginSubtitlePasskeyRenamed"]);
+    expect(dynamicCalls('t(passwordsOff ? "auth.loginSubtitlePasskey" : "auth.loginSubtitle")')).toHaveLength(1);
   });
 });

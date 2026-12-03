@@ -24,9 +24,9 @@ export function ForgotPassword() {
   const back = <Switch to={paths.signIn} link={t("auth.backToLogin")} />;
   if (!emailEnabled)
     return (
-      <Shell title={t(passwordsOff ? "auth.forgotTitlePasskey" : "auth.forgotTitle")} footer={back}>
+      <Shell title={passwordsOff ? t("auth.forgotTitlePasskey") : t("auth.forgotTitle")} footer={back}>
         <CardContent>
-          <p className="text-sm">{t(passwordsOff ? "auth.forgotNoEmailPasskey" : "auth.forgotNoEmail")}</p>
+          <p className="text-sm">{passwordsOff ? t("auth.forgotNoEmailPasskey") : t("auth.forgotNoEmail")}</p>
         </CardContent>
       </Shell>
     );
@@ -35,15 +35,15 @@ export function ForgotPassword() {
       <Shell title={t("auth.forgotSentTitle")} footer={back}>
         <CardContent>
           <p role="status" className="text-sm">
-            {t(passwordsOff ? "auth.forgotSentPasskey" : "auth.forgotSent", { email })}
+            {passwordsOff ? t("auth.forgotSentPasskey", { email }) : t("auth.forgotSent", { email })}
           </p>
         </CardContent>
       </Shell>
     );
   return (
     <Shell
-      title={t(passwordsOff ? "auth.forgotTitlePasskey" : "auth.forgotTitle")}
-      subtitle={t(passwordsOff ? "auth.forgotSubtitlePasskey" : "auth.forgotSubtitle")}
+      title={passwordsOff ? t("auth.forgotTitlePasskey") : t("auth.forgotTitle")}
+      subtitle={passwordsOff ? t("auth.forgotSubtitlePasskey") : t("auth.forgotSubtitle")}
       footer={back}
     >
       <Form onSubmit={() => forgot.mutate(email)} pending={forgot.isPending} error={forgot.error} submit={t("auth.forgotSubmit")}>
@@ -72,8 +72,8 @@ export function ResetPassword() {
   if (needsCode !== undefined) return <RecoverWithPasskey token={token} needsCode={needsCode} onDone={done} />;
   return (
     <Shell
-      title={t(passwordsOff ? "auth.recoverTitle" : "auth.resetTitle")}
-      subtitle={t(passwordsOff ? "auth.resetSubtitlePasskey" : "auth.resetSubtitle")}
+      title={passwordsOff ? t("auth.recoverTitle") : t("auth.resetTitle")}
+      subtitle={passwordsOff ? t("auth.resetSubtitlePasskey") : t("auth.resetSubtitle")}
       footer={<Switch to={paths.signIn} link={t("auth.backToLogin")} />}
     >
       {!passwordsOff && (
@@ -87,7 +87,7 @@ export function ResetPassword() {
           <CardContent className="space-y-2">
             <Button variant={passwordsOff ? "default" : "outline"} size="lg" className="h-11 w-full rounded-xl" loading={begin.isPending} onClick={() => begin.mutate()}>
               <KeyRound data-icon="inline-start" />
-              {t(passwordsOff ? "auth.recoverStart" : "auth.recoverInstead")}
+              {passwordsOff ? t("auth.recoverStart") : t("auth.recoverInstead")}
             </Button>
             {begin.error && (
               <p role="alert" className="text-sm text-destructive">
@@ -118,7 +118,7 @@ function RecoverWithPasskey({ token, needsCode, onDone }: { token: string; needs
   return (
     <Shell
       title={t("auth.recoverTitle")}
-      subtitle={t(needsCode ? "auth.recoverSubtitleCode" : "auth.recoverSubtitle")}
+      subtitle={needsCode ? t("auth.recoverSubtitleCode") : t("auth.recoverSubtitle")}
       footer={<Switch to={paths.signIn} link={t("auth.backToLogin")} />}
     >
       <Form onSubmit={() => recover.mutate(undefined, { onSuccess: onDone })} pending={recover.isPending} error={null} submit={t("auth.recoverSubmit")}>
