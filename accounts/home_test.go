@@ -55,23 +55,27 @@ func TestSignInHome(t *testing.T) {
 	}
 }
 
-// The last admin stays one in the store, but its sessions act as one only when the provider said so.
+// The provider's groups decide who is admin, the last admin too: a sign-in it no longer says admin in takes admin
+// away, and the sessions it started as admin before stop acting as one.
 func TestSignInHomeLastAdmin(t *testing.T) {
 	e := newHomeEnv(t, true, false)
 	admin := ana
 	admin.Admin = true
-	u, _, _ := e.signIn(t, admin)
+	u, _, before := e.signIn(t, admin)
+	e.clock.Advance(time.Minute)
 	_, _, token := e.signIn(t, ana)
-	if !e.get(t, u.ID).IsAdmin() {
-		t.Error("the last admin was taken back")
+	if e.get(t, u.ID).IsAdmin() {
+		t.Error("the last admin stays one")
 	}
-	if me, _ := e.session(t, token); me.IsAdmin() {
-		t.Error("a member session of the last admin acts as one")
+	for _, tok := range []string{before, token} {
+		if me, _ := e.session(t, tok); me.IsAdmin() {
+			t.Error("a session acts as admin")
+		}
 	}
-	// The store failing leaves the account as it was: the sign-in goes on.
-	e.repos.Fail["SetGroup"] = true
-	if _, _, err := e.svc.SignInHome(ctx, withAuthTime(admin, time.Time{})); err != nil {
-		t.Errorf("SetGroup failing: %v", err)
+	// The store failing to write it signs no one in.
+	e.repos.Fail["SetProviderAdmin"] = true
+	if _, _, err := e.svc.SignInHome(ctx, admin); !errors.Is(err, errStorage) || e.get(t, u.ID).IsAdmin() {
+		t.Errorf("SetProviderAdmin failing: %v", err)
 	}
 }
 
