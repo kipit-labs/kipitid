@@ -139,9 +139,17 @@ export function useIdentities(enabled = true) {
   return useQuery({ queryKey: accountsKeys.identities, queryFn: api.identities, enabled });
 }
 
+/** Whether the signed-in account signs in at the home provider alone (State.atProvider), unless the app says. */
+export function useAtProvider(): boolean {
+  const own = useAccounts().atProvider;
+  const said = !!useAuthState().data?.atProvider;
+  return own ?? said;
+}
+
 /** Whether the account has a password to confirm changes with; one without confirms at a provider instead. */
 export function useHasPassword(): boolean {
-  const { atProvider, providers = true } = useAccounts();
+  const { providers = true } = useAccounts();
+  const atProvider = useAtProvider();
   // Without outside providers the route isn't served, and every account but the home provider's has a password.
   const ids = useIdentities(providers && !atProvider).data;
   return !atProvider && (ids?.password ?? true);

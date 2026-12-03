@@ -4,7 +4,7 @@ import { Button } from "@kipit-labs/kipitidy/button";
 import { Loading } from "@kipit-labs/kipitidy/loading";
 import { Section } from "@kipit-labs/kipitidy/section";
 
-import type { Method } from "../api.js";
+import type { AuthState, Method } from "../api.js";
 import { useAccounts } from "../context.js";
 import { useErrorMessage } from "../errors.js";
 import { ProofForm } from "../signin/second-step.js";
@@ -32,6 +32,9 @@ function ConfirmItsYou({ description }: { description: string }) {
     mutationFn: api.stepUp,
     onSuccess: () => {
       qc.setQueryData(accountsKeys.stepUp, false);
+      // Passed: the state's adminAccess said otherwise until now.
+      qc.setQueryData(accountsKeys.state, (old?: AuthState) => old && { ...old, adminAccess: undefined });
+      void qc.invalidateQueries({ queryKey: accountsKeys.state });
       void qc.invalidateQueries({ queryKey: accountsKeys.admin });
     },
   });
