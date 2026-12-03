@@ -19,6 +19,7 @@ export {
   externalError,
   forgetLinkToken,
   linkToken,
+  noteSignedOut,
   noteStepUp,
   stepUpCodes,
   useApi,
