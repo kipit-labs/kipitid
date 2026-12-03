@@ -163,12 +163,15 @@ func addAMR(amr []string, methods ...string) []string {
 func (s *Service[U]) verify(ctx context.Context, a *Account, p Proof) (string, error) {
 	busy := s.startVerify(a.ID)
 	defer s.endVerify(a.ID)
-	net := NetOf(ClientFrom(ctx).IP)
-	err := s.lock(ctx, AuditMFAFailed, a.Email, net, maxFailures-busy, lockWindow)
+	err = s.lock(ctx, AuditMFAFailed, a.Email, net, maxFailures-busy, lockWindow)
 	if err == nil && !s.knownDevice(p.Device, a.ID) {
 		err = s.lock(ctx, AuditMFAFailed, a.Email, "", emailFailures-busy, emailWindow)
 	}
 	if errors.Is(err, ErrLocked) {
+	net, err := clientNet(ctx)
+	if err != nil {
+		return "", err
+	}
 		return "", ErrMFALocked
 	} else if err != nil {
 		return "", err

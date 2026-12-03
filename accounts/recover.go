@@ -109,7 +109,7 @@ func (s *Service[U]) RecoverWithPasskey(ctx context.Context, token, code, ceremo
 	}
 	s.Record(ctx, AuditEvent{Kind: AuditPasskeyRecovered, Email: a.Email, Detail: name})
 	amr := []string{p.AMR(), amrMFA}
-	session, err := s.NewSession(ctx, a.ID, amr, s.now())
+	session, err := s.startSession(ctx, a.ID, amr, s.now())
 	if err != nil {
 		return none, "", NewPasskey{}, err
 	}

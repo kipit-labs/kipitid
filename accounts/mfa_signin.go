@@ -134,7 +134,7 @@ func (s *Service[U]) FinishSignIn(ctx context.Context, token string, p Proof) (U
 	}
 	_ = s.repo.DeleteExpiredSessions(ctx)
 	amr := addAMR(pend.amr, method, amrMFA)
-	session, err := s.NewSession(ctx, a.ID, amr, s.now())
+	session, err := s.startSession(ctx, a.ID, amr, s.now())
 	if err != nil {
 		return none, "", err
 	}

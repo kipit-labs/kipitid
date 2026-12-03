@@ -26,7 +26,10 @@ func (s *Service[U]) Login(ctx context.Context, email, password, device string) 
 	if err != nil {
 		return none, "", ErrWrongCredentials
 	}
-	net := NetOf(ClientFrom(ctx).IP)
+	net, err := clientNet(ctx)
+	if err != nil {
+		return none, "", err
+	}
 	if err := s.lock(ctx, AuditSignInFailed, email, net, maxFailures, lockWindow); err != nil {
 		return none, "", err
 	}
@@ -163,13 +166,35 @@ func (s *Service[U]) Logout(ctx context.Context, token string) error {
 
 // newSession starts a session signed in with a password.
 func (s *Service[U]) newSession(ctx context.Context, userID string) (string, error) {
-	return s.NewSession(ctx, userID, []string{amrPassword}, s.now())
+	return s.startSession(ctx, userID, []string{amrPassword}, s.now())
 }
 
-// NewSession starts a session of userID signed in the ways amr says (with "mfa" among them, its second factor is
-// now), at signedIn (when the person proved who they are), and returns its token. For the app's own ways in (a
-// provider); the module's sign-ins make theirs.
+// Errors of an app starting a session itself (NewSession): programmer errors, answered as internal ones.
+var (
+	ErrSecondStepRequired = errors.New("accounts: the account has a second factor: call StartSecondStep, not NewSession")
+	ErrMFAClaimed         = errors.New("accounts: only the module's second step marks a second factor passed: no \"mfa\" in amr")
+)
+
+// NewSession starts a session of account userID signed in by the app's own way in (amr, a provider's "ext"), at
+// signedIn (when the person proved who they are there), and returns its token. Only for an account without a second
+// factor: ErrSecondStepRequired for one with, which StartSecondStep signs in; ErrMFAClaimed when amr says "mfa".
 func (s *Service[U]) NewSession(ctx context.Context, userID string, amr []string, signedIn time.Time) (string, error) {
+	if slices.Contains(amr, amrMFA) {
+		return "", ErrMFAClaimed
+	}
+	u, err := s.repo.GetUser(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	if s.acct(&u).MFA {
+		return "", ErrSecondStepRequired
+	}
+	return s.startSession(ctx, userID, amr, signedIn)
+}
+
+// startSession starts a session of userID signed in the ways amr says (with "mfa" among them, its second factor is
+// now), at signedIn, and returns its token.
+func (s *Service[U]) startSession(ctx context.Context, userID string, amr []string, signedIn time.Time) (string, error) {
 	token := randomToken(32)
 	now, c := s.now(), ClientFrom(ctx)
 	sess := Session{ID: s.opts.NewID(), TokenHash: HashToken(token), UserID: userID, UserAgent: truncate(c.UserAgent, maxUserAgentLength),

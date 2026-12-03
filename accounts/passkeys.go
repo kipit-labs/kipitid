@@ -168,7 +168,7 @@ func (s *Service[U]) PasskeySignIn(ctx context.Context, ceremonyID string, respo
 	}
 	_ = s.repo.DeleteExpiredSessions(ctx)
 	amr := []string{p.AMR(), amrMFA}
-	token, err := s.NewSession(ctx, a.ID, amr, s.now())
+	token, err := s.startSession(ctx, a.ID, amr, s.now())
 	if err != nil {
 		return none, "", err
 	}

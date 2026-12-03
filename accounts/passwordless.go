@@ -127,6 +127,6 @@ func (s *Service[U]) signedUp(ctx context.Context, u *U, c *newAccount) (string,
 	if _, err := s.repo.AddRecoveryCodes(ctx, a.ID, hashes); err != nil {
 		return "", nil, err
 	}
-	token, err := s.NewSession(ctx, a.ID, []string{p.AMR(), amrMFA}, s.now())
+	token, err := s.startSession(ctx, a.ID, []string{p.AMR(), amrMFA}, s.now())
 	return token, codes, err
 }
