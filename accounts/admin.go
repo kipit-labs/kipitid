@@ -1,0 +1,115 @@
+package accounts
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"unicode/utf8"
+)
+
+// Users are every account, by name, for an admin.
+func (s *Service[U]) Users(ctx context.Context, me U) ([]U, error) {
+	if !s.acct(&me).IsAdmin() {
+		return nil, ErrNotAdmin
+	}
+	return s.repo.ListUsers(ctx)
+}
+
+// Ban bars account id from signing in and signs them out everywhere; they see reason when they try. Admins are
+// removed from the group first.
+func (s *Service[U]) Ban(ctx context.Context, me U, id, reason string) error {
+	reason = strings.TrimSpace(reason)
+	switch {
+	case !s.acct(&me).IsAdmin():
+		return ErrNotAdmin
+	case reason == "":
+		return ErrReasonRequired
+	case utf8.RuneCountInString(reason) > maxBanReason:
+		return ErrReasonTooLong
+	}
+	u, err := s.Other(ctx, me, id)
+	if err != nil {
+		return err
+	}
+	a, now := s.acct(&u), s.now()
+	// The store refuses an admin, whoever made them one meanwhile.
+	if err := s.repo.SetBan(ctx, a.ID, &now, reason); errors.Is(err, ErrConflict) {
+		return ErrAdminUser
+	} else if err != nil {
+		return err
+	}
+	if err := s.repo.DeleteUserSessions(ctx, a.ID, ""); err != nil {
+		return err
+	}
+	s.Record(ctx, AuditEvent{Kind: AuditBanned, Email: a.Email, Actor: s.acct(&me).Email, Detail: reason})
+	return nil
+}
+
+// Unban lets account id sign in again.
+func (s *Service[U]) Unban(ctx context.Context, me U, id string) error {
+	u, err := s.Other(ctx, me, id)
+	if err != nil {
+		return err
+	}
+	a := s.acct(&u)
+	if err := s.repo.SetBan(ctx, a.ID, nil, ""); err != nil {
+		return err
+	}
+	s.Record(ctx, AuditEvent{Kind: AuditUnbanned, Email: a.Email, Actor: s.acct(&me).Email})
+	return nil
+}
+
+// SetGroup puts account id in group, or takes them out; GroupAdmin makes an admin. Which groups there are is the
+// app's to check first. Admins can't change their own groups, and the store keeps the last admin and keeps banned
+// accounts out, whatever other admins do at the same time.
+func (s *Service[U]) SetGroup(ctx context.Context, me U, id, group string, member bool) error {
+	u, err := s.Other(ctx, me, id)
+	if err != nil {
+		return err
+	}
+	a := s.acct(&u)
+	if err := s.repo.SetGroup(ctx, a.ID, group, member); errors.Is(err, ErrConflict) {
+		if member {
+			return ErrBannedUser
+		}
+		return ErrLastAdmin
+	} else if err != nil {
+		return err
+	}
+	kind := AuditGroupRemoved
+	if member {
+		kind = AuditGroupAdded
+	}
+	s.Record(ctx, AuditEvent{Kind: kind, Email: a.Email, Actor: s.acct(&me).Email, Detail: group})
+	return nil
+}
+
+// Other loads account id for an admin's action on someone else: ErrNotAdmin for a member, ErrSelf for their own.
+func (s *Service[U]) Other(ctx context.Context, me U, id string) (U, error) {
+	var none U
+	m := s.acct(&me)
+	if !m.IsAdmin() {
+		return none, ErrNotAdmin
+	}
+	if id == m.ID {
+		return none, ErrSelf
+	}
+	return s.repo.GetUser(ctx, id)
+}
+
+// DeleteMe deletes me's account once me confirms it's them (confirmIdentity). The last admin can't go: the others
+// would have no one to invite people or make admins, and with no account left setup would open again to whoever comes
+// first.
+func (s *Service[U]) DeleteMe(ctx context.Context, me U, sess Session, password string) error {
+	m := s.acct(&me)
+	if err := s.confirmIdentity(ctx, m, sess, password); err != nil {
+		return err
+	}
+	if err := s.repo.DeleteUser(ctx, m.ID); errors.Is(err, ErrConflict) {
+		return ErrLastAdmin
+	} else if err != nil {
+		return err
+	}
+	s.Record(ctx, AuditEvent{Kind: AuditAccountDeleted, Email: m.Email})
+	return nil
+}

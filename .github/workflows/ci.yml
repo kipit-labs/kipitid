@@ -1,5 +1,5 @@
 # Runs on every pull request; merges to main are already checked there. The server jobs come first, then the
-# social module's (social/, web/social/) and the client module's (client/).
+# social module's (social/, web/social/), the client module's (client/) and the accounts module's (accounts/).
 name: ci
 
 on:
@@ -132,7 +132,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        module: [social, client]
+        module: [social, client, accounts]
     steps:
       - uses: actions/checkout@v5
 
@@ -161,6 +161,24 @@ jobs:
 
       # Every test with the race detector, under the coverage floor.
       - run: make cover-client
+
+  accounts:
+    name: accounts module
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # The linter needs a current Go; the floor job checks go.mod's.
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26.x"
+          cache-dependency-path: accounts/go.mod
+
+      # gofmt, vet, the import rules and file length (.golangci.yml).
+      - run: make lint-accounts
+
+      # Every test with the race detector, under the coverage floor.
+      - run: make cover-accounts
 
   social-ui:
     name: social UI

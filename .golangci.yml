@@ -27,6 +27,7 @@ linters:
             - $gostd
             # The shared rules are standard library only too.
             - github.com/kipit-labs/kipitid/social
+            - github.com/kipit-labs/kipitid/accounts
         usecase:
           list-mode: strict
           files: ["**/internal/usecase/**"]
@@ -36,6 +37,7 @@ linters:
             - github.com/kipit-labs/kipitid/internal/usecase
             - github.com/kipit-labs/kipitid/internal/ids
             - github.com/kipit-labs/kipitid/social
+            - github.com/kipit-labs/kipitid/accounts
         infrastructure:
           files: ["**/internal/infrastructure/**"]
           deny:
@@ -77,6 +79,20 @@ linters:
             - golang.org/x/oauth2
             - github.com/kipit-labs/kipitid/client
             - github.com/kipit-labs/kipitid/social
+        # An app importing accounts pulls in nothing but the standard library: bcrypt and WebAuthn are the app's ports.
+        accounts-module:
+          list-mode: strict
+          files: ["**/accounts/**"]
+          allow:
+            - $gostd
+            - github.com/kipit-labs/kipitid/accounts
+        accounts-rules:
+          files: ["**/accounts/*.go", "!$test"]
+          deny:
+            - pkg: github.com/kipit-labs/kipitid/accounts/accountstest
+              desc: accountstest is for tests
+            - pkg: net/http
+              desc: HTTP belongs in accountshttp
         # The rules know nothing of HTTP or of their test helpers.
         social-rules:
           files: ["**/social/*.go", "!$test"]

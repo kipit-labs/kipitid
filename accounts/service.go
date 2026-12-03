@@ -1,0 +1,370 @@
+package accounts
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"io"
+	"log/slog"
+	"net/mail"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+)
+
+// Options are the app's: its ports and the hoster's settings. Account and Hasher are required.
+type Options[U any] struct {
+	// Account returns the Account a user of the app embeds.
+	Account func(*U) *Account
+	Hasher  Hasher
+	// Mailer sends the links; nil without a mail server: admins hand them over instead, and sign-ups aren't verified.
+	Mailer Mailer
+	// Log gets the setup token and what fails in the background; discarded when nil.
+	Log *slog.Logger
+	// Now is the clock, time.Now when nil.
+	Now func() time.Time
+	// NewID names sessions and the accounts made with a passkey; random when nil.
+	NewID func() string
+	// Name is the app's, in the emails and authenticator apps; Brand, when set and not "", replaces it in the emails.
+	Name  string
+	Brand func(ctx context.Context) string
+	// Pitch follows the app's name in the invite email, by language ("en" for the others): ", one account for every
+	// app" reads "You have been invited to Name, one account for every app.". None when empty.
+	Pitch map[string]string
+	// KeyName names, in error messages and logs, the setting holding the key Secrets seals with; "a secret key" when
+	// empty.
+	KeyName string
+	// RecoveryCommand is how the hoster prints a recovery link on the server (CommandRecoveryLink), named to admins of
+	// a server sending no email; none when empty.
+	RecoveryCommand string
+	// SetupToken replaces the random token the first admin needs, when set; SetupTokenName names, in the log, the
+	// setting it comes from ("the settings" when empty).
+	SetupToken     string
+	SetupTokenName string
+	// AppURL starts the links the service hands out.
+	AppURL string
+	// Registration lets anyone sign up once the admin exists, else only invites do.
+	Registration bool
+	// PasswordsOff makes the app passkey-only: no password signs in, is set or is asked for.
+	PasswordsOff bool
+	// Usernames has every account pick a username (Username) when it is made; else accounts have none.
+	Usernames bool
+	// DeviceKey signs the device cookies (DeviceToken); a random one when empty, forgotten on restart.
+	DeviceKey []byte
+	// Passkeys runs the WebAuthn ceremonies; nil turns passkeys off.
+	Passkeys WebAuthn
+	// Secrets seals the TOTP secrets as stored; nil turns authenticator apps off.
+	Secrets Secrets
+	// SignsInWith names the other ways an account without a password signs in (the app's providers), for the reset
+	// emails; nil for none.
+	SignsInWith func(ctx context.Context, userID string) []string
+	// AuditKinds are the kinds an admin may filter the audit log by: the module's and the app's. AuditKinds when nil.
+	AuditKinds []AuditKind
+}
+
+// Service signs people up and in: the first admin, invites, sessions, passwords, second factors. U is the app's user
+// type.
+type Service[U any] struct {
+	repo Repo[U]
+	opts Options[U]
+	log  *slog.Logger
+	now  func() time.Time
+	// dummyHash keeps sign-in timing the same whether or not the account exists.
+	dummyHash  func() string
+	auditKinds []AuditKind
+
+	setupMu    sync.Mutex
+	setupToken string
+	// ceremonies are the passkey ceremonies under way, by ID; pending the sign-ins waiting for a second factor, by
+	// their token's hash; totpSetups the TOTP secrets waiting for a first code, by account.
+	ceremonies *expiring[ceremony]
+	pending    *expiring[pendingSignIn]
+	totpSetups *expiring[string]
+	// verifying counts the second-factor checks under way, by account ID (verify).
+	verifyMu  sync.Mutex
+	verifying map[string]int
+	// bg runs what a request starts but doesn't wait for: emails.
+	bg sync.WaitGroup
+}
+
+const (
+	// SessionTTL is how long a session lasts at most; IdleTTL how long it lasts unused.
+	SessionTTL = 30 * 24 * time.Hour
+	IdleTTL    = 7 * 24 * time.Hour
+	InviteTTL  = 7 * 24 * time.Hour
+	// ResetTTL is how long an emailed reset link lasts; AdminResetTTL one an admin hands out.
+	ResetTTL      = time.Hour
+	AdminResetTTL = 24 * time.Hour
+	// resetCooldown is the least time between two reset emails to one account, so the form can't flood an inbox.
+	resetCooldown = time.Minute
+	// maxFailures wrong passwords within lockWindow lock an email from one network (NetOf), and the current password
+	// checks of an account, until the window has passed.
+	maxFailures = 5
+	lockWindow  = 15 * time.Minute
+	// emailFailures wrong passwords within emailWindow, from anywhere, lock an email for every browser but the known
+	// devices of its account (DeviceToken): spraying from many networks slows down, and the owner still gets in.
+	emailFailures = 20
+	emailWindow   = time.Hour
+	// DeviceTTL is how long a browser stays known after a sign-in.
+	DeviceTTL = 180 * 24 * time.Hour
+	// touchInterval is how stale a session's last use gets before a request records it again.
+	touchInterval      = 5 * time.Minute
+	maxUserAgentLength = 512
+	// maxEmailBytes is the longest address SMTP allows; maxDetailBytes holds the longest ban reason.
+	maxEmailBytes  = 254
+	maxDetailBytes = 4 * maxBanReason
+)
+
+// New builds the service on repo.
+func New[U any](repo Repo[U], opts Options[U]) *Service[U] {
+	opts.AppURL = strings.TrimRight(opts.AppURL, "/")
+	if len(opts.DeviceKey) == 0 {
+		opts.DeviceKey = make([]byte, 32)
+		_, _ = rand.Read(opts.DeviceKey)
+	}
+	if opts.NewID == nil {
+		opts.NewID = func() string { return randomToken(16) }
+	}
+	s := &Service[U]{repo: repo, opts: opts, log: opts.Log, now: opts.Now, auditKinds: opts.AuditKinds,
+		dummyHash: sync.OnceValue(func() string {
+			hash, _ := opts.Hasher.Hash("dummy-password")
+			return hash
+		})}
+	if s.log == nil {
+		s.log = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
+	if s.now == nil {
+		s.now = time.Now
+	}
+	if s.auditKinds == nil {
+		s.auditKinds = AuditKinds
+	}
+	clock := func() time.Time { return s.now() }
+	s.ceremonies, s.pending, s.totpSetups = newExpiring[ceremony](clock), newExpiring[pendingSignIn](clock), newExpiring[string](clock)
+	s.verifying = map[string]int{}
+	return s
+}
+
+func (s *Service[U]) acct(u *U) *Account { return s.opts.Account(u) }
+
+// Wait returns once the work started in the background is done, for a clean shutdown.
+func (s *Service[U]) Wait() { s.bg.Wait() }
+
+// background runs f after the request, logging its failure.
+func (s *Service[U]) background(what string, f func() error) {
+	s.bg.Add(1)
+	go func() {
+		defer s.bg.Done()
+		if err := f(); err != nil {
+			s.log.Error(what, "err", err)
+		}
+	}()
+}
+
+// EmailEnabled reports whether a mail server is set.
+func (s *Service[U]) EmailEnabled() bool { return s.opts.Mailer != nil }
+
+// State is what the sign-in pages need to know, and who is signed in, if anyone.
+type State[U any] struct {
+	SetupRequired bool `json:"setupRequired"`
+	// RegistrationOpen is whether the sign-up form takes new accounts.
+	RegistrationOpen bool `json:"registrationOpen"`
+	// EmailEnabled is whether the server sends email: without, people ask an admin for reset links.
+	EmailEnabled bool `json:"emailEnabled"`
+	// Passkeys is whether passkeys work here; PasswordsOff whether only they do.
+	Passkeys     bool `json:"passkeys"`
+	PasswordsOff bool `json:"passwordsOff,omitempty"`
+	User         *U   `json:"user,omitempty"`
+	// MFA lists how the sign-in waiting for its second step can finish (PendingMethods), when one is: the app fills
+	// it in from the browser's cookie.
+	MFA []string `json:"mfa,omitempty"`
+}
+
+func (s *Service[U]) State(ctx context.Context, sessionToken string) (State[U], error) {
+	n, err := s.repo.CountUsers(ctx)
+	if err != nil {
+		return State[U]{}, err
+	}
+	st := State[U]{SetupRequired: n == 0, RegistrationOpen: s.opts.Registration && n > 0, EmailEnabled: s.EmailEnabled(),
+		Passkeys: s.opts.Passkeys != nil, PasswordsOff: s.opts.PasswordsOff}
+	if n == 0 {
+		return st, nil
+	}
+	u, _, err := s.Authenticate(ctx, sessionToken)
+	if errors.Is(err, ErrUnauthorized) {
+		return st, nil
+	}
+	if err != nil {
+		return State[U]{}, err
+	}
+	st.User = &u
+	return st, nil
+}
+
+// InitAuth creates the one-time token required to create the first admin, so whoever reaches a fresh app first
+// can't claim it without access to the server logs.
+func (s *Service[U]) InitAuth(ctx context.Context) error {
+	n, err := s.repo.CountUsers(ctx)
+	if err != nil || n > 0 {
+		return err
+	}
+	s.setupMu.Lock()
+	defer s.setupMu.Unlock()
+	// One given in the settings stays out of the logs, which more people may read than the server's settings.
+	if s.setupToken = s.opts.SetupToken; s.setupToken != "" {
+		from := s.opts.SetupTokenName
+		if from == "" {
+			from = "the settings"
+		}
+		s.log.Warn("no admin account yet: open the app and use the setup token in " + from)
+		return nil
+	}
+	s.setupToken = randomToken(16)
+	s.log.Warn("no admin account yet: open the app and use this setup token", "setup_token", s.setupToken)
+	return nil
+}
+
+// Setup creates the first admin account with a password and returns it with a session token.
+func (s *Service[U]) Setup(ctx context.Context, setupToken, email, name, username, password string) (U, string, error) {
+	u, token, _, err := s.setup(ctx, setupToken, email, name, username, &newAccount{password: password})
+	return u, token, err
+}
+
+// SetupWithPasskey creates the first admin account with a passkey, and returns it with a session token and the
+// recovery codes the passkey brought.
+func (s *Service[U]) SetupWithPasskey(ctx context.Context, setupToken, email, name, username string, p PasskeyAnswer) (U, string, []string, error) {
+	return s.setup(ctx, setupToken, email, name, username, &newAccount{passkey: &p})
+}
+
+func (s *Service[U]) setup(ctx context.Context, setupToken, email, name, username string, c *newAccount) (U, string, []string, error) {
+	var none U
+	s.setupMu.Lock()
+	defer s.setupMu.Unlock()
+
+	if n, err := s.repo.CountUsers(ctx); err != nil {
+		return none, "", nil, err
+	} else if n > 0 {
+		return none, "", nil, ErrSetupDone
+	}
+	if s.setupToken == "" || subtle.ConstantTimeCompare([]byte(strings.TrimSpace(setupToken)), []byte(s.setupToken)) != 1 {
+		return none, "", nil, ErrWrongSetupToken
+	}
+	email, err := NormalizeEmail(email)
+	if err != nil {
+		return none, "", nil, err
+	}
+	u, err := s.newUser(email, name, username, c)
+	if err != nil {
+		return none, "", nil, err
+	}
+	s.acct(&u).Groups = []string{GroupAdmin}
+	if u, err = s.repo.CreateUser(ctx, u); err != nil {
+		return none, "", nil, err
+	}
+	s.setupToken = ""
+	s.Record(ctx, AuditEvent{Kind: AuditSetup, Email: s.acct(&u).Email})
+	token, codes, err := s.signedUp(ctx, &u, c)
+	return u, token, codes, err
+}
+
+// Register creates an account with a password for anyone when registration is on, once the admin exists, and returns
+// it with a session token; its email is unverified. A server sending email verifies it first: SignUp.
+func (s *Service[U]) Register(ctx context.Context, email, name, username, password string) (U, string, error) {
+	u, token, _, err := s.register(ctx, email, name, username, &newAccount{password: password})
+	return u, token, err
+}
+
+// RegisterWithPasskey is Register with a passkey; the recovery codes it brought come back too.
+func (s *Service[U]) RegisterWithPasskey(ctx context.Context, email, name, username string, p PasskeyAnswer) (U, string, []string, error) {
+	return s.register(ctx, email, name, username, &newAccount{passkey: &p})
+}
+
+func (s *Service[U]) register(ctx context.Context, email, name, username string, c *newAccount) (U, string, []string, error) {
+	var none U
+	if s.opts.Mailer != nil {
+		return none, "", nil, errVerifyFirst
+	}
+	if err := s.registrationOpen(ctx); err != nil {
+		return none, "", nil, err
+	}
+	email, err := NormalizeEmail(email)
+	if err != nil {
+		return none, "", nil, err
+	}
+	if _, err := s.repo.GetUserByEmail(ctx, email); err == nil {
+		return none, "", nil, ErrEmailTaken
+	} else if !errors.Is(err, ErrNotFound) {
+		return none, "", nil, err
+	}
+	u, err := s.newUser(email, name, username, c)
+	if err != nil {
+		return none, "", nil, err
+	}
+	u, err = s.repo.CreateUser(ctx, u)
+	if errors.Is(err, ErrConflict) && !errors.Is(err, ErrUsernameTaken) { // signed up twice at once
+		return none, "", nil, ErrEmailTaken
+	}
+	if err != nil {
+		return none, "", nil, err
+	}
+	s.Record(ctx, AuditEvent{Kind: AuditRegistered, Email: s.acct(&u).Email})
+	token, codes, err := s.signedUp(ctx, &u, c)
+	return u, token, codes, err
+}
+
+// hash checks a new password and hashes it.
+func (s *Service[U]) hash(password string) (string, error) {
+	if err := checkPassword(password); err != nil {
+		return "", err
+	}
+	return s.opts.Hasher.Hash(password)
+}
+
+func checkPassword(p string) error {
+	if utf8.RuneCountInString(p) < MinPassword {
+		return errPasswordShort
+	}
+	if len(p) > MaxPasswordBytes {
+		return errPasswordLong
+	}
+	return nil
+}
+
+// NormalizeEmail lowercases a bare address ("a@b.c"), refusing anything else (ErrInvalidEmail).
+func NormalizeEmail(email string) (string, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if len(email) > maxEmailBytes {
+		return "", ErrInvalidEmail
+	}
+	if a, err := mail.ParseAddress(email); err != nil || a.Address != email {
+		return "", ErrInvalidEmail
+	}
+	return email, nil
+}
+
+func randomToken(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b) // never fails (crypto/rand panics on failure since Go 1.24)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// HashToken is how a token (session, invite, reset, sign-up) is stored: its SHA-256, in hex.
+func HashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
