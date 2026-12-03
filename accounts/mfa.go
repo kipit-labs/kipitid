@@ -102,19 +102,21 @@ func (s *Service[U]) changeFactors(ctx context.Context, me *Account, sess Sessio
 
 // confirmIdentity checks it's me before a change to how the account signs in: its password, or for an account
 // without one (or with passwords off), a second factor passed in this session within ConfirmWindow, or a
-// confirmation another way (Session.ConfirmedAt). The session alone never does.
+// confirmation another way (Session.ConfirmedAt). The session alone never does. An account the home provider signs
+// in confirms there alone: this session signed in there within ReauthWindow, whatever else it has here.
 func (s *Service[U]) confirmIdentity(ctx context.Context, me *Account, sess Session, password string) error {
+	if home, err := s.homeOnly(ctx, me.ID); err != nil {
+		return err
+	} else if home {
+		if sess.UserID != me.ID || !slices.Contains(sess.AMR, amrExternal) || s.now().Sub(sess.CreatedAt) > ReauthWindow {
+			return ErrReauthRequired
+		}
+		return nil
+	}
 	if me.PasswordHash != "" && !s.opts.PasswordsOff {
 		return s.checkCurrentPassword(ctx, me, password)
 	}
 	if me.MFA && sess.MFAAt != nil && s.now().Sub(*sess.MFAAt) < ConfirmWindow {
-		return nil
-	}
-	// The home provider has no confirming flow here: the person signs in there again, and the session dates from it.
-	if s.opts.Home != nil && slices.Contains(sess.AMR, amrExternal) {
-		if sess.UserID != me.ID || s.now().Sub(sess.CreatedAt) > ReauthWindow {
-			return ErrReauthRequired
-		}
 		return nil
 	}
 	if sess.ConfirmedAt == nil || s.now().Sub(*sess.ConfirmedAt) >= ConfirmWindow {

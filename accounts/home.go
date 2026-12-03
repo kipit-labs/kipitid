@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -20,9 +21,6 @@ type Kipitid[U any] interface {
 	Linked(ctx context.Context, userID string) error
 	// Synced is what the sync last wrote on u: kipitid's last sign-out everywhere (nil for none) and its ban.
 	Synced(u U) (revokedAt *time.Time, banned bool)
-	// JoinUser gives id, a person the sync made, their email: on the app from now on. ErrConflict when another account
-	// has the email or they joined already.
-	JoinUser(ctx context.Context, id, email string) error
 	// HandOver links i to the account made here i.UserID, in place of the person the sync made for i who never signed
 	// in, if any (what the app keeps of them moves onto the account), and marks the account owing kipitid a link
 	// (Account.LinkOwed). ErrConflict when the account is linked already or i has an account.
@@ -110,6 +108,15 @@ func (s *Service[U]) homeOnly(ctx context.Context, userID string) (bool, error) 
 	return s.homeLinked(ctx, userID)
 }
 
+// notAtHome is ErrAtProvider for an account the home provider signs in: how it signs in, and its admin, are the
+// provider's.
+func (s *Service[U]) notAtHome(ctx context.Context, userID string) error {
+	if home, err := s.homeOnly(ctx, userID); err != nil || home {
+		return cmp.Or(err, error(ErrAtProvider))
+	}
+	return nil
+}
+
 // join gives u, a person the sync made, id's email: they are on the app from now on.
 func (s *Service[U]) join(ctx context.Context, p Provider, u U, id Identity) (U, error) {
 	var none U
@@ -118,7 +125,7 @@ func (s *Service[U]) join(ctx context.Context, p Provider, u U, id Identity) (U,
 		return none, err
 	}
 	a := s.acct(&u)
-	if err := s.opts.Kipitid.JoinUser(ctx, a.ID, email); errors.Is(err, ErrConflict) {
+	if err := s.repo.JoinUser(ctx, a.ID, email); errors.Is(err, ErrConflict) {
 		// Signed in twice at once (the other joined them), or the email got an account since.
 		if u, err := s.repo.GetUser(ctx, a.ID); err == nil && s.acct(&u).Email != "" {
 			return u, nil
@@ -149,15 +156,14 @@ func (s *Service[U]) settle(ctx context.Context, u U) error {
 	return s.opts.Kipitid.SettleLink(ctx, id)
 }
 
-// setHomeAdmin makes a admin or not as the home provider's groups say, at each sign-in. The last admin stays one in
-// the store (the write refuses), but only the sessions the provider said admin in act as one (Authenticate).
-func (s *Service[U]) setHomeAdmin(ctx context.Context, a *Account, p Provider, admin bool) {
+// setHomeAdmin makes a admin or not as the home provider's groups say, at each sign-in, the last admin too: the
+// provider decides. Only the sessions the provider said admin in act as one (Authenticate).
+func (s *Service[U]) setHomeAdmin(ctx context.Context, a *Account, p Provider, admin bool) error {
 	if a.IsAdmin() == admin {
-		return
+		return nil
 	}
-	if err := s.repo.SetGroup(ctx, a.ID, GroupAdmin, admin); err != nil {
-		s.log.Warn("admin from the provider's groups", "user", a.ID, "admin", admin, "err", err)
-		return
+	if err := s.repo.SetProviderAdmin(ctx, a.ID, admin); err != nil {
+		return err
 	}
 	kind := AuditGroupAdded
 	if !admin {
@@ -169,6 +175,7 @@ func (s *Service[U]) setHomeAdmin(ctx context.Context, a *Account, p Provider, a
 		a.Groups = append(a.Groups, GroupAdmin)
 		slices.Sort(a.Groups)
 	}
+	return nil
 }
 
 // FinishLinks hands kipitid what the accounts linked before it took them owe it (kipitid down at the link, or the

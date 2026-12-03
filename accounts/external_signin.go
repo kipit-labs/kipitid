@@ -139,10 +139,12 @@ func (s *Service[U]) externalSession(ctx context.Context, u U, p Provider, id Id
 		if err := s.settle(ctx, u); err != nil {
 			return none, "", err
 		}
-		s.setHomeAdmin(ctx, a, p, id.Admin)
+		if err := s.setHomeAdmin(ctx, a, p, id.Admin); err != nil {
+			return none, "", err
+		}
 	}
 	if a.MFA {
-		return none, "", s.secondStep(ctx, u, amrExternal, "", &providerSession{id: id})
+		return none, "", s.secondStep(ctx, u, amrExternal, "", &providerSession{id: id, home: p.Policy == ProviderHome})
 	}
 	_ = s.repo.DeleteExpiredSessions(ctx)
 	token, err := s.startProviderSession(ctx, a.ID, []string{amrExternal}, s.signedInAt(id.AuthTime), id)
@@ -170,6 +172,8 @@ func (s *Service[U]) signedInAt(authTime time.Time) time.Time {
 // token and SID.
 type providerSession struct {
 	id Identity
+	// home is a sign-in at the home provider: kipitid's bans and sign-outs still apply at the second step.
+	home bool
 	// link hands the account over to the home provider once its second factor passes (LinkHome).
 	link *ExternalIdentity
 }

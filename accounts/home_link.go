@@ -11,6 +11,9 @@ import (
 // passes it first (*SecondStep). device is the browser's device cookie (DeviceToken).
 func (s *Service[U]) LinkHome(ctx context.Context, id Identity, password, device string) (U, string, error) {
 	var none U
+	if s.opts.PasswordsOff {
+		return none, "", ErrPasswordsOff
+	}
 	p := s.home()
 	u, email, err := s.linkable(ctx, p, id)
 	if err != nil {
@@ -106,7 +109,7 @@ func (s *Service[U]) handOver(ctx context.Context, p Provider, u U, id Identity,
 	}
 	ext := ExternalIdentity{UserID: a.ID, Issuer: p.Issuer, Subject: id.Subject, Email: id.Email}
 	if a.MFA && !passed {
-		return none, "", s.secondStep(ctx, u, first, "", &providerSession{id: id, link: &ext})
+		return none, "", s.secondStep(ctx, u, first, "", &providerSession{id: id, link: &ext, home: true})
 	}
 	return s.linkHeld(ctx, p, u, id, ext)
 }

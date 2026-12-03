@@ -13,7 +13,13 @@ func (s *Service[U]) ChangePassword(ctx context.Context, me U, current Session, 
 	if s.opts.PasswordsOff {
 		return ErrPasswordsOff
 	}
+	if err := s.localOff(); err != nil {
+		return err
+	}
 	m := s.acct(&me)
+	if err := s.notAtHome(ctx, m.ID); err != nil {
+		return err
+	}
 	if err := s.confirmIdentity(ctx, m, current, old); err != nil {
 		return err
 	}

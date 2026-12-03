@@ -66,10 +66,19 @@ func (s *Service[U]) providerOf(ctx context.Context) func(issuer string) Provide
 // its second factor lately when it has one. Never its last way to sign in. The account's other sessions end, so
 // whoever was in through the identity is out.
 func (s *Service[U]) Unlink(ctx context.Context, me U, sess Session, id, password string) error {
+	a := s.acct(&me)
+	if s.opts.Home != nil {
+		is, err := s.repo.ListIdentities(ctx, a.ID)
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(is, func(i ExternalIdentity) bool { return i.ID == id && i.Issuer == s.opts.Home.Issuer }) {
+			return ErrAtProvider // the home provider's identity is how the account signs in, for good
+		}
+	}
 	if err := s.ChangeFactors(ctx, me, sess, &password); err != nil {
 		return err
 	}
-	a := s.acct(&me)
 	i, err := s.repo.UnlinkIdentity(ctx, a.ID, id)
 	if errors.Is(err, ErrConflict) {
 		return ErrLastSignIn

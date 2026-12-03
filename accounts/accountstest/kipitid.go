@@ -87,28 +87,6 @@ func (k *Kipitid[U]) Synced(u U) (*time.Time, bool) {
 	return revoked, k.banned[id]
 }
 
-func (k *Kipitid[U]) JoinUser(_ context.Context, id, email string) error {
-	k.race()
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if err := k.err("JoinUser"); err != nil {
-		return err
-	}
-	u, ok := k.users[id]
-	if !ok {
-		return accounts.ErrNotFound
-	}
-	if k.acct(&u).Email != "" {
-		return accounts.ErrConflict
-	}
-	for _, o := range k.users {
-		if k.acct(&o).Email == email {
-			return accounts.ErrConflict
-		}
-	}
-	return k.update(id, func(a *accounts.Account) { a.Email = email })
-}
-
 func (k *Kipitid[U]) HandOver(_ context.Context, i accounts.ExternalIdentity) error {
 	k.race()
 	k.mu.Lock()

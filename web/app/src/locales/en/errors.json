@@ -96,6 +96,7 @@
     "link_expired": "This sign-in can no longer be linked: sign in again.",
     "sign_in_revoked": "This sign-in was ended at the provider: sign in again.",
     "reauth_required": "Sign in again at the provider first.",
+    "at_provider": "This account signs in at the provider: change it there.",
     "provider_sign_in_off": "Sign-in through this provider is turned off.",
     "invalid_filter": "One of these filters can't be used: check what you typed.",
     "app_restricted": "This account may not sign in to this app: ask an admin to add you to one of its groups.",
