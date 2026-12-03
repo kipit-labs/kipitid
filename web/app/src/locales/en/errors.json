@@ -104,6 +104,7 @@
     "public_client": "A public app has no secret.",
     "invalid_username": "A username is {{min}} to {{max}} letters, digits, dots, dashes or underscores, beginning and ending with a letter or digit.",
     "username_reserved": "This username is reserved: pick another.",
-    "username_taken": "This username is taken: pick another."
+    "username_taken": "This username is taken: pick another.",
+    "usernames_off": "This app has no usernames."
   }
 }

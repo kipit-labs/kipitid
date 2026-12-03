@@ -3,6 +3,7 @@ package accounts
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -59,10 +60,22 @@ func (s *Service[U]) Unban(ctx context.Context, me U, id string) error {
 	return nil
 }
 
-// SetGroup puts account id in group, or takes them out; GroupAdmin makes an admin. Which groups there are is the
-// app's to check first. Admins can't change their own groups, and the store keeps the last admin and keeps banned
-// accounts out, whatever other admins do at the same time.
+// SetGroup puts account id in group, or takes them out; GroupAdmin makes an admin. Only the groups Options.Groups
+// lists are given; any comes off, so one no longer listed can still be taken away. Admins can't change their own
+// groups, and the store keeps the last admin and keeps banned accounts out, whatever other admins do at the same time.
 func (s *Service[U]) SetGroup(ctx context.Context, me U, id, group string, member bool) error {
+	if !s.acct(&me).IsAdmin() {
+		return ErrNotAdmin
+	}
+	if member {
+		groups, err := s.groups(ctx)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(groups, group) {
+			return ErrUnknownGroup
+		}
+	}
 	u, err := s.Other(ctx, me, id)
 	if err != nil {
 		return err
@@ -112,4 +125,12 @@ func (s *Service[U]) DeleteMe(ctx context.Context, me U, sess Session, password 
 	}
 	s.Record(ctx, AuditEvent{Kind: AuditAccountDeleted, Email: m.Email})
 	return nil
+}
+
+// groups are the groups an admin may put people in.
+func (s *Service[U]) groups(ctx context.Context) ([]string, error) {
+	if s.opts.Groups == nil {
+		return []string{GroupAdmin}, nil
+	}
+	return s.opts.Groups(ctx)
 }

@@ -83,6 +83,8 @@ var (
 	ErrReasonTooLong  = Coded(ErrInvalid, "reason_too_long", fmt.Sprintf("the reason is at most %d characters", maxBanReason))
 	// ErrUsernameTaken refuses a username another account has, or had: adapters return it.
 	ErrUsernameTaken    = Coded(ErrConflict, "username_taken", "this username is taken")
+	ErrUsernamesOff     = Coded(ErrForbidden, "usernames_off", "this app has no usernames")
+	ErrUnknownGroup     = Coded(ErrInvalid, "unknown_group", "no such group")
 	ErrInvalidUsername  = Coded(ErrInvalid, "invalid_username", fmt.Sprintf("a username is %d to %d letters, digits, dots, dashes or underscores, starting and ending with a letter or digit", minUsernameLength, maxUsernameLength))
 	ErrUsernameReserved = Coded(ErrInvalid, "username_reserved", "this username is reserved")
 	ErrInvalidFilter    = Coded(ErrInvalid, "invalid_filter", "this filter is not valid")
@@ -156,9 +158,6 @@ func (s *Service[U]) errTOTPNeedsKey() error {
 }
 
 func (s *Service[U]) errPasskeysOff() error {
-	if s.opts.Name == "" {
-		return ErrPasskeysOff
-	}
 	return reworded(ErrPasskeysOff, "passkeys need "+s.opts.Name+" at a domain name")
 }
 

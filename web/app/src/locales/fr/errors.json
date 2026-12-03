@@ -104,6 +104,7 @@
     "public_client": "Une appli publique n'a pas de secret.",
     "invalid_username": "Un nom d'utilisateur fait {{min}} à {{max}} lettres, chiffres, points, tirets ou tirets bas, et commence et finit par une lettre ou un chiffre.",
     "username_reserved": "Ce nom d'utilisateur est réservé : choisissez-en un autre.",
-    "username_taken": "Ce nom d'utilisateur est pris : choisissez-en un autre."
+    "username_taken": "Ce nom d'utilisateur est pris : choisissez-en un autre.",
+    "usernames_off": "Cette application n'a pas de noms d'utilisateur."
   }
 }

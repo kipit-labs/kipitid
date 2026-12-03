@@ -8,19 +8,18 @@ import (
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
 
-// SetGroup puts user id in group, or takes them out: admin, or a group an app declares (Options.Groups). The rules
-// of who may are the accounts module's.
+// SetGroup puts user id in group, or takes them out: admin, or a group an app declares (Options.Groups). The module
+// checks who may and gives only the declared groups; kipitid adds that only an app's group (one with a ":") still
+// comes off once no longer declared.
 func (s *Service) SetGroup(ctx context.Context, me domain.User, id, group string, member bool) error {
-	if !me.IsAdmin() {
-		return ErrNotAdmin
-	}
-	groups, err := s.groups(ctx)
-	if err != nil {
-		return err
-	}
-	// An app's group it no longer declares can still be taken away.
-	if !slices.Contains(groups, group) && (member || !strings.Contains(group, ":")) {
-		return ErrUnknownGroup
+	if me.IsAdmin() && !member && !strings.Contains(group, ":") {
+		groups, err := s.groups(ctx)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(groups, group) {
+			return ErrUnknownGroup
+		}
 	}
 	return s.Service.SetGroup(ctx, me, id, group, member)
 }

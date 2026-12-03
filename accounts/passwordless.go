@@ -55,7 +55,7 @@ func (s *Service[U]) profile(email, name, username string) (Account, error) {
 	if !s.opts.Usernames {
 		return Account{Email: email, Name: name}, nil
 	}
-	username, err := Username(username)
+	username, err := s.Username(username)
 	if err != nil {
 		return Account{}, err
 	}

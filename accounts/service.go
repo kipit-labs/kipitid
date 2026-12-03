@@ -17,7 +17,8 @@ import (
 	"unicode/utf8"
 )
 
-// Options are the app's: its ports and the hoster's settings. Account and Hasher are required.
+// Options are the app's: its ports and the hoster's settings. Account, Hasher and Name are required: New panics
+// without them.
 type Options[U any] struct {
 	// Account returns the Account a user of the app embeds.
 	Account func(*U) *Account
@@ -53,7 +54,11 @@ type Options[U any] struct {
 	// PasswordsOff makes the app passkey-only: no password signs in, is set or is asked for.
 	PasswordsOff bool
 	// Usernames has every account pick a username (Username) when it is made; else accounts have none.
-	Usernames bool
+	// ReservedUsernames adds the app's own names to those no one may take (admin, root, support…).
+	Usernames         bool
+	ReservedUsernames []string
+	// Groups lists the groups an admin may put people in; only GroupAdmin when nil.
+	Groups func(ctx context.Context) ([]string, error)
 	// DeviceKey signs the device cookies (DeviceToken); a random one when empty, forgotten on restart.
 	DeviceKey []byte
 	// Passkeys runs the WebAuthn ceremonies; nil turns passkeys off.
@@ -120,8 +125,18 @@ const (
 	maxDetailBytes = 4 * maxBanReason
 )
 
-// New builds the service on repo.
+// New builds the service on repo; it panics on a missing required option, a programmer error caught at startup.
 func New[U any](repo Repo[U], opts Options[U]) *Service[U] {
+	switch {
+	case repo == nil:
+		panic("accounts.New: no Repo")
+	case opts.Account == nil:
+		panic("accounts.New: Options.Account is required: it returns the Account the app's user type embeds")
+	case opts.Hasher == nil:
+		panic("accounts.New: Options.Hasher is required: the app's password hashing")
+	case strings.TrimSpace(opts.Name) == "":
+		panic("accounts.New: Options.Name is required: the app's name, in the emails and authenticator apps")
+	}
 	opts.AppURL = strings.TrimRight(opts.AppURL, "/")
 	if len(opts.DeviceKey) == 0 {
 		opts.DeviceKey = make([]byte, 32)
@@ -169,7 +184,9 @@ func (s *Service[U]) background(what string, f func() error) {
 // EmailEnabled reports whether a mail server is set.
 func (s *Service[U]) EmailEnabled() bool { return s.opts.Mailer != nil }
 
-// State is what the sign-in pages need to know, and who is signed in, if anyone.
+// State is what the sign-in pages need to know, and who is signed in, if anyone. It goes to the browser whole, User
+// with every field of the app's U: a field the app must keep private needs `json:"-"`, as Account's password hash
+// and TOTP secret have.
 type State[U any] struct {
 	SetupRequired bool `json:"setupRequired"`
 	// RegistrationOpen is whether the sign-up form takes new accounts.

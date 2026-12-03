@@ -8,8 +8,8 @@ import (
 
 const minUsernameLength, maxUsernameLength = 3, 32
 
-// reservedUsernames would pass for the app or its staff.
-var reservedUsernames = []string{"admin", "administrator", "root", "system", "kipitid", "kipit", "support", "security",
+// reservedUsernames would pass for any app's staff; an app adds its own names (Options.ReservedUsernames).
+var reservedUsernames = []string{"admin", "administrator", "root", "system", "support", "security",
 	"help", "staff", "moderator", "official", "postmaster", "webmaster", "abuse", "noreply", "no-reply", "null"}
 
 // Username returns raw as a username, lower case and trimmed, or why it can't be one: ASCII letters, digits and
@@ -40,10 +40,23 @@ func Username(raw string) (string, error) {
 	return name, nil
 }
 
-// SetUsername gives me the username raw; another account's, or one it had, is ErrUsernameTaken.
-func (s *Service[U]) SetUsername(ctx context.Context, me U, raw string) (U, error) {
-	a := s.acct(&me)
+// Username is Username, the app's own reserved names (Options.ReservedUsernames) refused too.
+func (s *Service[U]) Username(raw string) (string, error) {
 	name, err := Username(raw)
+	if err == nil && slices.Contains(s.opts.ReservedUsernames, name) {
+		return "", ErrUsernameReserved
+	}
+	return name, err
+}
+
+// SetUsername gives me the username raw; another account's, or one it had, is ErrUsernameTaken. ErrUsernamesOff in an
+// app without usernames (Options.Usernames).
+func (s *Service[U]) SetUsername(ctx context.Context, me U, raw string) (U, error) {
+	if !s.opts.Usernames {
+		return me, ErrUsernamesOff
+	}
+	a := s.acct(&me)
+	name, err := s.Username(raw)
 	if err != nil || name == a.Username {
 		return me, err
 	}

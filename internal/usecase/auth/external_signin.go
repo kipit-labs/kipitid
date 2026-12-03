@@ -120,7 +120,7 @@ func (s *Service) StartExternalInvite(ctx context.Context, providerID, token, na
 	if len([]rune(name)) > accounts.MaxName {
 		return ExternalStart{}, ErrNameTooLong
 	}
-	username, err := Username(username)
+	username, err := s.Username(username)
 	if err != nil {
 		return ExternalStart{}, err
 	}
@@ -293,7 +293,7 @@ func (s *Service) createExternal(ctx context.Context, p domain.ExternalProvider,
 	}
 	verified := s.now()
 	u := domain.User{Account: accounts.Account{Email: email, EmailVerifiedAt: &verified, Name: name}}
-	u.Username, _ = Username(c.Username) // the provider's when it's one, else none: its owner picks one later
+	u.Username, _ = s.Username(c.Username) // the provider's when it's one, else none: its owner picks one later
 	ext := domain.ExternalIdentity{Issuer: p.Issuer, Subject: c.Subject, Email: c.Email}
 	created, err := s.repos.CreateExternalUser(ctx, u, ext)
 	if errors.Is(err, domain.ErrUsernameTaken) {
