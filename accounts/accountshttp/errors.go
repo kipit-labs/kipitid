@@ -13,21 +13,14 @@ import (
 
 // The errors this package answers with besides the module's; WriteError (the app's) renders them as any other.
 var (
-	ErrCrossOrigin = &accounts.Error{Kind: accounts.ErrForbidden, Code: "cross_origin", Msg: "cross-origin request refused"}
-	ErrTooMany     = &accounts.Error{Kind: accounts.ErrLimited, Code: "too_many_attempts", Msg: "too many attempts, try again later"}
-	ErrBody        = &accounts.Error{Kind: accounts.ErrInvalid, Code: "invalid_body", Msg: "the body must be JSON (Content-Type: application/json)"}
+	ErrCrossOrigin = &accounts.Error{Kind: accounts.ErrForbidden, Code: CodeCrossOrigin, Msg: "cross-origin request refused"}
+	ErrTooMany     = &accounts.Error{Kind: accounts.ErrLimited, Code: CodeTooManyAttempts, Msg: "too many attempts, try again later"}
+	ErrBody        = &accounts.Error{Kind: accounts.ErrInvalid, Code: CodeInvalidBody, Msg: "the body must be JSON (Content-Type: application/json)"}
 )
 
 // Codes are the codes of this package's errors, and those WriteError answers a bare kind with: each needs a
 // translation in the app, beside accounts.Codes.
-var Codes = []string{ErrCrossOrigin.Code, ErrTooMany.Code, ErrBody.Code, "invalid", "not_found", "conflict", "internal"}
-
-// Body is the error JSON WriteError writes: the message, the code the app translates, and what fills it in.
-type Body struct {
-	Error  string         `json:"error"`
-	Code   string         `json:"code"`
-	Params map[string]any `json:"params,omitempty"`
-}
+var Codes = []string{CodeCrossOrigin, CodeTooManyAttempts, CodeInvalidBody, CodeInvalid, CodeNotFound, CodeConflict, CodeInternal}
 
 // WriteError answers err with Body, its status by kind: 401 unauthorized, 403 forbidden, 404 not found, 409
 // conflict, 429 limited, 400 for the others the user can act on; a request canceled gets 499 and nothing logged, any
@@ -38,11 +31,11 @@ func WriteError(w http.ResponseWriter, err error, log *slog.Logger) {
 	case errors.As(err, &ce):
 		writeJSON(w, status(ce.Kind), Body{ce.Msg, ce.Code, ce.Params})
 	case errors.Is(err, accounts.ErrInvalid):
-		writeJSON(w, http.StatusBadRequest, Body{err.Error(), "invalid", nil})
+		writeJSON(w, http.StatusBadRequest, Body{err.Error(), CodeInvalid, nil})
 	case errors.Is(err, accounts.ErrNotFound):
-		writeJSON(w, http.StatusNotFound, Body{"not found", "not_found", nil})
+		writeJSON(w, http.StatusNotFound, Body{"not found", CodeNotFound, nil})
 	case errors.Is(err, accounts.ErrConflict):
-		writeJSON(w, http.StatusConflict, Body{"already exists", "conflict", nil})
+		writeJSON(w, http.StatusConflict, Body{"already exists", CodeConflict, nil})
 	case errors.Is(err, context.Canceled):
 		// The client went away (a reload, a closed tab): nobody reads the answer.
 		w.WriteHeader(499)
@@ -50,7 +43,7 @@ func WriteError(w http.ResponseWriter, err error, log *slog.Logger) {
 		if log != nil {
 			log.Error("request failed", "err", err)
 		}
-		writeJSON(w, http.StatusInternalServerError, Body{"internal error", "internal", nil})
+		writeJSON(w, http.StatusInternalServerError, Body{"internal error", CodeInternal, nil})
 	}
 }
 

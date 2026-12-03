@@ -31,12 +31,6 @@ type externalFlow struct {
 	invite, name, username string
 }
 
-// ExternalStart is where to send the browser; State goes in its cookie.
-type ExternalStart struct {
-	URL   string `json:"url"`
-	State string `json:"-"`
-}
-
 // ExternalDone is a flow come back from its provider. Page is where it started, Next where the browser goes once it
 // passed (the page, for a sign-in); a sign-in has a Session (its token) for User.
 type ExternalDone[U any] struct {

@@ -138,7 +138,7 @@ const (
 	maxUserAgentLength = 512
 	// maxEmailBytes is the longest address SMTP allows; maxDetailBytes holds the longest ban reason.
 	maxEmailBytes  = 254
-	maxDetailBytes = 4 * maxBanReason
+	maxDetailBytes = 4 * MaxBanReason
 )
 
 // New builds the service on repo; it panics on a missing required option, a programmer error caught at startup.
@@ -211,27 +211,6 @@ func (s *Service[U]) localOff() error {
 
 // EmailEnabled reports whether a mail server is set.
 func (s *Service[U]) EmailEnabled() bool { return s.opts.Mailer != nil }
-
-// State is what the sign-in pages need to know, and who is signed in, if anyone. It goes to the browser whole, User
-// with every field of the app's U, as U goes to its owner (/api/me) and to admins (the users list): a field the app
-// must keep private needs `json:"-"`, as Account's password hash and TOTP secret have. accountstest.NoSecrets checks
-// it in the app's tests.
-type State[U any] struct {
-	SetupRequired bool `json:"setupRequired"`
-	// RegistrationOpen is whether the sign-up form takes new accounts.
-	RegistrationOpen bool `json:"registrationOpen"`
-	// EmailEnabled is whether the server sends email: without, people ask an admin for reset links.
-	EmailEnabled bool `json:"emailEnabled"`
-	// Passkeys is whether passkeys work here; PasswordsOff whether only they do.
-	Passkeys     bool `json:"passkeys"`
-	PasswordsOff bool `json:"passwordsOff,omitempty"`
-	// LocalOff is whether the home provider is the only way in (Options.LocalOff).
-	LocalOff bool `json:"localOff,omitempty"`
-	User     *U   `json:"user,omitempty"`
-	// MFA lists how the sign-in waiting for its second step can finish (PendingMethods), when one is: the app fills
-	// it in from the browser's cookie.
-	MFA []string `json:"mfa,omitempty"`
-}
 
 func (s *Service[U]) State(ctx context.Context, sessionToken string) (State[U], error) {
 	n, err := s.repo.CountUsers(ctx)

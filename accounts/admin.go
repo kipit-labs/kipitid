@@ -25,7 +25,7 @@ func (s *Service[U]) Ban(ctx context.Context, me U, id, reason string) error {
 		return ErrNotAdmin
 	case reason == "":
 		return ErrReasonRequired
-	case utf8.RuneCountInString(reason) > maxBanReason:
+	case utf8.RuneCountInString(reason) > MaxBanReason:
 		return ErrReasonTooLong
 	}
 	u, err := s.Other(ctx, me, id)

@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -50,17 +49,6 @@ func (s *Service[U]) openTOTP(a *Account) (string, error) {
 	}
 	plain, err := s.opts.Secrets.Open(sealed)
 	return string(plain), err
-}
-
-// Proof is a second factor: a Code (the authenticator app's, or a recovery code), or a passkey's answer (Credential)
-// to the ceremony started for it.
-type Proof struct {
-	Code       string          `json:"code,omitempty"`
-	Ceremony   string          `json:"ceremony,omitempty"`
-	Credential json.RawMessage `json:"credential,omitempty"`
-	// Device is the browser's device cookie (DeviceToken), set by the server, never the body: a known device passes
-	// the account-wide lock.
-	Device string `json:"-"`
 }
 
 // AdminAccess lets an admin's session act as admin: the account has a second factor, and the session passed it within
