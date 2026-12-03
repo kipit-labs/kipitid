@@ -3,8 +3,14 @@
 # Build stages run on the builder's native platform and cross-compile,
 # so multi-arch images don't need emulation.
 FROM --platform=$BUILDPLATFORM node:24-alpine AS web
-WORKDIR /src/web/app
 RUN corepack enable
+# The app takes @kipit-labs/accounts from web/accounts (file:../accounts): built first.
+WORKDIR /src/web/accounts
+COPY web/accounts/package.json web/accounts/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY web/accounts/ ./
+RUN pnpm build
+WORKDIR /src/web/app
 COPY web/app/package.json web/app/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY web/app/ ./
