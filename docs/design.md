@@ -248,8 +248,18 @@ kipitfit, kipitrek and kipitchat move onto it. The rules shared, the storage in 
   nothing but admins stores only that group; kipitid keeps the apps' `<client>:<name>` groups in the same list. One
   representation for every app, so the last-admin rule is one SQL condition everywhere.
 - **`Repo[U]`**: `UserRepo[U]`, `SessionRepo`, `InviteRepo[U]`, `LinkRepo` (resets, sign-ups), `AuditRepo`,
-  `MFARepo`. Returns or wraps `accounts.ErrNotFound` / `ErrConflict`; the last-admin rules are conditions of the
-  write. IDs are `string`.
+  `MFARepo`. Returns or wraps `accounts.ErrNotFound` / `ErrConflict`. IDs are `string`. Every getter (`GetUser`,
+  `GetUserByEmail`, `ListUsers`) fills every field the rules read: `Login` reads `MFA` from `GetUserByEmail`, so a
+  getter dropping it would skip the second factor; the contract checks each field through each getter.
+- **The last admin holds under concurrent writes.** Removing, banning or deleting an admin is one atomic write with
+  its condition: a single statement (`UPDATE … WHERE (SELECT count(*) …) > 1`), a SERIALIZABLE transaction, or row
+  locks on the admins. Under READ COMMITTED (Postgres' default) a count in one statement and the write in another
+  let two admins removing each other both see two left, and both go; kipitrek's Postgres adapter must take one of
+  the three. SQLite serializes writes. The contract removes the last two admins at once, from two goroutines, and
+  wants exactly one through: passing doesn't prove a store atomic, failing proves it isn't.
+- **One process.** Second steps waiting for their code, passkey ceremonies, TOTP setups, the setup token and, unless
+  `DeviceKey` is set, the key signing device cookies live in memory: run one replica, and set `DeviceKey` so a
+  restart keeps the known devices. kipitid, kipitfit and kipitchat run one replica.
 - **What the rules cover**: setup token and the first admin; sign-up (open registration, invites); password sign-in
   with the same answer and timing for a wrong email and a wrong password (a dummy hash); sessions (list, touch, sign
   out one or the others, idle and absolute expiry); password reset and change, email verification; bans with a
@@ -257,9 +267,16 @@ kipitfit, kipitrek and kipitchat move onto it. The rules shared, the storage in 
   sign-in that finds one returns `*SecondStep`, `Session.AMR`/`MFAAt`, step-up and the admin window); passwordless
   instances and recovery links; and the audit events all these write.
 - **No app's name in what users see**: emails name `Options.Name` (or `Brand`, per request, for a renamed
-  instance), the invite's `Pitch` follows it; the errors that name a setting use `KeyName`, `RecoveryCommand` and
-  `Name`, the startup log `SetupTokenName`, and are generic without them. kipitid passes its own, so its output reads
-  as before.
+  instance), the invite's `Pitch` follows it, and the app's text is never read as a format; the errors that name a
+  setting use `KeyName`, `RecoveryCommand` and `Name`, the startup log `SetupTokenName`, and are generic without
+  them. Reserved usernames are generic (admin, root…) plus the app's `ReservedUsernames`; the groups an admin may
+  give are `Options.Groups` (admin alone by default). kipitid passes its own, so its output reads as before.
+- **`State[U]` goes to the browser whole**: a field of the app's `U` that must stay private needs `json:"-"`.
+- **Exported entry points don't skip the rules.** `NewSession`, for the app's own ways in, refuses an account with a
+  second factor (`ErrSecondStepRequired`: `StartSecondStep` instead) and an `amr` claiming one (`ErrMFAClaimed`):
+  only the module's second step marks one passed. Sign-ins and second steps need the request's client
+  (`WithClient`): without it the per-network lock would count every network as one, so they fail with
+  `ErrNoClient`. `New` panics without `Account`, `Hasher` or `Name`.
 - **Coded errors** as `social`: `*accounts.Error` with stable codes, listed in `accounts.Codes`; kipitid's
   `domain.Error` is that type and `domain.Codes` extends the list. kipitid's error kinds (`domain.ErrNotFound`…)
   match the module's and `social`'s alike, so a store's error satisfies both modules' rules; code that tells a kind
@@ -270,10 +287,10 @@ kipitfit, kipitrek and kipitchat move onto it. The rules shared, the storage in 
 
 **What stays in kipitid's server** (`internal/usecase/auth`, a thin layer embedding `*accounts.Service[domain.User]`):
 the OpenID Connect provider (`usecase/provider`, `delivery/oidc`); branding and the logo; signing in at outside
-providers and linking them (`external*.go`), which call the module's exported hooks (`NewSession`,
-`StartSecondStep`, `ChangeFactors`, `Record`); groups beyond admin (`SetGroup` checks the name, then the module's
-rule); the profile (unit, visibility); and how recent a sign-in an app's request wants (`GetAuthRequest`). Those are
-kipitid's, not every app's.
+providers and linking them (`external*.go`), which call the module's exported hooks (`NewSession`, `StartSecondStep`,
+`ChangeFactors`, `Record`); which groups exist (`Options.Groups`, the apps' declared ones; kipitid adds that only an
+app's `:` group comes off once undeclared); the profile (unit, visibility); and how recent a sign-in an app's request
+wants (`GetAuthRequest`). Those are kipitid's, not every app's.
 
 Built in this order, one PR each: kipitid's rules as the module, kipitid on it; signing in at a provider in the
 module; `accountshttp` (`Mount(mux, svc, opts)` serving the account routes, the app bringing `WriteError` and its
