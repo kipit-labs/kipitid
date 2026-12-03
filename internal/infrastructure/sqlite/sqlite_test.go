@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
 
@@ -31,7 +32,7 @@ func is(t *testing.T, what string, err, want error) {
 
 func user(t *testing.T, s *Store, email string, groups ...string) domain.User {
 	t.Helper()
-	u, err := s.CreateUser(ctx, domain.User{Email: email, Name: email, PasswordHash: "h", Groups: groups})
+	u, err := s.CreateUser(ctx, domain.User{Account: accounts.Account{Email: email, Name: email, PasswordHash: "h", Groups: groups}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +45,7 @@ func TestUsers(t *testing.T) {
 	if u.ID == "" || u.Unit != domain.UnitKg || u.Visibility != "friends" || u.CreatedAt.IsZero() || !u.IsAdmin() {
 		t.Fatalf("created user = %+v", u)
 	}
-	_, err := s.CreateUser(ctx, domain.User{Email: "a@b.c", PasswordHash: "h"})
+	_, err := s.CreateUser(ctx, domain.User{Account: accounts.Account{Email: "a@b.c", PasswordHash: "h"}})
 	is(t, "duplicate email", err, domain.ErrConflict)
 	u.Name, u.Language, u.Unit, u.Visibility = "Al", "fr", domain.UnitLb, "public"
 	if err := s.UpdateProfile(ctx, u); err != nil {
@@ -66,7 +67,7 @@ func TestUsers(t *testing.T) {
 	}
 	_, err = s.GetUser(ctx, "nope")
 	is(t, "unknown", err, domain.ErrNotFound)
-	is(t, "update unknown", s.UpdateProfile(ctx, domain.User{ID: "nope"}), domain.ErrNotFound)
+	is(t, "update unknown", s.UpdateProfile(ctx, domain.User{Account: accounts.Account{ID: "nope"}}), domain.ErrNotFound)
 	is(t, "password of unknown", s.UpdatePassword(ctx, "nope", "h"), domain.ErrNotFound)
 }
 
@@ -174,7 +175,7 @@ func TestInviteNeedsAnAdmin(t *testing.T) {
 	for _, h := range []string{"one", "two"} {
 		_, _ = s.CreateInvite(ctx, domain.Invite{TokenHash: h, Email: h + "@b.c", CreatedBy: bo.ID, ExpiresAt: time.Now().Add(time.Hour)})
 	}
-	if _, err := s.AcceptInvite(ctx, "one", domain.User{PasswordHash: "h"}, nil); err != nil {
+	if _, err := s.AcceptInvite(ctx, "one", domain.User{Account: accounts.Account{PasswordHash: "h"}}); err != nil {
 		t.Fatal(err)
 	}
 	if i, err := s.GetInvite(ctx, "two"); err != nil || i.Email != "two@b.c" {
@@ -183,7 +184,7 @@ func TestInviteNeedsAnAdmin(t *testing.T) {
 	if err := s.SetGroup(ctx, bo.ID, "admin", false); err != nil {
 		t.Fatal(err)
 	}
-	_, err := s.AcceptInvite(ctx, "two", domain.User{PasswordHash: "h"}, nil)
+	_, err := s.AcceptInvite(ctx, "two", domain.User{Account: accounts.Account{PasswordHash: "h"}})
 	is(t, "maker no longer admin", err, domain.ErrNotFound)
 	_, err = s.GetInvite(ctx, "two")
 	is(t, "get, maker no longer admin", err, domain.ErrNotFound)
@@ -290,7 +291,7 @@ func TestInvites(t *testing.T) {
 	if list, _ := s.ListInvites(ctx); len(list) != 2 || list[0].ID != later.ID {
 		t.Fatalf("invites = %+v", list)
 	}
-	ana, err := s.AcceptInvite(ctx, "live", domain.User{Name: "Ana", PasswordHash: "h", Groups: []string{"admin"}}, nil)
+	ana, err := s.AcceptInvite(ctx, "live", domain.User{Account: accounts.Account{Name: "Ana", PasswordHash: "h", Groups: []string{"admin"}}})
 	if err != nil || ana.Email != "ana@b.c" || ana.IsAdmin() || ana.EmailVerifiedAt != nil {
 		t.Fatalf("accepted = %+v, %v", ana, err)
 	}
@@ -298,16 +299,16 @@ func TestInvites(t *testing.T) {
 		t.Fatal(err)
 	}
 	is(t, "mark an unknown invite", s.MarkInviteEmailed(ctx, "nope"), domain.ErrNotFound)
-	bo, err := s.AcceptInvite(ctx, "later", domain.User{Name: "Bo", PasswordHash: "h"}, nil)
+	bo, err := s.AcceptInvite(ctx, "later", domain.User{Account: accounts.Account{Name: "Bo", PasswordHash: "h"}})
 	if err != nil || bo.EmailVerifiedAt == nil {
 		t.Fatalf("an emailed invite, accepted = %+v, %v", bo, err)
 	}
 	if got, err := s.GetUser(ctx, bo.ID); err != nil || got.EmailVerifiedAt == nil || !got.EmailVerifiedAt.Equal(*bo.EmailVerifiedAt) {
 		t.Errorf("stored = %+v, %v", got, err)
 	}
-	_, err = s.AcceptInvite(ctx, "live", domain.User{Name: "Eve", PasswordHash: "h"}, nil)
+	_, err = s.AcceptInvite(ctx, "live", domain.User{Account: accounts.Account{Name: "Eve", PasswordHash: "h"}})
 	is(t, "twice", err, domain.ErrNotFound)
-	_, err = s.AcceptInvite(ctx, "old", domain.User{PasswordHash: "h"}, nil)
+	_, err = s.AcceptInvite(ctx, "old", domain.User{Account: accounts.Account{PasswordHash: "h"}})
 	is(t, "expired", err, domain.ErrNotFound)
 	for _, h := range []string{"live", "later", "old", "nope"} {
 		_, err = s.GetInvite(ctx, h)
@@ -326,7 +327,7 @@ func TestInvites(t *testing.T) {
 		t.Errorf("open unknown = %v, %v", first, err)
 	}
 	dup, _ := s.CreateInvite(ctx, domain.Invite{TokenHash: "dup", Email: "ana@b.c", CreatedBy: admin.ID, ExpiresAt: time.Now().Add(time.Hour)})
-	_, err = s.AcceptInvite(ctx, "dup", domain.User{PasswordHash: "h"}, nil)
+	_, err = s.AcceptInvite(ctx, "dup", domain.User{Account: accounts.Account{PasswordHash: "h"}})
 	is(t, "email taken", err, domain.ErrConflict)
 	if list, _ := s.ListInvites(ctx); len(list) != 2 { // dup and open
 		t.Errorf("a failed accept used its invite: %+v", list)

@@ -2,18 +2,11 @@ package auth
 
 import (
 	"context"
-	"errors"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
 
-// ConfirmWindow is how long a confirmation by a provider lets an account without a password change how it signs in.
-const ConfirmWindow = AdminMFAWindow
-
-var (
-	ErrConfirmRequired  = domain.Coded(domain.ErrForbidden, "confirm_required", "confirm it's you: sign in again at one of your providers")
-	ErrExternalNotYours = domain.Coded(domain.ErrForbidden, "external_not_yours", "that account at the provider isn't the one linked to yours")
-)
+var ErrExternalNotYours = domain.Coded(domain.ErrForbidden, "external_not_yours", "that account at the provider isn't the one linked to yours")
 
 // StartConfirm has an account without a password confirm it's them: a fresh sign-in at one of its own identities,
 // recorded on sess, stands in for the password for ConfirmWindow.
@@ -29,7 +22,7 @@ func (s *Service) confirm(ctx context.Context, p domain.ExternalProvider, f exte
 		return domain.User{}, err
 	}
 	i, err := s.repos.GetIdentity(ctx, p.Issuer, c.Subject)
-	if errors.Is(err, domain.ErrNotFound) || err == nil && i.UserID != u.ID {
+	if domain.IsKind(err, domain.ErrNotFound) || err == nil && i.UserID != u.ID {
 		return domain.User{}, ErrExternalNotYours
 	}
 	if err != nil {
@@ -38,6 +31,6 @@ func (s *Service) confirm(ctx context.Context, p domain.ExternalProvider, f exte
 	if err := s.repos.SetSessionConfirmed(ctx, f.sessionHash, s.now()); err != nil {
 		return domain.User{}, err
 	}
-	s.record(ctx, domain.AuditEvent{Kind: domain.AuditStepUp, Email: u.Email, Detail: amrExternal + " " + p.Name})
+	s.Record(ctx, domain.AuditEvent{Kind: domain.AuditStepUp, Email: u.Email, Detail: amrExternal + " " + p.Name})
 	return u, nil
 }

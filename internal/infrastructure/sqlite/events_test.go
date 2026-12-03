@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/social"
 )
@@ -66,7 +67,7 @@ func TestEventsRecordChanges(t *testing.T) {
 	ana := user(t, s, "ana@b.c")
 	bo := user(t, s, "bo@b.c")
 	user(t, s, "admin@b.c", "admin")
-	_, err := s.CreateUser(ctx, domain.User{Email: "ana@b.c", PasswordHash: "h"})
+	_, err := s.CreateUser(ctx, domain.User{Account: accounts.Account{Email: "ana@b.c", PasswordHash: "h"}})
 	is(t, "duplicate email", err, domain.ErrConflict)
 	got, cursor := since(t, s, cursor)
 	if len(got) != 3 || got[0] != (seen{domain.EventUserUpserted, ana.ID, "", true}) || got[1].user != bo.ID {

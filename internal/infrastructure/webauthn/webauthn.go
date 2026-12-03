@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net/url"
 
+	"github.com/kipit-labs/kipitid/accounts"
+
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 
@@ -66,7 +68,7 @@ func credentialID(id []byte) string { return base64.RawURLEncoding.EncodeToStrin
 // The device must check who holds it (PIN, fingerprint, face): a passkey is then a second factor on its own.
 var verified = protocol.VerificationRequired
 
-func (p *Passkeys) BeginRegistration(du domain.User, existing []domain.Passkey) (json.RawMessage, []byte, error) {
+func (p *Passkeys) BeginRegistration(du accounts.Account, existing []domain.Passkey) (json.RawMessage, []byte, error) {
 	u, err := newUser(du.ID, existing)
 	if err != nil {
 		return nil, nil, err
@@ -86,7 +88,7 @@ func (p *Passkeys) BeginRegistration(du domain.User, existing []domain.Passkey) 
 	return ceremony(options, session, err)
 }
 
-func (p *Passkeys) FinishRegistration(du domain.User, existing []domain.Passkey, state, response []byte) (domain.Passkey, error) {
+func (p *Passkeys) FinishRegistration(du accounts.Account, existing []domain.Passkey, state, response []byte) (domain.Passkey, error) {
 	var session webauthn.SessionData
 	if err := json.Unmarshal(state, &session); err != nil {
 		return domain.Passkey{}, err

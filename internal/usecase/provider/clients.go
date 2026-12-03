@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -114,7 +113,7 @@ func (s *Service) CreateClient(ctx context.Context, me domain.User, id string, s
 		secret = newSecret()
 		c.SecretHashes = []string{hashSecret(secret)}
 	}
-	if err := s.repos.CreateClient(ctx, c); errors.Is(err, domain.ErrConflict) {
+	if err := s.repos.CreateClient(ctx, c); domain.IsKind(err, domain.ErrConflict) {
 		return AdminClient{}, "", ErrClientTaken
 	} else if err != nil {
 		return AdminClient{}, "", err

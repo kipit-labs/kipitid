@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
 
@@ -52,7 +53,7 @@ func TestProviderSignInOff(t *testing.T) {
 	done, err := e.finish(t, e.start(t, e.link.ID, "/"))
 	e.signedIn(t, done, err)
 
-	e.repos.fail["SetProviderSignIn"] = true
+	e.repos.Fail["SetProviderSignIn"] = true
 	is(t, "storage", e.svc.SetProviderSignIn(ctx, e.admin, e.link.ID, false), errStorage)
 }
 
@@ -92,34 +93,39 @@ func TestExternalStorageFails(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			e.repos.fail["GetSession"] = true
+			e.repos.Fail["GetSession"] = true
 			_, err = e.finish(t, st)
 			return err
 		}},
 		{"SetSessionConfirmed", func(t *testing.T, e *extEnv) error {
 			zoe, sess, _ := e.zoe(t)
-			e.repos.fail["SetSessionConfirmed"] = true
+			e.repos.Fail["SetSessionConfirmed"] = true
+			return e.confirm(t, zoe, sess, e.make, "zoe-sub")
+		}},
+		{"GetIdentity", func(t *testing.T, e *extEnv) error {
+			zoe, sess, _ := e.zoe(t)
+			e.repos.Fail["GetIdentity"] = true
 			return e.confirm(t, zoe, sess, e.make, "zoe-sub")
 		}},
 		{"DeleteUserSessions", func(t *testing.T, e *extEnv) error {
 			_, sess := e.session(t, e.anaToken)
 			ids, _ := e.svc.Identities(ctx, e.ana)
-			e.repos.fail["DeleteUserSessions"] = true
+			e.repos.Fail["DeleteUserSessions"] = true
 			return e.svc.Unlink(ctx, e.ana, sess, ids.Identities[0].ID, pw)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newExtEnv(t)
-			if tc.name != "GetSession" {
-				e.repos.fail[tc.name] = true
+			if tc.name != "GetSession" && tc.name != "GetIdentity" {
+				e.repos.Fail[tc.name] = true
 			}
 			is(t, tc.name, tc.run(t, e), errStorage)
 		})
 	}
 
 	e := newExtEnv(t)
-	e.repos.fail["ListProviders"] = true
-	e.repos.fail["IdentityUsed"] = true
+	e.repos.Fail["ListProviders"] = true
+	e.repos.Fail["IdentityUsed"] = true
 	if st, err := e.svc.AuthState(ctx, ""); err != nil || len(st.Providers) != 0 {
 		t.Errorf("state %+v, %v", st, err)
 	}
@@ -134,10 +140,10 @@ func TestExternalStorageFails(t *testing.T) {
 // A provider's name longer than kipitid takes is cut, not refused.
 func TestExternalLongName(t *testing.T) {
 	e := newExtEnv(t)
-	e.fed.claims = domain.ExternalClaims{Subject: "long", Email: "long@home.test", EmailVerified: true, Name: strings.Repeat("é", maxNameLength+5)}
+	e.fed.claims = domain.ExternalClaims{Subject: "long", Email: "long@home.test", EmailVerified: true, Name: strings.Repeat("é", accounts.MaxName+5)}
 	done, err := e.finish(t, e.start(t, e.make.ID, "/"))
 	e.signedIn(t, done, err)
-	if n := []rune(done.User.Name); len(n) != maxNameLength {
+	if n := []rune(done.User.Name); len(n) != accounts.MaxName {
 		t.Errorf("name of %d", len(n))
 	}
 }

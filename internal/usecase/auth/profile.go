@@ -2,10 +2,10 @@ package auth
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/social"
 )
@@ -30,7 +30,7 @@ func (s *Service) UpdateMe(ctx context.Context, me domain.User, p Profile) (doma
 func (p Profile) Apply(me domain.User) (domain.User, error) {
 	if p.Name != nil {
 		me.Name = strings.TrimSpace(*p.Name)
-		if utf8.RuneCountInString(me.Name) > maxNameLength {
+		if utf8.RuneCountInString(me.Name) > accounts.MaxName {
 			return domain.User{}, ErrNameTooLong
 		}
 	}
@@ -53,19 +53,4 @@ func (p Profile) Apply(me domain.User) (domain.User, error) {
 		me.Visibility = *p.Visibility
 	}
 	return me, nil
-}
-
-// DeleteMe deletes me's account once me confirms it's them (confirmIdentity). The last admin can't go: the others would have no one to
-// invite people or make admins, and with no account left setup would open again to whoever comes first.
-func (s *Service) DeleteMe(ctx context.Context, me domain.User, sess domain.Session, password string) error {
-	if err := s.confirmIdentity(ctx, me, sess, password); err != nil {
-		return err
-	}
-	if err := s.repos.DeleteUser(ctx, me.ID); errors.Is(err, domain.ErrConflict) {
-		return ErrLastAdmin
-	} else if err != nil {
-		return err
-	}
-	s.record(ctx, domain.AuditEvent{Kind: domain.AuditAccountDeleted, Email: me.Email})
-	return nil
 }

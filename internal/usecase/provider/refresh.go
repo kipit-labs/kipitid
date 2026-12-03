@@ -34,7 +34,7 @@ func (s *Service) NewRefreshToken(ctx context.Context, r domain.AuthRequest) (st
 func (s *Service) Refresh(ctx context.Context, token string) (domain.RefreshToken, error) {
 	t, err := s.repos.GetRefreshToken(ctx, hashCode(token))
 	switch {
-	case errors.Is(err, domain.ErrNotFound):
+	case domain.IsKind(err, domain.ErrNotFound):
 		return domain.RefreshToken{}, ErrRefreshInvalid
 	case err != nil:
 		return domain.RefreshToken{}, err
@@ -65,7 +65,7 @@ func (s *Service) Refresh(ctx context.Context, token string) (domain.RefreshToke
 // one token at once, the second is a reuse.
 func (s *Service) RotateRefresh(ctx context.Context, t domain.RefreshToken) (string, error) {
 	token, next := s.nextRefresh(t)
-	if err := s.repos.RotateRefreshToken(ctx, t.ID, s.now(), next); errors.Is(err, domain.ErrNotFound) {
+	if err := s.repos.RotateRefreshToken(ctx, t.ID, s.now(), next); domain.IsKind(err, domain.ErrNotFound) {
 		return "", s.reused(ctx, t)
 	} else if err != nil {
 		return "", err
@@ -76,7 +76,7 @@ func (s *Service) RotateRefresh(ctx context.Context, t domain.RefreshToken) (str
 // RefreshTokenOf is the person of clientID's refresh token token, for the revocation endpoint.
 func (s *Service) RefreshTokenOf(ctx context.Context, clientID, token string) (userID string, err error) {
 	t, err := s.repos.GetRefreshToken(ctx, hashCode(token))
-	if errors.Is(err, domain.ErrNotFound) || err == nil && t.ClientID != clientID {
+	if domain.IsKind(err, domain.ErrNotFound) || err == nil && t.ClientID != clientID {
 		return "", ErrRefreshInvalid
 	}
 	return t.UserID, err
@@ -85,7 +85,7 @@ func (s *Service) RefreshTokenOf(ctx context.Context, clientID, token string) (u
 // RevokeRefresh ends the family of token when it is clientID's (RFC 7009); anything else changes nothing.
 func (s *Service) RevokeRefresh(ctx context.Context, clientID, token string) error {
 	t, err := s.repos.GetRefreshToken(ctx, hashCode(token))
-	if errors.Is(err, domain.ErrNotFound) || err == nil && t.ClientID != clientID {
+	if domain.IsKind(err, domain.ErrNotFound) || err == nil && t.ClientID != clientID {
 		return nil
 	}
 	if err != nil {

@@ -44,7 +44,7 @@ func TestSetBranding(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.svc.Wait()
-	if m := e.mailer.sent[len(e.mailer.sent)-1]; m.subject != "Reset your password" || !strings.Contains(m.body, "your Acme ID account") || strings.Contains(m.body, "kipitid account") {
+	if m := e.mailer.Sent[len(e.mailer.Sent)-1]; m.Subject != "Reset your password" || !strings.Contains(m.Body, "your Acme ID account") || strings.Contains(m.Body, "kipitid account") {
 		t.Errorf("email %+v", m)
 	}
 	// Each part may go back to kipitid's own.
@@ -76,7 +76,7 @@ func TestSetBrandingRefused(t *testing.T) {
 		"an unknown density":            {domain.Branding{Density: "airy"}, ErrInvalidTheme},
 		"a storage failure is no fault": {domain.Branding{Name: "ok"}, errStorage},
 	} {
-		e.repos.fail["SetBranding"] = name == "a storage failure is no fault"
+		e.repos.Fail["SetBranding"] = name == "a storage failure is no fault"
 		_, err := e.svc.SetBranding(ctx, admin, c.b)
 		is(t, name, err, c.want)
 	}
@@ -84,7 +84,7 @@ func TestSetBrandingRefused(t *testing.T) {
 		t.Errorf("kept %+v", e.repos.brand)
 	}
 	// kipitid's own rose passes, in both themes.
-	e.repos.fail["SetBranding"] = false
+	e.repos.Fail["SetBranding"] = false
 	if _, err := e.svc.SetBranding(ctx, admin, domain.Branding{Accent: "#c81e6f", AccentDark: "#ff4fa3"}); err != nil {
 		t.Errorf("kipitid's rose: %v", err)
 	}
@@ -95,13 +95,13 @@ func TestBrandingUnavailable(t *testing.T) {
 	e := newEnv(t, true, Options{})
 	admin := e.admin(t)
 	e.repos.brand = domain.Branding{Name: "Acme"}
-	e.repos.fail["GetBranding"] = true
+	e.repos.Fail["GetBranding"] = true
 	if st, err := e.svc.AuthState(ctx, ""); err != nil || st.Branding != (domain.Branding{}) {
 		t.Errorf("state %+v, %v", st.Branding, err)
 	}
 	_ = e.svc.RequestPasswordReset(ctx, admin.Email)
 	e.svc.Wait()
-	if m := e.mailer.sent[len(e.mailer.sent)-1]; !strings.Contains(m.body, "your kipitid account") {
+	if m := e.mailer.Sent[len(e.mailer.Sent)-1]; !strings.Contains(m.Body, "your kipitid account") {
 		t.Errorf("email %+v", m)
 	}
 }

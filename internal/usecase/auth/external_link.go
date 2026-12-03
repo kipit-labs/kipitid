@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"errors"
 	"slices"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
@@ -60,11 +59,11 @@ func (s *Service) providerOf(ctx context.Context) func(issuer string) domain.Ext
 // its second factor lately when it has one. Never its last way to sign in. The account's other sessions end, so
 // whoever was in through the identity is out.
 func (s *Service) Unlink(ctx context.Context, me domain.User, sess domain.Session, id, password string) error {
-	if err := s.changeFactors(ctx, me, sess, &password); err != nil {
+	if err := s.ChangeFactors(ctx, me, sess, &password); err != nil {
 		return err
 	}
 	i, err := s.repos.UnlinkIdentity(ctx, me.ID, id)
-	if errors.Is(err, domain.ErrConflict) {
+	if domain.IsKind(err, domain.ErrConflict) {
 		return ErrLastSignIn
 	}
 	if err != nil {
@@ -73,17 +72,14 @@ func (s *Service) Unlink(ctx context.Context, me domain.User, sess domain.Sessio
 	if err := s.repos.DeleteUserSessions(ctx, me.ID, sess.TokenHash); err != nil {
 		return err
 	}
-	s.record(ctx, domain.AuditEvent{Kind: domain.AuditExternalUnlinked, Email: me.Email, Detail: s.providerOf(ctx)(i.Issuer).Name})
+	s.Record(ctx, domain.AuditEvent{Kind: domain.AuditExternalUnlinked, Email: me.Email, Detail: s.providerOf(ctx)(i.Issuer).Name})
 	return nil
 }
 
-// passwordlessVia names the providers u signs in with, when it has no password: a reset then gives it its first one,
-// beside them. A failure only leaves them out.
-func (s *Service) passwordlessVia(ctx context.Context, u domain.User) []string {
-	if u.PasswordHash != "" {
-		return nil
-	}
-	is, err := s.repos.ListIdentities(ctx, u.ID)
+// passwordlessVia names the providers account userID, which has no password, signs in with: a reset then gives it its
+// first one, beside them. A failure only leaves them out.
+func (s *Service) passwordlessVia(ctx context.Context, userID string) []string {
+	is, err := s.repos.ListIdentities(ctx, userID)
 	if err != nil {
 		s.log.Error("list identities", "err", err)
 		return nil

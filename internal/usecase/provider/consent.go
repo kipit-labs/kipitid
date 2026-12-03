@@ -22,7 +22,7 @@ func (s *Service) consented(ctx context.Context, c domain.OIDCClient, r domain.A
 		return nil
 	}
 	g, err := s.repos.GetGrant(ctx, u.ID, c.ID)
-	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+	if err != nil && !domain.IsKind(err, domain.ErrNotFound) {
 		return err
 	}
 	covered := err == nil && !slices.ContainsFunc(r.Scopes, func(sc string) bool { return !slices.Contains(g.Scopes, sc) })
@@ -49,7 +49,7 @@ func (s *Service) Consent(ctx context.Context, id, browser string, u domain.User
 		return err
 	}
 	g, err := s.repos.GetGrant(ctx, u.ID, c.ID)
-	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+	if err != nil && !domain.IsKind(err, domain.ErrNotFound) {
 		return err
 	}
 	return s.grant(ctx, u, c, g, r.Scopes, "")

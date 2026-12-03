@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
 
@@ -80,7 +81,7 @@ func TestLink(t *testing.T) {
 func TestLinkStepUp(t *testing.T) {
 	e := newExtEnv(t)
 	e.enroll(t, e.anaToken)
-	e.clock.advance(AdminMFAWindow)
+	e.clock.Advance(AdminMFAWindow)
 	ana, sess := e.session(t, e.anaToken)
 	_, err := e.svc.StartLink(ctx, ana, sess, e.link.ID, pw)
 	is(t, "second factor too long ago", err, ErrStepUpRequired)
@@ -123,7 +124,7 @@ func TestPasswordlessIdentities(t *testing.T) {
 	if err := e.svc.RemoveProvider(ctx, e.admin, e.link.ID); err == nil {
 		t.Fatal("removed Zoé's only way in")
 	}
-	e.repos.fail["ListIdentities"] = true
+	e.repos.Fail["ListIdentities"] = true
 	_, err = e.svc.Identities(ctx, zoe)
 	is(t, "storage", err, errStorage)
 }
@@ -157,7 +158,7 @@ func TestExternalInvite(t *testing.T) {
 		t.Fatal(err)
 	}
 	token := tokenOf(t, inv.Link)
-	_, err = e.svc.StartExternalInvite(ctx, e.link.ID, token, strings.Repeat("a", maxNameLength+1), fresh())
+	_, err = e.svc.StartExternalInvite(ctx, e.link.ID, token, strings.Repeat("a", accounts.MaxName+1), fresh())
 	is(t, "long name", err, ErrNameTooLong)
 	_, err = e.svc.StartExternalInvite(ctx, "nope", token, "Zoé", fresh())
 	is(t, "unknown provider", err, domain.ErrNotFound)
@@ -191,7 +192,7 @@ func TestExternalInvite(t *testing.T) {
 		sess.AMR[0] != "ext" {
 		t.Fatalf("accepted %+v", done)
 	}
-	if ev := e.repos.audit[len(e.repos.audit)-2]; ev.Kind != domain.AuditInviteAccepted || ev.Detail != "Google" {
+	if ev := e.repos.Events()[len(e.repos.Events())-2]; ev.Kind != domain.AuditInviteAccepted || ev.Detail != "Google" {
 		t.Errorf("audit %+v", ev)
 	}
 
@@ -202,11 +203,46 @@ func TestExternalInvite(t *testing.T) {
 
 	inv, _ = e.svc.CreateInvite(ctx, e.admin, "yan@b.c", false)
 	st, _ = e.svc.StartExternalInvite(ctx, e.link.ID, tokenOf(t, inv.Link), "Yan", fresh())
-	e.clock.advance(time.Minute)
-	e.repos.fail["CreateUser"] = true
+	e.clock.Advance(time.Minute)
+	e.repos.Fail["CreateUser"] = true
 	e.fed.claims = domain.ExternalClaims{Subject: "yan-sub"}
 	_, err = e.finish(t, st)
 	is(t, "storage", err, errStorage)
+
+	// The username was free when the flow started, and taken by the time the provider answered.
+	e.repos.Fail["CreateUser"] = false
+	inv, _ = e.svc.CreateInvite(ctx, e.admin, "wu@b.c", false)
+	st, _ = e.svc.StartExternalInvite(ctx, e.link.ID, tokenOf(t, inv.Link), "Wu", "zoe")
+	e.fed.claims = domain.ExternalClaims{Subject: "wu-sub"}
+	_, err = e.finish(t, st)
+	is(t, "username taken", err, domain.ErrUsernameTaken)
+
+	// The email got an account of its own since the invite.
+	inv, _ = e.svc.CreateInvite(ctx, e.admin, "vi@b.c", false)
+	st, _ = e.svc.StartExternalInvite(ctx, e.link.ID, tokenOf(t, inv.Link), "Vi", fresh())
+	if _, err := e.repos.CreateUser(ctx, domain.User{Account: accounts.Account{Email: "vi@b.c", Username: fresh()}}); err != nil {
+		t.Fatal(err)
+	}
+	e.fed.claims = domain.ExternalClaims{Subject: "vi-sub"}
+	_, err = e.finish(t, st)
+	is(t, "email taken since", err, ErrEmailTaken)
+}
+
+// An identity linked elsewhere while the browser was at the provider isn't linked twice.
+func TestLinkRace(t *testing.T) {
+	e := newExtEnv(t)
+	bo, token := e.member(t, e.admin, "bo@b.c", "Bo")
+	_, sess := e.session(t, token)
+	st, err := e.svc.StartLink(ctx, bo, sess, e.link.ID, pw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.repos.ext.racing = func() {
+		e.repos.ext.identities["race"] = domain.ExternalIdentity{ID: "race", UserID: e.ana.ID, Issuer: idp, Subject: "bo-sub"}
+	}
+	e.fed.claims = domain.ExternalClaims{Subject: "bo-sub"}
+	_, err = e.finish(t, st)
+	is(t, "linked meanwhile", err, ErrExternalLinkedElsewhere)
 }
 
 // A storage failure fails the flow, unaudited as a refusal: nothing was refused.
@@ -243,12 +279,12 @@ func TestExternalStorage(t *testing.T) {
 				t.Fatal(err)
 			}
 			e.fed.claims = tc.claims
-			e.repos.fail[tc.method] = true
-			n := len(e.repos.audit)
+			e.repos.Fail[tc.method] = true
+			n := len(e.repos.Events())
 			_, err = e.finish(t, st)
 			is(t, tc.method, err, errStorage)
-			if len(e.repos.audit) != n {
-				t.Errorf("audited %v", e.repos.kinds()[n:])
+			if len(e.repos.Events()) != n {
+				t.Errorf("audited %v", e.repos.Kinds()[n:])
 			}
 		})
 	}

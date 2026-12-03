@@ -97,7 +97,7 @@ func (s *Service) Client(ctx context.Context, id string) (domain.OIDCClient, err
 		return c, nil
 	}
 	c, err := s.repos.GetClient(ctx, id)
-	if errors.Is(err, domain.ErrNotFound) {
+	if domain.IsKind(err, domain.ErrNotFound) {
 		return domain.OIDCClient{}, ErrUnknownClient
 	}
 	return c, err

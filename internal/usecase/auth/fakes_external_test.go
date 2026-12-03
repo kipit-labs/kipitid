@@ -10,13 +10,14 @@ import (
 	"time"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
+	"github.com/kipit-labs/kipitid/internal/ids"
 )
 
 // fakeExternal is fakeRepos' providers and identities, by ID.
 type fakeExternal struct {
 	providers  map[string]domain.ExternalProvider
 	identities map[string]domain.ExternalIdentity
-	// racing runs as an identity is about to be linked: what happens meanwhile.
+	// racing runs as an identity is about to be linked, or an account made with one: what happens meanwhile.
 	racing func()
 	// requests are the apps' sign-in requests, by ID.
 	requests map[string]domain.AuthRequest
@@ -42,7 +43,7 @@ func (f *fakeRepos) CreateProvider(_ context.Context, p domain.ExternalProvider)
 			return domain.ExternalProvider{}, domain.ErrConflict
 		}
 	}
-	p.ID, p.CreatedAt = f.id(), f.now()
+	p.ID, p.CreatedAt = ids.New(), f.now()
 	f.ext.providers[p.ID] = p
 	return p, nil
 }
@@ -82,7 +83,7 @@ func (f *fakeRepos) SetProviderSignIn(_ context.Context, id string, off bool) (d
 
 // signsIn is whether userID has a way in besides identity skipID and provider skipProvider, as the store checks it.
 func (f *fakeRepos) signsIn(userID, skipID, skipProvider string) bool {
-	if f.users[userID].PasswordHash != "" || f.hasPasskey(userID) {
+	if f.hasPassword(userID) || f.hasPasskey(userID) {
 		return true
 	}
 	for _, i := range f.ext.identities {
@@ -98,13 +99,14 @@ func (f *fakeRepos) signsIn(userID, skipID, skipProvider string) bool {
 	return false
 }
 
+func (f *fakeRepos) hasPassword(userID string) bool {
+	u, err := f.GetUser(context.Background(), userID)
+	return err == nil && u.PasswordHash != ""
+}
+
 func (f *fakeRepos) hasPasskey(userID string) bool {
-	for _, p := range f.mfa.passkeys {
-		if p.UserID == userID {
-			return true
-		}
-	}
-	return false
+	ps, _ := f.ListPasskeys(context.Background(), userID)
+	return len(ps) > 0
 }
 
 func (f *fakeRepos) DeleteProvider(_ context.Context, id string) (domain.ExternalProvider, error) {
@@ -139,7 +141,7 @@ func (f *fakeRepos) LinkIdentity(_ context.Context, i domain.ExternalIdentity) (
 			return domain.ExternalIdentity{}, domain.ErrConflict
 		}
 	}
-	i.ID, i.CreatedAt = f.id(), f.now()
+	i.ID, i.CreatedAt = ids.New(), f.now()
 	f.ext.identities[i.ID] = i
 	return i, nil
 }
@@ -193,6 +195,9 @@ func (f *fakeRepos) UnlinkIdentity(_ context.Context, userID, id string) (domain
 }
 
 func (f *fakeRepos) CreateExternalUser(ctx context.Context, u domain.User, i domain.ExternalIdentity) (domain.User, error) {
+	if f.ext.racing != nil {
+		f.ext.racing()
+	}
 	if _, err := f.GetIdentity(ctx, i.Issuer, i.Subject); err == nil {
 		return domain.User{}, domain.ErrConflict
 	}
@@ -203,7 +208,7 @@ func (f *fakeRepos) CreateExternalUser(ctx context.Context, u domain.User, i dom
 	}
 	i.UserID = created.ID
 	if _, err = f.LinkIdentity(ctx, i); err != nil {
-		delete(f.users, created.ID) // the store's transaction
+		f.Forget(created.ID) // the store's transaction
 		return domain.User{}, err
 	}
 	return created, nil

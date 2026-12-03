@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"image"
 	"image/color"
 	_ "image/jpeg" // a logo may come as a JPEG
@@ -73,14 +72,14 @@ func (s *Service) changeLogo(ctx context.Context, me domain.User, logo []byte, h
 	if err := s.repos.SetLogo(ctx, logo, hash); err != nil {
 		return domain.Branding{}, err
 	}
-	s.record(ctx, domain.AuditEvent{Kind: domain.AuditBrandingChanged, Actor: me.Email, Detail: detail})
+	s.Record(ctx, domain.AuditEvent{Kind: domain.AuditBrandingChanged, Actor: me.Email, Detail: detail})
 	return s.Branding(ctx), nil
 }
 
 // Logo is the instance's logo, a PNG, and its hash.
 func (s *Service) Logo(ctx context.Context) ([]byte, string, error) {
 	logo, err := s.repos.GetLogo(ctx)
-	if errors.Is(err, domain.ErrNotFound) {
+	if domain.IsKind(err, domain.ErrNotFound) {
 		return nil, "", ErrNoLogo
 	}
 	return logo, s.Branding(ctx).Logo, err

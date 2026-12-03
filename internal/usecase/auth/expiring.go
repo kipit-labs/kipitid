@@ -47,25 +47,6 @@ func (e *expiring[V]) put(key string, v V, exp time.Time) {
 	e.m[key] = expiringEntry[V]{v, exp}
 }
 
-// drop removes the entries whose value matches.
-func (e *expiring[V]) drop(match func(V) bool) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	maps.DeleteFunc(e.m, func(_ string, x expiringEntry[V]) bool { return match(x.v) })
-}
-
-// peek returns the live entry under key, leaving it.
-func (e *expiring[V]) peek(key string) (V, bool) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	x, ok := e.m[key]
-	if ok && !e.now().Before(x.exp) {
-		delete(e.m, key)
-		ok = false
-	}
-	return x.v, ok
-}
-
 // take removes the entry under key and returns it with its expiry, if it was live.
 func (e *expiring[V]) take(key string) (V, time.Time, bool) {
 	e.mu.Lock()

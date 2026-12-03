@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kipit-labs/kipitid/accounts"
 	kipitid "github.com/kipit-labs/kipitid/client"
 	"github.com/kipit-labs/kipitid/internal/config"
 	"github.com/kipit-labs/kipitid/internal/domain"
@@ -71,7 +72,7 @@ func call(h http.Handler, method, path, body string, auth ...string) *httptest.R
 
 func newPerson(t *testing.T, st *sqlite.Store, name string) string {
 	t.Helper()
-	u, err := st.CreateUser(context.Background(), domain.User{Email: strings.ToLower(name) + "@b.c", Name: name, PasswordHash: "h"})
+	u, err := st.CreateUser(context.Background(), domain.User{Account: accounts.Account{Email: strings.ToLower(name) + "@b.c", Name: name, PasswordHash: "h"}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -79,7 +79,7 @@ func NewService(repos Repos, opts Options) *Service {
 func (s *Service) acting(ctx context.Context, subject string) error {
 	u, err := s.repos.GetUser(ctx, subject)
 	switch {
-	case errors.Is(err, domain.ErrNotFound):
+	case domain.IsKind(err, domain.ErrNotFound):
 		return ErrUnknownUser
 	case err != nil:
 		return err
@@ -200,7 +200,7 @@ func (s *Service) merge(ctx context.Context, f social.Friendship) (bool, error) 
 	now := s.opts.Now().UTC()
 	have, err := s.repos.GetFriendship(ctx, f.RequesterID, f.AddresseeID)
 	switch {
-	case errors.Is(err, domain.ErrNotFound):
+	case domain.IsKind(err, domain.ErrNotFound):
 		if err := s.repos.CreateFriendship(ctx, social.Friendship{RequesterID: f.RequesterID, AddresseeID: f.AddresseeID, CreatedAt: now}); err != nil {
 			return false, err
 		}

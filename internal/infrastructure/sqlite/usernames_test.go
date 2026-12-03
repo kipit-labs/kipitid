@@ -3,6 +3,7 @@ package sqlite
 import (
 	"testing"
 
+	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
 
@@ -10,11 +11,11 @@ import (
 // owner takes it back. A rename is a user.upserted for the apps.
 func TestUsernames(t *testing.T) {
 	s := newStore(t)
-	ana, err := s.CreateUser(ctx, domain.User{Email: "ana@b.c", Name: "Ana", PasswordHash: "h", Username: "ana"})
+	ana, err := s.CreateUser(ctx, domain.User{Account: accounts.Account{Email: "ana@b.c", Name: "Ana", PasswordHash: "h", Username: "ana"}})
 	if err != nil || ana.Username != "ana" {
 		t.Fatalf("ana = %+v, %v", ana, err)
 	}
-	_, err = s.CreateUser(ctx, domain.User{Email: "ana2@b.c", PasswordHash: "h", Username: "ana"})
+	_, err = s.CreateUser(ctx, domain.User{Account: accounts.Account{Email: "ana2@b.c", PasswordHash: "h", Username: "ana"}})
 	is(t, "made with a name taken", err, domain.ErrUsernameTaken)
 	if _, err := s.GetUserByEmail(ctx, "ana2@b.c"); err == nil {
 		t.Error("the account was made anyway")
@@ -59,7 +60,7 @@ func TestUsernames(t *testing.T) {
 // An account made with a passkey keeps the ID the passkey holds; others get a new one.
 func TestCreateUserKeepsID(t *testing.T) {
 	s := newStore(t)
-	u, err := s.CreateUser(ctx, domain.User{ID: "01JPASSKEYMADEID0000000000", Email: "a@b.c"})
+	u, err := s.CreateUser(ctx, domain.User{Account: accounts.Account{ID: "01JPASSKEYMADEID0000000000", Email: "a@b.c"}})
 	if err != nil || u.ID != "01JPASSKEYMADEID0000000000" {
 		t.Fatalf("created %+v, %v", u, err)
 	}

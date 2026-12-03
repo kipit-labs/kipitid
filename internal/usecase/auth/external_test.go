@@ -1,10 +1,13 @@
 package auth
 
 import (
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/kipit-labs/kipitid/accounts/accountstest"
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
 
@@ -52,6 +55,12 @@ func TestAddProvider(t *testing.T) {
 		{"an unknown policy", func(in *ProviderInput) { in.Policy = "anyone" }, ErrProviderPolicy},
 		{"a bad domain", func(in *ProviderInput) { in.Policy, in.Domains = domain.ExternalCreate, []string{"a b"} }, ErrProviderDomains},
 		{"an email as domain", func(in *ProviderInput) { in.Policy, in.Domains = domain.ExternalCreate, []string{"me@a.test"} }, ErrProviderDomains},
+		{"too many domains", func(in *ProviderInput) {
+			in.Policy, in.Domains = domain.ExternalCreate, nil
+			for i := range maxDomains + 1 {
+				in.Domains = append(in.Domains, fmt.Sprintf("d%d.test", i))
+			}
+		}, ErrProviderDomains},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			in := google()
@@ -65,6 +74,12 @@ func TestAddProvider(t *testing.T) {
 	_, err = e.svc.AddProvider(ctx, admin, google())
 	is(t, "issuer unreachable", err, ErrProviderUnavailable)
 	e.fed.down = false
+
+	// The secret is stored sealed or not at all.
+	e.svc.opts.Secrets = sealFails{}
+	_, err = e.svc.AddProvider(ctx, admin, google())
+	is(t, "seal fails", err, errSeal)
+	e.svc.opts.Secrets = accountstest.Secrets{}
 
 	p := e.provider(t, admin, ProviderInput{Name: " Authentik ", Issuer: "https://auth.home.test/application/o/kipitid/", ClientID: " id ",
 		ClientSecret: " s3cret ", Policy: domain.ExternalCreate, Domains: []string{" Home.Test ", "@family.test", "home.test", ""}})
@@ -93,14 +108,14 @@ func TestAddProvider(t *testing.T) {
 	if err := e.svc.RemoveProvider(ctx, admin, g.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got := e.repos.audit[len(e.repos.audit)-1]; got.Kind != domain.AuditProviderRemoved || got.Actor != admin.Email || got.Detail != "Google" {
+	if got := e.repos.Events()[len(e.repos.Events())-1]; got.Kind != domain.AuditProviderRemoved || got.Actor != admin.Email || got.Detail != "Google" {
 		t.Errorf("audit %+v", got)
 	}
-	if !slices.Contains(e.repos.kinds(), domain.AuditProviderAdded) {
-		t.Errorf("audit %v", e.repos.kinds())
+	if !slices.Contains(e.repos.Kinds(), domain.AuditProviderAdded) {
+		t.Errorf("audit %v", e.repos.Kinds())
 	}
 
-	e.repos.fail["CreateProvider"] = true
+	e.repos.Fail["CreateProvider"] = true
 	_, err = e.svc.AddProvider(ctx, admin, google())
 	is(t, "storage", err, errStorage)
 }
@@ -140,3 +155,9 @@ func TestProvidersWithoutKey(t *testing.T) {
 	_, err = e.finish(t, st)
 	is(t, "finish", err, ErrProviderUnavailable)
 }
+
+var errSeal = errors.New("seal fails")
+
+type sealFails struct{ accountstest.Secrets }
+
+func (sealFails) Seal([]byte) ([]byte, error) { return nil, errSeal }

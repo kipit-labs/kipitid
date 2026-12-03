@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
 
@@ -101,7 +102,7 @@ func (s *Service) needsFresh(ctx context.Context, page, sessionToken string) (bo
 		return false, nil
 	}
 	r, err := s.repos.GetAuthRequest(ctx, id)
-	if errors.Is(err, domain.ErrNotFound) {
+	if domain.IsKind(err, domain.ErrNotFound) {
 		return false, nil // nothing to resume: the sign-in lands on kipitid
 	}
 	if err != nil || r.MaxAge == nil {
@@ -116,7 +117,7 @@ func (s *Service) needsFresh(ctx context.Context, page, sessionToken string) (bo
 // StartExternalInvite starts accepting an invite with a provider instead of a password.
 func (s *Service) StartExternalInvite(ctx context.Context, providerID, token, name, username string) (ExternalStart, error) {
 	name = strings.TrimSpace(name)
-	if len([]rune(name)) > maxNameLength {
+	if len([]rune(name)) > accounts.MaxName {
 		return ExternalStart{}, ErrNameTooLong
 	}
 	username, err := Username(username)
@@ -130,7 +131,7 @@ func (s *Service) StartExternalInvite(ctx context.Context, providerID, token, na
 // StartLink starts linking an identity at a provider to the signed-in account, as changing a second factor does: with
 // the password when the account has one, and its second factor lately when it has one.
 func (s *Service) StartLink(ctx context.Context, me domain.User, sess domain.Session, providerID, password string) (ExternalStart, error) {
-	if err := s.changeFactors(ctx, me, sess, &password); err != nil {
+	if err := s.ChangeFactors(ctx, me, sess, &password); err != nil {
 		return ExternalStart{}, err
 	}
 	return s.startExternal(ctx, externalFlow{purpose: extLink, providerID: providerID, page: "/", userID: me.ID,
@@ -157,7 +158,7 @@ func (s *Service) startExternal(ctx context.Context, f externalFlow) (ExternalSt
 		return ExternalStart{}, ErrProviderUnavailable
 	}
 	f.started = s.now()
-	s.externals.put(hashToken(state), f, f.started.Add(externalFlowTTL))
+	s.externals.put(accounts.HashToken(state), f, f.started.Add(externalFlowTTL))
 	return ExternalStart{URL: to, State: state}, nil
 }
 
@@ -166,7 +167,7 @@ func (s *Service) startExternal(ctx context.Context, f externalFlow) (ExternalSt
 // *SecondStep. Refusals are audited.
 func (s *Service) FinishExternal(ctx context.Context, cookieState string, response url.Values) (ExternalDone, error) {
 	state := response.Get("state")
-	f, _, ok := s.externals.take(hashToken(state))
+	f, _, ok := s.externals.take(accounts.HashToken(state))
 	if !ok || state == "" { // anyone can send one: not audited, the callback's limiter counts it
 		return ExternalDone{Page: "/", Next: "/"}, ErrExternalExpired
 	}
@@ -178,7 +179,7 @@ func (s *Service) FinishExternal(ctx context.Context, cookieState string, respon
 		return done, s.refused(ctx, "", "", ErrExternalExpired)
 	}
 	p, err := s.repos.GetProvider(ctx, f.providerID)
-	if errors.Is(err, domain.ErrNotFound) { // removed meanwhile
+	if domain.IsKind(err, domain.ErrNotFound) { // removed meanwhile
 		return done, s.refused(ctx, "", "", ErrExternalExpired)
 	}
 	if err != nil {
@@ -241,7 +242,7 @@ func (s *Service) refused(ctx context.Context, provider, email string, err error
 		if provider != "" {
 			detail = provider + ": " + detail
 		}
-		s.record(ctx, domain.AuditEvent{Kind: domain.AuditExternalRefused, Email: email, Detail: detail})
+		s.Record(ctx, domain.AuditEvent{Kind: domain.AuditExternalRefused, Email: email, Detail: detail})
 	}
 	return err
 }
@@ -249,7 +250,7 @@ func (s *Service) refused(ctx context.Context, provider, email string, err error
 // externalSignIn signs in the account the identity is linked to, or makes one when p's policy says so.
 func (s *Service) externalSignIn(ctx context.Context, p domain.ExternalProvider, c domain.ExternalClaims) (domain.User, string, error) {
 	i, err := s.repos.GetIdentity(ctx, p.Issuer, c.Subject)
-	if errors.Is(err, domain.ErrNotFound) {
+	if domain.IsKind(err, domain.ErrNotFound) {
 		return s.createExternal(ctx, p, c)
 	}
 	if err != nil {
@@ -260,7 +261,7 @@ func (s *Service) externalSignIn(ctx context.Context, p domain.ExternalProvider,
 		return domain.User{}, "", err
 	}
 	if u.BannedAt != nil {
-		return domain.User{}, "", banned(u.BanReason)
+		return domain.User{}, "", accounts.Banned(u.BanReason)
 	}
 	if err := s.repos.IdentityUsed(ctx, i.ID, c.Email, s.now()); err != nil {
 		s.log.Warn("identity used", "err", err)
@@ -274,7 +275,7 @@ func (s *Service) createExternal(ctx context.Context, p domain.ExternalProvider,
 	if p.Policy != domain.ExternalCreate {
 		return domain.User{}, "", ErrExternalNotLinked
 	}
-	email, err := normalizeEmail(c.Email)
+	email, err := accounts.NormalizeEmail(c.Email)
 	if err != nil || !c.EmailVerified {
 		return domain.User{}, "", ErrExternalUnverified
 	}
@@ -283,15 +284,15 @@ func (s *Service) createExternal(ctx context.Context, p domain.ExternalProvider,
 	}
 	if _, err := s.repos.GetUserByEmail(ctx, email); err == nil {
 		return domain.User{}, "", ErrExternalEmailTaken
-	} else if !errors.Is(err, domain.ErrNotFound) {
+	} else if !domain.IsKind(err, domain.ErrNotFound) {
 		return domain.User{}, "", err
 	}
 	name := strings.TrimSpace(c.Name)
-	if r := []rune(name); len(r) > maxNameLength {
-		name = string(r[:maxNameLength])
+	if r := []rune(name); len(r) > accounts.MaxName {
+		name = string(r[:accounts.MaxName])
 	}
 	verified := s.now()
-	u := domain.User{Email: email, EmailVerifiedAt: &verified, Name: name}
+	u := domain.User{Account: accounts.Account{Email: email, EmailVerifiedAt: &verified, Name: name}}
 	u.Username, _ = Username(c.Username) // the provider's when it's one, else none: its owner picks one later
 	ext := domain.ExternalIdentity{Issuer: p.Issuer, Subject: c.Subject, Email: c.Email}
 	created, err := s.repos.CreateExternalUser(ctx, u, ext)
@@ -300,13 +301,13 @@ func (s *Service) createExternal(ctx context.Context, p domain.ExternalProvider,
 		created, err = s.repos.CreateExternalUser(ctx, u, ext)
 	}
 	u = created
-	if errors.Is(err, domain.ErrConflict) {
+	if domain.IsKind(err, domain.ErrConflict) {
 		return domain.User{}, "", ErrExternalEmailTaken
 	}
 	if err != nil {
 		return domain.User{}, "", err
 	}
-	s.record(ctx, domain.AuditEvent{Kind: domain.AuditRegistered, Email: u.Email, Detail: p.Name})
+	s.Record(ctx, domain.AuditEvent{Kind: domain.AuditRegistered, Email: u.Email, Detail: p.Name})
 	return s.externalSession(ctx, u, p, c.AuthTime)
 }
 
@@ -314,7 +315,7 @@ func (s *Service) createExternal(ctx context.Context, p domain.ExternalProvider,
 // passes it next. The session dates from when the person signed in there, so an app's max_age counts from then.
 func (s *Service) externalSession(ctx context.Context, u domain.User, p domain.ExternalProvider, authTime time.Time) (domain.User, string, error) {
 	if u.MFA {
-		return domain.User{}, "", s.secondStep(ctx, u, amrExternal, "")
+		return domain.User{}, "", s.StartSecondStep(ctx, u, amrExternal)
 	}
 	at := s.now()
 	switch {
@@ -326,18 +327,18 @@ func (s *Service) externalSession(ctx context.Context, u domain.User, p domain.E
 		at = authTime
 	}
 	_ = s.repos.DeleteExpiredSessions(ctx)
-	token, err := s.createSession(ctx, u.ID, []string{amrExternal}, at)
+	token, err := s.NewSession(ctx, u.ID, []string{amrExternal}, at)
 	if err != nil {
 		return domain.User{}, "", err
 	}
-	s.record(ctx, domain.AuditEvent{Kind: domain.AuditSignIn, Email: u.Email, Detail: amrExternal + " " + p.Name})
+	s.Record(ctx, domain.AuditEvent{Kind: domain.AuditSignIn, Email: u.Email, Detail: amrExternal + " " + p.Name})
 	return u, token, nil
 }
 
 // flowUser is the account that started f, still signed in in the session it started from.
 func (s *Service) flowUser(ctx context.Context, f externalFlow) (domain.User, error) {
 	sess, err := s.repos.GetSession(ctx, f.sessionHash)
-	if errors.Is(err, domain.ErrNotFound) || err == nil && sess.UserID != f.userID {
+	if domain.IsKind(err, domain.ErrNotFound) || err == nil && sess.UserID != f.userID {
 		return domain.User{}, ErrExternalExpired
 	}
 	if err != nil {
@@ -357,17 +358,17 @@ func (s *Service) link(ctx context.Context, p domain.ExternalProvider, f externa
 			return u, nil
 		}
 		return domain.User{}, ErrExternalLinkedElsewhere
-	} else if !errors.Is(err, domain.ErrNotFound) {
+	} else if !domain.IsKind(err, domain.ErrNotFound) {
 		return domain.User{}, err
 	}
 	_, err = s.repos.LinkIdentity(ctx, domain.ExternalIdentity{UserID: u.ID, Issuer: p.Issuer, Subject: c.Subject, Email: c.Email})
-	if errors.Is(err, domain.ErrConflict) {
+	if domain.IsKind(err, domain.ErrConflict) {
 		return domain.User{}, ErrExternalLinkedElsewhere
 	}
 	if err != nil {
 		return domain.User{}, err
 	}
-	s.record(ctx, domain.AuditEvent{Kind: domain.AuditExternalLinked, Email: u.Email, Detail: p.Name})
+	s.Record(ctx, domain.AuditEvent{Kind: domain.AuditExternalLinked, Email: u.Email, Detail: p.Name})
 	return u, nil
 }
 
@@ -375,22 +376,22 @@ func (s *Service) link(ctx context.Context, p domain.ExternalProvider, f externa
 func (s *Service) acceptExternalInvite(ctx context.Context, p domain.ExternalProvider, f externalFlow, c domain.ExternalClaims) (domain.User, string, error) {
 	if _, err := s.repos.GetIdentity(ctx, p.Issuer, c.Subject); err == nil {
 		return domain.User{}, "", ErrExternalLinkedElsewhere
-	} else if !errors.Is(err, domain.ErrNotFound) {
+	} else if !domain.IsKind(err, domain.ErrNotFound) {
 		return domain.User{}, "", err
 	}
-	u, err := s.repos.AcceptInvite(ctx, hashToken(f.invite), domain.User{Name: f.name, Username: f.username},
-		&domain.ExternalIdentity{Issuer: p.Issuer, Subject: c.Subject, Email: c.Email})
+	u, err := s.repos.AcceptExternalInvite(ctx, accounts.HashToken(f.invite),
+		domain.User{Account: accounts.Account{Name: f.name, Username: f.username}}, domain.ExternalIdentity{Issuer: p.Issuer, Subject: c.Subject, Email: c.Email})
 	switch {
-	case errors.Is(err, domain.ErrNotFound):
+	case domain.IsKind(err, domain.ErrNotFound):
 		return domain.User{}, "", ErrInvalidInvite
 	case errors.Is(err, domain.ErrUsernameTaken):
 		return domain.User{}, "", err
-	case errors.Is(err, domain.ErrConflict):
+	case domain.IsKind(err, domain.ErrConflict):
 		return domain.User{}, "", ErrEmailTaken
 	case err != nil:
 		return domain.User{}, "", err
 	}
-	s.record(ctx, domain.AuditEvent{Kind: domain.AuditInviteAccepted, Email: u.Email, Detail: p.Name})
+	s.Record(ctx, domain.AuditEvent{Kind: domain.AuditInviteAccepted, Email: u.Email, Detail: p.Name})
 	return s.externalSession(ctx, u, p, c.AuthTime)
 }
 

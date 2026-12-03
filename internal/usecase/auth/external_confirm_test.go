@@ -12,7 +12,7 @@ import (
 // zoe is an account a provider made: no password, signed in through Home with token.
 func (e *extEnv) zoe(t *testing.T) (zoe domain.User, sess domain.Session, token string) {
 	t.Helper()
-	e.fed.claims = domain.ExternalClaims{Subject: "zoe-sub", Email: "zoe@home.test", EmailVerified: true, AuthTime: e.clock.now()}
+	e.fed.claims = domain.ExternalClaims{Subject: "zoe-sub", Email: "zoe@home.test", EmailVerified: true, AuthTime: e.clock.Now()}
 	done, err := e.finish(t, e.start(t, e.make.ID, "/"))
 	return done.User, e.signedIn(t, done, err), done.Session
 }
@@ -24,7 +24,7 @@ func (e *extEnv) confirm(t *testing.T, me domain.User, sess domain.Session, p do
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.fed.claims = domain.ExternalClaims{Subject: subject, AuthTime: e.clock.now()}
+	e.fed.claims = domain.ExternalClaims{Subject: subject, AuthTime: e.clock.Now()}
 	_, err = e.finish(t, st)
 	return err
 }
@@ -66,10 +66,10 @@ func TestConfirmGuards(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newExtEnv(t)
 			zoe, sess, token := e.zoe(t)
-			n := len(e.repos.audit)
+			n := len(e.repos.Events())
 			is(t, "session alone", tc.do(e, zoe, sess), ErrConfirmRequired)
-			if len(e.repos.audit) != n {
-				t.Errorf("audited %v", e.repos.kinds()[n:])
+			if len(e.repos.Events()) != n {
+				t.Errorf("audited %v", e.repos.Kinds()[n:])
 			}
 
 			// Someone else's identity at the provider confirms nothing.
@@ -85,7 +85,7 @@ func TestConfirmGuards(t *testing.T) {
 				t.Errorf("audit %+v", ev)
 			}
 			_, sess = e.session(t, token)
-			e.clock.advance(ConfirmWindow)
+			e.clock.Advance(ConfirmWindow)
 			is(t, "confirmed too long ago", tc.do(e, zoe, sess), ErrConfirmRequired)
 			if err := e.confirm(t, zoe, sess, e.make, "zoe-sub"); err != nil {
 				t.Fatal(err)
@@ -106,7 +106,7 @@ func TestConfirmFlow(t *testing.T) {
 	if err != nil || !e.fed.flows[len(e.fed.flows)-1].Fresh {
 		t.Fatalf("start %v, flow %+v", err, e.fed.flows)
 	}
-	e.fed.claims = domain.ExternalClaims{Subject: "zoe-sub", AuthTime: e.clock.now().Add(-time.Hour)}
+	e.fed.claims = domain.ExternalClaims{Subject: "zoe-sub", AuthTime: e.clock.Now().Add(-time.Hour)}
 	_, err = e.finish(t, st)
 	is(t, "an old sign-in", err, ErrExternalNotFresh)
 
@@ -114,7 +114,7 @@ func TestConfirmFlow(t *testing.T) {
 	if err := e.svc.Logout(ctx, token); err != nil {
 		t.Fatal(err)
 	}
-	e.fed.claims = domain.ExternalClaims{Subject: "zoe-sub", AuthTime: e.clock.now()}
+	e.fed.claims = domain.ExternalClaims{Subject: "zoe-sub", AuthTime: e.clock.Now()}
 	_, err = e.finish(t, st)
 	is(t, "signed out meanwhile", err, ErrExternalExpired)
 	_, err = e.svc.StartConfirm(ctx, zoe, sess, "nope")
@@ -124,8 +124,7 @@ func TestConfirmFlow(t *testing.T) {
 // A reset link to an account without a password says it signs in with a provider too: the password it chooses adds a
 // way in, and whoever didn't ask knows which.
 func TestResetNamesProviders(t *testing.T) {
-	e := newExtEnv(t)
-	e.svc.mailer = e.mailer
+	e := newExtEnvMail(t, true)
 	zoe, _, _ := e.zoe(t)
 	const note = "This account has no password yet and signs in with Home"
 	if err := e.svc.RequestPasswordReset(ctx, zoe.Email); err != nil {
@@ -139,13 +138,13 @@ func TestResetNamesProviders(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.svc.Wait()
-	if len(e.mailer.sent) != 3 || !strings.Contains(e.mailer.sent[0].body, note) || !strings.Contains(e.mailer.sent[1].body, note) ||
-		strings.Contains(e.mailer.sent[2].body, "no password yet") {
-		t.Errorf("sent %+v", e.mailer.sent)
+	if len(e.mailer.Sent) != 3 || !strings.Contains(e.mailer.Sent[0].Body, note) || !strings.Contains(e.mailer.Sent[1].Body, note) ||
+		strings.Contains(e.mailer.Sent[2].Body, "no password yet") {
+		t.Errorf("sent %+v", e.mailer.Sent)
 	}
 	// The identities unreadable: the link goes anyway, without them.
-	e.repos.fail["ListIdentities"] = true
-	if _, _, err := e.svc.PasswordLink(ctx, e.admin, zoe.ID); err != nil || strings.Contains(e.mailer.sent[3].body, note) {
-		t.Errorf("without identities: %v, %+v", err, e.mailer.sent[3])
+	e.repos.Fail["ListIdentities"] = true
+	if _, _, err := e.svc.PasswordLink(ctx, e.admin, zoe.ID); err != nil || strings.Contains(e.mailer.Sent[3].Body, note) {
+		t.Errorf("without identities: %v, %+v", err, e.mailer.Sent[3])
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
 
@@ -238,8 +239,7 @@ func newService(t *testing.T) (*Service, *fakeRepos, *clock) {
 	c := &clock{t: time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)}
 	s := NewService(repos, fakeCrypt{"k"}, []domain.OIDCClient{trek}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	s.now = c.now
-	repos.users["u1"] = domain.User{ID: "u1", Email: "ana@b.c", Name: "Ana", Username: "ana", Language: "fr", Unit: domain.UnitLb,
-		Groups: []string{"admin", "fit:admin", "trek:admin", "trekker:admin"}}
+	repos.users["u1"] = domain.User{Account: accounts.Account{ID: "u1", Email: "ana@b.c", Name: "Ana", Username: "ana", Language: "fr", Groups: []string{"admin", "fit:admin", "trek:admin", "trekker:admin"}}, Unit: domain.UnitLb}
 	repos.sessions["s1"] = domain.Session{ID: "s1", UserID: "u1"}
 	return s, repos, c
 }
