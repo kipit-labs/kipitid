@@ -12,6 +12,7 @@ import { useApi, useAuthState, useLinkToken, useSignIn } from "../state.js";
 import { useT } from "../t.js";
 import { ProviderButtons } from "./provider-buttons.js";
 import { Form, OrDivider, PasswordInput, Shell, Switch, UsernameInput } from "./shell.js";
+import { useOff } from "./off.js";
 
 /** On a passkey-only server, a new account comes with a passkey made just before the request, instead of a password. */
 function useNewAccount() {
@@ -37,6 +38,8 @@ export function Setup() {
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
   const account = useNewAccount();
   const setup = useSignIn(async (b: typeof f) => api.setup(await account.credential(b, b.email, b.name)));
+  const off = useOff((s) => !s.setupRequired);
+  if (off) return off;
   return (
     <Shell title={t("auth.setupTitle")} subtitle={account.off ? t("auth.setupSubtitlePasskey") : t("auth.setupSubtitle")}>
       <Form
@@ -78,6 +81,8 @@ export function Register() {
   const signUp = useMutation({ meta: { error: false }, mutationFn: (b: typeof f) => api.signUp(account.off ? { ...b, password: "" } : b) });
   const sent = emailEnabled ? signUp : register;
   const login = <Switch question={t("auth.haveAccount")} to={paths.signIn} link={t("auth.loginLink")} />;
+  const off = useOff((s) => !s.registrationOpen);
+  if (off && !signUp.isSuccess) return off;
   if (signUp.isSuccess)
     return (
       <Shell title={t("auth.forgotSentTitle")} footer={login}>
@@ -115,6 +120,9 @@ export function VerifyEmail() {
   const [token, forget] = useLinkToken();
   const account = useNewAccount();
   const verify = useSignIn(async () => api.verifySignUp(await account.credential({ token }, "", "")));
+  // The server takes a sign-up link only while sign-up is open (a link sent before mail went off still works).
+  const off = useOff((s) => s.localOff || !s.registrationOpen);
+  if (off) return off;
   return (
     <Shell
       title={t("auth.verifyTitle")}
@@ -157,6 +165,8 @@ export function AcceptInvite() {
   });
   const providers = useAuthState().data?.providers ?? [];
   const back = <Switch to={paths.signIn} link={t("auth.backToLogin")} />;
+  const off = useOff((s) => s.localOff);
+  if (off) return off;
   const refused = ["invalid_invite", "email_taken"].includes(codeOf(preview.error) ?? "");
   if (!token || refused)
     return (
