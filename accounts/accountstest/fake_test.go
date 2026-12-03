@@ -20,9 +20,17 @@ type user struct {
 
 func account(u *user) *accounts.Account { return &u.Account }
 
+const issuer = "https://idp.example"
+
+func newFake() *accountstest.Fake[user] {
+	f := accountstest.NewFake(account, time.Now)
+	f.AddProvider(accounts.Provider{Name: "Idp", Issuer: issuer})
+	return f
+}
+
 func TestFake(t *testing.T) {
 	accountstest.Run(t, func(*testing.T) accountstest.Fixture[user] {
-		return accountstest.Fixture[user]{Repo: accountstest.NewFake(account, time.Now), Account: account}
+		return accountstest.Fixture[user]{Repo: newFake(), Account: account, Issuer: issuer}
 	})
 }
 
@@ -40,7 +48,7 @@ func (d dropsMFA) GetUserByEmail(ctx context.Context, email string) (user, error
 func TestContractCatchesDroppedField(t *testing.T) {
 	if os.Getenv("ACCOUNTSTEST_DROPS_MFA") == "1" {
 		accountstest.Run(t, func(*testing.T) accountstest.Fixture[user] {
-			return accountstest.Fixture[user]{Repo: dropsMFA{accountstest.NewFake(account, time.Now)}, Account: account}
+			return accountstest.Fixture[user]{Repo: dropsMFA{newFake()}, Account: account, Issuer: issuer}
 		})
 		return
 	}
@@ -50,4 +58,13 @@ func TestContractCatchesDroppedField(t *testing.T) {
 	if err == nil || !strings.Contains(string(out), "GetUserByEmail(bo@example.com): MFA differs") {
 		t.Fatalf("the contract passed a store dropping MFA: %v\n%s", err, out)
 	}
+}
+
+func TestFakeKipitid(t *testing.T) {
+	accountstest.RunKipitid(t, func(*testing.T) accountstest.KipitidFixture[user] {
+		f := newFake()
+		k := accountstest.NewKipitid(f)
+		return accountstest.KipitidFixture[user]{Fixture: accountstest.Fixture[user]{Repo: f, Account: account, Issuer: issuer},
+			Kipitid: k, Sync: func(_ *testing.T, subject, name string) user { return k.Sync(issuer, subject, name) }}
+	})
 }

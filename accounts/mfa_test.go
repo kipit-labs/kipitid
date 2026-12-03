@@ -214,14 +214,16 @@ func TestExpiring(t *testing.T) {
 	if _, ok := m.Peek("a"); ok {
 		t.Error("expired entry peeked")
 	}
-	// Full, the oldest go first.
+	// Full, expired entries go first, then the ones that expire first.
+	m.Put("gone", -1, c.Now().Add(time.Second))
+	c.Advance(time.Second)
 	for i := range accounts.MaxExpiring + 5 {
 		m.Put(fmt.Sprint(i), i, c.Now().Add(time.Minute+time.Duration(i)*time.Millisecond))
 	}
 	if m.Len() > accounts.MaxExpiring {
 		t.Errorf("%d entries", m.Len())
 	}
-	for key, want := range map[string]bool{"0": false, "4": false, "5": true, fmt.Sprint(accounts.MaxExpiring + 4): true} {
+	for key, want := range map[string]bool{"gone": false, "0": false, "4": false, "5": true, fmt.Sprint(accounts.MaxExpiring + 4): true} {
 		if _, ok := m.Peek(key); ok != want {
 			t.Errorf("%s kept: %v", key, ok)
 		}

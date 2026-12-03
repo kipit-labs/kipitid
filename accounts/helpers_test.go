@@ -50,6 +50,7 @@ func newEnv(t *testing.T, mail bool, opts accounts.Options[user]) *env {
 	if opts.Secrets == nil {
 		opts.Secrets = accountstest.Secrets{}
 	}
+	opts.Providers = e.repos
 	e.svc = accounts.New[user](e.repos, opts)
 	if err := e.svc.InitAuth(context.Background()); err != nil {
 		t.Fatal(err)
