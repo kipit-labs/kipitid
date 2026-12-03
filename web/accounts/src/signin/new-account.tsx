@@ -38,7 +38,7 @@ export function Setup() {
   const account = useNewAccount();
   const setup = useSignIn(async (b: typeof f) => api.setup(await account.credential(b, b.email, b.name)));
   return (
-    <Shell title={t("auth.setupTitle")} subtitle={t(account.off ? "auth.setupSubtitlePasskey" : "auth.setupSubtitle")}>
+    <Shell title={t("auth.setupTitle")} subtitle={account.off ? t("auth.setupSubtitlePasskey") : t("auth.setupSubtitle")}>
       <Form
         onSubmit={() => setup.mutate(f, { onSuccess: () => go(paths.admin, { replace: true }) })}
         pending={setup.isPending}
@@ -118,7 +118,7 @@ export function VerifyEmail() {
   return (
     <Shell
       title={t("auth.verifyTitle")}
-      subtitle={t(account.off ? "auth.verifySubtitlePasskey" : "auth.verifySubtitle")}
+      subtitle={account.off ? t("auth.verifySubtitlePasskey") : t("auth.verifySubtitle")}
       footer={<Switch to={paths.signIn} link={t("auth.backToLogin")} />}
     >
       <Form
@@ -176,7 +176,7 @@ export function AcceptInvite() {
       </Shell>
     );
   return (
-    <Shell title={t("auth.inviteTitle")} subtitle={t(account.off ? "auth.inviteSubtitlePasskey" : "auth.inviteSubtitle")}>
+    <Shell title={t("auth.inviteTitle")} subtitle={account.off ? t("auth.inviteSubtitlePasskey") : t("auth.inviteSubtitle")}>
       <Form
         onSubmit={() =>
           accept.mutate({ token, name, username, password, label: preview.data.email }, { onSuccess: () => (forget(), go(paths.home, { replace: true })) })

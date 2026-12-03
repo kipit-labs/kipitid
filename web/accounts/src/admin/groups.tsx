@@ -27,7 +27,7 @@ export function Groups({ user }: { user: Account }) {
       toastError(t("admin.saveFailed"))(err);
     },
     onSuccess: (_, { group, member }) => {
-      toast.success(t(member ? "admin.groupAdded" : "admin.groupRemoved", { name: user.name, group }));
+      toast.success(member ? t("admin.groupAdded", { name: user.name, group }) : t("admin.groupRemoved", { name: user.name, group }));
       void qc.invalidateQueries({ queryKey: accountsKeys.users });
       void qc.invalidateQueries({ queryKey: accountsKeys.audit });
     },

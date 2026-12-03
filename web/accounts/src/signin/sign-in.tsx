@@ -25,7 +25,7 @@ export function SignIn() {
   return (
     <Shell
       title={t("auth.loginTitle")}
-      subtitle={localOff ? undefined : t(passwordsOff ? "auth.loginSubtitlePasskey" : "auth.loginSubtitle")}
+      subtitle={localOff ? undefined : (passwordsOff ? t("auth.loginSubtitlePasskey") : t("auth.loginSubtitle"))}
       footer={open && <Switch question={t("auth.noAccount")} to={paths.register} link={t("auth.registerLink")} />}
     >
       {localOff ? null : passwordsOff ? (

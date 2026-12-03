@@ -45,7 +45,7 @@ export function Members() {
     meta: { error: false },
     onError: toastError(t("admin.saveFailed")),
     mutationFn: ({ user, member }: { user: Account; member: boolean }) => api.setGroup(user.id, "admin", member),
-    onSuccess: (_, { user, member }) => changed(t(member ? "admin.granted" : "admin.revoked", { name: user.name })),
+    onSuccess: (_, { user, member }) => changed(member ? t("admin.granted", { name: user.name }) : t("admin.revoked", { name: user.name })),
   });
   const unban = useMutation({
     meta: { error: false },

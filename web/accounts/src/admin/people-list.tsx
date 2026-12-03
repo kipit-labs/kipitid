@@ -141,7 +141,7 @@ function PersonActions({ user: u, meID, onAction }: { user: Account; meID: strin
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {!u.bannedAt && !isAdmin(u) && <DropdownMenuItem onSelect={pick("link")}>{t(passwordsOff ? "admin.passkeyLink" : "admin.passwordLink")}</DropdownMenuItem>}
+        {!u.bannedAt && !isAdmin(u) && <DropdownMenuItem onSelect={pick("link")}>{passwordsOff ? t("admin.passkeyLink") : t("admin.passwordLink")}</DropdownMenuItem>}
         {!u.bannedAt && <DropdownMenuItem onSelect={pick("recover")}>{t("admin.recoveryLink")}</DropdownMenuItem>}
         {isAdmin(u) ? (
           <DropdownMenuItem onSelect={pick("revoke")}>{t("admin.revoke")}</DropdownMenuItem>

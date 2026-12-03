@@ -20,7 +20,8 @@ export const codeOf = (err: unknown) => (isHttpError(err) ? err.code : undefined
  */
 export function useErrorMessage() {
   const { t, i18n } = useT();
-  const own = (key: string, params?: Record<string, unknown>) => (i18n.exists(key) ? i18n.t(key, params) : i18n.exists(key, { ns: accountsNamespace }) ? t(key, params) : undefined);
+  const own = (key: string, params?: Record<string, unknown>) =>
+    i18n.exists(key) ? i18n.t(key, params) : i18n.exists(key, { ns: accountsNamespace }) ? t(key, params) : undefined; // i18n-dynamic: errors.<code>, each code checked below
   return (err: unknown): string => {
     if (!isHttpError(err)) return own("errors.network") ?? "";
     return (err.code && own(`errors.${err.code}`, err.params)) || err.message || own("errors.generic") || "";
