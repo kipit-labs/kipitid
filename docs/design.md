@@ -281,16 +281,41 @@ kipitfit, kipitrek and kipitchat move onto it. The rules shared, the storage in 
   `domain.Error` is that type and `domain.Codes` extends the list. kipitid's error kinds (`domain.ErrNotFound`…)
   match the module's and `social`'s alike, so a store's error satisfies both modules' rules; code that tells a kind
   apart uses `domain.IsKind`, which also takes the modules' own errors.
+- **Signing in at a provider is one set of rules**, whoever the provider: kipitid's outside providers (an admin adds
+  them, policy link-only or create) and an app's home provider (`Options.Home`, kipitid for the kipit apps). The
+  protocol stays out: outside providers go through the `Federation` port (kipitid's go-oidc), the home provider
+  through the app's `client` module, and the module gets an `accounts.Identity` (subject, email, verified or not,
+  name, auth_time, the provider's admin, ID token, SID). A sign-in returns a session or `*SecondStep` as any other;
+  its session's `AMR` is `ext`, and keeps the ID token, the SID and the admin the provider said (`Session.Admin`, for
+  that session only). The flows' state (state, nonce, PKCE verifier) waits in the module's one expiring map.
+  - Outside providers: `StartExternal` / `StartExternalInvite` / `StartLink` / `StartConfirm`, then `FinishExternal`;
+    `Identities` and `Unlink` on the account page. The app's hook `NeedsFresh` says whether a page wants a fresh
+    sign-in (kipitid: an app's request with `max_age`/`prompt=login`, its `GetAuthRequest`).
+  - The home provider (`SignInHome`, `LinkHome`, `LinkHomeWithPasskey`): the first sign-in makes the account; an
+    account made here with the email is `link_required`, handed over by its own password or passkey (counted by the
+    sign-in locks), and the link drops the local credentials and sessions. `LocalOff` makes the
+    provider the only way in. With kipitid as the provider, the `Kipitid[U]` port is the app's synced world: its
+    people join on their first sign-in, its bans and sign-outs everywhere refuse sign-ins and end sessions, and a
+    link is owed to kipitid (`Linked`, retried by `FinishLinks`) before any session starts. Deleting an account
+    signed in only there needs a session whose `AuthTime` is within `ReauthWindow` (`reauth_required`).
+  - Storage: `ProviderRepo`, `IdentityRepo[U]` (with `LinkFirstIdentity`, one identity per provider in the write
+    itself) and the session's `id_token`, `sid`, `admin`; `accountstest.Run` checks them (`Fixture.Issuer` names a
+    provider the store has), `RunKipitid` an app's `Kipitid[U]` storage.
 - **`accountstest`**: `Run(t, newRepo)`, the contract every adapter passes (kipitid's SQLite runs it), `Fake`, an
-  in-memory `Repo` with failure injection, and fakes of the ports (`Hasher`, `Mailer`, `Secrets`, `WebAuthn`,
-  `Clock`).
+  in-memory `Repo` with failure injection, `Kipitid`, a fake kipitid world on it, and fakes of the ports (`Hasher`,
+  `Mailer`, `Secrets`, `WebAuthn`, `Federation`, `Clock`).
 
 **What stays in kipitid's server** (`internal/usecase/auth`, a thin layer embedding `*accounts.Service[domain.User]`):
-the OpenID Connect provider (`usecase/provider`, `delivery/oidc`); branding and the logo; signing in at outside
-providers and linking them (`external*.go`), which call the module's exported hooks (`NewSession`, `StartSecondStep`,
-`ChangeFactors`, `Record`); which groups exist (`Options.Groups`, the apps' declared ones; kipitid adds that only an
-app's `:` group comes off once undeclared); the profile (unit, visibility); and how recent a sign-in an app's request
-wants (`GetAuthRequest`). Those are kipitid's, not every app's.
+the OpenID Connect provider (`usecase/provider`, `delivery/oidc`); branding and the logo; adding and removing
+providers (the admin's CRUD, sealing their secret); the protocol at them (`infrastructure/federation`); which groups
+exist (`Options.Groups`, the apps' declared ones; kipitid adds that only an app's `:` group comes off once
+undeclared); the profile (unit, visibility); and how recent a sign-in an app's request wants (`GetAuthRequest`,
+behind `NeedsFresh`). Those are kipitid's, not every app's.
+
+Where kipitfit and kipitrek differed, the module takes the stricter rule: a ban at kipitid is `banned` and ends the
+session for good; a sign-out everywhere is `sign_in_revoked`; a provider sign-in without `auth_time` counts as long ago
+(no fresh session from it); a link counts toward the sign-in locks and refuses banned accounts; linking an account already linked is
+`link_expired`; a passkey counts as a second factor (a password link of an account with one gets `*SecondStep`).
 
 Built in this order, one PR each: kipitid's rules as the module, kipitid on it; signing in at a provider in the
 module; `accountshttp` (`Mount(mux, svc, opts)` serving the account routes, the app bringing `WriteError` and its

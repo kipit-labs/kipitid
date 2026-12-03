@@ -766,13 +766,14 @@ go get github.com/kipit-labs/kipitid/accounts
 The account rules kipitid itself runs on, for an app's own accounts too (#74): the first admin with the setup token,
 sign-up (invites, open registration, email verification), password sign-in, sessions and the sessions list, password
 reset and change, bans, admins, deleting an account with the last-admin rule, passkeys, authenticator apps and
-recovery codes, passwordless instances, recovery links, and the audit log. Standard library only, Go 1.22 or later.
-Being built: signing in at a provider comes next, then `accountshttp` and `@kipit-labs/accounts`.
+recovery codes, passwordless instances, recovery links, the audit log, and signing in at a provider (kipitid's outside
+providers, an app's home provider). Standard library only, Go 1.22 or later. Being built: `accountshttp` and
+`@kipit-labs/accounts`.
 
 | Package | What |
 |---|---|
 | `accounts` | `Service[U]` over the app's `Repo[U]`, where `U` is the app's user type, which embeds `Account`; the ports the app fills: `Hasher` (bcrypt), `Mailer`, `WebAuthn`, `Secrets` (sealing TOTP secrets) |
-| `accountstest` | `Run`, the contract every adapter passes; `Fake`, an in-memory store; fakes of the ports and a clock |
+| `accountstest` | `Run`, the contract every adapter passes, and `RunKipitid` for an app's `Kipitid[U]` storage; `Fake`, an in-memory store; `Kipitid`, a fake kipitid world; fakes of the ports and a clock |
 
 ```go
 type User struct {
@@ -801,6 +802,43 @@ default), `ReservedUsernames` adds the app's own names to the generic reserved o
 second factor returns `*accounts.SecondStep`, never a session. Errors are `*accounts.Error` with a stable `Code`, all
 listed in `accounts.Codes`, under the kinds `ErrNotFound`, `ErrConflict`, `ErrInvalid`, `ErrUnauthorized`,
 `ErrForbidden` and `ErrLimited`; each code needs a translation in the app.
+
+### Signing in at a provider
+
+The app runs the protocol (an app's home provider with the `client` module; kipitid's outside providers through the
+`Federation` port) and hands the module an `accounts.Identity`: subject, email and whether the provider verified it,
+name, `AuthTime`, whether the provider said admin, the ID token and SID. The module never takes an `amr` or an admin
+it didn't verify: a provider's sign-in is `ext`, its admin lasts for that session only (`Session.Admin`).
+
+```go
+svc := accounts.New[User](store, accounts.Options[User]{
+	// …
+	Home:     &accounts.Provider{Name: "kipitid", Issuer: cfg.KipitidURL},
+	LocalOff: cfg.LocalOff, // the home provider is the only way in
+	Kipitid:  world,        // accounts.Kipitid[User]: the app's synced kipitid people
+})
+
+u, token, err := svc.SignInHome(ctx, id) // after the client module verified the ID token
+```
+
+- `SignInHome` makes the account on the first sign-in (a person kipitid's sync brought joins with their email), or
+  returns `*SecondStep`. An account made here with that email is `link_required`: `LinkHome` (its password) or
+  `LinkHomeWithPasskey` (`LinkHomeOptions` first) hands it over, counted by the sign-in locks, and its password,
+  passkeys, second factors and sessions go. A banned account is refused (`banned`), one linked already or meanwhile
+  is `link_expired`.
+- With `Kipitid`, kipitid's ban (`banned`) and sign-out everywhere (`sign_in_revoked`) refuse sign-ins and end the
+  sessions signed in before them. A linked account owes kipitid a link (`Linked`) before any session starts;
+  `FinishLinks` pays those still owed, after a sync.
+- `LocalOff` turns off the password, passkey sign-in, setup token, sign-up, invites and resets (`local_login_off`);
+  admins come from the provider at each sign-in. Deleting an account signed in only at the provider needs a session
+  whose sign-in at the provider (`AuthTime`; none said counts as long ago) is within `ReauthWindow` (10 minutes):
+  `reauth_required` otherwise.
+- Storage: `IdentityRepo[U]` (`LinkFirstIdentity` links one identity per provider in the write itself) and sessions
+  keep `IDToken`, `SID` and `Admin`; `accountstest.Run` needs `Fixture.Issuer`, a provider the store has, and
+  `accountstest.RunKipitid` checks the app's `Kipitid[U]` storage.
+- Outside providers (kipitid's): `StartExternal`, `StartExternalInvite`, `StartLink`, `StartConfirm` and
+  `FinishExternal`, with `Options.Providers`, `Federation`, `ProviderCallback` and the `NeedsFresh` hook;
+  `Identities` and `Unlink` for the account page.
 
 ## The `@kipit-labs/social` package
 
