@@ -160,10 +160,9 @@ func (s *Service[U]) settle(ctx context.Context, u U) error {
 	return s.opts.Kipitid.SettleLink(ctx, id)
 }
 
-// setHomeAdmin makes a admin or not as the home provider's groups say, at each sign-in, the last admin too: the
-// provider decides. Only the sessions the provider said admin in act as one (Authenticate). An admin already is
-// written again, so the store knows the provider holds their group from now on: it keeps the last admin of the
-// app's own apart (Repo.SetProviderAdmin).
+// setHomeAdmin makes a admin or not as the home provider's groups say, at each sign-in, the last admin too, for the
+// admins the provider made: an admin of the app's own stays one, and the app's, whatever the provider says
+// (Repo.SetProviderAdmin), so linking never takes the app's last admin. a's groups are the store's after.
 func (s *Service[U]) setHomeAdmin(ctx context.Context, a *Account, p Provider, admin bool) error {
 	if !admin && !a.IsAdmin() {
 		return nil
@@ -171,19 +170,20 @@ func (s *Service[U]) setHomeAdmin(ctx context.Context, a *Account, p Provider, a
 	if err := s.repo.SetProviderAdmin(ctx, a.ID, admin); err != nil {
 		return err
 	}
-	if a.IsAdmin() == admin {
+	u, err := s.repo.GetUser(ctx, a.ID)
+	if err != nil {
+		return err
+	}
+	was := a.IsAdmin()
+	a.Groups = s.acct(&u).Groups
+	if a.IsAdmin() == was {
 		return nil
 	}
 	kind := AuditGroupAdded
-	if !admin {
+	if !a.IsAdmin() {
 		kind = AuditGroupRemoved
 	}
 	s.Record(ctx, AuditEvent{Kind: kind, Email: a.Email, Actor: p.Name, Detail: GroupAdmin})
-	a.Groups = slices.DeleteFunc(slices.Clone(a.Groups), func(g string) bool { return g == GroupAdmin })
-	if admin {
-		a.Groups = append(a.Groups, GroupAdmin)
-		slices.Sort(a.Groups)
-	}
 	return nil
 }
 

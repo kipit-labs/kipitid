@@ -142,6 +142,8 @@ func (s *Service[U]) externalSession(ctx context.Context, u U, p Provider, id Id
 		if err := s.setHomeAdmin(ctx, a, p, id.Admin); err != nil {
 			return none, "", err
 		}
+		// The session is admin as the store says now: an admin of the app's own stays one.
+		id.Admin = a.IsAdmin()
 	}
 	if a.MFA {
 		return none, "", s.secondStep(ctx, u, amrExternal, "", &providerSession{id: id, home: p.Policy == ProviderHome})

@@ -257,15 +257,18 @@ kipitfit, kipitrek and kipitchat move onto it. The rules shared, the storage in 
   let two admins removing each other both see two left, and both go; kipitrek's Postgres adapter must take one of
   the three. SQLite serializes writes. The contract removes the last two admins at once, from two goroutines, and
   wants exactly one through: passing doesn't prove a store atomic, failing proves it isn't.
-- **The last admin is one of the app's own.** An admin whose group the home provider holds (`SetProviderAdmin`, at
-  each sign-in there, an admin already too) may lose it at their next sign-in with no condition: the provider
-  decides. So they don't keep the last admin: removing or deleting an admin of the app's own needs another of the
+- **The last admin is one of the app's own.** The home provider manages only the admin rows it made
+  (`SetProviderAdmin`, at each sign-in there, no condition): it gives the group, and may take it at their next
+  sign-in. So they don't keep the last admin: removing or deleting an admin of the app's own needs another of the
   app's own left; removing one of the provider's needs any other admin. Otherwise, with local login on, a kipitid
   admin K could demote the local admin L (or L leave), then lose the group at kipitid, and leave the app with no
-  admin. A group given here (`SetGroup`) is the app's own again. The stores keep which admins the provider holds
-  (kipitid's `user_groups.by_provider`, always 0 as it has no home provider) and count them apart in the same
-  condition; the contract checks it, concurrently too. With local login off the rule is the same: the last local
-  admin left from before stays, the way back in if local login comes back on.
+  admin. An admin of the app's own is never the provider's: it saying admin keeps the row the app's, and it saying
+  not admin (a sync, or linking an own admin who isn't admin at kipitid) takes nothing, so the last own admin never
+  drops out by linking, and their sessions there are admin too. A group given here (`SetGroup`) is the app's own
+  again. The stores keep which admin rows the provider made (kipitid's `user_groups.by_provider`, always 0 as it has
+  no home provider) and count them apart in the same condition; the contract checks it, concurrently too. With
+  local login off the rule is the same: the last local admin left from before stays, the way back in if local login
+  comes back on.
 - **One process.** Second steps waiting for their code, passkey ceremonies, TOTP setups, the setup token and, unless
   `DeviceKey` is set, the key signing device cookies live in memory: run one replica, and set `DeviceKey` so a
   restart keeps the known devices. kipitid, kipitfit and kipitchat run one replica.
@@ -316,8 +319,8 @@ kipitfit, kipitrek and kipitchat move onto it. The rules shared, the storage in 
     never unlinked (`at_provider`), no admin here changes its admin, and every change confirming it's the person
     (deleting it, its passkeys and second factors) needs a session signed in there within `ReauthWindow`
     (`reauth_required`), whatever password or second factor it has. Its admin is what the provider's groups say at
-    each sign-in, the last admin's too (`SetProviderAdmin`, no last-admin condition), so its older sessions lose
-    admin with it. A sign-in waiting for its second factor is checked again against kipitid's ban and sign-out when
+    each sign-in, the last admin's too (`SetProviderAdmin`, no last-admin condition), for an admin the provider made,
+    so its older sessions lose admin with it; an admin of the app's own stays one. A sign-in waiting for its second factor is checked again against kipitid's ban and sign-out when
     it finishes, and its session dates from the provider's `auth_time`. kipitid's ID tokens always carry
     `auth_time` (zitadel's `op` writes the session's start), so counting a missing one as long ago costs nothing at
     kipitid and keeps other providers from passing for fresh.

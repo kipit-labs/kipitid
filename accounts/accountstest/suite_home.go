@@ -62,43 +62,49 @@ func runProviderAdmin[U any](t *testing.T, fx Fixture[U]) {
 	is(t, "SetProviderAdmin of nobody", fx.Repo.SetProviderAdmin(ctx, "nobody", true), accounts.ErrNotFound)
 }
 
-// runLastOwnAdmin checks the last admin of the app's own stays while admins of the home provider's come and go: it
-// holds their group (SetProviderAdmin) and may take it away at their next sign-in there.
+// runLastOwnAdmin checks the last admin of the app's own stays while admins of the home provider's come and go: the
+// provider gives and takes only the admin rows it made (SetProviderAdmin), never one of the app's own.
 func runLastOwnAdmin[U any](t *testing.T, fx Fixture[U]) {
 	own := create(t, fx, "own@example.com", "Own", accounts.GroupAdmin)
 	k := create(t, fx, "k@example.com", "K")
 	providerAdmin := func(id string, admin bool) {
 		t.Helper()
-		if err := fx.Repo.SetProviderAdmin(ctx, id, admin); err != nil {
-			t.Fatalf("SetProviderAdmin(%v) = %v", admin, err)
-		}
+		is(t, fmt.Sprintf("SetProviderAdmin(%v)", admin), fx.Repo.SetProviderAdmin(ctx, id, admin), nil)
 	}
 	providerAdmin(k.ID, true)
 	is(t, "the last own admin leaving the group", fx.Repo.SetGroup(ctx, own.ID, accounts.GroupAdmin, false), accounts.ErrConflict)
 	is(t, "the last own admin deleted", fx.Repo.DeleteUser(ctx, own.ID), accounts.ErrConflict)
-	if err := fx.Repo.DeleteUser(ctx, k.ID); err != nil {
-		t.Errorf("the provider's admin deleted, another admin left = %v", err)
-	}
+	is(t, "the provider's admin deleted, another admin left", fx.Repo.DeleteUser(ctx, k.ID), nil)
 
-	// An admin of the app's own the provider says admin holds the group through it from then on, until given again.
+	// The provider manages only the admins it made: an admin of the app's own stays one, and the app's, whatever it
+	// says, so linking the last own admin keeps them admin.
 	al := create(t, fx, "al@example.com", "Al", accounts.GroupAdmin)
 	providerAdmin(al.ID, true)
-	if !get(t, fx, al.ID).IsAdmin() {
-		t.Fatal("SetProviderAdmin of an admin took the group")
-	}
-	is(t, "the last own admin, the other the provider's", fx.Repo.SetGroup(ctx, own.ID, accounts.GroupAdmin, false), accounts.ErrConflict)
-	if err := fx.Repo.SetGroup(ctx, al.ID, accounts.GroupAdmin, true); err != nil {
-		t.Fatal(err)
-	}
-	if err := fx.Repo.SetGroup(ctx, own.ID, accounts.GroupAdmin, false); err != nil {
-		t.Errorf("an own admin leaving, another own left = %v", err)
-	}
-
-	// The provider takes its admin's group with no condition, the last admin's too.
-	providerAdmin(al.ID, true)
+	providerAdmin(own.ID, false)
+	isAdmin(t, fx, "an own admin after SetProviderAdmin(false)", own.ID, true)
+	is(t, "an own admin leaving, another own left", fx.Repo.SetGroup(ctx, own.ID, accounts.GroupAdmin, false), nil)
+	is(t, "the last own admin, after the provider said admin", fx.Repo.SetGroup(ctx, al.ID, accounts.GroupAdmin, false), accounts.ErrConflict)
 	providerAdmin(al.ID, false)
-	if got := get(t, fx, al.ID); got.IsAdmin() {
-		t.Errorf("after SetProviderAdmin(false): groups %v", got.Groups)
+	isAdmin(t, fx, "the last own admin after SetProviderAdmin(false)", al.ID, true)
+
+	// Its own admins it gives and takes with no condition, the last admin's too.
+	mo := create(t, fx, "mo@example.com", "Mo")
+	providerAdmin(mo.ID, true)
+	isAdmin(t, fx, "after SetProviderAdmin(true)", mo.ID, true)
+	providerAdmin(mo.ID, false)
+	isAdmin(t, fx, "after SetProviderAdmin(false)", mo.ID, false)
+	// An admin the app makes its own is no longer the provider's to take.
+	providerAdmin(mo.ID, true)
+	is(t, "SetGroup of the provider's admin", fx.Repo.SetGroup(ctx, mo.ID, accounts.GroupAdmin, true), nil)
+	providerAdmin(mo.ID, false)
+	isAdmin(t, fx, "an admin the app made its own after SetProviderAdmin(false)", mo.ID, true)
+}
+
+// isAdmin checks whether account id is admin.
+func isAdmin[U any](t *testing.T, fx Fixture[U], what, id string, want bool) {
+	t.Helper()
+	if got := get(t, fx, id); got.IsAdmin() != want {
+		t.Fatalf("%s: groups %v, want admin %v", what, got.Groups, want)
 	}
 }
 

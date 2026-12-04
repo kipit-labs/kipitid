@@ -60,8 +60,9 @@ type Session struct {
 	// again at a provider); it stands in for the password for ConfirmWindow.
 	ConfirmedAt *time.Time `json:"-"`
 	// IDToken and SID are the home provider's, for a session signed in there: signing out sends the ID token back,
-	// and a sign-out of that SID there ends this session. Admin is whether the provider said admin at this sign-in:
-	// such an account is admin only in the sessions that say so. Empty for any other session.
+	// and a sign-out of that SID there ends this session. Admin is whether the account was admin at this sign-in, as the provider
+	// said or as one of the app's own: such an account is admin only in the sessions that say so. Empty for any other
+	// session.
 	IDToken string `json:"-"`
 	SID     string `json:"-"`
 	Admin   bool   `json:"-"`
