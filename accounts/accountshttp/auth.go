@@ -66,9 +66,15 @@ func (s *Server[U]) login(w http.ResponseWriter, r *http.Request) {
 }
 
 // register makes the account at once, or, on a server sending email, mails its link and answers 202 {verify: true}
-// whatever the address; each of those counts against the network, as a reset email does.
+// whatever the address. Every sign-up counts against the network, made or not: five an hour.
 func (s *Server[U]) register(w http.ResponseWriter, r *http.Request) {
 	var b credentials
+	ip := clientNet(r)
+	if !s.signups.allow(r.Context(), ip) {
+		s.fail(w, r, ErrTooMany)
+		return
+	}
+	s.signups.fail(r.Context(), ip)
 	if !s.svc.EmailEnabled() {
 		s.limitedCodes(w, r, &b, func() (U, string, []string, error) {
 			return orPasskey(b.PasskeyAnswer, func() (U, string, error) {
@@ -79,12 +85,6 @@ func (s *Server[U]) register(w http.ResponseWriter, r *http.Request) {
 		}, http.StatusCreated)
 		return
 	}
-	ip := clientNet(r)
-	if !s.resets.allow(r.Context(), ip) {
-		s.fail(w, r, ErrTooMany)
-		return
-	}
-	s.resets.fail(r.Context(), ip)
 	if !s.decode(w, r, &b) {
 		return
 	}
