@@ -98,12 +98,16 @@ func TestAdminDeletesUser(t *testing.T) {
 }
 
 // With a home provider, an admin deletes an account it signs in as any other (the app's DeleteUser leaves it), but
-// not a person its sync made, who has no account here.
+// not a person its sync made, who has no account here: nor sees or ends their sessions.
 func TestAdminDeletesHomeUser(t *testing.T) {
 	e := newHomeEnv(t, false, true)
 	admin := e.admin(t)
 	eve := e.k.Sync(homeIssuer, "sub-eve", "Eve")
 	is(t, "a person the sync made", e.svc.DeleteUser(ctx, admin, eve.ID), accounts.ErrNotFound)
+	_, err := e.svc.UserSessions(ctx, admin, eve.ID)
+	is(t, "their sessions", err, accounts.ErrNotFound)
+	is(t, "signing them out everywhere", e.svc.RevokeUserSessions(ctx, admin, eve.ID), accounts.ErrNotFound)
+	is(t, "signing them out of one", e.svc.RevokeUserSession(ctx, admin, eve.ID, "sid"), accounts.ErrNotFound)
 	if e.get(t, eve.ID).ID != eve.ID {
 		t.Error("the person went")
 	}
