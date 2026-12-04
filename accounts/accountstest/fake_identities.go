@@ -328,6 +328,9 @@ func (f *Fake[U]) SetProviderAdmin(_ context.Context, id string, admin bool) err
 	if err := f.err("SetProviderAdmin"); err != nil {
 		return err
 	}
+	if _, ok := f.users[id]; ok {
+		f.byProvider[id] = admin
+	}
 	return f.update(id, func(a *accounts.Account) {
 		a.Groups = slices.DeleteFunc(slices.Clone(a.Groups), func(g string) bool { return g == accounts.GroupAdmin })
 		if admin {

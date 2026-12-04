@@ -96,10 +96,11 @@ func differs(got, want accounts.Account) string {
 }
 
 // runLastAdminRace removes the last two admins at once, from two goroutines, many times over, by each way an admin
-// goes (leaving the group, deletion): exactly one may succeed. A store that counts admins in one statement and
+// goes (leaving the group, deletion): exactly one may succeed. With provider, an admin the home provider holds the
+// group of is there too, and they are the last two of the app's own. A store that counts admins in one statement and
 // writes in another, under READ COMMITTED, lets both through. Passing doesn't prove a store atomic, as the race may
 // not land; failing proves it isn't.
-func runLastAdminRace[U any](t *testing.T, fx Fixture[U]) {
+func runLastAdminRace[U any](t *testing.T, fx Fixture[U], provider bool) {
 	ways := map[string]func(id string) error{
 		"leaving": func(id string) error { return fx.Repo.SetGroup(ctx, id, accounts.GroupAdmin, false) },
 		"deleted": func(id string) error { return fx.Repo.DeleteUser(ctx, id) },
@@ -115,6 +116,14 @@ func runLastAdminRace[U any](t *testing.T, fx Fixture[U]) {
 						t.Fatal(err)
 					}
 				}
+			}
+			left := 1
+			if provider {
+				k := create(t, fx, fmt.Sprintf("k%d-%s@example.com", i, name), "K")
+				if err := fx.Repo.SetProviderAdmin(ctx, k.ID, true); err != nil {
+					t.Fatal(err)
+				}
+				left++
 			}
 			start := make(chan struct{})
 			errs := make(chan error, 2)
@@ -141,7 +150,7 @@ func runLastAdminRace[U any](t *testing.T, fx Fixture[U]) {
 					t.Fatalf("%s at once: %v", name, err)
 				}
 			}
-			if ok != 1 || conflicts != 1 || len(admins(t, fx)) != 1 {
+			if ok != 1 || conflicts != 1 || len(admins(t, fx)) != left {
 				t.Fatalf("the last two admins %s at once: %d went, %d refused, %d admins left", name, ok, conflicts, len(admins(t, fx)))
 			}
 		}

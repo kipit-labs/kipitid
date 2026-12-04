@@ -257,6 +257,15 @@ kipitfit, kipitrek and kipitchat move onto it. The rules shared, the storage in 
   let two admins removing each other both see two left, and both go; kipitrek's Postgres adapter must take one of
   the three. SQLite serializes writes. The contract removes the last two admins at once, from two goroutines, and
   wants exactly one through: passing doesn't prove a store atomic, failing proves it isn't.
+- **The last admin is one of the app's own.** An admin whose group the home provider holds (`SetProviderAdmin`, at
+  each sign-in there, an admin already too) may lose it at their next sign-in with no condition: the provider
+  decides. So they don't keep the last admin: removing or deleting an admin of the app's own needs another of the
+  app's own left; removing one of the provider's needs any other admin. Otherwise, with local login on, a kipitid
+  admin K could demote the local admin L (or L leave), then lose the group at kipitid, and leave the app with no
+  admin. A group given here (`SetGroup`) is the app's own again. The stores keep which admins the provider holds
+  (kipitid's `user_groups.by_provider`, always 0 as it has no home provider) and count them apart in the same
+  condition; the contract checks it, concurrently too. With local login off the rule is the same: the last local
+  admin left from before stays, the way back in if local login comes back on.
 - **One process.** Second steps waiting for their code, passkey ceremonies, TOTP setups, the setup token and, unless
   `DeviceKey` is set, the key signing device cookies live in memory: run one replica, and set `DeviceKey` so a
   restart keeps the known devices. kipitid, kipitfit and kipitchat run one replica.

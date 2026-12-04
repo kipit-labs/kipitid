@@ -10,13 +10,14 @@ import (
 // The accounts module's writes for an app's home provider. kipitid has none (it is the provider), but its store
 // passes the contract every app's does.
 
-// SetProviderAdmin writes the admin group as the home provider says, with no last-admin condition.
+// SetProviderAdmin writes the admin group as the home provider says, with no last-admin condition; given, the
+// provider holds it (by_provider).
 func (s *Store) SetProviderAdmin(ctx context.Context, id string, admin bool) error {
 	var res sql.Result
 	var err error
 	if admin {
-		res, err = s.db.NewRaw(`INSERT INTO user_groups (user_id, name) SELECT id, ? FROM users WHERE id = ?
-			ON CONFLICT DO NOTHING`, domain.GroupAdmin, id).Exec(ctx)
+		res, err = s.db.NewRaw(`INSERT INTO user_groups (user_id, name, by_provider) SELECT id, ?, 1 FROM users WHERE id = ?
+			ON CONFLICT DO UPDATE SET by_provider = 1`, domain.GroupAdmin, id).Exec(ctx)
 	} else {
 		res, err = s.db.NewRaw(`DELETE FROM user_groups WHERE user_id = ? AND name = ?`, id, domain.GroupAdmin).Exec(ctx)
 	}

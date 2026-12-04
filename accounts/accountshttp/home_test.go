@@ -286,3 +286,18 @@ func TestHomeLinkPasskeyOffered(t *testing.T) {
 		})
 	}
 }
+
+// The provider's admin can't leave the app without an admin of its own: demoting or deleting the last local one is
+// last_admin, as is that admin leaving.
+func TestHomeAdminKeepsLocalAdmin(t *testing.T) {
+	a, h := homeApp(t)
+	local := a.setUp(t)
+	a.enroll(t, local)
+	res, _ := a.homeSignIn(t, h, accounts.Identity{Issuer: "https://kipitid.test", Subject: "boss", Email: "boss@b.c",
+		Admin: true, MFA: true, AuthTime: a.clock.Now()})
+	boss := sessionOf(t, res).Value
+	id := a.user(t, local).ID
+	want(t, "demote", a.do(req{method: "DELETE", path: "/api/admin/users/" + id + "/groups/admin", cookie: boss}), http.StatusConflict, "last_admin")
+	want(t, "delete", a.do(req{method: "DELETE", path: "/api/admin/users/" + id, cookie: boss}), http.StatusConflict, "last_admin")
+	want(t, "leave", a.do(req{method: "DELETE", path: "/api/me", body: `{"password":"` + pw + `"}`, cookie: local}), http.StatusConflict, "last_admin")
+}

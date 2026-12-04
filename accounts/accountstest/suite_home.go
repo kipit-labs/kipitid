@@ -62,6 +62,46 @@ func runProviderAdmin[U any](t *testing.T, fx Fixture[U]) {
 	is(t, "SetProviderAdmin of nobody", fx.Repo.SetProviderAdmin(ctx, "nobody", true), accounts.ErrNotFound)
 }
 
+// runLastOwnAdmin checks the last admin of the app's own stays while admins of the home provider's come and go: it
+// holds their group (SetProviderAdmin) and may take it away at their next sign-in there.
+func runLastOwnAdmin[U any](t *testing.T, fx Fixture[U]) {
+	own := create(t, fx, "own@example.com", "Own", accounts.GroupAdmin)
+	k := create(t, fx, "k@example.com", "K")
+	providerAdmin := func(id string, admin bool) {
+		t.Helper()
+		if err := fx.Repo.SetProviderAdmin(ctx, id, admin); err != nil {
+			t.Fatalf("SetProviderAdmin(%v) = %v", admin, err)
+		}
+	}
+	providerAdmin(k.ID, true)
+	is(t, "the last own admin leaving the group", fx.Repo.SetGroup(ctx, own.ID, accounts.GroupAdmin, false), accounts.ErrConflict)
+	is(t, "the last own admin deleted", fx.Repo.DeleteUser(ctx, own.ID), accounts.ErrConflict)
+	if err := fx.Repo.DeleteUser(ctx, k.ID); err != nil {
+		t.Errorf("the provider's admin deleted, another admin left = %v", err)
+	}
+
+	// An admin of the app's own the provider says admin holds the group through it from then on, until given again.
+	al := create(t, fx, "al@example.com", "Al", accounts.GroupAdmin)
+	providerAdmin(al.ID, true)
+	if !get(t, fx, al.ID).IsAdmin() {
+		t.Fatal("SetProviderAdmin of an admin took the group")
+	}
+	is(t, "the last own admin, the other the provider's", fx.Repo.SetGroup(ctx, own.ID, accounts.GroupAdmin, false), accounts.ErrConflict)
+	if err := fx.Repo.SetGroup(ctx, al.ID, accounts.GroupAdmin, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.Repo.SetGroup(ctx, own.ID, accounts.GroupAdmin, false); err != nil {
+		t.Errorf("an own admin leaving, another own left = %v", err)
+	}
+
+	// The provider takes its admin's group with no condition, the last admin's too.
+	providerAdmin(al.ID, true)
+	providerAdmin(al.ID, false)
+	if got := get(t, fx, al.ID); got.IsAdmin() {
+		t.Errorf("after SetProviderAdmin(false): groups %v", got.Groups)
+	}
+}
+
 // runLinkOwed checks LinkOwedIdentity links as LinkFirstIdentity does and marks the account owing kipitid a link in
 // the same write: a refused link marks nothing.
 func runLinkOwed[U any](t *testing.T, fx Fixture[U]) {

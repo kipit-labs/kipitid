@@ -161,13 +161,18 @@ func (s *Service[U]) settle(ctx context.Context, u U) error {
 }
 
 // setHomeAdmin makes a admin or not as the home provider's groups say, at each sign-in, the last admin too: the
-// provider decides. Only the sessions the provider said admin in act as one (Authenticate).
+// provider decides. Only the sessions the provider said admin in act as one (Authenticate). An admin already is
+// written again, so the store knows the provider holds their group from now on: it keeps the last admin of the
+// app's own apart (Repo.SetProviderAdmin).
 func (s *Service[U]) setHomeAdmin(ctx context.Context, a *Account, p Provider, admin bool) error {
-	if a.IsAdmin() == admin {
+	if !admin && !a.IsAdmin() {
 		return nil
 	}
 	if err := s.repo.SetProviderAdmin(ctx, a.ID, admin); err != nil {
 		return err
+	}
+	if a.IsAdmin() == admin {
+		return nil
 	}
 	kind := AuditGroupAdded
 	if !admin {
