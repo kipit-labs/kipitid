@@ -52,3 +52,32 @@ describe("Members, a member's sessions", () => {
     expect(screen.queryByRole("button", { name: "Sign out everywhere" })).not.toBeInTheDocument();
   });
 });
+
+describe("Members, deleting an account", () => {
+  it("deletes it once confirmed", async () => {
+    const calls = mockApi({ "GET /api/admin/users": { json: [me, ana] }, "DELETE /api/admin/users/ana": { status: 204 } });
+    renderAccounts(<Members />);
+    await act("Delete account");
+    const dialog = await screen.findByRole("dialog", { name: "Delete Ana's account?" });
+    expect(within(dialog).getByText(/everything of theirs on kipitfit go for good/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete account" }));
+    expect(await screen.findByText("Ana's account is deleted.")).toBeInTheDocument();
+    expect(calls).toContainEqual({ method: "DELETE", url: "/api/admin/users/ana", body: undefined });
+  });
+
+  it("says an account of the home provider stays there", async () => {
+    mockApi({ "GET /api/admin/users": { json: [me, ana] } });
+    renderAccounts(<Members />, { config: { home: { name: "kipitid", start: "/auth/kipitid" } } });
+    await act("Delete account");
+    const dialog = await screen.findByRole("dialog", { name: "Delete Ana's account?" });
+    expect(within(dialog).getByText(/If they sign in with kipitid, that account stays/)).toBeInTheDocument();
+  });
+
+  it("says why the server refused", async () => {
+    mockApi({ "GET /api/admin/users": { json: [me, ana] }, "DELETE /api/admin/users/ana": { status: 409, json: { error: "x", code: "last_admin" } } });
+    renderAccounts(<Members />);
+    await act("Delete account");
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete account" }));
+    expect(await screen.findByText("Couldn't delete the account")).toBeInTheDocument();
+  });
+});

@@ -141,6 +141,8 @@ export function accountsApi(fetch: Fetcher) {
     recoveryLink: (user: string) => send<void>("POST", `/admin/users/${id(user)}/recovery-link`, {}),
     ban: (user: string, reason: string) => send<void>("PUT", `/admin/users/${id(user)}/ban`, { reason }),
     unban: (user: string) => send<void>("DELETE", `/admin/users/${id(user)}/ban`),
+    /** Deletes the account as its owner would: what the app keeps of them goes too. */
+    deleteUser: (user: string) => send<void>("DELETE", `/admin/users/${id(user)}`),
     userSessions: (user: string) => get<SessionView[]>(`/admin/users/${id(user)}/sessions`),
     /** Signs them out of one session, or of all without session; no ban. */
     revokeUserSessions: (user: string, session?: string) =>
