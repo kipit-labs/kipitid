@@ -130,7 +130,7 @@ export function Status({ user }: { user: Account }) {
 /** The menu of what an admin may do to someone; "You" on their own row. */
 function PersonActions({ user: u, meID, onAction }: { user: Account; meID: string; onAction: (u: Account, a: Action) => void }) {
   const { t } = useT();
-  const passwordsOff = useAuthState().data?.passwordsOff;
+  const { passwordsOff, localOff } = useAuthState().data ?? {};
   if (u.id === meID) return <span className="px-2 text-xs text-muted-foreground">{t("admin.you")}</span>;
   const pick = (a: Action) => () => onAction(u, a);
   return (
@@ -141,8 +141,11 @@ function PersonActions({ user: u, meID, onAction }: { user: Account; meID: strin
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {!u.bannedAt && !isAdmin(u) && <DropdownMenuItem onSelect={pick("link")}>{passwordsOff ? t("admin.passkeyLink") : t("admin.passwordLink")}</DropdownMenuItem>}
-        {!u.bannedAt && <DropdownMenuItem onSelect={pick("recover")}>{t("admin.recoveryLink")}</DropdownMenuItem>}
+        {/* Local login off, the server serves neither link: the home provider is the only way in. */}
+        {!u.bannedAt && !isAdmin(u) && !localOff && (
+          <DropdownMenuItem onSelect={pick("link")}>{passwordsOff ? t("admin.passkeyLink") : t("admin.passwordLink")}</DropdownMenuItem>
+        )}
+        {!u.bannedAt && !localOff && <DropdownMenuItem onSelect={pick("recover")}>{t("admin.recoveryLink")}</DropdownMenuItem>}
         {isAdmin(u) ? (
           <DropdownMenuItem onSelect={pick("revoke")}>{t("admin.revoke")}</DropdownMenuItem>
         ) : (

@@ -267,6 +267,7 @@ export const en = {
     linkShownOnce: "Copy it now and send it to them: it is shown only once.",
     linkEmailed: "Emailed to {{email}}. You can copy it too: it is shown only once.",
     inviteDescription: "They get a link to create their account, valid 7 days.",
+    invitesOff: "Invites are off: people join by signing in with the provider.",
     sendInvite: "Email them the link",
     invite: "Invite",
     pendingInvites: "Pending invites",

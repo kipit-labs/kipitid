@@ -96,7 +96,27 @@ describe("Members", () => {
   });
 });
 
+describe("Members, local login off", () => {
+  it("offers no invite, password or recovery link: the server serves none", async () => {
+    mockApi({ "GET /api/admin/users": { json: [me, ana] } });
+    renderAccounts(<Members />, { auth: state({ user: me, localOff: true }) });
+    await userEvent.click((await screen.findAllByRole("button", { name: "Actions for Ana" }))[0]);
+    expect(await screen.findByRole("menuitem", { name: "Ban" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Password link" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Recovery link" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Invite someone" })).not.toBeInTheDocument();
+  });
+});
+
 describe("Invites", () => {
+  it("says invites are off, and asks for none, when local login is off", () => {
+    const calls = mockApi({});
+    renderAccounts(<Invites />, { auth: state({ user: me, localOff: true }) });
+    expect(screen.getByText("Invites are off: people join by signing in with the provider.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Invite" })).not.toBeInTheDocument();
+    expect(calls).toEqual([]);
+  });
+
   it("makes an invite with its link, and revokes one", async () => {
     const invite = { id: "i1", email: "new@example.com", createdBy: "me", createdAt: "2026-11-29T00:00:00Z", expiresAt: "2026-12-06T00:00:00Z", emailed: false };
     const calls = mockApi({
