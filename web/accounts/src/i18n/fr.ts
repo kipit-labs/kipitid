@@ -100,7 +100,6 @@ export const fr: Catalog = {
     deleteConfirmDescription: "C'est définitif. Tapez votre mot de passe pour confirmer.",
     deleteForever: "Supprimer définitivement",
     deleteConfirmProvider: "C'est irréversible. Confirmez d'abord que c'est vous chez l'un de vos fournisseurs.",
-    deleteConfirmHome: "C'est irréversible. Il faudra peut-être vous reconnecter à {{name}} d'abord.",
     leaveTitle: "Quitter {{app}}",
     leaveDescription: "Ce que vous avez sur {{app}} disparaît pour de bon. Votre compte {{name}} reste.",
     leaveAccount: "Quitter {{app}}",

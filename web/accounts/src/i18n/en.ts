@@ -98,7 +98,6 @@ export const en = {
     deleteConfirmDescription: "This can't be undone. Type your password to confirm.",
     deleteForever: "Delete forever",
     deleteConfirmProvider: "This can't be undone. Confirm it's you at one of your providers first.",
-    deleteConfirmHome: "This can't be undone. You may have to sign in again at {{name}} first.",
     leaveTitle: "Leave {{app}}",
     leaveDescription: "What you have on {{app}} goes for good. Your {{name}} account stays.",
     leaveAccount: "Leave {{app}}",
