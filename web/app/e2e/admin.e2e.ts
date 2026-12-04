@@ -1,4 +1,4 @@
-import { auditEntries, expect, heading, navLink, PASSWORD, path, people, signIn, test, type Account } from "./fixtures";
+import { ADMIN, auditEntries, expect, heading, navLink, PASSWORD, path, people, signIn, test, type Account } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 /** Opens the admin's menu for someone and picks an action. */
@@ -137,4 +137,45 @@ test("hands out a password link, which signs out everywhere", async ({ admin, me
 
   await member.page.reload();
   await expect(heading(member.page, "Sign in")).toBeVisible();
+});
+
+test("signs someone out of a device, then everywhere, without a ban", async ({ admin, member }) => {
+  const { name } = member.account;
+  await navLink(admin, "People").click();
+  await act(admin, member.account, "Signed-in devices");
+  const dialog = admin.getByRole("dialog", { name: `Where ${name} is signed in` });
+  const devices = dialog.getByRole("list", { name: `Where ${name} is signed in` });
+  await expect(devices.getByRole("listitem")).toHaveCount(1);
+  await devices.getByRole("button", { name: /^Sign out / }).click();
+  await expect(dialog.getByText("Not signed in anywhere.")).toBeVisible();
+  await member.page.reload();
+  await expect(heading(member.page, "Sign in")).toBeVisible();
+
+  // Not a ban: they sign in again, and the admin signs them out of everything.
+  await signIn(member.page, member.account.email, PASSWORD);
+  await expect(heading(member.page, "Account")).toBeVisible();
+  await admin.reload();
+  await act(admin, member.account, "Signed-in devices");
+  await expect(devices.getByRole("listitem")).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Sign out everywhere" }).click();
+  await expect(admin.getByText(`${name} is signed out everywhere.`)).toBeVisible();
+  await member.page.reload();
+  await expect(heading(member.page, "Sign in")).toBeVisible();
+});
+
+test("deletes someone's account once confirmed; it is in the audit log", async ({ admin, member, isMobile }) => {
+  const { name, email } = member.account;
+  await navLink(admin, "People").click();
+  await act(admin, member.account, "Delete account");
+  await admin.getByRole("dialog", { name: `Delete ${name}'s account?` }).getByRole("button", { name: "Delete account" }).click();
+  await expect(admin.getByText(`${name}'s account is deleted.`)).toBeVisible();
+  await expect(person(admin, isMobile, member.account)).toHaveCount(0);
+
+  await member.page.reload();
+  await expect(heading(member.page, "Sign in")).toBeVisible();
+  await signIn(member.page, email, PASSWORD);
+  await expect(member.page.getByRole("alert")).toBeVisible();
+
+  await navLink(admin, "Audit log").click();
+  await expect(auditEntries(admin, isMobile).filter({ hasText: email }).filter({ hasText: "Account deleted" })).toContainText(ADMIN);
 });
