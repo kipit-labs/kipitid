@@ -712,7 +712,7 @@ srv := accountshttp.Mount(mux, svc, accountshttp.Options[User]{
 	Public:   []string{"GET /api/health", "GET /api/auth/oidc/start", "GET /api/auth/oidc/callback"},
 	LocalOff: cfg.LocalOff, PasswordsOff: !cfg.Passwords, MailOff: mailer == nil, PasskeysOff: webauthn == nil,
 	ProvidersOff: true,          // no outside providers (kipitid's admin adds them)
-	Home:   linkStep,            // accountshttp.Home over the client module's HoldLink/PendingLink/ClaimLink/DropLink
+	Home:   home,                // accountshttp.Home over the client module's HoldLink/PendingLink/ClaimLink/DropLink/SignOutURL
 })
 mux.HandleFunc("GET /api/workouts", func(w http.ResponseWriter, r *http.Request) {
 	me, _, _ := srv.User(r) // signed in: Protect let it through
@@ -746,6 +746,9 @@ handler := accountshttp.RealIP(accountshttp.Proxies{Header: cfg.RealIPHeader, Tr
   sets the session's cookies (or the second step's, answered by `GET /api/auth/state`). `accounts.ErrLinkRequired`
   comes back: hold the sign-in (`HoldLink`) and send the browser to the link page, served by the `LinkPath` routes.
   Map `client.Identity.MFA` into `accounts.Identity.MFA`: it is how the provider's admins reach the admin routes.
+  `POST /api/auth/logout` of a session the home
+  provider signed in answers `200 {redirect}`, its `Home.SignOutURL`, for the browser to sign out there too (204 when
+  the provider can't be reached, logged, and for every other session).
 - `accounts.Options.ProviderCallback` is `accountshttp.CallbackPath` for outside providers.
 - `Options.Routes()` lists what is served; a route an option turns off answers as an unknown one.
 

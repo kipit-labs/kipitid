@@ -123,8 +123,8 @@ type Options[U any] struct {
 	Home Home
 }
 
-// Home is the link step of the app's home provider: a sign-in whose email is an account's made here waits for the
-// account's own password or passkey. The protocol and the holding are the app's (the client module's HoldLink,
+// Home is the app's home provider: its link step, where a sign-in whose email is an account's made here waits for the
+// account's own password or passkey, and its sign-out. The protocol and the holding are the app's (the client module's HoldLink,
 // PendingLink, ClaimLink, DropLink); it hands over who the provider vouched for.
 type Home interface {
 	// Pending is the browser's held sign-in, without using it.
@@ -134,6 +134,9 @@ type Home interface {
 	Claim(r *http.Request) (id accounts.Identity, release func(done bool), ok bool)
 	// Drop ends the browser's held sign-in.
 	Drop(w http.ResponseWriter, r *http.Request)
+	// SignOutURL is where to send the browser to sign out at the provider too, for a session it signed in with
+	// idToken (the client module's SignOutURL).
+	SignOutURL(ctx context.Context, idToken string) (string, error)
 }
 
 // Server is what Mount serves the routes with: the session check for the app's own routes (Protect), and the
