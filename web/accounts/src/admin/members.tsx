@@ -8,7 +8,7 @@ import { PageHeader } from "@kipit-labs/kipitidy/page-header";
 import { Section } from "@kipit-labs/kipitidy/section";
 import { Segmented, SegmentedItem } from "@kipit-labs/kipitidy/segmented";
 
-import { useLink, usePaths } from "../context.js";
+import { useAccounts, useLink, usePaths } from "../context.js";
 import { useErrorToast } from "../errors.js";
 import { ListState } from "../list-state.js";
 import { adminsWithoutMFA, filterPeople, type PeopleFilter } from "../people.js";
@@ -29,6 +29,7 @@ export function Members() {
   const toastError = useErrorToast();
   const invitesLink = useLink(usePaths().invites);
   const localOff = useAuthState().data?.localOff;
+  const { home } = useAccounts();
   const users = useQuery({ queryKey: accountsKeys.users, queryFn: () => api.users() });
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<PeopleFilter>("all");
@@ -60,6 +61,12 @@ export function Members() {
     onError: toastError(t("admin.linkFailed")),
     mutationFn: (user: Account) => api.recoveryLink(user.id),
     onSuccess: (_, user) => changed(t("admin.linkSent", { email: user.email })),
+  });
+  const remove = useMutation({
+    meta: { error: false },
+    onError: toastError(t("admin.deleteFailed")),
+    mutationFn: (user: Account) => api.deleteUser(user.id),
+    onSuccess: (_, user) => changed(t("admin.userDeleted", { name: user.name })),
   });
   const name = pending?.user.name ?? "";
   const props = { users: list, meID: me.id, onOpen: setShown, onAction: (user: Account, action: Action) => setPending({ user, action }) };
@@ -150,6 +157,17 @@ export function Members() {
         confirm={t("admin.emailLink")}
         pending={recover.isPending}
         onConfirm={() => pending && recover.mutate(pending.user)}
+      />
+      <Confirm
+        open={pending?.action === "delete"}
+        onClose={close}
+        title={t("admin.deleteUserTitle", { name })}
+        // With a home provider, an account it signs in only leaves the app (the app's Repo.DeleteUser).
+        description={home ? t("admin.deleteUserDescriptionHome", { home: home.name }) : t("admin.deleteUserDescription")}
+        confirm={t("admin.deleteUser")}
+        destructive
+        pending={remove.isPending}
+        onConfirm={() => pending && remove.mutate(pending.user)}
       />
       {pending?.action === "sessions" && <UserSessionsDialog user={pending.user} onClose={close} />}
       {pending?.action === "ban" && <BanDialog user={pending.user} onClose={close} onBanned={() => changed(t("admin.bannedToast", { name }))} />}

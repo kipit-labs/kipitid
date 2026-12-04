@@ -20,6 +20,7 @@ export function Confirm(p: {
   confirm: string;
   pending: boolean;
   onConfirm: () => void;
+  destructive?: boolean;
 }) {
   const { t } = useT();
   return (
@@ -33,7 +34,7 @@ export function Confirm(p: {
           <Button variant="outline" onClick={p.onClose}>
             {t("common.cancel")}
           </Button>
-          <Button loading={p.pending} onClick={p.onConfirm}>
+          <Button variant={p.destructive ? "destructive" : "default"} loading={p.pending} onClick={p.onConfirm}>
             {p.confirm}
           </Button>
         </DialogFooter>
