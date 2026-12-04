@@ -44,6 +44,19 @@ describe("Members, a member's sessions", () => {
     expect(calls).toContainEqual({ method: "DELETE", url: "/api/admin/users/ana/sessions", body: undefined });
   });
 
+  it("reads the list again after a sign-out that failed", async () => {
+    const calls = mockApi({
+      "GET /api/admin/users": { json: [me, ana] },
+      "GET /api/admin/users/ana/sessions": { json: [session("s1", firefox, "192.0.2.1")] },
+      "DELETE /api/admin/users/ana/sessions": { status: 500, json: { error: "down", code: "internal" } },
+    });
+    renderAccounts(<Members />);
+    await act("Signed-in devices");
+    const dialog = await screen.findByRole("dialog", { name: "Where Ana is signed in" });
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Sign out everywhere" }));
+    await expect.poll(() => calls.filter((c) => c.url === "/api/admin/users/ana/sessions" && c.method === "GET")).toHaveLength(2);
+  });
+
   it("says when they are signed in nowhere", async () => {
     mockApi({ "GET /api/admin/users": { json: [me, ana] }, "GET /api/admin/users/ana/sessions": { json: [] } });
     renderAccounts(<Members />);

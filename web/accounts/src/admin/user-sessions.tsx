@@ -20,8 +20,9 @@ export function UserSessionsDialog({ user, onClose }: { user: Account; onClose: 
   const toastError = useErrorToast();
   const key = accountsKeys.userSessions(user.id);
   const sessions = useQuery({ queryKey: key, queryFn: () => api.userSessions(user.id) });
-  const done = (message: string) => () => {
-    toast.success(message);
+  const done = (message: string) => () => toast.success(message);
+  // Even a revoke that failed may have ended some of a group's sessions: the list is read again either way.
+  const refresh = () => {
     void qc.invalidateQueries({ queryKey: key });
     void qc.invalidateQueries({ queryKey: accountsKeys.audit });
   };
@@ -30,12 +31,14 @@ export function UserSessionsDialog({ user, onClose }: { user: Account; onClose: 
     mutationFn: (g: SessionGroup) => Promise.all(g.sessions.map((s) => api.revokeUserSessions(user.id, s.id))),
     onSuccess: done(t("sessions.revoked")),
     onError: toastError(t("sessions.revokeFailed")),
+    onSettled: refresh,
   });
   const all = useMutation({
     meta: { error: false },
     mutationFn: () => api.revokeUserSessions(user.id),
     onSuccess: done(t("admin.signedOutEverywhere", { name: user.name })),
     onError: toastError(t("sessions.revokeFailed")),
+    onSettled: refresh,
   });
   const title = t("admin.sessionsTitle", { name: user.name });
   const groups = groupSessions(sessions.data ?? [], t);
