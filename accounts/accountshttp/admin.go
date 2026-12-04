@@ -13,6 +13,19 @@ func (s *Server[U]) users(w http.ResponseWriter, r *http.Request) {
 	s.reply(w, r, http.StatusOK, us, err)
 }
 
+func (s *Server[U]) userSessions(w http.ResponseWriter, r *http.Request) {
+	list, err := s.svc.UserSessions(r.Context(), s.current(r).user, r.PathValue("id"))
+	s.reply(w, r, http.StatusOK, list, err)
+}
+
+func (s *Server[U]) revokeUserSessions(w http.ResponseWriter, r *http.Request) {
+	s.noContent(w, r, s.svc.RevokeUserSessions(r.Context(), s.current(r).user, r.PathValue("id")))
+}
+
+func (s *Server[U]) revokeUserSession(w http.ResponseWriter, r *http.Request) {
+	s.noContent(w, r, s.svc.RevokeUserSession(r.Context(), s.current(r).user, r.PathValue("id"), r.PathValue("sid")))
+}
+
 // passwordLink emails the user a link to choose a new password, or hands it to the admin when email is off.
 func (s *Server[U]) passwordLink(w http.ResponseWriter, r *http.Request) {
 	var b struct{}

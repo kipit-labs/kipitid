@@ -29,6 +29,7 @@ const (
 	AuditInviteAccepted       = accounts.AuditInviteAccepted
 	AuditSessionRevoked       = accounts.AuditSessionRevoked
 	AuditOtherSessionsRevoked = accounts.AuditOtherSessionsRevoked
+	AuditSessionsRevoked      = accounts.AuditSessionsRevoked
 	AuditTOTPEnabled          = accounts.AuditTOTPEnabled
 	AuditTOTPDisabled         = accounts.AuditTOTPDisabled
 	AuditRecoveryCodeUsed     = accounts.AuditRecoveryCodeUsed
@@ -80,7 +81,7 @@ const (
 var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPasswordChanged, AuditPasswordReset,
 	AuditPasswordLink, AuditBanned, AuditUnbanned, AuditGroupAdded, AuditGroupRemoved, AuditAccountDeleted, AuditLocked,
 	AuditPasswordCheckFailed, AuditRegistered, AuditInviteCreated, AuditInviteDeleted, AuditInviteAccepted,
-	AuditSessionRevoked, AuditOtherSessionsRevoked, AuditTokenRefused, AuditAppSignedOut, AuditKeyRotated,
+	AuditSessionRevoked, AuditOtherSessionsRevoked, AuditSessionsRevoked, AuditTokenRefused, AuditAppSignedOut, AuditKeyRotated,
 	AuditTOTPEnabled, AuditTOTPDisabled, AuditRecoveryCodeUsed, AuditPasskeyAdded, AuditPasskeyRemoved, AuditMFAFailed,
 	AuditStepUp, AuditPasskeyCloned, AuditSignInPending, AuditPasskeyRenamed, AuditProviderAdded, AuditProviderRemoved,
 	AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused, AuditProviderSignInOff, AuditProviderSignInOn,

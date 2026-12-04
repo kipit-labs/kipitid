@@ -310,6 +310,8 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/admin/users/{id}/recovery-link` | admin | `{}` → 204: a recovery link, valid 24 h, emailed to the user alone (admins too, not banned users); without email `400 recovery_needs_email` |
 | `POST /api/admin/users/{id}/password-link` | admin | `{}` → `{link?, emailSent}`: a link valid 24 h, emailed to the user when email is on (and then not returned); not for admins or banned users |
 | `PUT` / `DELETE /api/admin/users/{id}/ban` | admin | `{reason}` → 204: bans and signs out everywhere / lifts it |
+| `GET /api/admin/users/{id}/sessions` | admin | where the user is signed in, as `GET /api/me/sessions` (`current` always false); `self` for the admin's own |
+| `DELETE /api/admin/users/{id}/sessions`, `DELETE …/sessions/{sid}` | admin | 204: signs the user out everywhere (`sessions_revoked` in the log) / of one browser (`session_revoked`, the admin as actor), without a ban: they may sign in again |
 | `PUT /api/admin/branding` | admin | `{name, accent, accentDark, tint, radius, font, density}` → the [branding](#branding) saved (the logo stays); `invalid_brand_name`, `invalid_accent`, `accent_unreadable`, `invalid_theme` |
 | `PUT /api/admin/branding/logo` | admin | the image file as the body → the branding, with `logo`, the new logo's hash; `invalid_logo` for anything but a PNG or JPEG, `logo_too_large` |
 | `DELETE /api/admin/branding/logo` | admin | → the branding, back to kipitid's logo |
@@ -771,7 +773,7 @@ handler := accountshttp.RealIP(accountshttp.Proxies{Header: cfg.RealIPHeader, Tr
 | `GET`/`POST /api/me/mfa`, `POST`/`PUT`/`DELETE /api/me/totp` | 401 | |
 | `POST /api/me/mfa/options`, `POST /api/me/passkeys/options`, `POST /api/me/passkeys`, `PATCH`/`DELETE /api/me/passkeys/{id}` | 401 | `PasskeysOff` |
 | `POST /api/me/confirm`, `GET`/`POST /api/me/identities`, `DELETE /api/me/identities/{id}` | 401 | `ProvidersOff` |
-| `GET /api/admin/users`, `PUT`/`DELETE /api/admin/users/{id}/ban`, `GET /api/admin/groups`, `PUT`/`DELETE /api/admin/users/{id}/groups/{group}`, `GET /api/admin/audit` | 401, members 403 | |
+| `GET /api/admin/users`, `PUT`/`DELETE /api/admin/users/{id}/ban`, `GET`/`DELETE /api/admin/users/{id}/sessions`, `DELETE …/sessions/{sid}`, `GET /api/admin/groups`, `PUT`/`DELETE /api/admin/users/{id}/groups/{group}`, `GET /api/admin/audit` | 401, members 403 | |
 | `POST /api/admin/users/{id}/password-link`, `GET`/`POST /api/admin/invites`, `DELETE /api/admin/invites/{id}` | 401, members 403 | `LocalOff` |
 | `POST /api/admin/users/{id}/recovery-link` | 401, members 403 | `MailOff` |
 

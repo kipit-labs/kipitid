@@ -11,7 +11,7 @@ import (
 )
 
 func path(pattern string) string {
-	return strings.NewReplacer("{id}", "0099", "{group}", "admin").Replace(pattern)
+	return strings.NewReplacer("{id}", "0099", "{sid}", "0098", "{group}", "admin").Replace(pattern)
 }
 
 // Signed out, only the public routes answer; a member is refused every admin route before anything else.
@@ -21,7 +21,7 @@ func TestEveryRouteSignedOut(t *testing.T) {
 	admin := a.setUp(t)
 	member := invite(t, a, admin, "member@b.c")
 	routes := o.Routes()
-	if len(routes) != 59 {
+	if len(routes) != 62 {
 		t.Errorf("%d routes", len(routes))
 	}
 	for _, route := range routes {

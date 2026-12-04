@@ -135,6 +135,43 @@ func (s *Service[U]) DeleteMe(ctx context.Context, me U, sess Session, password 
 	return nil
 }
 
+// UserSessions are where account id is signed in, for an admin.
+func (s *Service[U]) UserSessions(ctx context.Context, me U, id string) ([]SessionView, error) {
+	u, err := s.Other(ctx, me, id)
+	if err != nil {
+		return nil, err
+	}
+	return s.Sessions(ctx, u, Session{})
+}
+
+// RevokeUserSession signs account id out of one browser (session sid), for an admin; no ban, they may sign in again.
+func (s *Service[U]) RevokeUserSession(ctx context.Context, me U, id, sid string) error {
+	u, err := s.Other(ctx, me, id)
+	if err != nil {
+		return err
+	}
+	a := s.acct(&u)
+	if err := s.repo.DeleteSessionByID(ctx, a.ID, sid); err != nil {
+		return err
+	}
+	s.Record(ctx, AuditEvent{Kind: AuditSessionRevoked, Email: a.Email, Actor: s.acct(&me).Email})
+	return nil
+}
+
+// RevokeUserSessions signs account id out everywhere, for an admin; no ban, they may sign in again.
+func (s *Service[U]) RevokeUserSessions(ctx context.Context, me U, id string) error {
+	u, err := s.Other(ctx, me, id)
+	if err != nil {
+		return err
+	}
+	a := s.acct(&u)
+	if err := s.repo.DeleteUserSessions(ctx, a.ID, ""); err != nil {
+		return err
+	}
+	s.Record(ctx, AuditEvent{Kind: AuditSessionsRevoked, Email: a.Email, Actor: s.acct(&me).Email})
+	return nil
+}
+
 // AdminGroups are the groups an admin may put people in, for an admin.
 func (s *Service[U]) AdminGroups(ctx context.Context, me U) ([]string, error) {
 	if !s.acct(&me).IsAdmin() {

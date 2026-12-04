@@ -69,6 +69,9 @@ var routeAccess = map[string]access{
 	"POST /api/me/identities":                      member,
 	"DELETE /api/me/identities/{id}":               member,
 	"GET /api/admin/users":                         admin,
+	"GET /api/admin/users/{id}/sessions":           admin,
+	"DELETE /api/admin/users/{id}/sessions":        admin,
+	"DELETE /api/admin/users/{id}/sessions/{sid}":  admin,
 	"POST /api/admin/users/{id}/recovery-link":     admin,
 	"POST /api/admin/users/{id}/password-link":     admin,
 	"PUT /api/admin/users/{id}/ban":                admin,
@@ -116,7 +119,7 @@ var routeAccess = map[string]access{
 }
 
 func path(pattern string) string {
-	return strings.NewReplacer("{id}", "01JDZ0000000000000000000ZZ", "{group}", "admin", "{subject}", "01JDZ0000000000000000000ZZ").Replace(pattern)
+	return strings.NewReplacer("{id}", "01JDZ0000000000000000000ZZ", "{sid}", "01JDZ0000000000000000000ZY", "{group}", "admin", "{subject}", "01JDZ0000000000000000000ZZ").Replace(pattern)
 }
 
 // Signed out, only public routes answer; members are refused admin routes.

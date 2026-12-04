@@ -13,7 +13,7 @@ import (
 var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPasswordChanged, AuditPasswordReset,
 	AuditPasswordLink, AuditBanned, AuditUnbanned, AuditGroupAdded, AuditGroupRemoved, AuditAccountDeleted, AuditLocked,
 	AuditPasswordCheckFailed, AuditRegistered, AuditInviteCreated, AuditInviteDeleted, AuditInviteAccepted,
-	AuditSessionRevoked, AuditOtherSessionsRevoked, AuditTOTPEnabled, AuditTOTPDisabled, AuditRecoveryCodeUsed,
+	AuditSessionRevoked, AuditOtherSessionsRevoked, AuditSessionsRevoked, AuditTOTPEnabled, AuditTOTPDisabled, AuditRecoveryCodeUsed,
 	AuditPasskeyAdded, AuditPasskeyRemoved, AuditMFAFailed, AuditStepUp, AuditPasskeyCloned, AuditSignInPending,
 	AuditPasskeyRenamed, AuditInviteOpened, AuditUsernameChanged, AuditPasskeyRecovered, AuditRecoveryLink,
 	AuditSecondFactorsRemoved, AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused}

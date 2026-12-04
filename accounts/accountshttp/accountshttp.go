@@ -81,6 +81,9 @@ type Service[U any] interface {
 	LinkHomeWithPasskey(ctx context.Context, id accounts.Identity, ceremonyID string, response []byte) (U, string, error)
 
 	Users(ctx context.Context, me U) ([]U, error)
+	UserSessions(ctx context.Context, me U, id string) ([]accounts.SessionView, error)
+	RevokeUserSession(ctx context.Context, me U, id, sid string) error
+	RevokeUserSessions(ctx context.Context, me U, id string) error
 	PasswordLink(ctx context.Context, me U, id string) (link string, emailed bool, err error)
 	RecoveryLink(ctx context.Context, me U, id string) error
 	Ban(ctx context.Context, me U, id, reason string) error

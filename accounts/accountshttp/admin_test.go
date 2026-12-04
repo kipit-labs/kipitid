@@ -104,3 +104,45 @@ func TestUserRoutes(t *testing.T) {
 		t.Errorf("unbanned: %d %s", w.Code, w.Body)
 	}
 }
+
+// An admin lists a member's sessions and ends one or all of them, without a ban; the member signs in again.
+func TestUserSessionRoutes(t *testing.T) {
+	a := newApp(t, config{})
+	admin := a.setUp(t)
+	a.enroll(t, admin)
+	ana := invite(t, a, admin, "ana@b.c")
+	id := a.user(t, ana).ID
+	sessions := func() []accounts.SessionView {
+		t.Helper()
+		var list []accounts.SessionView
+		w := a.do(req{method: "GET", path: "/api/admin/users/" + id + "/sessions", cookie: admin})
+		if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil || w.Code != http.StatusOK {
+			t.Fatalf("sessions: %d %s", w.Code, w.Body)
+		}
+		return list
+	}
+	list := sessions()
+	if len(list) != 1 || list[0].Current || list[0].IP == "" {
+		t.Fatalf("sessions = %+v", list)
+	}
+	want(t, "own sessions", a.do(req{method: "GET", path: "/api/admin/users/" + a.user(t, admin).ID + "/sessions", cookie: admin}),
+		http.StatusBadRequest, "self")
+	want(t, "an unknown session", a.do(req{method: "DELETE", path: "/api/admin/users/" + id + "/sessions/nope", cookie: admin}),
+		http.StatusNotFound, "not_found")
+	if w := a.do(req{method: "DELETE", path: "/api/admin/users/" + id + "/sessions/" + list[0].ID, cookie: admin}); w.Code != http.StatusNoContent {
+		t.Fatalf("end one: %d %s", w.Code, w.Body)
+	}
+	want(t, "signed out", a.do(req{method: "GET", path: "/api/me", cookie: ana}), http.StatusUnauthorized, "signed_out")
+
+	for range 2 {
+		if w := a.do(req{method: "POST", path: "/api/auth/login", body: `{"email":"ana@b.c","password":"` + pw + `"}`}); w.Code != http.StatusOK {
+			t.Fatalf("signs in again: %d %s", w.Code, w.Body)
+		}
+	}
+	if w := a.do(req{method: "DELETE", path: "/api/admin/users/" + id + "/sessions", cookie: admin}); w.Code != http.StatusNoContent {
+		t.Fatalf("end all: %d %s", w.Code, w.Body)
+	}
+	if list := sessions(); len(list) != 0 {
+		t.Errorf("after ending all = %+v", list)
+	}
+}
