@@ -13,7 +13,7 @@ import { useT } from "../t.js";
 import type { Account } from "../types.gen.js";
 
 /** What an admin may do to someone, each in a dialog. */
-export type Action = "ban" | "unban" | "grant" | "revoke" | "link" | "recover";
+export type Action = "ban" | "unban" | "grant" | "revoke" | "link" | "recover" | "sessions";
 
 type ListProps = { users: Account[]; meID: string; onOpen: (u: Account) => void; onAction: (u: Account, a: Action) => void };
 
@@ -151,6 +151,7 @@ function PersonActions({ user: u, meID, onAction }: { user: Account; meID: strin
         ) : (
           !u.bannedAt && <DropdownMenuItem onSelect={pick("grant")}>{t("admin.grant")}</DropdownMenuItem>
         )}
+        <DropdownMenuItem onSelect={pick("sessions")}>{t("admin.sessions")}</DropdownMenuItem>
         {u.bannedAt ? (
           <DropdownMenuItem onSelect={pick("unban")}>{t("admin.unban")}</DropdownMenuItem>
         ) : (

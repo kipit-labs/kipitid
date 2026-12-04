@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { HelpCircle, Laptop, Smartphone } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@kipit-labs/kipitidy/button";
@@ -8,12 +7,9 @@ import { Section } from "@kipit-labs/kipitidy/section";
 import { useErrorToast } from "../errors.js";
 import { useFormat } from "../format-hooks.js";
 import { ListState } from "../list-state.js";
-import { groupSessions, type SessionGroup } from "../session-groups.js";
+import { deviceIcons, groupSessions, type SessionGroup } from "../session-groups.js";
 import { accountsKeys, useApi } from "../state.js";
 import { useT } from "../t.js";
-import type { Device } from "../user-agent.js";
-
-const deviceIcons: Record<Device, typeof Laptop> = { desktop: Laptop, mobile: Smartphone, unknown: HelpCircle };
 
 /** How many devices show before "Show all". */
 const FIRST = 5;

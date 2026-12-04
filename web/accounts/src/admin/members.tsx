@@ -18,6 +18,7 @@ import type { Account } from "../types.gen.js";
 import { PeopleRows, PeopleTable, type Action } from "./people-list.js";
 import { PersonSheet } from "./person-sheet.js";
 import { BanDialog, Confirm, PasswordLinkDialog } from "./user-dialogs.js";
+import { UserSessionsDialog } from "./user-sessions.js";
 
 /** Every account, found by name or email, with what an admin may do to each: a password link, admin or not, a ban. */
 export function Members() {
@@ -150,6 +151,7 @@ export function Members() {
         pending={recover.isPending}
         onConfirm={() => pending && recover.mutate(pending.user)}
       />
+      {pending?.action === "sessions" && <UserSessionsDialog user={pending.user} onClose={close} />}
       {pending?.action === "ban" && <BanDialog user={pending.user} onClose={close} onBanned={() => changed(t("admin.bannedToast", { name }))} />}
       {pending?.action === "link" && <PasswordLinkDialog user={pending.user} onClose={close} />}
     </div>

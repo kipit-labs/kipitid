@@ -141,6 +141,10 @@ export function accountsApi(fetch: Fetcher) {
     recoveryLink: (user: string) => send<void>("POST", `/admin/users/${id(user)}/recovery-link`, {}),
     ban: (user: string, reason: string) => send<void>("PUT", `/admin/users/${id(user)}/ban`, { reason }),
     unban: (user: string) => send<void>("DELETE", `/admin/users/${id(user)}/ban`),
+    userSessions: (user: string) => get<SessionView[]>(`/admin/users/${id(user)}/sessions`),
+    /** Signs them out of one session, or of all without session; no ban. */
+    revokeUserSessions: (user: string, session?: string) =>
+      send<void>("DELETE", `/admin/users/${id(user)}/sessions${session ? `/${id(session)}` : ""}`),
     /** admin, then the other groups an admin may give. */
     groups: () => get<string[]>("/admin/groups"),
     setGroup: (user: string, group: string, member: boolean) => send<void>(member ? "PUT" : "DELETE", `/admin/users/${id(user)}/groups/${id(group)}`),
