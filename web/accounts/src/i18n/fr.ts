@@ -276,7 +276,7 @@ export const fr: Catalog = {
     deleteUser: "Supprimer le compte",
     deleteUserTitle: "Supprimer le compte de {{name}} ?",
     deleteUserDescription: "Son compte et tout ce qui lui appartient sur {{app}} disparaissent pour de bon, et la personne est déconnectée. C'est irréversible.",
-    deleteUserDescriptionHome: "Tout ce qui lui appartient sur {{app}} disparaît pour de bon, et la personne est déconnectée. C'est irréversible. Si elle se connecte avec {{home}}, ce compte-là reste et elle peut revenir : bannissez-la pour l'en empêcher.",
+    deleteUserDescriptionHome: "Tout ce qui lui appartient sur {{app}} disparaît pour de bon, et la personne est déconnectée. C'est irréversible. Si elle se connecte avec {{home}}, ce compte-là reste et elle peut revenir : bannissez-la pour l'en empêcher. Une personne admin sur {{home}} ne peut pas être bannie et revient admin : retirez-lui d'abord ce rôle là-bas.",
     userDeleted: "Le compte de {{name}} est supprimé.",
     deleteFailed: "Suppression du compte impossible",
     linkTitle: "Un lien de mot de passe pour {{name}}",

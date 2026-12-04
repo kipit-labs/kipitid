@@ -271,7 +271,7 @@ export const en = {
     deleteUser: "Delete account",
     deleteUserTitle: "Delete {{name}}'s account?",
     deleteUserDescription: "Their account and everything of theirs on {{app}} go for good, and they're signed out. This can't be undone.",
-    deleteUserDescriptionHome: "Everything of theirs on {{app}} goes for good, and they're signed out. This can't be undone. If they sign in with {{home}}, that account stays and they can come back: ban them to keep them out.",
+    deleteUserDescriptionHome: "Everything of theirs on {{app}} goes for good, and they're signed out. This can't be undone. If they sign in with {{home}}, that account stays and they can come back: ban them to keep them out. An admin at {{home}} can't be banned and comes back an admin: take that role away there first.",
     userDeleted: "{{name}}'s account is deleted.",
     deleteFailed: "Couldn't delete the account",
     linkTitle: "A password link for {{name}}",
