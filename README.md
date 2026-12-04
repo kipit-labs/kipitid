@@ -938,7 +938,8 @@ u, token, err := svc.SignInHome(ctx, id) // after the client module verified the
 - Storage: `IdentityRepo[U]` (`LinkFirstIdentity` links one identity per provider in the write itself, `LinkOwedIdentity` also
   marks the account owing kipitid a link, `JoinUser`,
   `SetProviderAdmin` with no last-admin condition) and sessions
-  keep `IDToken`, `SID` and `Admin`; `accountstest.Run` needs `Fixture.Issuer`, a provider the store has, and
+  keep `IDToken`, `SID` and `Admin`; `accountstest.Run` needs `Fixture.Issuer`, a provider the store has, takes
+  the ids it names accounts and sessions with from `Fixture.NewID` (a store keyed by uuid: `uuid.NewString`), and
   `accountstest.RunKipitid` checks the app's `Kipitid[U]` storage.
 - Outside providers (kipitid's): `StartExternal`, `StartExternalInvite`, `StartLink`, `StartConfirm` and
   `FinishExternal`, with `Options.Providers`, `Federation`, `ProviderCallback` and the `NeedsFresh` hook;

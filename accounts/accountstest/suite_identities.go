@@ -133,12 +133,12 @@ func runExternalInvite[U any](t *testing.T, fx Fixture[U], by accounts.Account) 
 func runProviderSessions[U any](t *testing.T, fx Fixture[U]) {
 	bo := create(t, fx, "bo@example.com", "Bo")
 	now := time.Now().UTC().Truncate(time.Second)
-	s := newSession(bo.ID, "ext", now, now.Add(time.Hour))
+	s := newSession(fx, bo.ID, "ext", now, now.Add(time.Hour))
 	s.AMR, s.IDToken, s.SID, s.Admin = []string{"ext"}, "id-token", "sid-1", true
 	if err := fx.Repo.CreateSession(ctx, s); err != nil {
 		t.Fatal(err)
 	}
-	if err := fx.Repo.CreateSession(ctx, newSession(bo.ID, "plain", now.Add(-time.Minute), now.Add(time.Hour))); err != nil {
+	if err := fx.Repo.CreateSession(ctx, newSession(fx, bo.ID, "plain", now.Add(-time.Minute), now.Add(time.Hour))); err != nil {
 		t.Fatal(err)
 	}
 	check := func(what string, got accounts.Session) {

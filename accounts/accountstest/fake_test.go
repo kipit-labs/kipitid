@@ -2,6 +2,8 @@ package accountstest_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -31,6 +33,37 @@ func newFake() *accountstest.Fake[user] {
 func TestFake(t *testing.T) {
 	accountstest.Run(t, func(*testing.T) accountstest.Fixture[user] {
 		return accountstest.Fixture[user]{Repo: newFake(), Account: account, Issuer: issuer}
+	})
+}
+
+// keyed is a store that takes only its own ids, as one keyed by uuid does: an account or a session named otherwise is
+// refused.
+type keyed struct{ *accountstest.Fake[user] }
+
+var errForeignID = errors.New("not one of the store's ids")
+
+func ownID(id string) bool { return strings.HasPrefix(id, "own-") }
+
+func (k keyed) CreateUser(ctx context.Context, u user) (user, error) {
+	if u.ID != "" && !ownID(u.ID) {
+		return u, errForeignID
+	}
+	return k.Fake.CreateUser(ctx, u)
+}
+
+func (k keyed) CreateSession(ctx context.Context, s accounts.Session) error {
+	if !ownID(s.ID) {
+		return errForeignID
+	}
+	return k.Fake.CreateSession(ctx, s)
+}
+
+// A store keyed its own way passes the contract unchanged, given the ids it makes.
+func TestFakeTakesFixtureIDs(t *testing.T) {
+	n := 0
+	accountstest.Run(t, func(*testing.T) accountstest.Fixture[user] {
+		return accountstest.Fixture[user]{Repo: keyed{newFake()}, Account: account, Issuer: issuer,
+			NewID: func() string { n++; return fmt.Sprintf("own-%d", n) }}
 	})
 }
 
