@@ -56,7 +56,8 @@ type Identity struct {
 	// Username is the provider's preferred_username, as it sent it: a new account takes it when it is a valid username
 	// no one has.
 	Username string
-	// Admin is what the home provider's groups say: it makes the account admin, in the sessions it starts only.
+	// Admin is what the home provider's groups say: it makes the account admin, or not unless it is one of the app's
+	// own (IdentityRepo.SetProviderAdmin).
 	Admin bool
 	// IDToken and SID are the home provider's ID token and session, kept on the session for signing out there and
 	// being signed out from there.
@@ -120,10 +121,11 @@ type IdentityRepo[U any] interface {
 	// JoinUser gives id, a person the home provider's sync made (no email), their email: on the app from now on.
 	// ErrConflict when another account has the email or they joined already.
 	JoinUser(ctx context.Context, id, email string) error
-	// SetProviderAdmin puts the account in GroupAdmin or takes it out, as the home provider's groups say: no
-	// last-admin condition, the provider decides. Put in, the account holds the group through the provider (an
-	// admin already too) until UserRepo.SetGroup gives it again: the last-admin rule counts it apart. ErrNotFound
-	// without the account.
+	// SetProviderAdmin puts the account in GroupAdmin or takes it out, as the home provider's groups say, for the
+	// admin rows the provider made only: no last-admin condition, the provider decides of those. Put in, the account
+	// holds the group through the provider until UserRepo.SetGroup gives it again: the last-admin rule counts it
+	// apart. An admin of the app's own stays one, and the app's, whatever the provider says: a link or a sync never
+	// takes the group from them. ErrNotFound without the account.
 	SetProviderAdmin(ctx context.Context, id string, admin bool) error
 	// SetSessionConfirmed records that the session's account, having no password, proved it's them at at by a fresh
 	// sign-in at one of its providers (Session.ConfirmedAt).

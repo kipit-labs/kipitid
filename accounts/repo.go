@@ -14,8 +14,9 @@ import (
 // (SELECT … FOR UPDATE). Under READ COMMITTED, Postgres' default, a count in one statement and the write in another
 // let two admins removing each other both see two admins left, and both go. SQLite serializes its writes.
 //
-// The last admin is the last of the app's own: an admin who holds the group through the home provider
-// (IdentityRepo.SetProviderAdmin) may lose it at their next sign-in there, so they don't keep one. Removing an admin
+// The last admin is the last of the app's own: an admin the home provider made (IdentityRepo.SetProviderAdmin) may
+// lose the group at their next sign-in there, so they don't keep one; the provider never takes an own admin's, so
+// linking keeps them. Removing an admin
 // of the app's own needs another of the app's own left; removing one of the provider's needs any other admin left.
 //
 // Every getter (GetUser, GetUserByEmail, ListUsers) fills every Account field the rules read, MFA included: a getter

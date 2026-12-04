@@ -328,8 +328,18 @@ func (f *Fake[U]) SetProviderAdmin(_ context.Context, id string, admin bool) err
 	if err := f.err("SetProviderAdmin"); err != nil {
 		return err
 	}
-	if _, ok := f.users[id]; ok {
-		f.byProvider[id] = admin
+	u, ok := f.users[id]
+	if !ok {
+		return accounts.ErrNotFound
+	}
+	// The provider manages only the admin it gave: an admin of the app's own stays one, and stays the app's.
+	if f.acct(&u).IsAdmin() && !f.byProvider[id] {
+		return nil
+	}
+	if admin {
+		f.byProvider[id] = true
+	} else {
+		delete(f.byProvider, id)
 	}
 	return f.update(id, func(a *accounts.Account) {
 		a.Groups = slices.DeleteFunc(slices.Clone(a.Groups), func(g string) bool { return g == accounts.GroupAdmin })

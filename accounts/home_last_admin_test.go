@@ -36,9 +36,9 @@ func TestLastLocalAdmin(t *testing.T) {
 	}
 }
 
-// A local admin who links to the home provider holds the group through it from their next sign-in there, admin
-// already or not: the provider may take it away, so they no longer keep the last admin.
-func TestLinkedAdminIsTheProviders(t *testing.T) {
+// The provider manages only the admins it made: the last local admin, linked where they aren't admin, stays admin, in
+// the session the link starts too, and still the last one with the provider's admins about.
+func TestLinkKeepsTheLastLocalAdmin(t *testing.T) {
 	e, bo, _ := newLinkEnv(t, false, false, false)
 	admin, err := e.repos.GetUserByEmail(ctx, "admin@example.com")
 	if err != nil {
@@ -47,10 +47,20 @@ func TestLinkedAdminIsTheProviders(t *testing.T) {
 	if err := e.svc.SetGroup(ctx, admin, bo.ID, accounts.GroupAdmin, true); err != nil {
 		t.Fatal(err)
 	}
-	linked := accounts.Identity{Subject: "sub-bo", Email: bo.Email, Admin: true}
-	if _, _, err := e.svc.LinkHome(ctx, linked, pw, ""); err != nil {
+	if err := e.svc.SetGroup(ctx, e.get(t, bo.ID), admin.ID, accounts.GroupAdmin, false); err != nil {
 		t.Fatal(err)
 	}
-	bo = e.get(t, bo.ID)
-	is(t, "Bo demotes the last local admin", e.svc.SetGroup(ctx, bo, admin.ID, accounts.GroupAdmin, false), accounts.ErrLastAdmin)
+	_, token, err := e.svc.LinkHome(ctx, accounts.Identity{Subject: "sub-bo", Email: bo.Email}, pw, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u, _ := e.session(t, token); !u.IsAdmin() {
+		t.Errorf("the last local admin, linked: groups %v", u.Groups)
+	}
+	e.signIn(t, boss)
+	is(t, "the linked last local admin leaves the group", e.repos.SetGroup(ctx, bo.ID, accounts.GroupAdmin, false), accounts.ErrConflict)
+	// Signing in there again, still not admin there, changes nothing.
+	if u, _, _ := e.signIn(t, accounts.Identity{Subject: "sub-bo", Email: bo.Email}); !e.get(t, u.ID).IsAdmin() {
+		t.Error("a sign-in there took the last local admin's group")
+	}
 }
