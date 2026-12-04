@@ -25,13 +25,13 @@ export function Invites() {
   const format = useFormat();
   const errorMessage = useErrorMessage();
   const toastError = useErrorToast();
-  const emailEnabled = !!useAuthState().data?.emailEnabled;
+  const { emailEnabled = false, localOff = false } = useAuthState().data ?? {};
   const [email, setEmail] = useState("");
   const [send, setSend] = useState(emailEnabled);
   const [made, setMade] = useState<(Link & { email: string }) | null>(null);
-  const invites = useQuery({ queryKey: accountsKeys.invites, queryFn: api.invites });
+  const invites = useQuery({ queryKey: accountsKeys.invites, queryFn: api.invites, enabled: !localOff });
   // Who invited: the list of people has their names.
-  const people = useQuery({ queryKey: accountsKeys.users, queryFn: () => api.users() });
+  const people = useQuery({ queryKey: accountsKeys.users, queryFn: () => api.users(), enabled: !localOff });
   const inviter = (id: string) => people.data?.find((u) => u.id === id)?.name;
   const create = useMutation({
     meta: { error: false },
@@ -53,6 +53,8 @@ export function Invites() {
       void qc.invalidateQueries({ queryKey: accountsKeys.invites });
     },
   });
+  // The server serves no invites then: the home provider is the only way in.
+  if (localOff) return <PageHeader title={t("admin.invites")} description={t("admin.invitesOff")} />;
   return (
     <div className="space-y-6">
       <PageHeader

@@ -272,6 +272,7 @@ export const fr: Catalog = {
     linkShownOnce: "Copiez-le maintenant et envoyez-le : il ne s'affiche qu'une fois.",
     linkEmailed: "Envoyé à {{email}}. Vous pouvez aussi le copier : il ne s'affiche qu'une fois.",
     inviteDescription: "La personne reçoit un lien pour créer son compte, valable 7 jours.",
+    invitesOff: "Les invitations sont désactivées : on rejoint en se connectant avec le fournisseur.",
     sendInvite: "Lui envoyer le lien par e-mail",
     invite: "Inviter",
     pendingInvites: "Invitations en attente",

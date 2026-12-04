@@ -12,7 +12,7 @@ import { useLink, usePaths } from "../context.js";
 import { useErrorToast } from "../errors.js";
 import { ListState } from "../list-state.js";
 import { adminsWithoutMFA, filterPeople, type PeopleFilter } from "../people.js";
-import { accountsKeys, useApi, useMe } from "../state.js";
+import { accountsKeys, useApi, useAuthState, useMe } from "../state.js";
 import { useT } from "../t.js";
 import type { Account } from "../types.gen.js";
 import { PeopleRows, PeopleTable, type Action } from "./people-list.js";
@@ -27,6 +27,7 @@ export function Members() {
   const qc = useQueryClient();
   const toastError = useErrorToast();
   const invitesLink = useLink(usePaths().invites);
+  const localOff = useAuthState().data?.localOff;
   const users = useQuery({ queryKey: accountsKeys.users, queryFn: () => api.users() });
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<PeopleFilter>("all");
@@ -67,12 +68,15 @@ export function Members() {
         title={t("admin.users")}
         description={t("admin.usersDescription")}
         actions={
-          <Button asChild>
-            <a {...invitesLink}>
-              <MailPlus data-icon="inline-start" />
-              {t("admin.inviteSomeone")}
-            </a>
-          </Button>
+          // Local login off, the server serves no invites.
+          !localOff && (
+            <Button asChild>
+              <a {...invitesLink}>
+                <MailPlus data-icon="inline-start" />
+                {t("admin.inviteSomeone")}
+              </a>
+            </Button>
+          )
         }
       />
       {noMFA.length > 0 && (
