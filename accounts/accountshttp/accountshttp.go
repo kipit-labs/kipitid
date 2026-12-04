@@ -150,8 +150,8 @@ type Server[U any] struct {
 	svc Service[U]
 	o   Options[U]
 	log *slog.Logger
-	// limiter counts failed credential checks per network; resets every email asked for; signups every sign-up,
-	// made or not; ceremonies every passkey ceremony and external sign-in started, which the service keeps in memory
+	// limiter counts failed credential checks per network; resets every email asked for; signups every sign-up
+	// made; ceremonies every passkey ceremony and external sign-in started, which the service keeps in memory
 	// until it ends.
 	limiter, resets, signups, ceremonies *failLimiter
 	public                               map[string]bool
@@ -163,7 +163,7 @@ func Mount[U any](mux *http.ServeMux, svc Service[U], o Options[U]) *Server[U] {
 		panic("accountshttp.Mount: Options.Cookie is required: it starts the cookies' names")
 	}
 	s := &Server[U]{svc: svc, o: o, log: o.Log, limiter: newFailLimiter(10, 15*time.Minute),
-		resets: newFailLimiter(5, 15*time.Minute), signups: newFailLimiter(5, time.Hour), ceremonies: newFailLimiter(30, 15*time.Minute), public: map[string]bool{}}
+		resets: newFailLimiter(5, 15*time.Minute), signups: newFailLimiter(10, time.Hour), ceremonies: newFailLimiter(30, 15*time.Minute), public: map[string]bool{}}
 	if s.log == nil {
 		s.log = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}

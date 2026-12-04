@@ -66,7 +66,8 @@ func (s *Server[U]) login(w http.ResponseWriter, r *http.Request) {
 }
 
 // register makes the account at once, or, on a server sending email, mails its link and answers 202 {verify: true}
-// whatever the address. Every sign-up counts against the network, made or not: five an hour.
+// whatever the address. Every sign-up made counts against the network, ten an hour; one refused (a typo, a taken
+// username) doesn't, its failure counting as a credential check's does.
 func (s *Server[U]) register(w http.ResponseWriter, r *http.Request) {
 	var b credentials
 	ip := clientNet(r)
@@ -74,14 +75,19 @@ func (s *Server[U]) register(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, ErrTooMany)
 		return
 	}
-	s.signups.fail(r.Context(), ip)
+	defer s.signups.pass(r.Context(), ip)              // a refused sign-up uses no slot
+	made := func() { s.signups.fail(r.Context(), ip) } // the limiter's record of an attempt, made here
 	if !s.svc.EmailEnabled() {
 		s.limitedCodes(w, r, &b, func() (U, string, []string, error) {
-			return orPasskey(b.PasskeyAnswer, func() (U, string, error) {
+			u, token, codes, err := orPasskey(b.PasskeyAnswer, func() (U, string, error) {
 				return s.svc.Register(r.Context(), b.Email, b.Name, b.Username, b.Password)
 			}, func(p accounts.PasskeyAnswer) (U, string, []string, error) {
 				return s.svc.RegisterWithPasskey(r.Context(), b.Email, b.Name, b.Username, p)
 			})
+			if err == nil {
+				made()
+			}
+			return u, token, codes, err
 		}, http.StatusCreated)
 		return
 	}
@@ -92,6 +98,7 @@ func (s *Server[U]) register(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	made()
 	writeJSON(w, http.StatusAccepted, map[string]bool{"verify": true})
 }
 

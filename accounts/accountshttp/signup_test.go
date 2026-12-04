@@ -118,15 +118,15 @@ func TestSignUpRoutes(t *testing.T) {
 	want(t, "bad email", a.do(req{method: "POST", path: "/api/auth/register", body: `{"email":"nope","name":"Zoé","username":"zoe","password":"` + pw + `"}`}),
 		http.StatusBadRequest, "invalid_email")
 
-	// Each sign-up mails someone: five per network an hour.
+	// Each sign-up mails someone: ten per network an hour.
 	limited := newApp(t, config{mail: true, opts: accounts.Options[user]{Registration: true}})
 	limited.setUp(t)
-	for i := range 5 {
+	for i := range 10 {
 		if w := limited.do(req{method: "POST", path: "/api/auth/register", body: fmt.Sprintf(`{"email":"a%d@b.c","name":"A","username":"user%d","password":"%s"}`, i, i, pw)}); w.Code != http.StatusAccepted {
 			t.Fatalf("sign-up %d: %d %s", i, w.Code, w.Body)
 		}
 	}
-	want(t, "6th", limited.do(req{method: "POST", path: "/api/auth/register", body: `{"email":"b@b.c","name":"B","username":"bee","password":"` + pw + `"}`}),
+	want(t, "11th", limited.do(req{method: "POST", path: "/api/auth/register", body: `{"email":"b@b.c","name":"B","username":"bee","password":"` + pw + `"}`}),
 		http.StatusTooManyRequests, "too_many_attempts")
 
 	off := newApp(t, config{opts: accounts.Options[user]{Registration: true}})
@@ -232,24 +232,37 @@ func TestStateStorageDown(t *testing.T) {
 	want(t, "state", a.do(req{method: "GET", path: "/api/auth/state"}), http.StatusInternalServerError, "internal")
 }
 
-// Every sign-up counts against its network, made or not, mail or none: five an hour, then too_many_attempts; another
-// network still signs up.
+// Every sign-up made counts against its network, mail or none: ten an hour, then too_many_attempts; a refused one (a
+// typo, a taken username without mail) uses no slot; another network still signs up.
 func TestSignUpLimit(t *testing.T) {
 	for name, mail := range map[string]bool{"with mail": true, "without": false} {
 		t.Run(name, func(t *testing.T) {
 			a := newApp(t, config{mail: mail, opts: accounts.Options[user]{Registration: true}})
 			a.setUp(t)
-			signUp := func(i int, remote string) *httptest.ResponseRecorder {
+			signUp := func(email, username, remote string) *httptest.ResponseRecorder {
 				return a.do(req{method: "POST", path: "/api/auth/register", remote: remote,
-					body: fmt.Sprintf(`{"email":"a%d@b.c","name":"A","username":"user%d","password":"%s"}`, i, i, pw)})
+					body: fmt.Sprintf(`{"email":"%s","name":"A","username":"%s","password":"%s"}`, email, username, pw)})
 			}
-			for i := range 5 {
-				if w := signUp(i, ""); w.Code != http.StatusAccepted && w.Code != http.StatusCreated {
+			made := 10
+			if mail {
+				made--
+			}
+			for i := range made {
+				if w := signUp(fmt.Sprintf("a%d@b.c", i), fmt.Sprintf("user%d", i), ""); w.Code != http.StatusAccepted && w.Code != http.StatusCreated {
 					t.Fatalf("sign-up %d: %d %s", i, w.Code, w.Body)
 				}
+				if i == 0 {
+					if w := signUp("typo", "typo", ""); w.Code != http.StatusBadRequest {
+						t.Fatalf("a typo: %d %s", w.Code, w.Body)
+					}
+					// With mail, a taken username is answered as any sign-up made (it goes at the link), and counts.
+					if w := signUp("other@b.c", "user0", ""); !mail && w.Code != http.StatusConflict {
+						t.Fatalf("a taken username: %d %s", w.Code, w.Body)
+					}
+				}
 			}
-			want(t, "6th", signUp(5, ""), http.StatusTooManyRequests, "too_many_attempts")
-			if w := signUp(6, "198.51.100.7:1234"); w.Code != http.StatusAccepted && w.Code != http.StatusCreated {
+			want(t, "11th", signUp("a10@b.c", "user10", ""), http.StatusTooManyRequests, "too_many_attempts")
+			if w := signUp("a11@b.c", "user11", "198.51.100.7:1234"); w.Code != http.StatusAccepted && w.Code != http.StatusCreated {
 				t.Errorf("another network: %d %s", w.Code, w.Body)
 			}
 		})
