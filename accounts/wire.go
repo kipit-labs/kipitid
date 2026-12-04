@@ -120,11 +120,13 @@ const (
 	AuditInviteAccepted       AuditKind = "invite_accepted"
 	AuditSessionRevoked       AuditKind = "session_revoked"
 	AuditOtherSessionsRevoked AuditKind = "other_sessions_revoked"
-	AuditTOTPEnabled          AuditKind = "totp_enabled"
-	AuditTOTPDisabled         AuditKind = "totp_disabled"
-	AuditRecoveryCodeUsed     AuditKind = "recovery_code_used"
-	AuditPasskeyAdded         AuditKind = "passkey_added"
-	AuditPasskeyRemoved       AuditKind = "passkey_removed"
+	// AuditSessionsRevoked is an account signed out everywhere by an admin (Actor), without a ban.
+	AuditSessionsRevoked  AuditKind = "sessions_revoked"
+	AuditTOTPEnabled      AuditKind = "totp_enabled"
+	AuditTOTPDisabled     AuditKind = "totp_disabled"
+	AuditRecoveryCodeUsed AuditKind = "recovery_code_used"
+	AuditPasskeyAdded     AuditKind = "passkey_added"
+	AuditPasskeyRemoved   AuditKind = "passkey_removed"
 	// AuditMFAFailed is a wrong code or a refused passkey as a second factor: at sign-in, step-up or to turn TOTP off.
 	AuditMFAFailed AuditKind = "mfa_failed"
 	// AuditStepUp is a second factor passed again by a signed-in session, as admin actions need one within minutes.

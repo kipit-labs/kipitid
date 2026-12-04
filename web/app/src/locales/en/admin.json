@@ -225,6 +225,7 @@
       "invite_opened": "Invite opened",
       "session_revoked": "Signed out a device",
       "other_sessions_revoked": "Signed out the other devices",
+      "sessions_revoked": "Signed out everywhere",
       "token_refused": "App token refused",
       "app_signed_out": "Signed out from an app",
       "key_rotated": "Signing key rotated",

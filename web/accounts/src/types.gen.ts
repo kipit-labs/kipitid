@@ -114,6 +114,10 @@ export const AuditInviteDeleted: AuditKind = "invite_deleted";
 export const AuditInviteAccepted: AuditKind = "invite_accepted";
 export const AuditSessionRevoked: AuditKind = "session_revoked";
 export const AuditOtherSessionsRevoked: AuditKind = "other_sessions_revoked";
+/**
+ * AuditSessionsRevoked is an account signed out everywhere by an admin (Actor), without a ban.
+ */
+export const AuditSessionsRevoked: AuditKind = "sessions_revoked";
 export const AuditTOTPEnabled: AuditKind = "totp_enabled";
 export const AuditTOTPDisabled: AuditKind = "totp_disabled";
 export const AuditRecoveryCodeUsed: AuditKind = "recovery_code_used";
