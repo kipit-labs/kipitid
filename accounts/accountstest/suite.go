@@ -2,6 +2,8 @@ package accountstest
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"slices"
 	"testing"
@@ -16,6 +18,18 @@ type Fixture[U any] struct {
 	Repo    accounts.Repo[U]
 	Account func(*U) *accounts.Account
 	Issuer  string
+	// NewID makes an id the store takes, for the accounts and sessions the contract names itself (a store keyed by
+	// uuid: uuid.NewString); random hex when nil.
+	NewID func() string
+}
+
+func (fx Fixture[U]) id() string {
+	if fx.NewID != nil {
+		return fx.NewID()
+	}
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 // Run checks what every accounts.Repo must do. newRepo returns an empty store for each subtest. Times are relative to
@@ -87,8 +101,9 @@ func runUsers[U any](t *testing.T, fx Fixture[U]) {
 		t.Fatalf("created = %+v, %+v", bo, ana)
 	}
 	var given U
-	fx.Account(&given).ID, fx.Account(&given).Email = "given-id", "cy@example.com"
-	if u, err := fx.Repo.CreateUser(ctx, given); err != nil || fx.Account(&u).ID != "given-id" {
+	givenID := fx.id()
+	fx.Account(&given).ID, fx.Account(&given).Email = givenID, "cy@example.com"
+	if u, err := fx.Repo.CreateUser(ctx, given); err != nil || fx.Account(&u).ID != givenID {
 		t.Errorf("CreateUser with an ID = %+v, %v", fx.Account(&u), err)
 	}
 	if n, err := fx.Repo.CountUsers(ctx); err != nil || n != 3 {
@@ -178,8 +193,8 @@ func runAdmins[U any](t *testing.T, fx Fixture[U]) {
 
 func ptr[T any](v T) *T { return &v }
 
-func newSession(userID, token string, lastUsed, expires time.Time) accounts.Session {
-	return accounts.Session{ID: "id-" + token, TokenHash: accounts.HashToken(token), UserID: userID, UserAgent: "Firefox",
+func newSession[U any](fx Fixture[U], userID, token string, lastUsed, expires time.Time) accounts.Session {
+	return accounts.Session{ID: fx.id(), TokenHash: accounts.HashToken(token), UserID: userID, UserAgent: "Firefox",
 		IP: "192.0.2.1", CreatedAt: lastUsed, LastUsedAt: lastUsed, ExpiresAt: expires, AMR: []string{"pwd"}}
 }
 
@@ -187,23 +202,24 @@ func runSessions[U any](t *testing.T, fx Fixture[U]) {
 	bo := create(t, fx, "bo@example.com", "Bo")
 	ana := create(t, fx, "ana@example.com", "Ana")
 	now := time.Now().UTC().Truncate(time.Second)
+	old := newSession(fx, bo.ID, "old", now.Add(-time.Hour), now.Add(time.Hour))
+	newest := newSession(fx, bo.ID, "new", now.Add(-time.Minute), now.Add(time.Hour))
 	for _, s := range []accounts.Session{
-		newSession(bo.ID, "old", now.Add(-time.Hour), now.Add(time.Hour)),
-		newSession(bo.ID, "new", now.Add(-time.Minute), now.Add(time.Hour)),
-		newSession(bo.ID, "expired", now.Add(-2*time.Hour), now.Add(-time.Second)),
-		newSession(ana.ID, "ana", now, now.Add(time.Hour)),
+		old, newest,
+		newSession(fx, bo.ID, "expired", now.Add(-2*time.Hour), now.Add(-time.Second)),
+		newSession(fx, ana.ID, "ana", now, now.Add(time.Hour)),
 	} {
 		if err := fx.Repo.CreateSession(ctx, s); err != nil {
 			t.Fatalf("CreateSession = %v", err)
 		}
 	}
 	got, err := fx.Repo.GetSession(ctx, accounts.HashToken("old"))
-	if err != nil || got.UserID != bo.ID || got.ID != "id-old" || got.UserAgent != "Firefox" || !slices.Equal(got.AMR, []string{"pwd"}) || got.MFAAt != nil {
+	if err != nil || got.UserID != bo.ID || got.ID != old.ID || got.UserAgent != "Firefox" || !slices.Equal(got.AMR, []string{"pwd"}) || got.MFAAt != nil {
 		t.Errorf("GetSession = %+v, %v", got, err)
 	}
 	_, err = fx.Repo.GetSession(ctx, accounts.HashToken("expired"))
 	is(t, "an expired session", err, accounts.ErrNotFound)
-	if list, err := fx.Repo.ListSessions(ctx, bo.ID); err != nil || len(list) != 2 || list[0].ID != "id-new" {
+	if list, err := fx.Repo.ListSessions(ctx, bo.ID); err != nil || len(list) != 2 || list[0].ID != newest.ID {
 		t.Errorf("ListSessions = %+v, %v", list, err)
 	}
 	if err := fx.Repo.TouchSession(ctx, accounts.HashToken("old"), now, "192.0.2.9"); err != nil {
@@ -219,17 +235,18 @@ func runSessions[U any](t *testing.T, fx Fixture[U]) {
 		t.Errorf("after SetSessionMFA = %v, %v", got.AMR, got.MFAAt)
 	}
 
-	is(t, "someone else's session by ID", fx.Repo.DeleteSessionByID(ctx, ana.ID, "id-old"), accounts.ErrNotFound)
-	if err := fx.Repo.DeleteSessionByID(ctx, bo.ID, "id-old"); err != nil {
+	is(t, "someone else's session by ID", fx.Repo.DeleteSessionByID(ctx, ana.ID, old.ID), accounts.ErrNotFound)
+	if err := fx.Repo.DeleteSessionByID(ctx, bo.ID, old.ID); err != nil {
 		t.Errorf("DeleteSessionByID = %v", err)
 	}
-	if err := fx.Repo.CreateSession(ctx, newSession(bo.ID, "third", now, now.Add(time.Hour))); err != nil {
+	third := newSession(fx, bo.ID, "third", now, now.Add(time.Hour))
+	if err := fx.Repo.CreateSession(ctx, third); err != nil {
 		t.Fatal(err)
 	}
 	if err := fx.Repo.DeleteUserSessions(ctx, bo.ID, accounts.HashToken("third")); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := fx.Repo.ListSessions(ctx, bo.ID); len(list) != 1 || list[0].ID != "id-third" {
+	if list, _ := fx.Repo.ListSessions(ctx, bo.ID); len(list) != 1 || list[0].ID != third.ID {
 		t.Errorf("after DeleteUserSessions keeping one = %+v", list)
 	}
 	if err := fx.Repo.DeleteUserSessions(ctx, bo.ID, ""); err != nil {
@@ -246,7 +263,7 @@ func runSessions[U any](t *testing.T, fx Fixture[U]) {
 	}
 	_, err = fx.Repo.GetSession(ctx, accounts.HashToken("ana"))
 	is(t, "an expired-on-purpose session", err, accounts.ErrNotFound)
-	if err := fx.Repo.CreateSession(ctx, newSession(ana.ID, "last", now, now.Add(time.Hour))); err != nil {
+	if err := fx.Repo.CreateSession(ctx, newSession(fx, ana.ID, "last", now, now.Add(time.Hour))); err != nil {
 		t.Fatal(err)
 	}
 	if err := fx.Repo.DeleteSession(ctx, accounts.HashToken("last")); err != nil {
@@ -256,7 +273,7 @@ func runSessions[U any](t *testing.T, fx Fixture[U]) {
 	is(t, "a signed-out session", err, accounts.ErrNotFound)
 
 	// An account's sessions go with it.
-	if err := fx.Repo.CreateSession(ctx, newSession(ana.ID, "gone", now, now.Add(time.Hour))); err != nil {
+	if err := fx.Repo.CreateSession(ctx, newSession(fx, ana.ID, "gone", now, now.Add(time.Hour))); err != nil {
 		t.Fatal(err)
 	}
 	if err := fx.Repo.DeleteUser(ctx, ana.ID); err != nil {
