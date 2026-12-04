@@ -76,14 +76,11 @@ func (s *Service[U]) SetGroup(ctx context.Context, me U, id, group string, membe
 			return ErrUnknownGroup
 		}
 	}
-	u, err := s.Other(ctx, me, id)
+	u, err := s.joined(ctx, me, id)
 	if err != nil {
 		return err
 	}
 	a := s.acct(&u)
-	if a.Email == "" { // a person the home provider's sync made, with no account here yet
-		return ErrNotFound
-	}
 	if group == GroupAdmin {
 		if err := s.notAtHome(ctx, a.ID); err != nil {
 			return err
@@ -118,6 +115,16 @@ func (s *Service[U]) Other(ctx context.Context, me U, id string) (U, error) {
 	return s.repo.GetUser(ctx, id)
 }
 
+// joined is Other for an account here: a person the home provider's sync made, who never signed in, is ErrNotFound.
+func (s *Service[U]) joined(ctx context.Context, me U, id string) (U, error) {
+	u, err := s.Other(ctx, me, id)
+	if err == nil && s.acct(&u).Email == "" {
+		var none U
+		return none, ErrNotFound
+	}
+	return u, err
+}
+
 // DeleteMe deletes me's account once me confirms it's them (confirmIdentity). The last admin can't go: the others
 // would have no one to invite people or make admins, and with no account left setup would open again to whoever comes
 // first.
@@ -137,7 +144,7 @@ func (s *Service[U]) DeleteMe(ctx context.Context, me U, sess Session, password 
 
 // UserSessions are where account id is signed in, for an admin.
 func (s *Service[U]) UserSessions(ctx context.Context, me U, id string) ([]SessionView, error) {
-	u, err := s.Other(ctx, me, id)
+	u, err := s.joined(ctx, me, id)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +153,7 @@ func (s *Service[U]) UserSessions(ctx context.Context, me U, id string) ([]Sessi
 
 // RevokeUserSession signs account id out of one browser (session sid), for an admin; no ban, they may sign in again.
 func (s *Service[U]) RevokeUserSession(ctx context.Context, me U, id, sid string) error {
-	u, err := s.Other(ctx, me, id)
+	u, err := s.joined(ctx, me, id)
 	if err != nil {
 		return err
 	}
@@ -160,7 +167,7 @@ func (s *Service[U]) RevokeUserSession(ctx context.Context, me U, id, sid string
 
 // RevokeUserSessions signs account id out everywhere, for an admin; no ban, they may sign in again.
 func (s *Service[U]) RevokeUserSessions(ctx context.Context, me U, id string) error {
-	u, err := s.Other(ctx, me, id)
+	u, err := s.joined(ctx, me, id)
 	if err != nil {
 		return err
 	}
@@ -176,14 +183,11 @@ func (s *Service[U]) RevokeUserSessions(ctx context.Context, me U, id string) er
 // DeleteUser takes with it goes, and an account the app only leaves (one its home provider signs in) is left the same
 // way. Not their own (ErrSelf), and the store keeps the last admin (ErrLastAdmin).
 func (s *Service[U]) DeleteUser(ctx context.Context, me U, id string) error {
-	u, err := s.Other(ctx, me, id)
+	u, err := s.joined(ctx, me, id)
 	if err != nil {
 		return err
 	}
 	a := s.acct(&u)
-	if a.Email == "" { // a person the home provider's sync made, with no account here yet
-		return ErrNotFound
-	}
 	if err := s.repo.DeleteUser(ctx, a.ID); errors.Is(err, ErrConflict) {
 		return ErrLastAdmin
 	} else if err != nil {
