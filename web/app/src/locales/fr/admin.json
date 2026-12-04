@@ -225,7 +225,7 @@
       "invite_opened": "Invitation ouverte",
       "session_revoked": "Appareil déconnecté",
       "other_sessions_revoked": "Autres appareils déconnectés",
-      "sessions_revoked": "Déconnecté partout",
+      "sessions_revoked": "Déconnexion partout",
       "token_refused": "Jeton d'app refusé",
       "app_signed_out": "Déconnexion depuis une app",
       "key_rotated": "Clé de signature renouvelée",
