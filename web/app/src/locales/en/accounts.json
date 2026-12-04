@@ -16,6 +16,7 @@
   },
   "admin": {
     "appGroups": "App groups",
-    "grantDescription": "Admins invite people, ban them and make others admin, here and in every app."
+    "grantDescription": "Admins invite people, ban them and make others admin, here and in every app.",
+    "deleteUserDescription": "Their {{app}} account goes for good, and every connected app deletes what they have there. They're signed out. This can't be undone."
   }
 }

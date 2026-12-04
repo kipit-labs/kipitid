@@ -167,7 +167,9 @@ test("deletes someone's account once confirmed; it is in the audit log", async (
   const { name, email } = member.account;
   await navLink(admin, "People").click();
   await act(admin, member.account, "Delete account");
-  await admin.getByRole("dialog", { name: `Delete ${name}'s account?` }).getByRole("button", { name: "Delete account" }).click();
+  const confirm = admin.getByRole("dialog", { name: `Delete ${name}'s account?` });
+  await expect(confirm).toContainText("every connected app deletes what they have there");
+  await confirm.getByRole("button", { name: "Delete account" }).click();
   await expect(admin.getByText(`${name}'s account is deleted.`)).toBeVisible();
   await expect(person(admin, isMobile, member.account)).toHaveCount(0);
 

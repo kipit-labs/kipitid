@@ -16,6 +16,7 @@
   },
   "admin": {
     "appGroups": "Groupes des applis",
-    "grantDescription": "Les admins invitent, bannissent et nomment d'autres admins, ici et dans toutes les applis."
+    "grantDescription": "Les admins invitent, bannissent et nomment d'autres admins, ici et dans toutes les applis.",
+    "deleteUserDescription": "Son compte {{app}} disparaît pour de bon, et chaque appli connectée supprime ce qui lui appartient. La personne est déconnectée. C'est irréversible."
   }
 }
