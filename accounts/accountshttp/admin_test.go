@@ -146,3 +146,20 @@ func TestUserSessionRoutes(t *testing.T) {
 		t.Errorf("after ending all = %+v", list)
 	}
 }
+
+// An admin deletes an account, not their own.
+func TestDeleteUserRoute(t *testing.T) {
+	a := newApp(t, config{})
+	admin := a.setUp(t)
+	a.enroll(t, admin)
+	ana := invite(t, a, admin, "ana@b.c")
+	id := a.user(t, ana).ID
+	want(t, "self", a.do(req{method: "DELETE", path: "/api/admin/users/" + a.user(t, admin).ID, cookie: admin}), http.StatusBadRequest, "self")
+	want(t, "unknown", a.do(req{method: "DELETE", path: "/api/admin/users/nope", cookie: admin}), http.StatusNotFound, "not_found")
+	if w := a.do(req{method: "DELETE", path: "/api/admin/users/" + id, cookie: admin}); w.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d %s", w.Code, w.Body)
+	}
+	want(t, "deleted, signed out", a.do(req{method: "GET", path: "/api/me", cookie: ana}), http.StatusUnauthorized, "signed_out")
+	want(t, "deleted, sign in", a.do(req{method: "POST", path: "/api/auth/login", body: `{"email":"ana@b.c","password":"` + pw + `"}`}),
+		http.StatusUnauthorized, "invalid_credentials")
+}

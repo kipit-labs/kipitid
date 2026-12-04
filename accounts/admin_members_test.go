@@ -59,3 +59,56 @@ func TestAdminEndsSessions(t *testing.T) {
 	e.repos.Fail["DeleteUserSessions"] = true
 	is(t, "storage", e.svc.RevokeUserSessions(ctx, admin, ana.ID), accountstest.ErrStorage)
 }
+
+// An admin deletes an account through the store's DeleteUser, as its owner would: the app's data goes with it.
+func TestAdminDeletesUser(t *testing.T) {
+	e := newEnv(t, false, accounts.Options[user]{})
+	admin := e.admin(t)
+	ana, token := e.member(t, admin, "ana@b.c", "Ana")
+	is(t, "a member deletes", e.svc.DeleteUser(ctx, ana, admin.ID), accounts.ErrNotAdmin)
+	is(t, "self", e.svc.DeleteUser(ctx, admin, admin.ID), accounts.ErrSelf)
+	is(t, "unknown", e.svc.DeleteUser(ctx, admin, "nope"), accounts.ErrNotFound)
+
+	e.repos.Fail["DeleteUser"] = true
+	is(t, "storage", e.svc.DeleteUser(ctx, admin, ana.ID), accountstest.ErrStorage)
+	delete(e.repos.Fail, "DeleteUser")
+	if err := e.svc.DeleteUser(ctx, admin, ana.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.repos.GetUser(ctx, ana.ID)
+	is(t, "deleted", err, accounts.ErrNotFound)
+	_, _, err = e.svc.Authenticate(ctx, token)
+	is(t, "signed out", err, accounts.ErrSignedOut)
+	if !hasEvent(e.repos.Events(), accounts.AuditAccountDeleted, "ana@b.c", "") {
+		t.Errorf("audit = %+v", e.repos.Events())
+	}
+
+	// Another admin may go; the last one stays, whoever demoted the deleting admin meanwhile.
+	bo, _ := e.member(t, admin, "bo@b.c", "Bo")
+	_ = e.svc.SetGroup(ctx, admin, bo.ID, accounts.GroupAdmin, true)
+	boThen := e.get(t, bo.ID)
+	if err := e.svc.SetGroup(ctx, admin, bo.ID, accounts.GroupAdmin, false); err != nil {
+		t.Fatal(err)
+	}
+	is(t, "the last admin", e.svc.DeleteUser(ctx, boThen, admin.ID), accounts.ErrLastAdmin)
+	_ = e.svc.SetGroup(ctx, admin, bo.ID, accounts.GroupAdmin, true)
+	if err := e.svc.DeleteUser(ctx, admin, bo.ID); err != nil {
+		t.Errorf("another admin: %v", err)
+	}
+}
+
+// With a home provider, an admin deletes an account it signs in as any other (the app's DeleteUser leaves it), but
+// not a person its sync made, who has no account here.
+func TestAdminDeletesHomeUser(t *testing.T) {
+	e := newHomeEnv(t, false, true)
+	admin := e.admin(t)
+	eve := e.k.Sync(homeIssuer, "sub-eve", "Eve")
+	is(t, "a person the sync made", e.svc.DeleteUser(ctx, admin, eve.ID), accounts.ErrNotFound)
+	if e.get(t, eve.ID).ID != eve.ID {
+		t.Error("the person went")
+	}
+	u, _, _ := e.signIn(t, ana)
+	if err := e.svc.DeleteUser(ctx, admin, u.ID); err != nil {
+		t.Fatalf("a home account: %v", err)
+	}
+}

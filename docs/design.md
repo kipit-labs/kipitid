@@ -602,6 +602,10 @@ Decided (the avatar, language and registration points stay open):
 
 - **Leaving an app vs deleting the account.** Connected, an app's "delete account" only deletes that app's data
   ("leave kipitrek"); deleting the account is on kipitid and reaches every app.
+  An admin deleting an account (`DELETE /api/admin/users/{id}`) goes through the same `Repo.DeleteUser`, so it means
+  the same: the app's data goes, and an account kipitid signs in only leaves the app. It stays at kipitid and comes
+  back by signing in again; to keep someone out of one app, ban them there. The account page's deletion says "Leave
+  <app>" for those accounts (`account.leave*`).
 - **Disconnecting an app.** Its users have no password: disconnecting turns them into pending invites, with password
   links the admin hands out, as kipitrek's invites.
 - **Who administers people.** Connected, the app's admin panel shows users, invites and bans read-only, with a link to
