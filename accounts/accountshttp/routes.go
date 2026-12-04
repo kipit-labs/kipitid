@@ -84,6 +84,7 @@ var routes = []route{
 	{"DELETE /api/me/identities/{id}", false, provider},
 
 	{"GET /api/admin/users", false, 0},
+	{"DELETE /api/admin/users/{id}", false, 0},
 	{"GET /api/admin/users/{id}/sessions", false, 0},
 	{"DELETE /api/admin/users/{id}/sessions", false, 0},
 	{"DELETE /api/admin/users/{id}/sessions/{sid}", false, 0},
@@ -175,6 +176,7 @@ func (s *Server[U]) handlers() map[string]http.HandlerFunc {
 		"POST /api/me/identities":                     s.link,
 		"DELETE /api/me/identities/{id}":              s.unlink,
 		"GET /api/admin/users":                        s.users,
+		"DELETE /api/admin/users/{id}":                s.deleteUser,
 		"GET /api/admin/users/{id}/sessions":          s.userSessions,
 		"DELETE /api/admin/users/{id}/sessions":       s.revokeUserSessions,
 		"DELETE /api/admin/users/{id}/sessions/{sid}": s.revokeUserSession,

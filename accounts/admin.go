@@ -172,6 +172,27 @@ func (s *Service[U]) RevokeUserSessions(ctx context.Context, me U, id string) er
 	return nil
 }
 
+// DeleteUser deletes account id, for an admin, through the store's DeleteUser as DeleteMe does: what the app's
+// DeleteUser takes with it goes, and an account the app only leaves (one its home provider signs in) is left the same
+// way. Not their own (ErrSelf), and the store keeps the last admin (ErrLastAdmin).
+func (s *Service[U]) DeleteUser(ctx context.Context, me U, id string) error {
+	u, err := s.Other(ctx, me, id)
+	if err != nil {
+		return err
+	}
+	a := s.acct(&u)
+	if a.Email == "" { // a person the home provider's sync made, with no account here yet
+		return ErrNotFound
+	}
+	if err := s.repo.DeleteUser(ctx, a.ID); errors.Is(err, ErrConflict) {
+		return ErrLastAdmin
+	} else if err != nil {
+		return err
+	}
+	s.Record(ctx, AuditEvent{Kind: AuditAccountDeleted, Email: a.Email, Actor: s.acct(&me).Email})
+	return nil
+}
+
 // AdminGroups are the groups an admin may put people in, for an admin.
 func (s *Service[U]) AdminGroups(ctx context.Context, me U) ([]string, error) {
 	if !s.acct(&me).IsAdmin() {

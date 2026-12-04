@@ -13,6 +13,11 @@ func (s *Server[U]) users(w http.ResponseWriter, r *http.Request) {
 	s.reply(w, r, http.StatusOK, us, err)
 }
 
+// deleteUser deletes an account as its owner would (the app's DeleteUser); see accounts.Service.DeleteUser.
+func (s *Server[U]) deleteUser(w http.ResponseWriter, r *http.Request) {
+	s.noContent(w, r, s.svc.DeleteUser(r.Context(), s.current(r).user, r.PathValue("id")))
+}
+
 func (s *Server[U]) userSessions(w http.ResponseWriter, r *http.Request) {
 	list, err := s.svc.UserSessions(r.Context(), s.current(r).user, r.PathValue("id"))
 	s.reply(w, r, http.StatusOK, list, err)

@@ -69,6 +69,7 @@ var routeAccess = map[string]access{
 	"POST /api/me/identities":                      member,
 	"DELETE /api/me/identities/{id}":               member,
 	"GET /api/admin/users":                         admin,
+	"DELETE /api/admin/users/{id}":                 admin,
 	"GET /api/admin/users/{id}/sessions":           admin,
 	"DELETE /api/admin/users/{id}/sessions":        admin,
 	"DELETE /api/admin/users/{id}/sessions/{sid}":  admin,

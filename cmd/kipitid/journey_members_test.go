@@ -6,7 +6,8 @@ import (
 )
 
 // The admin sees where Bo is signed in, signs him out of one browser, then of all, without a ban: he signs in again.
-func TestJourneyAdminEndsSessions(t *testing.T) {
+// Then the admin deletes Cy, as Cy could have: signed out, gone from the members, and in the audit log.
+func TestJourneyAdminEndsSessionsAndDeletes(t *testing.T) {
 	app := newTestApp(t, nil)
 	admin := app.setUp(t)
 	bo := app.join(t, admin, "bo@kipitid.test", "Bo")
@@ -32,8 +33,20 @@ func TestJourneyAdminEndsSessions(t *testing.T) {
 	want(t, "Bo signed out", bo.do("GET", "/api/me", nil, nil), http.StatusUnauthorized)
 	want(t, "Bo signs in again", bo.do("POST", "/api/auth/login", map[string]string{"email": "bo@kipitid.test", "password": password}, nil), http.StatusOK)
 
+	cy := app.join(t, admin, "cy@kipitid.test", "Cy")
+	want(t, "own account", admin.do("DELETE", "/api/admin/users/"+admin.me().ID, nil, nil), http.StatusBadRequest, "self")
+	want(t, "delete Cy", admin.do("DELETE", "/api/admin/users/"+cy.me().ID, nil, nil), http.StatusNoContent)
+	want(t, "Cy signed out", cy.do("GET", "/api/me", nil, nil), http.StatusUnauthorized)
+	var us []user
+	want(t, "members", admin.do("GET", "/api/admin/users", nil, &us), http.StatusOK)
+	for _, u := range us {
+		if u.Email == "cy@kipitid.test" {
+			t.Error("Cy is still a member")
+		}
+	}
 	evs := audit(t, admin)
-	for _, e := range []auditEvent{{Kind: "session_revoked", Email: "bo@kipitid.test"}, {Kind: "sessions_revoked", Email: "bo@kipitid.test"}} {
+	for _, e := range []auditEvent{{Kind: "session_revoked", Email: "bo@kipitid.test"}, {Kind: "sessions_revoked", Email: "bo@kipitid.test"},
+		{Kind: "account_deleted", Email: "cy@kipitid.test"}} {
 		if !hasBy(evs, e.Kind, e.Email, "admin@kipitid.test") {
 			t.Errorf("no %s of %s by the admin: %+v", e.Kind, e.Email, evs)
 		}

@@ -21,7 +21,7 @@ func TestEveryRouteSignedOut(t *testing.T) {
 	admin := a.setUp(t)
 	member := invite(t, a, admin, "member@b.c")
 	routes := o.Routes()
-	if len(routes) != 62 {
+	if len(routes) != 63 {
 		t.Errorf("%d routes", len(routes))
 	}
 	for _, route := range routes {
