@@ -1,6 +1,7 @@
 package accountshttp_test
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,8 @@ type holder struct {
 	mu      sync.Mutex
 	held    map[string]accounts.Identity
 	claimed map[string]bool
+	// down makes the provider unreachable for SignOutURL.
+	down bool
 }
 
 func (h *holder) key(r *http.Request) string {
@@ -63,6 +66,13 @@ func (h *holder) Claim(r *http.Request) (accounts.Identity, func(bool), bool) {
 			delete(h.held, key)
 		}
 	}, true
+}
+
+func (h *holder) SignOutURL(_ context.Context, idToken string) (string, error) {
+	if h.down {
+		return "", errors.New("provider down")
+	}
+	return "https://kipitid.test/end_session?id_token_hint=" + idToken, nil
 }
 
 func (h *holder) Drop(w http.ResponseWriter, r *http.Request) {
@@ -213,4 +223,35 @@ func TestHomeAdminRoutes(t *testing.T) {
 				http.StatusForbidden, "at_provider")
 		})
 	}
+}
+
+// Signing out a session signed in at the home provider answers where to sign out there too; any other session, or one
+// whose provider can't be reached, signs out here only.
+func TestHomeLogout(t *testing.T) {
+	a, h := homeApp(t)
+	signIn := func(sub string) string {
+		res, _ := a.homeSignIn(t, h, accounts.Identity{Issuer: "https://kipitid.test", Subject: sub, Email: sub + "@b.c", IDToken: "id-" + sub,
+			AuthTime: a.clock.Now()})
+		return sessionOf(t, res).Value
+	}
+	admin := a.setUp(t) // the first account is made here, with a password
+	zoe := signIn("zoe")
+	w := a.do(req{method: "POST", path: "/api/auth/logout", cookie: zoe})
+	if body := strings.TrimSpace(w.Body.String()); w.Code != http.StatusOK ||
+		body != `{"redirect":"https://kipitid.test/end_session?id_token_hint=id-zoe"}` || sessionOf(t, w).MaxAge >= 0 {
+		t.Errorf("home session: %d %s", w.Code, body)
+	}
+	want(t, "signed out here", a.do(req{method: "GET", path: "/api/me", cookie: zoe}), http.StatusUnauthorized, "signed_out")
+	if w := a.do(req{method: "POST", path: "/api/auth/logout", cookie: zoe}); w.Code != http.StatusNoContent {
+		t.Errorf("a session gone: %d %s", w.Code, w.Body)
+	}
+	if w := a.do(req{method: "POST", path: "/api/auth/logout", cookie: admin}); w.Code != http.StatusNoContent {
+		t.Errorf("a password session: %d %s", w.Code, w.Body)
+	}
+	bo := signIn("bo")
+	h.down = true
+	if w := a.do(req{method: "POST", path: "/api/auth/logout", cookie: bo}); w.Code != http.StatusNoContent {
+		t.Errorf("provider down: %d %s", w.Code, w.Body)
+	}
+	want(t, "signed out here, provider down", a.do(req{method: "GET", path: "/api/me", cookie: bo}), http.StatusUnauthorized, "signed_out")
 }

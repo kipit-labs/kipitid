@@ -147,8 +147,17 @@ func (s *Server[U]) previewInvite(w http.ResponseWriter, r *http.Request) {
 	}{email}, err)
 }
 
+// logout ends the session; one signed in at the home provider answers where to send the browser to sign out there
+// too ({"redirect"}).
 func (s *Server[U]) logout(w http.ResponseWriter, r *http.Request) {
-	if err := s.svc.Logout(r.Context(), s.SessionToken(r)); err != nil {
+	token := s.SessionToken(r)
+	idToken := ""
+	if s.o.Home != nil && token != "" {
+		if _, sess, err := s.svc.Authenticate(r.Context(), token); err == nil {
+			idToken = sess.IDToken
+		}
+	}
+	if err := s.svc.Logout(r.Context(), token); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -158,7 +167,26 @@ func (s *Server[U]) logout(w http.ResponseWriter, r *http.Request) {
 		s.svc.ForgetSignIn(pending)
 		s.setCookie(w, mfaCookie, "", -1)
 	}
+	if to := s.signOutURL(r, idToken); to != "" {
+		writeJSON(w, http.StatusOK, struct {
+			Redirect string `json:"redirect"`
+		}{to})
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// signOutURL is the home provider's sign-out for the session's idToken; "" for a session not signed in there, or a
+// provider that can't be reached (signing out here is then all there is).
+func (s *Server[U]) signOutURL(r *http.Request, idToken string) string {
+	if idToken == "" {
+		return ""
+	}
+	to, err := s.o.Home.SignOutURL(r.Context(), idToken)
+	if err != nil {
+		s.log.Warn("sign out at the home provider", "err", err)
+	}
+	return to
 }
 
 // forgotPassword emails a reset link. Every request counts against the network, found or not: each may send an email.
