@@ -941,7 +941,8 @@ u, token, err := svc.SignInHome(ctx, id) // after the client module verified the
   admin who links is admin the same way from then on.
 - Storage: `IdentityRepo[U]` (`LinkFirstIdentity` links one identity per provider in the write itself, `LinkOwedIdentity` also
   marks the account owing kipitid a link, `JoinUser`,
-  `SetProviderAdmin` with no last-admin condition) and sessions
+  `SetProviderAdmin` with no last-admin condition, marking the admins whose group the provider holds: the last-admin
+  condition of `SetGroup` and `DeleteUser` keeps one admin of the app's own, any admin for one of the provider's) and sessions
   keep `IDToken`, `SID` and `Admin`; `accountstest.Run` needs `Fixture.Issuer`, a provider the store has, takes
   the ids it names accounts and sessions with from `Fixture.NewID` (a store keyed by uuid: `uuid.NewString`), and
   `accountstest.RunKipitid` checks the app's `Kipitid[U]` storage.

@@ -34,12 +34,14 @@ type Fake[U any] struct {
 	signups  map[string]accounts.SignUp // by token hash
 	// usernames are the names taken, by whom, kept after a rename or a deletion.
 	usernames map[string]string
-	audit     []accounts.AuditEvent
-	filter    accounts.AuditFilter
-	passkeys  map[string]accounts.Passkey
-	steps     map[string]int64
-	recovery  map[string]map[string]bool
-	n         int
+	// byProvider are the admins holding the group through the home provider (SetProviderAdmin).
+	byProvider map[string]bool
+	audit      []accounts.AuditEvent
+	filter     accounts.AuditFilter
+	passkeys   map[string]accounts.Passkey
+	steps      map[string]int64
+	recovery   map[string]map[string]bool
+	n          int
 
 	providers  map[string]accounts.Provider
 	identities map[string]accounts.ExternalIdentity
@@ -50,7 +52,7 @@ type Fake[U any] struct {
 func NewFake[U any](acct func(*U) *accounts.Account, now func() time.Time) *Fake[U] {
 	return &Fake[U]{acct: acct, now: now, Fail: map[string]bool{}, users: map[string]U{},
 		sessions: map[string]accounts.Session{}, invites: map[string]accounts.Invite{}, opened: map[string]bool{},
-		resets: map[string]accounts.PasswordReset{}, signups: map[string]accounts.SignUp{}, usernames: map[string]string{},
+		resets: map[string]accounts.PasswordReset{}, signups: map[string]accounts.SignUp{}, usernames: map[string]string{}, byProvider: map[string]bool{},
 		passkeys: map[string]accounts.Passkey{}, steps: map[string]int64{}, recovery: map[string]map[string]bool{},
 		providers: map[string]accounts.Provider{}, identities: map[string]accounts.ExternalIdentity{}}
 }
@@ -213,15 +215,19 @@ func (f *Fake[U]) ListUsers(context.Context) ([]U, error) {
 	return out, f.err("ListUsers")
 }
 
-// admins counts the admins; the store refuses to leave none, or to put a banned account in a group.
-func (f *Fake[U]) admins() int {
-	n := 0
-	for _, u := range f.users {
+// lastAdmin reports whether admin id keeps the last admin: the last of all, or the last of the app's own while id is
+// one. The store refuses to leave none, or to put a banned account in a group.
+func (f *Fake[U]) lastAdmin(id string) bool {
+	all, own := 0, 0
+	for oid, u := range f.users {
 		if f.acct(&u).IsAdmin() {
-			n++
+			all++
+			if !f.byProvider[oid] {
+				own++
+			}
 		}
 	}
-	return n
+	return all == 1 || !f.byProvider[id] && own == 1
 }
 
 func (f *Fake[U]) SetGroup(_ context.Context, id, group string, member bool) error {
@@ -235,8 +241,11 @@ func (f *Fake[U]) SetGroup(_ context.Context, id, group string, member bool) err
 	switch {
 	case !ok:
 		return accounts.ErrNotFound
-	case member && a.BannedAt != nil, !member && group == accounts.GroupAdmin && a.IsAdmin() && f.admins() == 1:
+	case member && a.BannedAt != nil, !member && group == accounts.GroupAdmin && a.IsAdmin() && f.lastAdmin(id):
 		return accounts.ErrConflict
+	}
+	if group == accounts.GroupAdmin {
+		delete(f.byProvider, id)
 	}
 	return f.update(id, func(a *accounts.Account) {
 		a.Groups = slices.DeleteFunc(slices.Clone(a.Groups), func(g string) bool { return g == group })
@@ -269,7 +278,7 @@ func (f *Fake[U]) DeleteUser(_ context.Context, id string) error {
 	if !ok {
 		return accounts.ErrNotFound
 	}
-	if f.acct(&u).IsAdmin() && f.admins() == 1 {
+	if f.acct(&u).IsAdmin() && f.lastAdmin(id) {
 		return accounts.ErrConflict
 	}
 	f.forget(id)
@@ -278,6 +287,7 @@ func (f *Fake[U]) DeleteUser(_ context.Context, id string) error {
 
 func (f *Fake[U]) forget(id string) {
 	delete(f.users, id)
+	delete(f.byProvider, id)
 	for h, s := range f.sessions {
 		if s.UserID == id {
 			delete(f.sessions, h)

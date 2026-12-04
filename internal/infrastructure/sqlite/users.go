@@ -130,21 +130,28 @@ func (s *Store) ListUsers(ctx context.Context) ([]domain.User, error) {
 	return out, nil
 }
 
-// otherAdmin holds when users row u is not the only admin, or not an admin at all: the condition, inside the
-// statement that changes u, that keeps one admin whatever runs at the same time.
-const otherAdmin = `(NOT EXISTS (SELECT 1 FROM user_groups WHERE user_id = u.id AND name = 'admin')
-	OR (SELECT count(*) FROM user_groups WHERE name = 'admin') > 1)`
+// keepsAdmin holds when the account user (an SQL expression) is no admin, or another is left: another of the app's
+// own for one of its own, any other for one the home provider holds the group of (by_provider), which it may take
+// away. The condition, inside the statement that changes user, that keeps one admin whatever runs at the same time.
+func keepsAdmin(user string) string {
+	return `(NOT EXISTS (SELECT 1 FROM user_groups WHERE user_id = ` + user + ` AND name = 'admin')
+	OR (SELECT count(*) FROM user_groups WHERE name = 'admin' AND by_provider = 0) > 1
+	OR (EXISTS (SELECT 1 FROM user_groups WHERE user_id = ` + user + ` AND name = 'admin' AND by_provider = 1)
+		AND (SELECT count(*) FROM user_groups WHERE name = 'admin') > 1))`
+}
+
+var otherAdmin = keepsAdmin("u.id")
 
 // SetGroup adds user id to group or takes them out. ErrConflict when that would make a banned account a member, or
-// leave no admin.
+// leave no admin (keepsAdmin). Added to admin, they hold it of their own, not through the home provider.
 func (s *Store) SetGroup(ctx context.Context, id, group string, member bool) error {
 	if member {
 		res, err := s.db.NewRaw(`INSERT INTO user_groups (user_id, name) SELECT u.id, ? FROM users AS u
-			WHERE u.id = ? AND u.banned_at IS NULL ON CONFLICT DO NOTHING`, group, id).Exec(ctx)
+			WHERE u.id = ? AND u.banned_at IS NULL ON CONFLICT DO UPDATE SET by_provider = 0`, group, id).Exec(ctx)
 		return s.unchanged(ctx, res, err, id, func(u domain.User) bool { return u.BannedAt != nil })
 	}
 	res, err := s.db.NewRaw(`DELETE FROM user_groups WHERE user_id = ? AND name = ?
-		AND (name != 'admin' OR (SELECT count(*) FROM user_groups WHERE name = 'admin') > 1)`, id, group).Exec(ctx)
+		AND (name != 'admin' OR `+keepsAdmin("?")+`)`, id, group, id, id).Exec(ctx)
 	return s.unchanged(ctx, res, err, id, func(u domain.User) bool { return slices.Contains(u.Groups, group) })
 }
 

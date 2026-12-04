@@ -14,6 +14,10 @@ import (
 // (SELECT … FOR UPDATE). Under READ COMMITTED, Postgres' default, a count in one statement and the write in another
 // let two admins removing each other both see two admins left, and both go. SQLite serializes its writes.
 //
+// The last admin is the last of the app's own: an admin who holds the group through the home provider
+// (IdentityRepo.SetProviderAdmin) may lose it at their next sign-in there, so they don't keep one. Removing an admin
+// of the app's own needs another of the app's own left; removing one of the provider's needs any other admin left.
+//
 // Every getter (GetUser, GetUserByEmail, ListUsers) fills every Account field the rules read, MFA included: a getter
 // that drops one lets the path reading it skip a rule.
 type Repo[U any] interface {
@@ -42,7 +46,8 @@ type UserRepo[U any] interface {
 	// never passes from one person to another.
 	SetUsername(ctx context.Context, id, name string) error
 	// SetGroup adds the account to group, or removes it. ErrConflict, in the same write, for a banned account added to
-	// a group or the last admin removed from GroupAdmin.
+	// a group or the last admin removed from GroupAdmin. Added to GroupAdmin, the account holds it of the app's own,
+	// not through the provider.
 	SetGroup(ctx context.Context, id, group string, member bool) error
 	// SetBan bans the account (at set) or lifts the ban (nil); ErrConflict, in the same write, when banning an admin.
 	SetBan(ctx context.Context, id string, at *time.Time, reason string) error

@@ -121,7 +121,9 @@ type IdentityRepo[U any] interface {
 	// ErrConflict when another account has the email or they joined already.
 	JoinUser(ctx context.Context, id, email string) error
 	// SetProviderAdmin puts the account in GroupAdmin or takes it out, as the home provider's groups say: no
-	// last-admin condition, the provider decides. ErrNotFound without the account.
+	// last-admin condition, the provider decides. Put in, the account holds the group through the provider (an
+	// admin already too) until UserRepo.SetGroup gives it again: the last-admin rule counts it apart. ErrNotFound
+	// without the account.
 	SetProviderAdmin(ctx context.Context, id string, admin bool) error
 	// SetSessionConfirmed records that the session's account, having no password, proved it's them at at by a fresh
 	// sign-in at one of its providers (Session.ConfirmedAt).
