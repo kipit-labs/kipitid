@@ -95,20 +95,40 @@ func differs(got, want accounts.Account) string {
 	return ""
 }
 
+// The ways runLastAdminRace stages the last two admins.
+const (
+	ownAdmins      = iota // of the app's own
+	besideProvider        // of the app's own, an admin of the home provider's there too
+	providerAdmins        // both of the home provider's (SetProviderAdmin)
+)
+
 // runLastAdminRace removes the last two admins at once, from two goroutines, many times over, by each way an admin
-// goes (leaving the group, deletion): exactly one may succeed. With provider, an admin the home provider holds the
-// group of is there too, and they are the last two of the app's own. A store that counts admins in one statement and
+// goes (leaving the group, deletion): exactly one may succeed. A store that counts admins in one statement and
 // writes in another, under READ COMMITTED, lets both through. Passing doesn't prove a store atomic, as the race may
 // not land; failing proves it isn't.
-func runLastAdminRace[U any](t *testing.T, fx Fixture[U], provider bool) {
+func runLastAdminRace[U any](t *testing.T, fx Fixture[U], staged int) {
 	ways := map[string]func(id string) error{
 		"leaving": func(id string) error { return fx.Repo.SetGroup(ctx, id, accounts.GroupAdmin, false) },
 		"deleted": func(id string) error { return fx.Repo.DeleteUser(ctx, id) },
 	}
+	providerAdmin := func(id string) {
+		t.Helper()
+		if err := fx.Repo.SetProviderAdmin(ctx, id, true); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for i := range 20 {
 		for name, remove := range ways {
-			a := create(t, fx, fmt.Sprintf("a%d-%s@example.com", i, name), "A", accounts.GroupAdmin)
-			b := create(t, fx, fmt.Sprintf("b%d-%s@example.com", i, name), "B", accounts.GroupAdmin)
+			var groups []string
+			if staged != providerAdmins {
+				groups = []string{accounts.GroupAdmin}
+			}
+			a := create(t, fx, fmt.Sprintf("a%d-%s@example.com", i, name), "A", groups...)
+			b := create(t, fx, fmt.Sprintf("b%d-%s@example.com", i, name), "B", groups...)
+			if staged == providerAdmins {
+				providerAdmin(a.ID)
+				providerAdmin(b.ID)
+			}
 			// The admins from the rounds before go first: a and b are the last two.
 			for _, u := range admins(t, fx) {
 				if u != a.ID && u != b.ID {
@@ -118,43 +138,47 @@ func runLastAdminRace[U any](t *testing.T, fx Fixture[U], provider bool) {
 				}
 			}
 			left := 1
-			if provider {
+			if staged == besideProvider {
 				k := create(t, fx, fmt.Sprintf("k%d-%s@example.com", i, name), "K")
-				if err := fx.Repo.SetProviderAdmin(ctx, k.ID, true); err != nil {
-					t.Fatal(err)
-				}
+				providerAdmin(k.ID)
 				left++
 			}
-			start := make(chan struct{})
-			errs := make(chan error, 2)
-			var wg sync.WaitGroup
-			for _, id := range []string{a.ID, b.ID} {
-				wg.Add(1)
-				go func() {
-					defer wg.Done()
-					<-start
-					errs <- remove(id)
-				}()
-			}
-			close(start)
-			wg.Wait()
-			close(errs)
-			ok, conflicts := 0, 0
-			for err := range errs {
-				switch {
-				case err == nil:
-					ok++
-				case errors.Is(err, accounts.ErrConflict):
-					conflicts++
-				default:
-					t.Fatalf("%s at once: %v", name, err)
-				}
-			}
+			ok, conflicts := raceTwo(t, remove, a.ID, b.ID)
 			if ok != 1 || conflicts != 1 || len(admins(t, fx)) != left {
 				t.Fatalf("the last two admins %s at once: %d went, %d refused, %d admins left", name, ok, conflicts, len(admins(t, fx)))
 			}
 		}
 	}
+}
+
+// raceTwo runs remove on a and b at once, and counts how many went and how many were refused (ErrConflict).
+func raceTwo(t *testing.T, remove func(id string) error, a, b string) (ok, conflicts int) {
+	t.Helper()
+	start := make(chan struct{})
+	errs := make(chan error, 2)
+	var wg sync.WaitGroup
+	for _, id := range []string{a, b} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			errs <- remove(id)
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		switch {
+		case err == nil:
+			ok++
+		case errors.Is(err, accounts.ErrConflict):
+			conflicts++
+		default:
+			t.Fatalf("at once: %v", err)
+		}
+	}
+	return ok, conflicts
 }
 
 func admins[U any](t *testing.T, fx Fixture[U]) []string {
