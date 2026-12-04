@@ -65,6 +65,14 @@ describe("accounts catalogs", () => {
     expect(codes.filter((c) => !english.has(`errors.${c}`) || !french.has(`errors.${c}`))).toEqual([]);
   });
 
+  it("translates every error code of the client module, which the apps send the sign-in page (?external_error=)", () => {
+    // client.Codes are its Err*'s codes, set as Code: "…" in client/client.go.
+    const client = readFileSync(join(src, "../../../client/client.go"), "utf8");
+    const codes = [...client.matchAll(/\bCode:\s*"(\w+)"/g)].map((m) => m[1]);
+    expect(codes.length).toBeGreaterThan(0);
+    expect(codes.filter((c) => !english.has(`errors.${c}`) || !french.has(`errors.${c}`))).toEqual([]);
+  });
+
   it("has every key the code asks for", () => {
     const missing: string[] = [];
     for (const [file, source] of sources()) for (const key of keysAskedFor(source)) if (!exists(key)) missing.push(`${file}: ${key}`);
