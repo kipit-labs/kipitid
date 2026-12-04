@@ -115,6 +115,42 @@ func (k *Kipitid[U]) HandOver(_ context.Context, i accounts.ExternalIdentity) er
 	return k.update(i.UserID, func(a *accounts.Account) { a.LinkOwed = true })
 }
 
+// DeleteUser is an app's Repo.DeleteUser connected to kipitid: an account linked to it leaves the app (it stays
+// kipitid's person, with no email, groups or sessions), any other goes. One write, under the last-admin condition,
+// deciding which by the identities it reads.
+func (k *Kipitid[U]) DeleteUser(_ context.Context, id string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if err := k.err("DeleteUser"); err != nil {
+		return err
+	}
+	u, ok := k.users[id]
+	if !ok {
+		return accounts.ErrNotFound
+	}
+	if k.acct(&u).IsAdmin() && k.lastAdmin(id) {
+		return accounts.ErrConflict
+	}
+	var kept []accounts.ExternalIdentity
+	for _, i := range k.identities {
+		if i.UserID == id {
+			kept = append(kept, i)
+		}
+	}
+	k.forget(id)
+	if len(kept) == 0 {
+		return nil
+	}
+	var person U
+	p := k.acct(&person)
+	p.ID, p.Name, p.Groups, p.CreatedAt = id, k.acct(&u).Name, []string{}, k.now()
+	k.users[id] = person
+	for _, i := range kept {
+		k.identities[i.ID] = i
+	}
+	return nil
+}
+
 func (k *Kipitid[U]) OwedLinks(context.Context) ([]string, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()

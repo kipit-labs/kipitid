@@ -266,9 +266,9 @@ kipitfit, kipitrek and kipitchat move onto it. The rules shared, the storage in 
   not admin (a sync, or linking an own admin who isn't admin at kipitid) takes nothing, so the last own admin never
   drops out by linking, and their sessions there are admin too. A group given here (`SetGroup`) is the app's own
   again. The stores keep which admin rows the provider made (kipitid's `user_groups.by_provider`, always 0 as it has
-  no home provider) and count them apart in the same condition; the contract checks it, concurrently too. With
-  local login off the rule is the same: the last local admin left from before stays, the way back in if local login
-  comes back on.
+  no home provider) and count them apart in the same condition; the contract checks it, concurrently too, and
+  through an app's leave path (`RunKipitid`). With local login off the rule is the same: the last local admin left
+  from before stays, the way back in if local login comes back on.
 - **One process.** Second steps waiting for their code, passkey ceremonies, TOTP setups, the setup token and, unless
   `DeviceKey` is set, the key signing device cookies live in memory: run one replica, and set `DeviceKey` so a
   restart keeps the known devices. kipitid, kipitfit and kipitchat run one replica.

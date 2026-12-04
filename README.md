@@ -946,7 +946,8 @@ u, token, err := svc.SignInHome(ctx, id) // after the client module verified the
   one admin of the app's own, any admin for one of the provider's) and sessions
   keep `IDToken`, `SID` and `Admin`; `accountstest.Run` needs `Fixture.Issuer`, a provider the store has, takes
   the ids it names accounts and sessions with from `Fixture.NewID` (a store keyed by uuid: `uuid.NewString`), and
-  `accountstest.RunKipitid` checks the app's `Kipitid[U]` storage.
+  `accountstest.RunKipitid` checks the app's `Kipitid[U]` storage, its `Fixture.Repo` being the Repo the app hands
+  the service, leave path included (`DeleteUser` of the last linked admin, twice at once too, is refused).
 - Outside providers (kipitid's): `StartExternal`, `StartExternalInvite`, `StartLink`, `StartConfirm` and
   `FinishExternal`, with `Options.Providers`, `Federation`, `ProviderCallback` and the `NeedsFresh` hook;
   `Identities` and `Unlink` for the account page.
