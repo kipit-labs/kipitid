@@ -38,6 +38,17 @@ func (s *Service[U]) LinkHomeOptions() (Ceremony, error) {
 	return s.begin(purposeSignIn, "", options, state, err)
 }
 
+// LinkHomePasskeys reports whether LinkHomeWithPasskey can take over the account made here with id's email: the app
+// takes passkeys and the account has one. Local login off leaves it open, as it does the passkey link.
+func (s *Service[U]) LinkHomePasskeys(ctx context.Context, id Identity) (bool, error) {
+	u, _, err := s.linkable(ctx, s.home(), id)
+	if err != nil || s.opts.Passkeys == nil {
+		return false, err
+	}
+	keys, err := s.repo.ListPasskeys(ctx, s.acct(&u).ID)
+	return len(keys) > 0, err
+}
+
 // LinkHomeWithPasskey is LinkHome with one of the account's passkeys, which is a second factor on its own.
 func (s *Service[U]) LinkHomeWithPasskey(ctx context.Context, id Identity, ceremonyID string, response []byte) (U, string, error) {
 	var none U

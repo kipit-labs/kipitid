@@ -77,6 +77,7 @@ type Service[U any] interface {
 	SignInHome(ctx context.Context, id accounts.Identity) (U, string, error)
 	LinkHome(ctx context.Context, id accounts.Identity, password, device string) (U, string, error)
 	LinkHomeOptions() (accounts.Ceremony, error)
+	LinkHomePasskeys(ctx context.Context, id accounts.Identity) (bool, error)
 	LinkHomeWithPasskey(ctx context.Context, id accounts.Identity, ceremonyID string, response []byte) (U, string, error)
 
 	Users(ctx context.Context, me U) ([]U, error)

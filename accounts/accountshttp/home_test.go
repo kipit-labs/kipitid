@@ -255,3 +255,34 @@ func TestHomeLogout(t *testing.T) {
 	}
 	want(t, "signed out here, provider down", a.do(req{method: "GET", path: "/api/me", cookie: bo}), http.StatusUnauthorized, "signed_out")
 }
+
+// The link step says whether the account can hand itself over with a passkey: it has one, and the app serves the
+// passkey link.
+func TestHomeLinkPasskeyOffered(t *testing.T) {
+	for name, c := range map[string]struct {
+		passkey, off bool
+		want         string
+	}{
+		"no passkey":   {want: `{"email":"admin@b.c"}`},
+		"a passkey":    {passkey: true, want: `{"email":"admin@b.c","passkey":true}`},
+		"passkeys off": {passkey: true, off: true, want: `{"email":"admin@b.c"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := &holder{}
+			a := newApp(t, config{opts: accounts.Options[user]{Home: &accounts.Provider{Name: "kipitid", Issuer: "https://kipitid.test"}},
+				http: accountshttp.Options[user]{Home: h, PasskeysOff: c.off, Public: []string{"GET /api/auth/oidc/callback"}}})
+			a.repo.AddProvider(accounts.Provider{Name: "kipitid", Issuer: "https://kipitid.test", Policy: accounts.ProviderHome})
+			admin := a.setUp(t)
+			if c.passkey {
+				if _, err := a.repo.CreatePasskey(context.Background(), accounts.Passkey{UserID: a.user(t, admin).ID, Name: "Laptop", CredentialID: "k1"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, key := a.homeCallback(t, h, "admin-sub", "admin@b.c")
+			w := a.do(req{method: "GET", path: accountshttp.LinkPath, header: map[string]string{"Cookie": "link=" + key}})
+			if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusOK || got != c.want {
+				t.Errorf("pending: %d %s", w.Code, got)
+			}
+		})
+	}
+}
