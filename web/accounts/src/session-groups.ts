@@ -1,7 +1,10 @@
 import type { TFunction } from "i18next";
+import { HelpCircle, Laptop, Smartphone } from "lucide-react";
 
 import type { SessionView } from "./types.gen.js";
 import { describeUserAgent, type Device } from "./user-agent.js";
+
+export const deviceIcons: Record<Device, typeof Laptop> = { desktop: Laptop, mobile: Smartphone, unknown: HelpCircle };
 
 /** The sessions of one device (one browser, one IP), with when it was last used. */
 export type SessionGroup = { label: string; device: Device; ip: string; sessions: SessionView[]; current: boolean; lastUsedAt: string };

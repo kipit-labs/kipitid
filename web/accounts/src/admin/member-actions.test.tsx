@@ -1,0 +1,54 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+
+import { me, mockApi, renderAccounts } from "../test/render.js";
+import type { Account, SessionView } from "../types.gen.js";
+import { Members } from "./members.js";
+
+const ana: Account = { id: "ana", email: "ana@example.com", name: "Ana", groups: [], language: "en", createdAt: "2026-11-02T00:00:00Z", mfa: false };
+const session = (id: string, userAgent: string, ip: string): SessionView => ({
+  id,
+  userAgent,
+  ip,
+  createdAt: "2026-11-29T00:00:00Z",
+  lastUsedAt: "2026-11-29T00:00:00Z",
+  expiresAt: "2026-12-29T00:00:00Z",
+  current: false,
+});
+const firefox = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0";
+const safari = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+
+async function act(name: string) {
+  await userEvent.click((await screen.findAllByRole("button", { name: "Actions for Ana" }))[0]);
+  await userEvent.click(await screen.findByRole("menuitem", { name }));
+}
+
+describe("Members, a member's sessions", () => {
+  it("lists where they are signed in, and signs them out of one device or everywhere", async () => {
+    const calls = mockApi({
+      "GET /api/admin/users": { json: [me, ana] },
+      "GET /api/admin/users/ana/sessions": { json: [session("s1", firefox, "192.0.2.1"), session("s2", safari, "192.0.2.2")] },
+      "DELETE /api/admin/users/ana/sessions/s2": { status: 204 },
+      "DELETE /api/admin/users/ana/sessions": { status: 204 },
+    });
+    renderAccounts(<Members />);
+    await act("Signed-in devices");
+    const dialog = await screen.findByRole("dialog", { name: "Where Ana is signed in" });
+    const devices = await within(dialog).findByRole("list", { name: "Where Ana is signed in" });
+    expect(within(devices).getAllByRole("listitem")).toHaveLength(2);
+    await userEvent.click(within(devices).getAllByRole("button", { name: /^Sign out / })[1]);
+    await expect.poll(() => calls).toContainEqual({ method: "DELETE", url: "/api/admin/users/ana/sessions/s2", body: undefined });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Sign out everywhere" }));
+    expect(await screen.findByText("Ana is signed out everywhere.")).toBeInTheDocument();
+    expect(calls).toContainEqual({ method: "DELETE", url: "/api/admin/users/ana/sessions", body: undefined });
+  });
+
+  it("says when they are signed in nowhere", async () => {
+    mockApi({ "GET /api/admin/users": { json: [me, ana] }, "GET /api/admin/users/ana/sessions": { json: [] } });
+    renderAccounts(<Members />);
+    await act("Signed-in devices");
+    expect(await screen.findByText("Not signed in anywhere.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign out everywhere" })).not.toBeInTheDocument();
+  });
+});

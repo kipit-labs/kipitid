@@ -21,6 +21,7 @@ export const accountsKeys = {
   /** Every admin query, the app's own too: refetched once the admin confirmed it's them. */
   admin: ["admin"] as const,
   users: ["admin", "users"] as const,
+  userSessions: (user: string) => ["admin", "users", user, "sessions"] as const,
   invites: ["admin", "invites"] as const,
   groups: ["admin", "groups"] as const,
   audit: ["admin", "audit"] as const,
