@@ -1,6 +1,7 @@
 package accountstest
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -15,10 +16,42 @@ type KipitidFixture[U any] struct {
 	Sync    func(t *testing.T, subject, name string) U
 }
 
-// RunKipitid checks what the storage methods of every accounts.Kipitid must do, with the Repo they share a store with.
+// RunKipitid checks what the storage methods of every accounts.Kipitid must do, with the Repo they share a store with:
+// the Repo the app hands the service, whose DeleteUser takes an account linked to kipitid off the app (leaving).
 func RunKipitid[U any](t *testing.T, newRepo func(t *testing.T) KipitidFixture[U]) {
 	t.Run("join", func(t *testing.T) { runJoin(t, newRepo(t)) })
 	t.Run("hand over", func(t *testing.T) { runHandOver(t, newRepo(t)) })
+	t.Run("leaving keeps the last admin", func(t *testing.T) { runLeaveLastAdmin(t, newRepo(t)) })
+}
+
+// runLeaveLastAdmin checks DeleteUser keeps the last admin when it leaves rather than deletes: an admin linked to
+// kipitid, the last one, stays; two leaving at once, many times over, one goes. An account not linked goes.
+func runLeaveLastAdmin[U any](t *testing.T, fx KipitidFixture[U]) {
+	linkedAdmin := func(email, subject string) string {
+		t.Helper()
+		a := create(t, fx.Fixture, email, "A", accounts.GroupAdmin)
+		if _, err := fx.Repo.LinkIdentity(ctx, accounts.ExternalIdentity{UserID: a.ID, Issuer: fx.Issuer, Subject: subject}); err != nil {
+			t.Fatal(err)
+		}
+		return a.ID
+	}
+	is(t, "DeleteUser of nobody", fx.Repo.DeleteUser(ctx, "nobody"), accounts.ErrNotFound)
+	plain := create(t, fx.Fixture, "plain@example.com", "P")
+	is(t, "an account not linked deleted", fx.Repo.DeleteUser(ctx, plain.ID), nil)
+	_, err := fx.Repo.GetUser(ctx, plain.ID)
+	is(t, "an account not linked, after deletion", err, accounts.ErrNotFound)
+
+	last := linkedAdmin("last@example.com", "s-last")
+	is(t, "the last admin, linked, deleted", fx.Repo.DeleteUser(ctx, last), accounts.ErrConflict)
+	isAdmin(t, fx.Fixture, "the last admin, linked, after deletion", last, true)
+	for i := range 20 {
+		other := linkedAdmin(fmt.Sprintf("o%d@example.com", i), fmt.Sprintf("s-o%d", i))
+		ok, conflicts := raceTwo(t, func(id string) error { return fx.Repo.DeleteUser(ctx, id) }, last, other)
+		if ok != 1 || conflicts != 1 || len(admins(t, fx.Fixture)) != 1 {
+			t.Fatalf("the last two admins, linked, deleted at once: %d went, %d refused, %d admins left", ok, conflicts, len(admins(t, fx.Fixture)))
+		}
+		last = admins(t, fx.Fixture)[0]
+	}
 }
 
 func runJoin[U any](t *testing.T, fx KipitidFixture[U]) {

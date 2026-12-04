@@ -97,7 +97,7 @@ func TestFakeKipitid(t *testing.T) {
 	accountstest.RunKipitid(t, func(*testing.T) accountstest.KipitidFixture[user] {
 		f := newFake()
 		k := accountstest.NewKipitid(f)
-		return accountstest.KipitidFixture[user]{Fixture: accountstest.Fixture[user]{Repo: f, Account: account, Issuer: issuer},
+		return accountstest.KipitidFixture[user]{Fixture: accountstest.Fixture[user]{Repo: k, Account: account, Issuer: issuer},
 			Kipitid: k, Sync: func(_ *testing.T, subject, name string) user { return k.Sync(issuer, subject, name) }}
 	})
 }
