@@ -23,16 +23,23 @@ func (s *Server[U]) SignInHome(w http.ResponseWriter, r *http.Request, id accoun
 	return nil
 }
 
-// pendingLink is the email of the sign-in waiting for the link step, for the page to show.
+// pendingLink is the email of the sign-in waiting for the link step, for the page to show, and whether a passkey can
+// link the account (the state's passkeys don't say, local login off).
 func (s *Server[U]) pendingLink(w http.ResponseWriter, r *http.Request) {
 	id, ok := s.o.Home.Pending(r)
 	if !ok {
 		s.fail(w, r, accounts.ErrLinkExpired)
 		return
 	}
-	writeJSON(w, http.StatusOK, struct {
-		Email string `json:"email"`
-	}{id.Email})
+	passkey := false
+	var err error
+	if !s.o.PasskeysOff {
+		passkey, err = s.svc.LinkHomePasskeys(r.Context(), id)
+	}
+	s.reply(w, r, http.StatusOK, struct {
+		Email   string `json:"email"`
+		Passkey bool   `json:"passkey,omitempty"`
+	}{id.Email, passkey}, err)
 }
 
 // linkHome hands the account over to the home provider with its password, counted as a sign-in is.

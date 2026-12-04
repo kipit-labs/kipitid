@@ -303,3 +303,32 @@ func TestLinkHomeOwesKipitid(t *testing.T) {
 		t.Errorf("kipitid: %v, owed %v", err, e.get(t, me.ID).LinkOwed)
 	}
 }
+
+// The link step offers a passkey when the account has one and the app takes passkeys, local login off too: linking
+// with one is still open then.
+func TestLinkHomePasskeys(t *testing.T) {
+	for _, tc := range []struct {
+		name                 string
+		passkey, localOff    bool
+		noWebAuthn, wantKeys bool
+	}{
+		{name: "a passkey", passkey: true, wantKeys: true},
+		{name: "a passkey, local login off", passkey: true, localOff: true, wantKeys: true},
+		{name: "no passkey"},
+		{name: "no WebAuthn", passkey: true, noWebAuthn: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, _, _ := newLinkEnv(t, tc.localOff, false, tc.passkey)
+			if tc.noWebAuthn {
+				e.svc.SetOptions(func(o *accounts.Options[user]) { o.Passkeys = nil })
+			}
+			if got, err := e.svc.LinkHomePasskeys(ctx, bo); err != nil || got != tc.wantKeys {
+				t.Errorf("= %v, %v; want %v", got, err, tc.wantKeys)
+			}
+		})
+	}
+	e, _, _ := newLinkEnv(t, false, false, true)
+	if _, err := e.svc.LinkHomePasskeys(ctx, accounts.Identity{Subject: "sub-eve", Email: "eve@example.com"}); !errors.Is(err, accounts.ErrLinkExpired) {
+		t.Errorf("no account with that email: %v", err)
+	}
+}

@@ -746,7 +746,8 @@ handler := accountshttp.RealIP(accountshttp.Proxies{Header: cfg.RealIPHeader, Tr
   sets the session's cookies (or the second step's, answered by `GET /api/auth/state`). `accounts.ErrLinkRequired`
   comes back: hold the sign-in (`HoldLink`) and send the browser to the link page, served by the `LinkPath` routes.
   Map `client.Identity.MFA` into `accounts.Identity.MFA`: it is how the provider's admins reach the admin routes.
-  `POST /api/auth/logout` of a session the home
+  `GET /api/auth/oidc/link` answers `{email, passkey}`: `passkey` is whether the account can link with one of its
+  passkeys (it has one, the app takes them), local login off too. `POST /api/auth/logout` of a session the home
   provider signed in answers `200 {redirect}`, its `Home.SignOutURL`, for the browser to sign out there too (204 when
   the provider can't be reached, logged, and for every other session).
 - `accounts.Options.ProviderCallback` is `accountshttp.CallbackPath` for outside providers.
