@@ -2,6 +2,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { accountsKeys } from "../state.js";
 import { me, mockApi, renderAccounts, state } from "../test/render.js";
 import { LinkAccount } from "./link-account.js";
 
@@ -51,5 +52,15 @@ describe("LinkAccount", () => {
     expect(await screen.findByRole("heading", { name: "Sign in again" })).toBeInTheDocument();
     expect(screen.getByText("This sign-in can no longer be linked: sign in again.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
+  });
+
+  it("takes the linked account's state from the server: it signs in at the provider now", async () => {
+    const linked = state({ user: me, atProvider: true });
+    mockApi({ ...waiting, "POST /api/auth/oidc/link": { json: me }, "GET /api/auth/state": { json: linked } });
+    const { navigate, qc } = renderAccounts(<LinkAccount />, signedOut);
+    await userEvent.type(await screen.findByLabelText("Password", { selector: "input:not([hidden])" }), "correct horse");
+    await userEvent.click(screen.getByRole("button", { name: "Link account" }));
+    await expect.poll(() => navigate.mock.calls).toContainEqual(["/me", { replace: true }]);
+    expect(qc.getQueryData(accountsKeys.state)).toEqual(linked);
   });
 });

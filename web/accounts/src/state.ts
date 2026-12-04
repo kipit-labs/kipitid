@@ -101,10 +101,13 @@ export function useNewCodes() {
 
 /** Signs user in; to, the page afterSignIn gave when the sign-in succeeded, is loaded instead when there is one. */
 export function useFinishSignIn() {
+  const api = useApi();
   const setMe = useSetMe();
-  return (user: Account, to: string | null) => {
-    if (to) window.location.assign(to);
-    else setMe(user);
+  const qc = useQueryClient();
+  return async (user: Account, to: string | null) => {
+    if (to) return window.location.assign(to);
+    // The signed-out state's flags (atProvider, adminAccess…) aren't the new session's: the server says those.
+    await qc.fetchQuery({ queryKey: accountsKeys.state, queryFn: () => api.state(), staleTime: 0 }).catch(() => setMe(user));
   };
 }
 
@@ -123,7 +126,7 @@ export function useSignIn<T>(mutationFn: (v: T) => Promise<SignedIn>) {
       const { recoveryCodes, ...user } = r;
       const to = afterSignIn?.() || null;
       if (recoveryCodes?.length) return void qc.setQueryData(accountsKeys.newRecoveryCodes, { codes: recoveryCodes, user, to });
-      finish(user, to);
+      return finish(user, to);
     },
   });
 }

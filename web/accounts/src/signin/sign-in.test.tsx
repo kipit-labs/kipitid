@@ -72,4 +72,14 @@ describe("SignIn", () => {
     renderAccounts(<SignIn />, signedOut({ providers: [{ id: "google", name: "Google" }] }));
     expect(screen.getByRole("button", { name: "Continue with Google" })).toBeInTheDocument();
   });
+
+  it("takes the new session's state from the server, not the signed-out one's", async () => {
+    const signedIn = state({ user: me, atProvider: true, adminAccess: "provider_mfa_required" });
+    mockApi({ "POST /api/auth/login": { json: me }, "GET /api/auth/state": { json: signedIn } });
+    const { qc } = renderAccounts(<SignIn />, signedOut());
+    await userEvent.type(screen.getByLabelText("Email"), "me@example.com");
+    await userEvent.type(screen.getByLabelText("Password", { selector: "input" }), "correct horse");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await expect.poll(() => qc.getQueryData(accountsKeys.state)).toEqual(signedIn);
+  });
 });

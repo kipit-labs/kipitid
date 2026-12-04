@@ -37,7 +37,7 @@ export function NewRecoveryCodes() {
   const done = () => {
     if (!pending) return;
     qc.setQueryData(accountsKeys.newRecoveryCodes, null);
-    finish(pending.user, pending.to);
+    void finish(pending.user, pending.to);
   };
   return (
     <Dialog open={!!pending} onOpenChange={(open) => !open && done()}>
