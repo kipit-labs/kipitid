@@ -31,7 +31,7 @@ describe("LinkAccount", () => {
   it("links with a passkey when the server takes them, and alone when passwords are off", async () => {
     vi.stubGlobal("PublicKeyCredential", function PublicKeyCredential() {});
     vi.stubGlobal("isSecureContext", true);
-    mockApi(waiting);
+    mockApi({ "GET /api/auth/oidc/link": { json: { email: "ana@example.com", passkey: true } } });
     renderAccounts(<LinkAccount />, { ...signedOut, auth: state({ passkeys: true, passwordsOff: true }) });
     expect(await screen.findByRole("button", { name: "Link with a passkey" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Link account" })).not.toBeInTheDocument();
