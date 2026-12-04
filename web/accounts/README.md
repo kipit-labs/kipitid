@@ -53,7 +53,7 @@ the server's `accountshttp` routes under `/api`. `paths` defaults to `/` (sign-i
 | Export | What |
 |---|---|
 | `SignIn`, `SecondStep` `{methods}`, `Setup`, `Register`, `VerifyEmail`, `AcceptInvite`, `ForgotPassword`, `ResetPassword` | the signed-out pages, one per route of the app's; `ResetPassword` also adds a passkey from a recovery link |
-| `LinkAccount` | the link step: the home provider signed in someone with the email of an account made here (`link_required`); they link it with its password or a passkey, or cancel. The page the app's callback sends a held sign-in to (the client module's `HoldLink`) |
+| `LinkAccount` | the link step: the home provider signed in someone with the email of an account made here (`link_required`); they link it with its password or one of its passkeys (`GET /api/auth/oidc/link` says whether it has one), or cancel. The page the app's callback sends a held sign-in to (the client module's `HoldLink`) |
 | `Unavailable` | the signed-out pages' "not available here", for the app's own |
 | `NewRecoveryCodes` | the recovery codes a sign-in's new passkey brought, over the page, before the sign-in goes on: mount it once |
 | `AccountPage` `{before?, profile?, aside?, children?, usernameWarning?}` | the account page: profile, username, password, passkeys, authenticator app and recovery codes, linked providers, sessions, deletion |

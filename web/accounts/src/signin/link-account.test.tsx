@@ -54,6 +54,23 @@ describe("LinkAccount", () => {
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
   });
 
+  it("offers the account's passkey when the server says it can link, local login off too", async () => {
+    vi.stubGlobal("PublicKeyCredential", function PublicKeyCredential() {});
+    vi.stubGlobal("isSecureContext", true);
+    mockApi({ "GET /api/auth/oidc/link": { json: { email: "ana@example.com", passkey: true } } });
+    renderAccounts(<LinkAccount />, { ...signedOut, auth: state({ localOff: true, passkeys: false }) });
+    expect(await screen.findByRole("button", { name: "Link with a passkey" })).toBeInTheDocument();
+  });
+
+  it("offers no passkey the account doesn't have, whatever the state says", async () => {
+    vi.stubGlobal("PublicKeyCredential", function PublicKeyCredential() {});
+    vi.stubGlobal("isSecureContext", true);
+    mockApi(waiting);
+    renderAccounts(<LinkAccount />, { ...signedOut, auth: state({ passkeys: true }) });
+    expect(await screen.findByRole("button", { name: "Link account" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Link with a passkey" })).not.toBeInTheDocument();
+  });
+
   it("takes the linked account's state from the server: it signs in at the provider now", async () => {
     const linked = state({ user: me, atProvider: true });
     mockApi({ ...waiting, "POST /api/auth/oidc/link": { json: me }, "GET /api/auth/state": { json: linked } });
