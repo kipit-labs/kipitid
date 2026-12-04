@@ -61,7 +61,7 @@ the server's `accountshttp` routes under `/api`. `paths` defaults to `/` (sign-i
 | `AdminGate` | the admin pages' gate, as the state's `adminAccess` says, or as an admin request refused |
 | `Members`, `Invites` | the admin's people (search, filters, ban, admin and groups, password and recovery links, details) and invites |
 | `Shell`, `Form`, `ProofForm`, `ProviderButtons`, `OrDivider`, `Switch`, `PasswordInput`, `UsernameInput`, `Setting`, `ListState` | the pieces, for the app's own signed-out pages and settings |
-| `useAuthState`, `useAtProvider`, `useMe`, `useSetMe`, `useUpdateMe`, `useSignOut`, `useMFA`, `useIdentities`, `useStepUp`, `useApi`, `useFormat`, `useErrorMessage`, `useErrorToast` | the hooks behind them; `accountsKeys` for invalidating |
+| `useAuthState`, `useAtProvider`, `useMe`, `useSetMe`, `useUpdateMe`, `useSignOut` (on to the home provider's sign-out when the server answers a `redirect`), `useMFA`, `useIdentities`, `useStepUp`, `useApi`, `useFormat`, `useErrorMessage`, `useErrorToast` | the hooks behind them; `accountsKeys` for invalidating |
 | `ApiError`, `isHttpError`, `codeOf`, `noteStepUp`, `noteSignedOut`, `describeUserAgent`, `isAdmin` | helpers for the app's global error handler, so its own requests do what the package's do |
 | `Account`, `State`, `Invite`, `SessionView`, `MFAState`, … and every `Code*` | the JSON and error codes, generated from `accounts/wire.go` and `accountshttp/wire.go` |
 

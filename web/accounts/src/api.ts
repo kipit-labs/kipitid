@@ -95,7 +95,8 @@ export function accountsApi(fetch: Fetcher) {
     /** With email, the same route mails a link instead of making the account. */
     signUp: (b: { email: string; name: string; username: string; password: string }) => send<{ verify: true }>("POST", "/auth/register", b),
     verifySignUp: (b: { token: string } & NewPasskeyFields) => send<SignedIn>("POST", "/auth/register/verify", b),
-    logout: () => send<void>("POST", "/auth/logout"),
+    /** redirect: the home provider's sign-out, for a session it signed in. */
+    logout: () => send<{ redirect: string } | undefined>("POST", "/auth/logout"),
     previewInvite: (token: string) => send<{ email: string }>("POST", "/invites/preview", { token }),
     acceptInvite: (b: { token: string } & NewAccount) => send<SignedIn>("POST", "/invites/accept", b),
     startExternal: (provider: string, b: { page: string }) => send<{ url: string }>("POST", `/auth/external/${id(provider)}/start`, b),

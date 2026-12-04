@@ -128,11 +128,17 @@ export function useSignIn<T>(mutationFn: (v: T) => Promise<SignedIn>) {
   });
 }
 
-/** Signs out of this browser: every query starts over, so the app shows its sign-in. */
+/** Signs out of this browser: every query starts over, so the app shows its sign-in; a session the home provider
+ * signed in goes on to sign out there too. */
 export function useSignOut(onError?: (err: unknown) => void) {
   const api = useApi();
   const qc = useQueryClient();
-  return useMutation({ meta: { error: false }, mutationFn: api.logout, onSuccess: () => qc.resetQueries(), onError });
+  return useMutation({
+    meta: { error: false },
+    mutationFn: api.logout,
+    onSuccess: (r) => (r?.redirect ? window.location.assign(r.redirect) : qc.resetQueries()),
+    onError,
+  });
 }
 
 /** The account's second factors. */

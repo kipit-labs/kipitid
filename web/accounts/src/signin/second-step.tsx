@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { KeyRound } from "lucide-react";
 import { useState } from "react";
@@ -9,7 +9,7 @@ import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 import type { Method } from "../api.js";
 import { useErrorMessage, useErrorToast } from "../errors.js";
 import { usePasskeyError } from "../passkeys.js";
-import { useApi, useSignIn } from "../state.js";
+import { useApi, useSignIn, useSignOut } from "../state.js";
 import { useT } from "../t.js";
 import type { Proof } from "../types.gen.js";
 import { passkeyProof, passkeysSupported, type RequestOptions } from "../webauthn.js";
@@ -88,11 +88,10 @@ function subtitle(methods: Method[], t: TFunction) {
 export function SecondStep({ methods }: { methods: Method[] }) {
   const { t } = useT();
   const api = useApi();
-  const qc = useQueryClient();
   const toastError = useErrorToast();
   const finish = useSignIn(api.finishSignIn);
   // Signing out drops the waiting sign-in too.
-  const cancel = useMutation({ meta: { error: false }, mutationFn: api.logout, onSuccess: () => qc.resetQueries(), onError: toastError() });
+  const cancel = useSignOut(toastError());
   return (
     <Shell
       title={t("mfa.title")}

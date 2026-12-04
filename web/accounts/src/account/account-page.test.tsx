@@ -1,7 +1,8 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { accountsKeys } from "../state.js";
 import { me, mockApi, renderAccounts, state } from "../test/render.js";
 import { AccountPage } from "./account-page.js";
 import { Setting } from "./profile.js";
@@ -61,5 +62,21 @@ describe("AccountPage", () => {
     await userEvent.click(screen.getByRole("radio", { name: "Français" }));
     await expect.poll(() => i18n.language).toBe("fr");
     expect(calls).toContainEqual({ method: "PATCH", url: "/api/me", body: { language: "fr" } });
+  });
+
+  it("signs out at the home provider too, when the server says where", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    mockApi({ ...routes, "POST /api/auth/logout": { json: { redirect: "https://id.example.com/end_session?id_token_hint=t" } } });
+    renderAccounts(<AccountPage />);
+    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await expect.poll(() => assign.mock.calls).toEqual([["https://id.example.com/end_session?id_token_hint=t"]]);
+  });
+
+  it("signs out here alone otherwise: the state starts over", async () => {
+    mockApi({ ...routes, "POST /api/auth/logout": { status: 204 }, "GET /api/auth/state": { json: state() } });
+    const { qc } = renderAccounts(<AccountPage />);
+    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await expect.poll(() => qc.getQueryData(accountsKeys.state)).toEqual(state());
   });
 });
