@@ -102,8 +102,9 @@ export function accountsApi(fetch: Fetcher) {
     startExternal: (provider: string, b: { page: string }) => send<{ url: string }>("POST", `/auth/external/${id(provider)}/start`, b),
     startExternalInvite: (provider: string, b: { token: string; name: string; username: string }) =>
       send<{ url: string }>("POST", `/auth/external/${id(provider)}/invite`, b),
-    /** The home provider's sign-in waiting to be linked to the account made here with its email (link_required). */
-    pendingLink: () => get<{ email: string }>("/auth/oidc/link"),
+    /** The home provider's sign-in waiting to be linked to the account made here with its email (link_required);
+     * passkey: the account can link with one of its passkeys. */
+    pendingLink: () => get<{ email: string; passkey?: boolean }>("/auth/oidc/link"),
     linkHome: (password: string) => send<SignedIn>("POST", "/auth/oidc/link", { password }),
     linkHomeOptions: () => send<Ceremony & { options: RequestOptions }>("POST", "/auth/oidc/link/passkey/options", {}),
     linkHomeWithPasskey: (p: Proof) => send<SignedIn>("POST", "/auth/oidc/link/passkey", p),

@@ -25,7 +25,7 @@ export function LinkAccount() {
   const paths = usePaths();
   const passkeyError = usePasskeyError();
   const provider = useAccounts().home?.name ?? "";
-  const { passkeys, passwordsOff } = useAuthState().data ?? {};
+  const { passwordsOff } = useAuthState().data ?? {};
   const pending = useQuery({ queryKey: ["auth", "link"], queryFn: api.pendingLink, retry: false, staleTime: Infinity });
   const [password, setPassword] = useState("");
   const home = () => go(paths.home, { replace: true });
@@ -46,7 +46,8 @@ export function LinkAccount() {
       </Shell>
     );
 
-  const { email } = pending.data;
+  // The account's own passkey, not the state's: local login off, the state has none but linking with one is open.
+  const { email, passkey: hasPasskey } = pending.data;
   const wrong = codeOf(link.error) === "invalid_credentials";
   const busy = link.isPending || passkey.isPending || cancel.isPending;
   const passkeyMessage = passkeyError(passkey.error);
@@ -60,7 +61,7 @@ export function LinkAccount() {
         </Form>
       )}
       <CardContent className="space-y-3">
-        {passkeys && passkeysSupported() && (
+        {hasPasskey && passkeysSupported() && (
           <>
             <Button
               variant={passwordsOff ? "default" : "outline"}
