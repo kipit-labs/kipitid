@@ -11,14 +11,23 @@ import { useApi, useAtProvider, useHasPassword } from "../state.js";
 import { useT } from "../t.js";
 import { HomeSignInAgain } from "./step-up.js";
 
-/** Deletes the account, once the password is typed (or, with none, once confirmed at a provider). */
+/**
+ * Deletes the account, once the password is typed (or, with none, once confirmed at a provider). An account the home
+ * provider signs in only leaves the app (the app's Repo.DeleteUser), so it says "leave": the account stays there.
+ */
 export function DeleteAccount() {
   const { t } = useT();
+  const { home } = useAccounts();
+  const leave = useAtProvider();
+  const name = home?.name ?? "";
   return (
-    <DangerZone title={t("account.deleteTitle")} description={t("account.deleteDescription")}>
+    <DangerZone
+      title={leave ? t("account.leaveTitle") : t("account.deleteTitle")}
+      description={leave ? t("account.leaveDescription", { name }) : t("account.deleteDescription")}
+    >
       <Dialog>
         <DialogTrigger asChild>
-          <Button variant="destructive">{t("account.deleteAccount")}</Button>
+          <Button variant="destructive">{leave ? t("account.leaveAccount") : t("account.deleteAccount")}</Button>
         </DialogTrigger>
         <DialogContent>
           {/* Unmounts when closed: the password doesn't stay. */}
@@ -53,12 +62,12 @@ function DeleteForm() {
       }}
     >
       <DialogHeader>
-        <DialogTitle>{t("account.deleteConfirmTitle")}</DialogTitle>
+        <DialogTitle>{atProvider ? t("account.leaveConfirmTitle") : t("account.deleteConfirmTitle")}</DialogTitle>
         <DialogDescription>
-          {hasPassword
-            ? t("account.deleteConfirmDescription")
-            : atProvider
-              ? t("account.deleteConfirmHome", { name: home?.name ?? "" })
+          {atProvider
+            ? t("account.leaveConfirmHome", { name: home?.name ?? "" })
+            : hasPassword
+              ? t("account.deleteConfirmDescription")
               : t("account.deleteConfirmProvider")}
         </DialogDescription>
       </DialogHeader>
@@ -84,7 +93,7 @@ function DeleteForm() {
       {codeOf(remove.error) === "reauth_required" && <HomeSignInAgain reason="reauth_required" />}
       <DialogFooter>
         <Button type="submit" variant="destructive" loading={remove.isPending}>
-          {t("account.deleteForever")}
+          {atProvider ? t("account.leaveForever") : t("account.deleteForever")}
         </Button>
       </DialogFooter>
     </form>

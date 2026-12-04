@@ -45,7 +45,10 @@ the server's `accountshttp` routes under `/api`. `paths` defaults to `/` (sign-i
   sign-up is closed, `VerifyEmail` too, the others when only the home provider signs in) shows `Unavailable`
   instead of its form: "Not available here", with the home provider's sign-in when there is one.
 - `atProvider`: the account signs in at the home provider alone, so the account page links to its account there
-  instead of a password and second factors (the `atProvider` prop overrides it).
+  instead of a password and second factors (the `atProvider` prop overrides it). Its deletion says leaving the app
+  (`account.leave*`: "Leave {{app}}", its account at the home provider stays), as the module's apps do: their
+  `Repo.DeleteUser` takes such an account off the app only. To say what goes, reword `account.leaveDescription` and
+  `account.leaveConfirmHome`.
 - `adminAccess`: why this admin's session can't act as admin yet, as `AdminAccess` says. `AdminGate` follows it:
   `mfa_setup_required` adds a second factor, `step_up_required` confirms it's them, `reauth_required` and
   `provider_mfa_required` give a button to `home.start?prompt=login`, back to the page.
