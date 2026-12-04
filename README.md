@@ -111,7 +111,8 @@ about at start.
   this lock. Someone hammering an email thus slows down guessers without locking its owner out of their own phone.
 - **Current password:** 5 wrong current passwords in 15 minutes (changing the password, deleting the account) lock
   both for that account, so a stolen session can't guess its way to them.
-- **Sign-ups:** 5 an hour per network, made or refused, with or without mail (`too_many_attempts`).
+- **Sign-ups:** 10 an hour per network, with or without mail (`too_many_attempts`): only the sign-ups made count;
+  a refused one (a typo, or without mail a taken username) uses no slot, its failure counting as a sign-in's.
 - The email counts start over after its last sign-in, reset or password change; each lock refusal is audited (`locked`).
 - Forgot-password answers 204 at once and sends in the background, so neither its timing nor a mail error tells
   whether the account exists. Reset and invite links carry their token in the fragment (`#token=`), which never
