@@ -99,9 +99,14 @@ export type AppSettings = {
   skipConsent: boolean;
   mfa: boolean;
   restricted: boolean;
+  /** The shared groups a restricted app lets in, next to its own. */
+  allowedGroups: string[];
   /** Where kipitid pokes a kipit app after each change of people; "" for any other app. */
   poke: string;
 };
+
+/** A group that belongs to no app, and the names of the apps letting it in. */
+export type SharedGroup = { name: string; members: number; apps: string[]; createdAt: string };
 
 /** Every kind of security event, by what it is about; domain.AuditKinds on the server. */
 export const auditCategories = {
@@ -109,7 +114,7 @@ export const auditCategories = {
   failure: ["sign_in_failed", "password_check_failed", "locked", "mfa_failed", "passkey_cloned", "external_refused", "token_refused", "provision_refused"],
   secondFactor: ["totp_enabled", "totp_disabled", "recovery_code_used", "passkey_added", "passkey_recovered", "second_factors_removed", "passkey_renamed", "passkey_removed"],
   account: ["registered", "password_changed", "password_reset", "external_linked", "external_unlinked", "username_changed", "account_deleted"],
-  admin: ["setup", "banned", "unbanned", "group_added", "group_removed", "password_link", "recovery_link", "branding_changed"],
+  admin: ["setup", "banned", "unbanned", "group_added", "group_removed", "group_created", "group_deleted", "password_link", "recovery_link", "branding_changed"],
   invite: ["invite_created", "invite_opened", "invite_deleted", "invite_accepted"],
   provider: ["provider_added", "provider_removed", "provider_sign_in_off", "provider_sign_in_on"],
   app: ["app_signed_out", "key_rotated", "consent_granted", "consent_revoked", "app_refused", "client_created", "client_updated", "client_secret_rotated", "client_deleted", "refresh_reused"],
@@ -156,6 +161,9 @@ export const api = {
   updateClient: (id: string, b: AppSettings) => send<AdminApp>("PUT", `/admin/clients/${encodeURIComponent(id)}`, b),
   rotateClientSecret: (id: string) => send<{ secret: string }>("POST", `/admin/clients/${encodeURIComponent(id)}/secret`, {}),
   endClientRotation: (id: string) => send<void>("DELETE", `/admin/clients/${encodeURIComponent(id)}/old-secret`),
+  sharedGroups: () => request<SharedGroup[]>("/admin/shared-groups"),
+  addSharedGroup: (name: string) => send<void>("POST", "/admin/shared-groups", { name }),
+  removeSharedGroup: (name: string) => send<void>("DELETE", `/admin/shared-groups/${encodeURIComponent(name)}`),
   removeClient: (id: string) => send<void>("DELETE", `/admin/clients/${encodeURIComponent(id)}`),
   /** A page of the audit log; query holds the filters (kind, email, actor, ip, from, to, q) and before. */
   audit: (query: URLSearchParams) => request<AuditEvent[]>(`/admin/audit?${query}`),

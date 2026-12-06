@@ -18,7 +18,7 @@ var clientName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 const (
 	// MaxClientName bounds the name people see an app called.
 	MaxClientName = 80
-	// MaxGroups bounds the groups an app declares.
+	// MaxGroups bounds the groups an app declares, and the shared ones it lets in.
 	MaxGroups = 20
 )
 
@@ -48,12 +48,14 @@ func CheckClient(c domain.OIDCClient) error {
 	if utf8.RuneCountInString(c.Name) > MaxClientName {
 		return ErrClientNameLong
 	}
-	if len(c.Groups) > MaxGroups {
-		return ErrGroupName
-	}
-	for i, g := range c.Groups {
-		if !clientName.MatchString(g) || slices.Contains(c.Groups[:i], g) {
-			return fmt.Errorf("group %q: %w", g, ErrGroupName)
+	for _, groups := range [][]string{c.Groups, c.AllowedGroups} {
+		if len(groups) > MaxGroups {
+			return ErrGroupName
+		}
+		for i, g := range groups {
+			if !clientName.MatchString(g) || slices.Contains(groups[:i], g) {
+				return fmt.Errorf("group %q: %w", g, ErrGroupName)
+			}
 		}
 	}
 	if c.Poke != "" {

@@ -15,7 +15,7 @@
     "unavailable": "Passkeys need kipitid at its address over HTTPS (or at localhost), in a browser that supports them."
   },
   "admin": {
-    "appGroups": "App groups",
+    "appGroups": "Groups",
     "grantDescription": "Admins invite people, ban them and make others admin, here and in every app.",
     "deleteUserDescription": "Their {{app}} account goes for good, and every connected app deletes what they have there. They're signed out. This can't be undone."
   }

@@ -66,7 +66,8 @@ func (p poker) poke() {
 }
 
 // follow adds to pokers the apps with a poke URL it lacks, returned to be poked once, and stops the gone ones. An
-// app whose poke URL changed is a new one. When the apps can't be read, pokers stays as it is.
+// app whose poke URL changed is a new one, and a restricted one when who may sign in to it did: the log doesn't move
+// for that. When the apps can't be read, pokers stays as it is.
 func (s *Service) follow(ctx context.Context, pokers map[string]poker) (added []poker) {
 	if s.opts.Clients == nil {
 		return nil
@@ -81,7 +82,12 @@ func (s *Service) follow(ctx context.Context, pokers map[string]poker) (added []
 		if c.Poke == "" {
 			continue
 		}
-		key := c.ID + " " + c.Poke
+		in, err := s.access(ctx, c)
+		if err != nil {
+			s.opts.Log.Error("pokes: read who may sign in", "client", c.ID, "err", err)
+			return added
+		}
+		key := c.ID + " " + c.Poke + " " + in.epoch("")
 		seen[key] = true
 		if _, ok := pokers[key]; ok {
 			continue

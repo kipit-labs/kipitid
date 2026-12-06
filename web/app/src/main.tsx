@@ -15,7 +15,7 @@ import { signedOutPaths } from "./lib/auth";
 import { ApiError } from "./lib/api";
 import { errorMessage } from "./lib/errors";
 import { Account, ToAccount } from "./features/account/Account";
-import { AdminApps, AdminAudit, AdminBranding, AdminInvites, AdminLayout, AdminProviders, AdminUsers } from "./features/admin/Admin";
+import { AdminApps, AdminAudit, AdminBranding, AdminGroups, AdminInvites, AdminLayout, AdminProviders, AdminUsers } from "./features/admin/Admin";
 
 // A 401 anywhere means the session (or the sign-in waiting for its second step) is gone: re-check auth to show the
 // sign-in. An admin action asking for a fresh second factor turns the admin pages to asking for one.
@@ -59,6 +59,7 @@ const router = createBrowserRouter([
           { path: "providers", element: <AdminProviders /> },
           { path: "branding", element: <AdminBranding /> },
           { path: "apps", element: <AdminApps /> },
+          { path: "groups", element: <AdminGroups /> },
           { path: "audit", element: <AdminAudit /> },
         ],
       },

@@ -14,7 +14,7 @@ func TestClients(t *testing.T) {
 	s := newStore(t)
 	at := time.Now().UTC().Truncate(time.Microsecond)
 	vault := domain.OIDCClient{ID: "vault", Profile: "oidc", Name: "Vault", RedirectURIs: []string{"https://vault.example.com/cb"}, SecretHashes: []string{"h1"},
-		SkipConsent: true, MFA: true, Groups: []string{"user"}, Restricted: true, CreatedAt: at}
+		SkipConsent: true, MFA: true, Groups: []string{"user"}, Restricted: true, AllowedGroups: []string{"family"}, CreatedAt: at}
 	for _, c := range []domain.OIDCClient{vault, {ID: "gitea", Profile: "oidc", RedirectURIs: []string{"https://git.example.com/cb"}, Public: true, CreatedAt: at},
 		{ID: "chat", Profile: "kipit", Poke: "https://chat.example.com/api/kipitid/poke", RedirectURIs: []string{"https://chat.example.com/cb"}, Provisioned: true,
 			CreatedAt: at}} {
@@ -26,7 +26,7 @@ func TestClients(t *testing.T) {
 	got, err := s.GetClient(ctx, "vault")
 	vault.PostLogoutRedirectURIs = []string{}
 	if err != nil || got.Name != "Vault" || !slices.Equal(got.RedirectURIs, vault.RedirectURIs) || !slices.Equal(got.SecretHashes, []string{"h1"}) ||
-		!got.SkipConsent || !got.MFA || !got.Restricted || !slices.Equal(got.Groups, []string{"user"}) || !got.CreatedAt.Equal(at) ||
+		!got.SkipConsent || !got.MFA || !got.Restricted || !slices.Equal(got.Groups, []string{"user"}) || !slices.Equal(got.AllowedGroups, []string{"family"}) || !got.CreatedAt.Equal(at) ||
 		got.Profile != "oidc" || got.PostLogoutRedirectURIs == nil {
 		t.Fatalf("vault = %+v, %v", got, err)
 	}

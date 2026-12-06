@@ -6,7 +6,7 @@ VERSION ?= $(shell cat VERSION)
 
 # Only goes up: raise it when coverage does. COVERAGE_FLOOR is the server's, SOCIAL_COVERAGE_FLOOR the social
 # module's, CLIENT_COVERAGE_FLOOR the client module's, ACCOUNTS_COVERAGE_FLOOR the accounts module's.
-COVERAGE_FLOOR := 95.9
+COVERAGE_FLOOR := 96.0
 SOCIAL_COVERAGE_FLOOR := 90.8
 CLIENT_COVERAGE_FLOOR := 98.6
 ACCOUNTS_COVERAGE_FLOOR := 93.9

@@ -66,7 +66,12 @@ func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
 	mux.HandleFunc("DELETE /api/admin/clients/{id}", a.deleteClient)
 	mux.HandleFunc("POST /api/admin/clients/{id}/secret", a.rotateClientSecret)
 	mux.HandleFunc("DELETE /api/admin/clients/{id}/old-secret", a.endClientRotation)
+	mux.HandleFunc("GET /api/admin/shared-groups", a.sharedGroups)
+	mux.HandleFunc("POST /api/admin/shared-groups", a.createSharedGroup)
+	mux.HandleFunc("DELETE /api/admin/shared-groups/{name}", a.deleteSharedGroup)
 	mux.HandleFunc("POST /api/provision/clients", a.provision)
+	mux.HandleFunc("PUT /api/provision/clients/{id}/access", a.setProvisionedAccess)
+	mux.HandleFunc("GET /api/provision/groups", a.provisionGroups)
 	mux.HandleFunc("GET /api/provision/clients/{id}", a.provisioned)
 	mux.HandleFunc("DELETE /api/provision/clients/{id}", a.unprovision)
 	mux.HandleFunc("GET /api/admin/providers", a.providers)
@@ -87,6 +92,7 @@ var publicRoutes = []string{
 	"GET /api/branding/logo", // the sign-in pages show it
 	// a tool holding kipitid's environment (kipitiny): KIPITID_PROVISION_SECRET is the credential
 	"POST /api/provision/clients", "GET /api/provision/clients/{id}", "DELETE /api/provision/clients/{id}",
+	"PUT /api/provision/clients/{id}/access", "GET /api/provision/groups",
 }
 
 // user is the signed-in user accountshttp's session check put on the request.

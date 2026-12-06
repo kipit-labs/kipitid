@@ -33,8 +33,10 @@ type AdminClient struct {
 	SkipConsent            bool     `json:"skipConsent"`
 	MFA                    bool     `json:"mfa"`
 	Restricted             bool     `json:"restricted"`
-	Public                 bool     `json:"public"`
-	Poke                   string   `json:"poke"`
+	// AllowedGroups are the shared groups a restricted app lets in.
+	AllowedGroups []string `json:"allowedGroups"`
+	Public        bool     `json:"public"`
+	Poke          string   `json:"poke"`
 	// Env is an app set in KIPITID_CLIENTS: the panel shows it, never changes it.
 	Env bool `json:"env"`
 	// Provisioned is an app made by the provision API (kipitiny), which may delete it.
@@ -53,6 +55,8 @@ type ClientSettings struct {
 	SkipConsent            bool     `json:"skipConsent"`
 	MFA                    bool     `json:"mfa"`
 	Restricted             bool     `json:"restricted"`
+	// AllowedGroups are the shared groups a restricted app lets in.
+	AllowedGroups []string `json:"allowedGroups"`
 	// Public is set when the app is made, for good: a secret can't be added or taken away later.
 	Public bool `json:"public"`
 	// Poke is a kipit app's poke URL; an oidc app has none.
@@ -62,13 +66,14 @@ type ClientSettings struct {
 func (set ClientSettings) apply(c domain.OIDCClient) domain.OIDCClient {
 	c.Name, c.RedirectURIs, c.PostLogoutRedirectURIs, c.Groups = strings.TrimSpace(set.Name), set.RedirectURIs, set.PostLogoutRedirectURIs, set.Groups
 	c.SkipConsent, c.MFA, c.Restricted, c.Poke = set.SkipConsent, set.MFA, set.Restricted, strings.TrimSpace(set.Poke)
+	c.AllowedGroups = set.AllowedGroups
 	return c
 }
 
 func adminClient(c domain.OIDCClient, env bool) AdminClient {
 	a := AdminClient{ID: c.ID, Name: c.DisplayName(), Profile: cmp.Or(c.Profile, "kipit"), RedirectURIs: orEmpty(c.RedirectURIs),
 		PostLogoutRedirectURIs: orEmpty(c.PostLogoutRedirectURIs), Groups: orEmpty(c.Groups), SkipConsent: c.SkipConsent, MFA: c.MFA,
-		Restricted: c.Restricted, Public: c.Public, Poke: c.Poke, Env: env, Provisioned: c.Provisioned, Secrets: len(c.Secrets) + len(c.SecretHashes)}
+		Restricted: c.Restricted, AllowedGroups: orEmpty(c.AllowedGroups), Public: c.Public, Poke: c.Poke, Env: env, Provisioned: c.Provisioned, Secrets: len(c.Secrets) + len(c.SecretHashes)}
 	if !c.CreatedAt.IsZero() {
 		a.CreatedAt = &c.CreatedAt
 	}
@@ -94,10 +99,14 @@ func (s *Service) AdminClients(ctx context.Context, me domain.User) ([]AdminClie
 	return out, nil
 }
 
-// Groups are the groups an admin may put people in: admin, then those the apps declare, wherever they are set.
+// Groups are the groups an admin may put people in: admin, the shared ones, then those the apps declare, wherever they are set.
 func (s *Service) Groups(ctx context.Context) ([]string, error) {
-	panel, err := s.repos.ListClients(ctx)
-	return Groups(slices.Concat(slices.Collect(maps.Values(s.clients)), panel)), err
+	clients, err := s.AllClients(ctx)
+	if err != nil {
+		return nil, err
+	}
+	shared, err := s.repos.ListSharedGroups(ctx)
+	return Groups(shared, clients), err
 }
 
 // CreateClient makes an oidc app with id and returns it with its secret, shown this once: kipitid keeps its hash. A
@@ -108,6 +117,9 @@ func (s *Service) CreateClient(ctx context.Context, me domain.User, id string, s
 	}
 	c := set.apply(domain.OIDCClient{ID: id, Profile: "oidc", Public: set.Public, CreatedAt: s.now()})
 	if err := CheckClient(c); err != nil {
+		return AdminClient{}, "", err
+	}
+	if err := s.checkShared(ctx, c.AllowedGroups); err != nil {
 		return AdminClient{}, "", err
 	}
 	if _, env := s.clients[id]; env {
@@ -127,21 +139,28 @@ func (s *Service) CreateClient(ctx context.Context, me domain.User, id string, s
 	return adminClient(c, false), secret, nil
 }
 
-// UpdateClient sets an app made in the panel; the audit log says what changed.
+// UpdateClient sets an app made in the panel.
 func (s *Service) UpdateClient(ctx context.Context, me domain.User, id string, set ClientSettings) (AdminClient, error) {
 	old, err := s.panelClient(ctx, me, id)
 	if err != nil {
 		return AdminClient{}, err
 	}
-	c := set.apply(old)
+	return s.update(ctx, me.Email, old, set.apply(old))
+}
+
+// update checks and stores c, old changed by actor; the audit log says what changed.
+func (s *Service) update(ctx context.Context, actor string, old, c domain.OIDCClient) (AdminClient, error) {
 	if err := CheckClient(c); err != nil {
+		return AdminClient{}, err
+	}
+	if err := s.checkShared(ctx, c.AllowedGroups); err != nil {
 		return AdminClient{}, err
 	}
 	if err := s.repos.UpdateClient(ctx, c); err != nil {
 		return AdminClient{}, err
 	}
 	if changed := changes(old, c); changed != "" {
-		s.record(ctx, domain.AuditEvent{Kind: domain.AuditClientUpdated, Actor: me.Email, Detail: id + ": " + changed})
+		s.record(ctx, domain.AuditEvent{Kind: domain.AuditClientUpdated, Actor: actor, Detail: c.ID + ": " + changed})
 	}
 	return adminClient(c, false), nil
 }
@@ -219,6 +238,7 @@ func changes(old, c domain.OIDCClient) string {
 		"redirectURIs":           slices.Equal(old.RedirectURIs, c.RedirectURIs),
 		"postLogoutRedirectURIs": slices.Equal(old.PostLogoutRedirectURIs, c.PostLogoutRedirectURIs),
 		"groups":                 slices.Equal(old.Groups, c.Groups),
+		"allowedGroups":          slices.Equal(old.AllowedGroups, c.AllowedGroups),
 		"poke":                   old.Poke == c.Poke,
 	} {
 		if !same {

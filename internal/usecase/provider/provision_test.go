@@ -243,3 +243,42 @@ func TestPanelPoke(t *testing.T) {
 	_, _, err = s.CreateClient(ctx, admin, "vault", ClientSettings{RedirectURIs: vault.RedirectURIs, Poke: "https://vault.example.com/poke"})
 	isErr(t, "an oidc app's poke", err, ErrPoke)
 }
+
+// The tool says who may sign in when it makes a client and later, for its own only, and picks from the shared groups.
+func TestProvisionAccess(t *testing.T) {
+	s, repos := provisioning(t)
+	if err := s.CreateSharedGroup(ctx, admin, "family"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.ProvisionGroups(ctx, provisionKey); err != nil || !slices.Equal(got, []string{"family"}) {
+		t.Errorf("groups = %v, %v", got, err)
+	}
+	req := chatRequest()
+	req.Access = Access{Restricted: true, AllowedGroups: []string{"nope"}}
+	_, _, err := s.Provision(ctx, provisionKey, req)
+	isErr(t, "a group that isn't there", err, ErrUnknownShared)
+	req.AllowedGroups = []string{"family"}
+	if _, _, err := s.Provision(ctx, provisionKey, req); err != nil {
+		t.Fatal(err)
+	}
+	if c := repos.clients["kipitchat"]; !c.Restricted || !slices.Equal(c.AllowedGroups, []string{"family"}) {
+		t.Errorf("client %+v", c)
+	}
+	c, err := s.SetProvisionedAccess(ctx, provisionKey, "kipitchat", Access{})
+	if err != nil || c.Restricted || len(c.AllowedGroups) != 0 || c.Poke == "" {
+		t.Errorf("open to everyone = %+v, %v", c, err)
+	}
+	lastAudit(t, repos, domain.AuditClientUpdated, "kipitchat: allowedGroups, restricted off")
+
+	if _, _, err := s.CreateClient(ctx, admin, "wiki", ClientSettings{RedirectURIs: []string{"https://wiki.example.com/cb"}}); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]error{"wiki": ErrNotProvisioned, trek.ID: ErrNotProvisioned, "gone": domain.ErrNotFound} {
+		_, err := s.SetProvisionedAccess(ctx, provisionKey, id, Access{Restricted: true})
+		isErr(t, "the access of "+id, err, want)
+	}
+	_, err = s.SetProvisionedAccess(ctx, "wrong", "kipitchat", Access{})
+	isErr(t, "a wrong secret", err, ErrProvisionRefused)
+	_, err = s.ProvisionGroups(ctx, "wrong")
+	isErr(t, "the groups, a wrong secret", err, ErrProvisionRefused)
+}

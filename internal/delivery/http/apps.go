@@ -95,7 +95,8 @@ func (h *apps) changes(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid", "after must be a cursor kipitid handed out", nil)
 		return
 	}
-	ch, err := h.people.Changes(r.Context(), after)
+	client, _, _ := r.BasicAuth() // checked by ServeHTTP
+	ch, err := h.people.Changes(r.Context(), client, after)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -117,7 +118,8 @@ func (h *apps) changes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *apps) snapshot(w http.ResponseWriter, r *http.Request) {
-	snap, err := h.people.Snapshot(r.Context())
+	client, _, _ := r.BasicAuth() // checked by ServeHTTP
+	snap, err := h.people.Snapshot(r.Context(), client)
 	if err != nil {
 		h.fail(w, err)
 		return

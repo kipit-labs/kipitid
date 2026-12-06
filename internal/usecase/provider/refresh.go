@@ -55,7 +55,7 @@ func (s *Service) Refresh(ctx context.Context, token string) (domain.RefreshToke
 	if err != nil {
 		return domain.RefreshToken{}, invalidIf(err, domain.ErrNotFound)
 	}
-	if !ProfileOf(c).Refresh || !slices.Contains(g.Scopes, ScopeOfflineAccess) || !allowed(c, u) {
+	if !ProfileOf(c).Refresh || !slices.Contains(g.Scopes, ScopeOfflineAccess) || !c.Allows(u.Groups) {
 		return domain.RefreshToken{}, ErrRefreshInvalid
 	}
 	return t, nil

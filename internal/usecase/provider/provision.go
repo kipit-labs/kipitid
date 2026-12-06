@@ -40,6 +40,14 @@ type ProvisionRequest struct {
 	AppURL                 string   `json:"appUrl"`
 	RedirectURIs           []string `json:"redirectURIs"`
 	PostLogoutRedirectURIs []string `json:"postLogoutRedirectURIs"`
+	Access
+}
+
+// Access is who may sign in to an app: everyone, or restricted, admins and members of one of its groups or of the
+// shared groups it lets in.
+type Access struct {
+	Restricted    bool     `json:"restricted"`
+	AllowedGroups []string `json:"allowedGroups"`
 }
 
 // SetProvisionSecret turns the provision API on with secret (KIPITID_PROVISION_SECRET); "" leaves it off.
@@ -76,6 +84,9 @@ func (s *Service) Provision(ctx context.Context, secret string, req ProvisionReq
 	if err := CheckClient(c); err != nil {
 		return "", "", err
 	}
+	if err := s.checkShared(ctx, c.AllowedGroups); err != nil {
+		return "", "", err
+	}
 	key := newSecret()
 	c.SecretHashes, c.CreatedAt, c.Provisioned = []string{hashSecret(key)}, s.now(), true
 	if err := s.repos.CreateClient(ctx, c); domain.IsKind(err, domain.ErrConflict) {
@@ -103,22 +114,55 @@ func (s *Service) ProvisionedClient(ctx context.Context, secret, id string) (Adm
 	return adminClient(c, false), nil
 }
 
+// SetProvisionedAccess changes who may sign in to a client the provision API made.
+func (s *Service) SetProvisionedAccess(ctx context.Context, secret, id string, access Access) (AdminClient, error) {
+	if err := s.provisioner(ctx, secret); err != nil {
+		return AdminClient{}, err
+	}
+	old, err := s.provisioned(ctx, id)
+	if err != nil {
+		return AdminClient{}, err
+	}
+	c := old
+	c.Restricted, c.AllowedGroups = access.Restricted, access.AllowedGroups
+	return s.update(ctx, provisionActor, old, c)
+}
+
+// ProvisionGroups are the names of the shared groups, for the tool to pick from; not who is in them.
+func (s *Service) ProvisionGroups(ctx context.Context, secret string) ([]string, error) {
+	if err := s.provisioner(ctx, secret); err != nil {
+		return nil, err
+	}
+	groups, err := s.repos.ListSharedGroups(ctx)
+	names := make([]string, len(groups))
+	for i, g := range groups {
+		names[i] = g.Name
+	}
+	return names, err
+}
+
+// provisioned loads client id, made by the provision API, for that API to change.
+func (s *Service) provisioned(ctx context.Context, id string) (domain.OIDCClient, error) {
+	if _, env := s.clients[id]; env {
+		return domain.OIDCClient{}, ErrNotProvisioned
+	}
+	c, err := s.repos.GetClient(ctx, id)
+	if err == nil && !c.Provisioned {
+		return domain.OIDCClient{}, ErrNotProvisioned
+	}
+	return c, err
+}
+
 // Unprovision deletes a client the provision API made; one already gone is no error, so the tool can retry.
 func (s *Service) Unprovision(ctx context.Context, secret, id string) error {
 	if err := s.provisioner(ctx, secret); err != nil {
 		return err
 	}
-	if _, env := s.clients[id]; env {
-		return ErrNotProvisioned
-	}
-	c, err := s.repos.GetClient(ctx, id)
+	c, err := s.provisioned(ctx, id)
 	if domain.IsKind(err, domain.ErrNotFound) {
 		return nil
 	} else if err != nil {
 		return err
-	}
-	if !c.Provisioned {
-		return ErrNotProvisioned
 	}
 	if err := s.repos.DeleteClient(ctx, id); err != nil && !domain.IsKind(err, domain.ErrNotFound) {
 		return err
@@ -133,7 +177,7 @@ func provisionClient(req ProvisionRequest) (domain.OIDCClient, error) {
 	if !clientName.MatchString(req.ClientID) {
 		return domain.OIDCClient{}, ErrProvisionRequest
 	}
-	c := domain.OIDCClient{Name: strings.TrimSpace(req.Name), Profile: req.Profile}
+	c := domain.OIDCClient{Name: strings.TrimSpace(req.Name), Profile: req.Profile, Restricted: req.Restricted, AllowedGroups: req.AllowedGroups}
 	if utf8.RuneCountInString(c.Name) > MaxClientName {
 		return domain.OIDCClient{}, ErrClientNameLong
 	}

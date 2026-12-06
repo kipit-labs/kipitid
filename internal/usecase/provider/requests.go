@@ -70,7 +70,7 @@ func (s *Service) Complete(ctx context.Context, id, browser string, u domain.Use
 	if err != nil {
 		return domain.AuthRequest{}, err
 	}
-	if !allowed(c, u) {
+	if !c.Allows(u.Groups) {
 		s.record(ctx, domain.AuditEvent{Kind: domain.AuditAppRefused, Email: u.Email, Detail: c.ID})
 		return domain.AuthRequest{}, ErrRestricted
 	}

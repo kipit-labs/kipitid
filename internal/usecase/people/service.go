@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
@@ -217,18 +218,47 @@ func (s *Service) merge(ctx context.Context, f social.Friendship) (bool, error) 
 	return true, s.repos.AcceptFriendship(ctx, have.RequesterID, have.AddresseeID, now)
 }
 
-// Changes are the events after the cursor; it writes nothing (Run prunes the log). A cursor naming no event kipitid
-// keeps is ErrCursorGone, whether pruned or never kept (kipitid restored from a backup, or a cursor made up): that
-// app takes a snapshot, and only it. An app can't start a new epoch, or any app could make every app snapshot again
-// and again: the operator does, after a restore (kipitid epoch new).
-func (s *Service) Changes(ctx context.Context, after int64) (domain.Changes, error) {
+// Changes are the events after the cursor that app clientID may be told; it writes nothing (Run prunes the log). A
+// cursor naming no event kipitid keeps is ErrCursorGone, whether pruned or never kept (kipitid restored from a backup,
+// or a cursor made up): that app takes a snapshot, and only it. An app can't start a new epoch, or any app could make
+// every app snapshot again and again: the operator does, after a restore (kipitid epoch new).
+func (s *Service) Changes(ctx context.Context, clientID string, after int64) (domain.Changes, error) {
+	c, err := s.client(ctx, clientID)
+	if err != nil {
+		return domain.Changes{}, err
+	}
 	ch, err := s.repos.Changes(ctx, after, PageSize)
 	if errors.Is(err, domain.ErrGone) {
 		return domain.Changes{}, ErrCursorGone
+	} else if err != nil {
+		return domain.Changes{}, err
 	}
-	return ch, err
+	// Read after the events: someone who loses access meanwhile is left out.
+	in, err := s.access(ctx, c)
+	if err != nil {
+		return domain.Changes{}, err
+	}
+	ch.Epoch = in.epoch(ch.Epoch)
+	ch.Events = slices.DeleteFunc(ch.Events, func(e domain.Event) bool { return !in.event(e) })
+	return ch, nil
 }
 
-func (s *Service) Snapshot(ctx context.Context) (domain.Snapshot, error) {
-	return s.repos.Snapshot(ctx)
+// Snapshot is everyone who may sign in to app clientID, and the friendships between them.
+func (s *Service) Snapshot(ctx context.Context, clientID string) (domain.Snapshot, error) {
+	c, err := s.client(ctx, clientID)
+	if err != nil {
+		return domain.Snapshot{}, err
+	}
+	snap, err := s.repos.Snapshot(ctx)
+	if err != nil {
+		return domain.Snapshot{}, err
+	}
+	in, err := s.access(ctx, c)
+	if err != nil {
+		return domain.Snapshot{}, err
+	}
+	snap.Epoch = in.epoch(snap.Epoch)
+	snap.Users = slices.DeleteFunc(snap.Users, func(u domain.User) bool { return !in.has(u.ID) })
+	snap.Friendships = slices.DeleteFunc(snap.Friendships, func(f domain.Friendship) bool { return !in.has(f.RequesterID, f.AddresseeID) })
+	return snap, nil
 }

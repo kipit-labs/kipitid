@@ -16,6 +16,9 @@ type Clients interface {
 	RotateClientSecret(ctx context.Context, me domain.User, id string) (string, error)
 	EndClientRotation(ctx context.Context, me domain.User, id string) error
 	DeleteClient(ctx context.Context, me domain.User, id string) error
+	SharedGroups(ctx context.Context, me domain.User) ([]provider.AdminGroup, error)
+	CreateSharedGroup(ctx context.Context, me domain.User, name string) error
+	DeleteSharedGroup(ctx context.Context, me domain.User, name string) error
 }
 
 // errOIDCOff refuses to add an app while OpenID Connect is off.
@@ -94,4 +97,35 @@ func (a *API) deleteClient(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	noContent(a, w, a.clients.DeleteClient(r.Context(), a.user(r), r.PathValue("id")))
+}
+
+func (a *API) sharedGroups(w http.ResponseWriter, r *http.Request) {
+	if a.clients == nil { // protect let only an admin in
+		writeJSON(w, http.StatusOK, []provider.AdminGroup{})
+		return
+	}
+	list, err := a.clients.SharedGroups(r.Context(), a.user(r))
+	reply(a, w, http.StatusOK, list, err)
+}
+
+func (a *API) createSharedGroup(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Name string `json:"name"`
+	}
+	if !decode(w, r, &b) {
+		return
+	}
+	if a.clients == nil {
+		a.fail(w, errOIDCOff)
+		return
+	}
+	noContent(a, w, a.clients.CreateSharedGroup(r.Context(), a.user(r), b.Name))
+}
+
+func (a *API) deleteSharedGroup(w http.ResponseWriter, r *http.Request) {
+	if a.clients == nil {
+		a.fail(w, domain.ErrNotFound)
+		return
+	}
+	noContent(a, w, a.clients.DeleteSharedGroup(r.Context(), a.user(r), r.PathValue("name")))
 }

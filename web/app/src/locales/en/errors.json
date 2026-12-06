@@ -119,6 +119,10 @@
     "usernames_off": "This app has no usernames.",
     "provision_refused": "Provisioning refused: wrong secret.",
     "invalid_provision_request": "A provisioned app needs a profile (kipit or oidc), a valid client ID, and its URL or redirect URIs.",
-    "not_provisioned": "This app wasn't made by provisioning: delete it in the admin panel."
+    "not_provisioned": "This app wasn't made by provisioning: delete it in the admin panel.",
+    "invalid_shared_group": "A group's name takes lowercase letters, digits, - and _, up to 64, and can't be admin.",
+    "group_taken": "A group already has this name.",
+    "group_used": "{{apps}} lets this group in: change that first.",
+    "unknown_shared_group": "One of these groups no longer exists: reload the page."
   }
 }

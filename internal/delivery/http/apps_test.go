@@ -35,7 +35,9 @@ func newApps(t *testing.T, wait ...func()) (http.Handler, *sqlite.Store) {
 	t.Cleanup(func() { _ = st.Close() })
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	a := New(auth.NewService(st, security.NewBcryptHasher(4), nil, auth.Options{}, log), config.Config{}, log)
-	svc := people.NewService(st, people.Options{Now: time.Now, Log: log})
+	svc := people.NewService(st, people.Options{Clients: func(context.Context) ([]domain.OIDCClient, error) {
+		return []domain.OIDCClient{{ID: "trek"}, {ID: "fit"}}, nil
+	}, Now: time.Now, Log: log})
 	check := func(_ context.Context, id, secret string) error {
 		if id == "grafana" && secret == appSecret {
 			return domain.ErrFirstPartyOnly

@@ -18,11 +18,19 @@ func TestClientsOff(t *testing.T) {
 	}
 	want(t, "add", do(a, req{method: "POST", path: "/api/admin/clients", body: `{"id":"wiki","redirectURIs":["https://wiki.example.com/cb"]}`, cookie: admin}),
 		http.StatusBadRequest, "oidc_off")
+	if w := do(a, req{method: "GET", path: "/api/admin/shared-groups", cookie: admin}); w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != "[]" {
+		t.Errorf("groups: %d %s", w.Code, w.Body)
+	}
+	want(t, "a group that isn't JSON", do(a, req{method: "POST", path: "/api/admin/shared-groups", body: `family`, cookie: admin}),
+		http.StatusBadRequest, "invalid_body")
+	want(t, "add a group", do(a, req{method: "POST", path: "/api/admin/shared-groups", body: `{"name":"family"}`, cookie: admin}),
+		http.StatusBadRequest, "oidc_off")
 	for _, r := range []req{
 		{method: "PUT", path: "/api/admin/clients/wiki", body: `{}`},
 		{method: "DELETE", path: "/api/admin/clients/wiki"},
 		{method: "POST", path: "/api/admin/clients/wiki/secret", body: `{}`},
 		{method: "DELETE", path: "/api/admin/clients/wiki/old-secret"},
+		{method: "DELETE", path: "/api/admin/shared-groups/family"},
 	} {
 		r.cookie = admin
 		want(t, r.method+" "+r.path, do(a, r), http.StatusNotFound, "not_found")

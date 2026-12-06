@@ -77,6 +77,8 @@ type EventRepository interface {
 	LatestSeq(ctx context.Context) (int64, error)
 	// PruneEvents deletes the events written before t, the newest aside.
 	PruneEvents(ctx context.Context, before time.Time) error
+	// GroupMembers are the groups of everyone in one, by user id: who a restricted app lets in.
+	GroupMembers(ctx context.Context) (map[string][]string, error)
 	// NewEpoch starts a new epoch of the log: apps holding the old one take a snapshot.
 	NewEpoch(ctx context.Context) error
 }

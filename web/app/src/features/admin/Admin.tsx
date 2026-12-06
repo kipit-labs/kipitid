@@ -8,6 +8,7 @@ export { Invites as AdminInvites, Members as AdminUsers } from "@kipit-labs/acco
 export { AdminApps } from "./Apps";
 export { AdminAudit } from "./Audit";
 export { AdminBranding } from "./Branding";
+export { AdminGroups } from "./Groups";
 export { AdminProviders } from "./Providers";
 
 /** The admin's pages: people, invites, sign-in providers, apps, the audit log. They need a second factor, passed within the last minutes. */
