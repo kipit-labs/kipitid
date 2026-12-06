@@ -171,6 +171,8 @@ func TestJourneyClientSync(t *testing.T) {
 	})
 	c := kipitid.New(kipitid.Config{Issuer: issuer, ClientID: "fit", ClientSecret: appSecret, AppURL: appSrv.URL,
 		HTTPClient: &http.Client{Transport: app.transport()}}, &fitApp{})
+	// Before anyone joins: kipitid pokes the app from then on.
+	puller = c.Puller(locked{people}, lockedRepo{people.repo, &people.mu})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	if ok, err := c.IsKipitid(ctx); !ok || err != nil {
@@ -181,7 +183,6 @@ func TestJourneyClientSync(t *testing.T) {
 	bo := app.join(t, admin, "bo@kipitid.test", "Bo")
 	anaID, boID := ana.me().ID, bo.me().ID
 
-	puller = c.Puller(locked{people}, lockedRepo{people.repo, &people.mu})
 	go puller.Run(ctx, func(err error) { t.Errorf("sync: %v", err) })
 	people.await(t, "the first sync", func() bool { return len(people.users) == 3 && people.users[anaID].Name == "Ana" })
 
