@@ -23,7 +23,8 @@
     "saveFailed": "Couldn't save",
     "signOut": "Sign out",
     "usernameConfirmApps": "An app that knows people by their username will see you as someone new, with an empty account there. Your old username stays yours. Your apps: {{apps}}.",
-    "backTo": "Back to {{app}}"
+    "backTo": "Back to {{app}}",
+    "adminNoMFA": "You're an admin without a second factor: the apps treat you as a member, and the admin pages stay closed. Add one below, then sign in to the app again."
   },
   "mfa": {
     "appAsks": "{{app}} asks for your second factor",

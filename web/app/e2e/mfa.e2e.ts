@@ -47,6 +47,10 @@ test("an admin without a second factor adds one before the admin pages open", as
   expect((await api.put(`/api/admin/users/${me.user.id}/groups/admin`)).status()).toBe(204);
   await api.dispose();
 
+  // Apps send their people to the account page, which says why they see no admin there.
+  await page.goto("/");
+  await expect(page.getByText("You're an admin without a second factor: the apps treat you as a member")).toBeVisible();
+
   await page.goto("/admin");
   await expect(page.getByText("Admins need a second factor")).toBeVisible();
   await expect(people(page, isMobile)).toHaveCount(0);

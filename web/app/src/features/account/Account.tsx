@@ -21,7 +21,12 @@ export function Account() {
   const apps = useQuery({ ...appsQuery, enabled: !!me.username }).data ?? [];
   return (
     <AccountPage
-      before={<BackToApp />}
+      before={
+        <>
+          <BackToApp />
+          <AdminNoMFA />
+        </>
+      }
       profile={<Shared />}
       aside={<Apps />}
       usernameWarning={apps.length ? t("account.usernameConfirmApps", { apps: apps.map((a) => a.name).join(", ") }) : undefined}
@@ -49,6 +54,13 @@ function BackToApp() {
       </a>
     </Button>
   );
+}
+
+/** Apps hear of an admin only from a sign-in with a second factor, so they can't say this themselves. */
+function AdminNoMFA() {
+  const { t } = useTranslation();
+  if (useQuery(authQuery).data?.adminAccess !== "mfa_setup_required") return null;
+  return <p className="rounded-lg border p-3 text-sm">{t("account.adminNoMFA")}</p>;
 }
 
 /** What the kipit apps sharing this kipitid show of the person (world): their unit and who sees their profile. */
