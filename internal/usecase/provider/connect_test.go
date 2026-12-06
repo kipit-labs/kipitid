@@ -2,6 +2,7 @@ package provider
 
 import (
 	"crypto/sha256"
+	"fmt"
 	"encoding/base64"
 	"net/url"
 	"slices"
@@ -180,6 +181,31 @@ func TestConnectStorageFails(t *testing.T) {
 	repos.fail = map[string]bool{"GetClient": true}
 	_, err = s.PreviewConnect(ctx, admin, chatRequest())
 	isErr(t, "preview with the store down", err, errStorage)
+	_, err = s.ApproveConnect(ctx, admin, chatRequest(), false, "https://id.example.com")
+	isErr(t, "approve with the store down", err, errStorage)
+}
+
+// An app made with the same ID between the approval and the exchange wins: the exchange is refused, nothing replaced.
+func TestConnectRace(t *testing.T) {
+	s, repos, _ := newService(t)
+	code := approve(t, s, chatRequest())
+	if _, _, err := s.CreateClient(ctx, admin, "kipitchat", vault); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := s.ExchangeConnect(ctx, code, verifier)
+	isErr(t, "an ID taken meanwhile", err, ErrClientTaken)
+	if c := repos.clients["kipitchat"]; c.Profile != "oidc" || c.Name != "Vault" {
+		t.Errorf("the app made meanwhile became %+v", c)
+	}
+	// Every ID of its kind taken: the admin picks one.
+	for n := 2; n <= maxFreeID; n++ {
+		if _, _, err := s.CreateClient(ctx, admin, fmt.Sprintf("kipitchat-%d", n), vault); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if p, err := s.PreviewConnect(ctx, admin, chatRequest()); err != nil || p.ClientID != "" {
+		t.Errorf("preview with every ID taken = %+v, %v", p, err)
+	}
 }
 
 // A kipit app made by connecting keeps the kipit rules in the panel: its poke URL can be changed, an oidc app gets

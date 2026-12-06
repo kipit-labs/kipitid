@@ -3,9 +3,7 @@ package http
 import (
 	"context"
 	"net/http"
-	"time"
 
-	"github.com/kipit-labs/kipitid/accounts/accountshttp"
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/usecase/provider"
 )
@@ -20,9 +18,6 @@ type Connects interface {
 	ApproveConnect(ctx context.Context, me domain.User, req provider.ConnectRequest, deny bool, issuer string) (string, error)
 	ExchangeConnect(ctx context.Context, code, verifier string) (string, string, error)
 }
-
-// connectLimiter counts wrong codes per address: 30 in 10 minutes, as the token endpoint's wrong secrets.
-var connectLimiter = accountshttp.NewLimiter(30, 10*time.Minute)
 
 // SetConnects serves the connect flow from c; called before serving.
 func (a *API) SetConnects(c Connects) { a.connects = c }
@@ -59,7 +54,7 @@ func (a *API) approveConnect(w http.ResponseWriter, r *http.Request) {
 
 // connectToken is the app's server trading its code: public, server to server.
 func (a *API) connectToken(w http.ResponseWriter, r *http.Request) {
-	if connectLimiter.Failed(r) {
+	if a.connectLimiter.Failed(r) {
 		tooMany(w)
 		return
 	}
@@ -76,7 +71,7 @@ func (a *API) connectToken(w http.ResponseWriter, r *http.Request) {
 	}
 	id, secret, err := a.connects.ExchangeConnect(r.Context(), b.Code, b.CodeVerifier)
 	if domain.IsKind(err, domain.ErrInvalid) {
-		connectLimiter.Fail(r)
+		a.connectLimiter.Fail(r)
 	}
 	reply(a, w, http.StatusOK, struct {
 		ClientID     string `json:"clientId"`

@@ -89,3 +89,16 @@ func TestJourneyConnect(t *testing.T) {
 	want(t, "delete it", admin.do("DELETE", "/api/admin/clients/kipitchat", nil, nil), http.StatusNoContent)
 	want(t, "its snapshot, deleted", chat.do("GET", "/api/v1/snapshot", nil, nil), http.StatusUnauthorized)
 }
+
+// Wrong codes count against the address, 30 in 10 minutes; a body that isn't JSON is refused before.
+func TestJourneyConnectRefused(t *testing.T) {
+	app := newTestApp(t, nil)
+	server := app.client(t)
+	want(t, "not JSON", server.do("POST", "/api/connect/token", "code=x", nil), http.StatusBadRequest, "invalid_body")
+	for range 30 {
+		want(t, "a wrong code", server.do("POST", "/api/connect/token", map[string]string{"code": "x", "codeVerifier": "y"}, nil),
+			http.StatusBadRequest, "connect_code_invalid")
+	}
+	want(t, "one too many", server.do("POST", "/api/connect/token", map[string]string{"code": "x", "codeVerifier": "y"}, nil),
+		http.StatusTooManyRequests, "too_many_attempts")
+}
