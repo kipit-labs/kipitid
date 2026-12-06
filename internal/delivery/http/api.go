@@ -27,9 +27,10 @@ type API struct {
 	cfg  config.Config
 	log  *slog.Logger
 	// grants and clients are the OpenID Connect provider's, nil while it is off.
-	grants  Grants
-	clients Clients
-	handler http.Handler
+	grants   Grants
+	clients  Clients
+	connects Connects
+	handler  http.Handler
 }
 
 // New serves the account routes (accountshttp) and kipitid's own beside them: health, branding, the apps people let
@@ -62,6 +63,9 @@ func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
 	mux.HandleFunc("DELETE /api/admin/clients/{id}", a.deleteClient)
 	mux.HandleFunc("POST /api/admin/clients/{id}/secret", a.rotateClientSecret)
 	mux.HandleFunc("DELETE /api/admin/clients/{id}/old-secret", a.endClientRotation)
+	mux.HandleFunc("GET /api/admin/connect", a.previewConnect)
+	mux.HandleFunc("POST /api/admin/connect", a.approveConnect)
+	mux.HandleFunc("POST /api/connect/token", a.connectToken)
 	mux.HandleFunc("GET /api/admin/providers", a.providers)
 	mux.HandleFunc("POST /api/admin/providers", a.addProvider)
 	mux.HandleFunc("DELETE /api/admin/providers/{id}", a.removeProvider)
@@ -77,7 +81,8 @@ func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
 // publicRoutes are kipitid's own routes reachable without a session, beside the account routes' (accountshttp.Public).
 var publicRoutes = []string{
 	"GET /api/health",
-	"GET /api/branding/logo", // the sign-in pages show it
+	"GET /api/branding/logo",  // the sign-in pages show it
+	"POST /api/connect/token", // an app's server: its code and PKCE verifier are the credential
 }
 
 // user is the signed-in user accountshttp's session check put on the request.

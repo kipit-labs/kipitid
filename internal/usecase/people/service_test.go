@@ -3,6 +3,8 @@ package people
 import (
 	"context"
 	"errors"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,7 +14,8 @@ import (
 
 func newTestService(repos *fakeRepos, clients ...domain.OIDCClient) (*Service, *fakePoker) {
 	p := &fakePoker{pokes: make(chan string, 10)}
-	return NewService(repos, Options{Clients: clients, Poker: p, Now: func() time.Time { return t0 }, Log: discard,
+	list := func(context.Context) ([]domain.OIDCClient, error) { return clients, nil }
+	return NewService(repos, Options{Clients: list, Poker: p, Now: func() time.Time { return t0 }, Log: discard,
 		PokeTimeout: 10 * time.Millisecond}), p
 }
 
@@ -251,6 +254,57 @@ func TestPokes(t *testing.T) {
 	<-done
 	if len(poked) != 2 {
 		t.Errorf("pokes %v", poked)
+	}
+}
+
+// An app connected while kipitid runs is poked when it shows up, without waiting for a change; a deleted one, or one
+// whose poke URL moved, is poked no more at its old URL.
+func TestPokesFollowTheApps(t *testing.T) {
+	repos := newFakeRepos()
+	var mu sync.Mutex
+	clients := []domain.OIDCClient{{ID: "trek", Poke: "http://trek/poke"}}
+	p := &fakePoker{pokes: make(chan string, 10)}
+	s := NewService(repos, Options{Poker: p, Now: func() time.Time { return t0 }, Log: discard, PokeTimeout: 10 * time.Millisecond,
+		Clients: func(context.Context) ([]domain.OIDCClient, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			return slices.Clone(clients), nil
+		}})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		s.Run(ctx)
+		close(done)
+	}()
+	next := func(what, want string) {
+		t.Helper()
+		select {
+		case u := <-p.pokes:
+			if u != want {
+				t.Fatalf("%s: poked %s, want %s", what, u, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: no poke of %s", what, want)
+		}
+	}
+	next("at start", "http://trek/poke")
+
+	mu.Lock()
+	clients = []domain.OIDCClient{{ID: "chat", Poke: "https://chat.example.com/api/kipitid/poke"}}
+	mu.Unlock()
+	s.Kick() // the log didn't move: only the new app is poked
+	next("connected", "https://chat.example.com/api/kipitid/poke")
+
+	repos.write()
+	s.Kick()
+	next("after a change", "https://chat.example.com/api/kipitid/poke")
+	cancel()
+	<-done
+	// trek's queue stopped before the change was poked to every app: nothing of it can be on its way.
+	for len(p.pokes) > 0 {
+		if u := <-p.pokes; u == "http://trek/poke" {
+			t.Errorf("poked %s, deleted", u)
+		}
 	}
 }
 

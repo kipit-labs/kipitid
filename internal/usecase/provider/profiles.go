@@ -1,6 +1,8 @@
 package provider
 
 import (
+	"context"
+	"maps"
 	"slices"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
@@ -45,11 +47,10 @@ func (p Profile) Allows(scope string) bool { return slices.Contains(p.Scopes, sc
 
 // CheckApp accepts the secret of a client that may call /api/v1 (CheckSecret); another client's right secret is
 // domain.ErrFirstPartyOnly, checked after the secret so that only the app itself learns it.
-func (s *Service) CheckApp(id, secret string) error {
-	// Only KIPITID_CLIENTS holds kipit apps: one made in the panel is unknown here.
-	c, ok := s.clients[id]
-	if !ok {
-		return ErrUnknownClient
+func (s *Service) CheckApp(ctx context.Context, id, secret string) error {
+	c, err := s.Client(ctx, id)
+	if err != nil {
+		return err
 	}
 	if !secretOK(c, secret) {
 		return ErrWrongSecret
@@ -66,5 +67,22 @@ func World(clients []domain.OIDCClient) bool {
 	return slices.ContainsFunc(clients, func(c domain.OIDCClient) bool { return ProfileOf(c).API })
 }
 
-// World is World of the service's clients.
-func (s *Service) World() bool { return s.world }
+// World is World of the service's clients, those of KIPITID_CLIENTS and those made in the panel: an app connected
+// from /connect turns the kipit parts on without a restart, deleting the last one off.
+func (s *Service) World() bool { return s.envWorld || s.panelWorld.Load() }
+
+// LoadWorld reads whether a kipit app was made in the panel: once at start, then after each change of the panel's
+// apps.
+func (s *Service) LoadWorld(ctx context.Context) error {
+	panel, err := s.repos.ListClients(ctx)
+	if err == nil {
+		s.panelWorld.Store(World(panel))
+	}
+	return err
+}
+
+// AllClients are the apps, those of KIPITID_CLIENTS then those made in the panel: whom to poke.
+func (s *Service) AllClients(ctx context.Context) ([]domain.OIDCClient, error) {
+	panel, err := s.repos.ListClients(ctx)
+	return slices.Concat(slices.Collect(maps.Values(s.clients)), panel), err
+}

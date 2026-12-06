@@ -71,6 +71,9 @@ const (
 	AuditClientUpdated       AuditKind = "client_updated"
 	AuditClientSecretRotated AuditKind = "client_secret_rotated"
 	AuditClientDeleted       AuditKind = "client_deleted"
+	// AuditConnectRefused is an app's connect code tried with a wrong verifier, which spends it; detail: the client
+	// ID it would have had, and the app's host.
+	AuditConnectRefused AuditKind = "connect_refused"
 	// AuditRefreshReused is a used refresh token coming back, copied: its family ended.
 	AuditRefreshReused AuditKind = "refresh_reused"
 	// AuditBrandingChanged is the instance's branding set by an admin; detail: its name and accents.
@@ -86,7 +89,7 @@ var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPa
 	AuditStepUp, AuditPasskeyCloned, AuditSignInPending, AuditPasskeyRenamed, AuditProviderAdded, AuditProviderRemoved,
 	AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused, AuditProviderSignInOff, AuditProviderSignInOn,
 	AuditConsentGranted, AuditConsentRevoked, AuditInviteOpened, AuditAppRefused,
-	AuditClientCreated, AuditClientUpdated, AuditClientSecretRotated, AuditClientDeleted, AuditRefreshReused, AuditUsernameChanged,
+	AuditClientCreated, AuditClientUpdated, AuditClientSecretRotated, AuditClientDeleted, AuditConnectRefused, AuditRefreshReused, AuditUsernameChanged,
 	AuditPasskeyRecovered, AuditRecoveryLink, AuditSecondFactorsRemoved, AuditBrandingChanged}
 
 // AuditRepository keeps the security events.

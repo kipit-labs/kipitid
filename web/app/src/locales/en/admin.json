@@ -257,6 +257,7 @@
       "client_updated": "App changed",
       "client_secret_rotated": "App secret replaced",
       "client_deleted": "App deleted",
+      "connect_refused": "App connect refused",
       "refresh_reused": "Copied refresh token used",
       "username_changed": "Username changed"
     },

@@ -53,7 +53,7 @@ func TestCreateClient(t *testing.T) {
 		t.Errorf("its secret: %v", err)
 	}
 	isErr(t, "a wrong secret", s.CheckSecret(ctx, "vault", "nope"), ErrWrongSecret)
-	isErr(t, "not a kipit app", s.CheckApp("vault", secret), ErrUnknownClient)
+	isErr(t, "not a kipit app", s.CheckApp(ctx, "vault", secret), domain.ErrFirstPartyOnly)
 	_, _, err = s.CreateClient(ctx, admin, "vault", vault)
 	isErr(t, "an id in the panel", err, ErrClientTaken)
 	if ev := repos.audit[len(repos.audit)-1]; ev.Kind != domain.AuditClientCreated || ev.Actor != "admin@b.c" || ev.Detail != "vault" {

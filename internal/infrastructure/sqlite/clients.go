@@ -24,13 +24,15 @@ type clientRow struct {
 	Groups                 []string `bun:"groups,type:text"`
 	Restricted             bool
 	Public                 bool
+	Profile                string
+	Poke                   string
 	CreatedAt              time.Time
 }
 
 func clientRowOf(c domain.OIDCClient) clientRow {
 	return clientRow{ID: c.ID, Name: c.Name, RedirectURIs: list(c.RedirectURIs), PostLogoutRedirectURIs: list(c.PostLogoutRedirectURIs),
 		SecretHashes: list(c.SecretHashes), SkipConsent: c.SkipConsent, MFA: c.MFA, Groups: list(c.Groups), Restricted: c.Restricted,
-		Public: c.Public, CreatedAt: ts(c.CreatedAt)}
+		Public: c.Public, Profile: c.Profile, Poke: c.Poke, CreatedAt: ts(c.CreatedAt)}
 }
 
 // list stores nil as [] rather than null.
@@ -42,7 +44,7 @@ func list(l []string) []string {
 }
 
 func (r clientRow) domain() domain.OIDCClient {
-	return domain.OIDCClient{ID: r.ID, Profile: "oidc", Name: r.Name, RedirectURIs: r.RedirectURIs, PostLogoutRedirectURIs: r.PostLogoutRedirectURIs,
+	return domain.OIDCClient{ID: r.ID, Profile: r.Profile, Poke: r.Poke, Name: r.Name, RedirectURIs: r.RedirectURIs, PostLogoutRedirectURIs: r.PostLogoutRedirectURIs,
 		SecretHashes: r.SecretHashes, SkipConsent: r.SkipConsent, MFA: r.MFA, Groups: r.Groups, Restricted: r.Restricted, Public: r.Public,
 		CreatedAt: r.CreatedAt}
 }

@@ -47,8 +47,9 @@ var (
 
 // Options are what the service needs besides storage.
 type Options struct {
-	// Clients are the apps; the ones with a poke URL are poked after each change.
-	Clients []domain.OIDCClient
+	// Clients are the apps; the ones with a poke URL are poked after each change. Read again each time Run wakes up,
+	// so an app connected or deleted while kipitid runs is followed.
+	Clients func(context.Context) ([]domain.OIDCClient, error)
 	Poker   domain.Poker
 	// PokeTimeout and PruneEvery replace the defaults, for tests.
 	PokeTimeout time.Duration

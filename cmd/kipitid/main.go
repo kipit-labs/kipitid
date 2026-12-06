@@ -242,7 +242,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 	log *slog.Logger) (http.Handler, *auth.Service, error) {
 	opts := auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled, PasswordsOff: cfg.PasswordsOff,
 		DeviceKey: deviceKey, Now: now,
-		Federation: federation.New(nil), World: provider.World(cfg.Clients)}
+		Federation: federation.New(nil)}
 	// OpenID Connect needs the key its signing keys are sealed with; with it, admins can add apps in the panel.
 	var svc *provider.Service
 	if cfg.SecretKey != "" {
@@ -250,7 +250,10 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 		if svc, err = newProvider(cfg, st, log); err != nil {
 			return nil, nil, err
 		}
-		opts.Groups = svc.Groups
+		if err := svc.LoadWorld(ctx); err != nil {
+			return nil, nil, err
+		}
+		opts.Groups, opts.World = svc.Groups, svc.World
 	}
 	if cfg.SecretKey == "" {
 		log.Info("authenticator apps off: no KIPITID_SECRET_KEY to seal their secrets")
@@ -278,7 +281,11 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 	mux.Handle("/", app.Handler())
 	var handler http.Handler = mux
 	// The event log is written and pruned with no app too: one may come.
-	ppl := people.NewService(st, people.Options{Clients: cfg.Clients, Poker: poke.New(), Now: now, Log: log})
+	clients := func(context.Context) ([]domain.OIDCClient, error) { return cfg.Clients, nil }
+	if svc != nil {
+		clients = svc.AllClients
+	}
+	ppl := people.NewService(st, people.Options{Clients: clients, Poker: poke.New(), Now: now, Log: log})
 	go ppl.Run(ctx)
 	if svc == nil {
 		log.Info("OpenID Connect off: no KIPITID_SECRET_KEY to seal its signing keys")
@@ -288,6 +295,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 		}
 		api.SetGrants(svc)
 		api.SetClients(svc)
+		api.SetConnects(svc)
 		h, err := oidcdelivery.New(svc, authSvc, oidcdelivery.Options{Issuer: cfg.AppURL, SessionToken: api.SessionToken,
 			SecureCookies: cfg.CookieSecure, Log: log})
 		if err != nil {
@@ -304,10 +312,10 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 				log.Info(fmt.Sprintf("client %q skips consent: its grants are recorded at sign-in without asking", c.ID))
 			}
 		}
-		if svc.World() {
-			mux.Handle("/api/v1/", api.Apps(ppl, svc.CheckApp))
-			handler = httpdelivery.KickAfterWrites(mux, ppl.Kick)
-		}
+		// Served whatever World says now: an app connected from /connect turns it on (Apps answers as the API
+		// until then).
+		mux.Handle("/api/v1/", api.Apps(ppl, svc.CheckApp, svc.World))
+		handler = httpdelivery.KickAfterWrites(mux, ppl.Kick)
 	}
 	return accountshttp.RealIP(accountshttp.Proxies{Header: cfg.RealIPHeader, Trusted: cfg.TrustedProxies,
 		HeaderSetting: "KIPITID_REAL_IP_HEADER", TrustedSetting: "KIPITID_TRUSTED_PROXIES"}, log)(httpdelivery.SecureHeaders(handler, cfg.CookieSecure)), authSvc, nil

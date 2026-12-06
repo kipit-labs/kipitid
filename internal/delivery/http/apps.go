@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -23,7 +24,9 @@ type apps struct {
 	people *people.Service
 	// check accepts a kipit app's secret (provider.Service.CheckApp: hashes compared in constant time), and answers
 	// domain.ErrFirstPartyOnly to another app's.
-	check func(id, secret string) error
+	check func(ctx context.Context, id, secret string) error
+	// world is whether a kipit app is among the clients (provider.Service.World): without one, /api/v1 doesn't exist.
+	world func() bool
 	// limiter counts wrong secrets only, apart from the users' sign-ins: an app's own traffic, however busy, never
 	// locks it or the people behind its address out.
 	limiter accountshttp.Limiter
@@ -31,8 +34,8 @@ type apps struct {
 }
 
 // Apps serves /api/v1 for the clients check accepts. Wrong secrets count against the address, 10 in 15 minutes.
-func (a *API) Apps(svc *people.Service, check func(id, secret string) error) http.Handler {
-	h := &apps{api: a, people: svc, check: check, limiter: accountshttp.NewLimiter(10, 15*time.Minute), mux: http.NewServeMux()}
+func (a *API) Apps(svc *people.Service, check func(ctx context.Context, id, secret string) error, world func() bool) http.Handler {
+	h := &apps{api: a, people: svc, check: check, world: world, limiter: accountshttp.NewLimiter(10, 15*time.Minute), mux: http.NewServeMux()}
 	h.mux.HandleFunc("GET /api/v1/changes", h.changes)
 	h.mux.HandleFunc("GET /api/v1/snapshot", h.snapshot)
 	h.mux.HandleFunc("POST /api/v1/friendships", h.addFriend)
@@ -46,6 +49,10 @@ func (a *API) Apps(svc *people.Service, check func(id, secret string) error) htt
 }
 
 func (h *apps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if !h.world() { // the API answers, as for any path it doesn't serve
+		h.api.ServeHTTP(w, r)
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	// Only failures count, not checks running: a burst of guesses may all be checked, but a secret is 32
 	// characters or more (config.MinSecretLength), and the check costs a hash.
@@ -56,7 +63,7 @@ func (h *apps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	id, secret, ok := r.BasicAuth()
 	err := domain.ErrUnauthorized
 	if ok {
-		err = h.check(id, secret)
+		err = h.check(r.Context(), id, secret)
 	}
 	if errors.Is(err, domain.ErrFirstPartyOnly) { // its own secret: no guess
 		h.api.fail(w, err)
