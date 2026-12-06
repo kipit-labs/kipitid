@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"time"
 
 	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/accounts/accountshttp"
@@ -30,13 +31,15 @@ type API struct {
 	grants   Grants
 	clients  Clients
 	connects Connects
-	handler  http.Handler
+	// connectLimiter counts wrong connect codes per address: 30 in 10 minutes, as the token endpoint's wrong secrets.
+	connectLimiter accountshttp.Limiter
+	handler        http.Handler
 }
 
 // New serves the account routes (accountshttp) and kipitid's own beside them: health, branding, the apps people let
 // sign them in, the admin's apps and outside providers.
 func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
-	a := &API{auth: authSvc, cfg: cfg, log: log}
+	a := &API{auth: authSvc, cfg: cfg, log: log, connectLimiter: accountshttp.NewLimiter(30, 10*time.Minute)}
 	mux := http.NewServeMux()
 	a.acc = accountshttp.Mount(mux, authSvc, accountshttp.Options[domain.User]{Cookie: "kipitid", Secure: cfg.CookieSecure, Log: log,
 		WriteError: func(w http.ResponseWriter, _ *http.Request, err error) { a.fail(w, err) },
