@@ -7,6 +7,7 @@ import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 
 import { useAccounts } from "../context.js";
 import { codeOf, useErrorMessage } from "../errors.js";
+import { hold } from "../signin/hold.js";
 import { useApi, useAtProvider, useHasPassword } from "../state.js";
 import { useT } from "../t.js";
 import { HomeSignInAgain } from "./step-up.js";
@@ -49,6 +50,8 @@ function DeleteForm() {
   const atProvider = useAtProvider();
   const remove = useMutation({
     meta: { error: false },
+    // The home provider still has its session: going straight back there would make the account again.
+    onMutate: () => hold("localStorage"),
     mutationFn: () => api.deleteMe(password),
     // Back to sign-in, as on sign-out.
     onSuccess: () => qc.resetQueries(),
