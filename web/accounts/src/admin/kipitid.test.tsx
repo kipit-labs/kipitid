@@ -43,6 +43,15 @@ describe("KipitidConnection", () => {
     expect(await screen.findByText("This address isn't a kipitid that connects apps.")).toBeInTheDocument();
   });
 
+  it("says once that it connected, and takes kipitid's answer off the address bar", async () => {
+    window.history.replaceState(null, "", "/admin?tab=x&kipitid=connected");
+    mockApi(link({ issuer: "https://id.example.com", clientId: "app", pending: true }));
+    renderAccounts(<KipitidConnection />);
+    await screen.findByRole("status");
+    expect(await screen.findAllByText(/^Connected to kipitid: restart/)).toHaveLength(1);
+    expect(window.location.search).toBe("?tab=x");
+  });
+
   it("shows a connection waiting for a restart, and disconnects it", async () => {
     const calls = mockApi({
       ...link({ issuer: "https://id.example.com", clientId: "app", pending: true, at: "2026-12-06T12:00:00Z" }),

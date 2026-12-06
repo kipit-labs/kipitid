@@ -26,7 +26,8 @@ export function KipitidConnection() {
   const [back] = useState(() => connectResult(window.location.search));
   const link = useQuery({ queryKey: accountsKeys.kipitid, queryFn: api.kipitidLink });
   useEffect(() => {
-    if (back.connected) toast.success(t("admin.kipitidConnected"));
+    // t changes at each render: the id keeps it one toast.
+    if (back.connected) toast.success(t("admin.kipitidConnected"), { id: "kipitid-connected" });
     if (!back.connected && !back.code) return;
     const { pathname, hash } = window.location;
     window.history.replaceState(window.history.state, "", pathname + back.search + hash);
@@ -53,7 +54,7 @@ export function KipitidConnection() {
       {l &&
         (l.issuer ? (
           <div className="space-y-3 text-sm">
-            <p className="break-all">
+            <p className="break-words">
               {t("admin.kipitidAt")} <span className="font-mono">{l.issuer}</span>
               {l.clientId && (
                 <>
