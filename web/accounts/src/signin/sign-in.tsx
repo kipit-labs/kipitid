@@ -1,16 +1,19 @@
 import { useState } from "react";
 import { CardContent } from "@kipit-labs/kipitidy/card";
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
+import { Loading } from "@kipit-labs/kipitidy/loading";
 
 import { useAccounts, usePaths } from "../context.js";
 import { useApi, useAuthState, useSignIn } from "../state.js";
 import { useT } from "../t.js";
 import { passkeysSupported } from "../webauthn.js";
+import { useGoHome } from "./go-home.js";
 import { ProviderButtons } from "./provider-buttons.js";
 import { PasskeySignIn } from "./second-step.js";
 import { Form, OrDivider, PasswordInput, Shell, Switch } from "./shell.js";
 
-/** The sign-in page: email and password, a passkey, the providers; the ways the server turned off left out. */
+/** The sign-in page: email and password, a passkey, the providers; the ways the server turned off left out.
+ * Straight on to the home provider when it is the only one (useGoHome). */
 export function SignIn() {
   const { t } = useT();
   const api = useApi();
@@ -22,6 +25,8 @@ export function SignIn() {
   const { registrationOpen, passkeys, providers, passwordsOff, localOff } = useAuthState().data ?? {};
   const open = registrationOpen && !localOff;
   const others = (passkeys && !localOff && passkeysSupported()) || !!providers?.length || !!home;
+  const leaving = useGoHome();
+  if (leaving) return <Loading className="min-h-svh items-center" />;
   return (
     <Shell
       title={t("auth.loginTitle")}
