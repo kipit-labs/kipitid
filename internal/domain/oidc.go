@@ -38,6 +38,8 @@ type OIDCClient struct {
 	// SecretHashes are the SHA-256 (hex) of the secrets of a client made in the admin panel, which keeps no secret
 	// itself; either is accepted. Never in KIPITID_CLIENTS.
 	SecretHashes []string `json:"-"`
+	// Provisioned is a client made through the provision API (KIPITID_PROVISION_SECRET), which may delete it.
+	Provisioned bool `json:"-"`
 	// CreatedAt is when an admin made the client in the panel; zero for one in KIPITID_CLIENTS.
 	CreatedAt time.Time `json:"-"`
 }

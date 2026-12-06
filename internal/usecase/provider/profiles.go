@@ -67,8 +67,8 @@ func World(clients []domain.OIDCClient) bool {
 	return slices.ContainsFunc(clients, func(c domain.OIDCClient) bool { return ProfileOf(c).API })
 }
 
-// World is World of the service's clients, those of KIPITID_CLIENTS and those made in the panel: an app connected
-// from /connect turns the kipit parts on without a restart, deleting the last one off.
+// World is World of the service's clients, those of KIPITID_CLIENTS and those made in the panel: a kipit app made
+// in the panel or provisioned turns the kipit parts on without a restart, deleting the last one off.
 func (s *Service) World() bool { return s.envWorld || s.panelWorld.Load() }
 
 // LoadWorld reads whether a kipit app was made in the panel: once at start, then after each change of the panel's

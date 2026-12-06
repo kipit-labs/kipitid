@@ -80,15 +80,15 @@ type Service struct {
 	log        *slog.Logger
 	now        func() time.Time
 
-	mu       sync.Mutex
-	keys     map[string]*rsa.PrivateKey // opened signing keys, by id
-	connects map[string]pendingConnect  // approvals waiting for their exchange, by their code's hash
+	mu              sync.Mutex
+	keys            map[string]*rsa.PrivateKey // opened signing keys, by id
+	provisionSecret string                     // KIPITID_PROVISION_SECRET: the provision API is off without it
 }
 
 // NewService serves clients (validated by config); crypt seals the signing keys.
 func NewService(repos Repos, crypt domain.Encryption, clients []domain.OIDCClient, log *slog.Logger) *Service {
 	s := &Service{repos: repos, crypt: crypt, clients: map[string]domain.OIDCClient{}, log: log, now: time.Now,
-		keys: map[string]*rsa.PrivateKey{}, connects: map[string]pendingConnect{}, envWorld: World(clients)}
+		keys: map[string]*rsa.PrivateKey{}, envWorld: World(clients)}
 	for _, c := range clients {
 		s.clients[c.ID] = c
 	}

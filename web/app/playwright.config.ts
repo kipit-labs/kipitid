@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 import { MAIL_APP, SMTP_PORT } from "./e2e/mail";
 import { PASSKEY_APP } from "./e2e/passkeys";
-import { E2E_PORT as port, RP, RP_CLIENT, RP_MFA_CLIENT, RP_OIDC_CLIENT, RP_RESTRICTED_CLIENT } from "./e2e/rp";
+import { E2E_PORT as port, PROVISION_SECRET, RP, RP_CLIENT, RP_MFA_CLIENT, RP_OIDC_CLIENT, RP_RESTRICTED_CLIENT } from "./e2e/rp";
 
 export const SETUP_TOKEN = "e2e-setup-token";
 
@@ -52,6 +52,7 @@ export default defineConfig({
         { id: RP_MFA_CLIENT.id, profile: "oidc", name: "Locker", skipConsent: true, mfa: true, secrets: [RP_MFA_CLIENT.secret],
           redirectURIs: [`${RP}/callback`] }]),
       KIPITID_SECRET_KEY: "AGE-SECRET-KEY-1DS9GU848SK2K0Q34SV3975MSWNHNQ7CMD9VTN9ADDTDDARF4DE7QTL5D9R",
+      KIPITID_PROVISION_SECRET: PROVISION_SECRET,
     },
   }, {
     // The same, sending email to e2e/mail.ts: sign-up then goes by an emailed link.

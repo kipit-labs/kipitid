@@ -16,7 +16,8 @@ func TestClients(t *testing.T) {
 	vault := domain.OIDCClient{ID: "vault", Profile: "oidc", Name: "Vault", RedirectURIs: []string{"https://vault.example.com/cb"}, SecretHashes: []string{"h1"},
 		SkipConsent: true, MFA: true, Groups: []string{"user"}, Restricted: true, CreatedAt: at}
 	for _, c := range []domain.OIDCClient{vault, {ID: "gitea", Profile: "oidc", RedirectURIs: []string{"https://git.example.com/cb"}, Public: true, CreatedAt: at},
-		{ID: "chat", Profile: "kipit", Poke: "https://chat.example.com/api/kipitid/poke", RedirectURIs: []string{"https://chat.example.com/cb"}, CreatedAt: at}} {
+		{ID: "chat", Profile: "kipit", Poke: "https://chat.example.com/api/kipitid/poke", RedirectURIs: []string{"https://chat.example.com/cb"}, Provisioned: true,
+			CreatedAt: at}} {
 		if err := s.CreateClient(ctx, c); err != nil {
 			t.Fatal(err)
 		}
@@ -32,7 +33,7 @@ func TestClients(t *testing.T) {
 	if got, err := s.GetClient(ctx, "gitea"); err != nil || !got.Public || got.SecretHashes == nil || got.Public == vault.Public {
 		t.Errorf("a public client = %+v, %v", got, err)
 	}
-	if got, err := s.GetClient(ctx, "chat"); err != nil || got.Profile != "kipit" || got.Poke != "https://chat.example.com/api/kipitid/poke" {
+	if got, err := s.GetClient(ctx, "chat"); err != nil || got.Profile != "kipit" || !got.Provisioned || got.Poke != "https://chat.example.com/api/kipitid/poke" {
 		t.Errorf("a kipit client = %+v, %v", got, err)
 	}
 	if err := s.CreateClient(ctx, domain.OIDCClient{ID: "none", RedirectURIs: vault.RedirectURIs, CreatedAt: at}); err == nil {

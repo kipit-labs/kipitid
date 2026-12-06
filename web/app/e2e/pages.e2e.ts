@@ -55,10 +55,3 @@ test("a member is sent away from the admin pages", async ({ page, account }) => 
   await expect(heading(page, "Account")).toBeVisible();
   await expect(page.getByRole("main").getByText(account.email)).toBeVisible();
 });
-
-test("opens the connect page an app sends its admin to", async ({ admin }) => {
-  const q = new URLSearchParams({ app_url: "https://pages.e2e.test", name: "Pages", kind: "e2e-pages", state: "st", code_challenge: "x".repeat(43) });
-  await admin.goto(`/connect?${q}`);
-  await expect(heading(admin, "Connect Pages?")).toBeVisible();
-  await expect(admin.getByLabel("Client ID")).toHaveValue("e2e-pages");
-});

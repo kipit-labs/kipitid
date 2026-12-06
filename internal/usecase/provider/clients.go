@@ -37,6 +37,8 @@ type AdminClient struct {
 	Poke                   string   `json:"poke"`
 	// Env is an app set in KIPITID_CLIENTS: the panel shows it, never changes it.
 	Env bool `json:"env"`
+	// Provisioned is an app made by the provision API (kipitiny), which may delete it.
+	Provisioned bool `json:"provisioned"`
 	// Secrets is how many secrets work: two during a rotation.
 	Secrets   int        `json:"secrets"`
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
@@ -66,7 +68,7 @@ func (set ClientSettings) apply(c domain.OIDCClient) domain.OIDCClient {
 func adminClient(c domain.OIDCClient, env bool) AdminClient {
 	a := AdminClient{ID: c.ID, Name: c.DisplayName(), Profile: cmp.Or(c.Profile, "kipit"), RedirectURIs: orEmpty(c.RedirectURIs),
 		PostLogoutRedirectURIs: orEmpty(c.PostLogoutRedirectURIs), Groups: orEmpty(c.Groups), SkipConsent: c.SkipConsent, MFA: c.MFA,
-		Restricted: c.Restricted, Public: c.Public, Poke: c.Poke, Env: env, Secrets: len(c.Secrets) + len(c.SecretHashes)}
+		Restricted: c.Restricted, Public: c.Public, Poke: c.Poke, Env: env, Provisioned: c.Provisioned, Secrets: len(c.Secrets) + len(c.SecretHashes)}
 	if !c.CreatedAt.IsZero() {
 		a.CreatedAt = &c.CreatedAt
 	}

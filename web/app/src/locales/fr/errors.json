@@ -107,9 +107,6 @@
     "invalid_redirect": "Une URI de redirection est une adresse https complète (http seulement sur localhost, ou le schéma propre d'une appli publique comme com.example.app:/callback), sans # ni utilisateur.",
     "invalid_poke": "Une URL de poke est une adresse http ou https complète, et seules les applis kipit en ont une.",
     "invalid_app_url": "L’adresse de cette appli doit être https://<hôte> (http seulement sur localhost), sans chemin.",
-    "invalid_connect_request": "La demande de cette appli est incomplète. Recommencez depuis l’appli.",
-    "connect_code_invalid": "Ce code de connexion est inconnu, déjà utilisé ou expiré. Recommencez depuis l’appli.",
-    "connect_busy": "Trop d’applis attendent d’être connectées. Réessayez dans une minute.",
     "client_name_too_long": "Le nom d'une appli prend jusqu'à 80 caractères.",
     "invalid_group_name": "Le nom d'un groupe prend des minuscules, des chiffres, - et _, une fois chacun ; jusqu'à 20 groupes.",
     "client_taken": "Une appli a déjà cet identifiant.",
@@ -119,6 +116,9 @@
     "invalid_username": "Un nom d'utilisateur fait {{min}} à {{max}} lettres, chiffres, points, tirets ou tirets bas, et commence et finit par une lettre ou un chiffre.",
     "username_reserved": "Ce nom d'utilisateur est réservé : choisissez-en un autre.",
     "username_taken": "Ce nom d'utilisateur est pris : choisissez-en un autre.",
-    "usernames_off": "Cette application n'a pas de noms d'utilisateur."
+    "usernames_off": "Cette application n'a pas de noms d'utilisateur.",
+    "provision_refused": "Provisionnement refusé : mauvais secret.",
+    "invalid_provision_request": "Une appli provisionnée demande un profil (kipit ou oidc), un identifiant client valide, et son URL ou ses URI de redirection.",
+    "not_provisioned": "Cette appli n'a pas été provisionnée : supprimez-la depuis l'administration."
   }
 }

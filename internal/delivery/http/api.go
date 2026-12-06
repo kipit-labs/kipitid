@@ -28,18 +28,18 @@ type API struct {
 	cfg  config.Config
 	log  *slog.Logger
 	// grants and clients are the OpenID Connect provider's, nil while it is off.
-	grants   Grants
-	clients  Clients
-	connects Connects
-	// connectLimiter counts wrong connect codes per address: 30 in 10 minutes, as the token endpoint's wrong secrets.
-	connectLimiter accountshttp.Limiter
-	handler        http.Handler
+	grants     Grants
+	clients    Clients
+	provisions Provisions
+	// provisionLimiter counts wrong provision secrets per address: 30 in 10 minutes, as the token endpoint's.
+	provisionLimiter accountshttp.Limiter
+	handler          http.Handler
 }
 
 // New serves the account routes (accountshttp) and kipitid's own beside them: health, branding, the apps people let
 // sign them in, the admin's apps and outside providers.
 func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
-	a := &API{auth: authSvc, cfg: cfg, log: log, connectLimiter: accountshttp.NewLimiter(30, 10*time.Minute)}
+	a := &API{auth: authSvc, cfg: cfg, log: log, provisionLimiter: accountshttp.NewLimiter(30, 10*time.Minute)}
 	mux := http.NewServeMux()
 	a.acc = accountshttp.Mount(mux, authSvc, accountshttp.Options[domain.User]{Cookie: "kipitid", Secure: cfg.CookieSecure, Log: log,
 		WriteError: func(w http.ResponseWriter, _ *http.Request, err error) { a.fail(w, err) },
@@ -66,9 +66,9 @@ func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
 	mux.HandleFunc("DELETE /api/admin/clients/{id}", a.deleteClient)
 	mux.HandleFunc("POST /api/admin/clients/{id}/secret", a.rotateClientSecret)
 	mux.HandleFunc("DELETE /api/admin/clients/{id}/old-secret", a.endClientRotation)
-	mux.HandleFunc("GET /api/admin/connect", a.previewConnect)
-	mux.HandleFunc("POST /api/admin/connect", a.approveConnect)
-	mux.HandleFunc("POST /api/connect/token", a.connectToken)
+	mux.HandleFunc("POST /api/provision/clients", a.provision)
+	mux.HandleFunc("GET /api/provision/clients/{id}", a.provisioned)
+	mux.HandleFunc("DELETE /api/provision/clients/{id}", a.unprovision)
 	mux.HandleFunc("GET /api/admin/providers", a.providers)
 	mux.HandleFunc("POST /api/admin/providers", a.addProvider)
 	mux.HandleFunc("DELETE /api/admin/providers/{id}", a.removeProvider)
@@ -84,8 +84,9 @@ func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
 // publicRoutes are kipitid's own routes reachable without a session, beside the account routes' (accountshttp.Public).
 var publicRoutes = []string{
 	"GET /api/health",
-	"GET /api/branding/logo",  // the sign-in pages show it
-	"POST /api/connect/token", // an app's server: its code and PKCE verifier are the credential
+	"GET /api/branding/logo", // the sign-in pages show it
+	// a tool holding kipitid's environment (kipitiny): KIPITID_PROVISION_SECRET is the credential
+	"POST /api/provision/clients", "GET /api/provision/clients/{id}", "DELETE /api/provision/clients/{id}",
 }
 
 // user is the signed-in user accountshttp's session check put on the request.

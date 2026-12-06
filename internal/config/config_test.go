@@ -97,3 +97,32 @@ func TestLoadSecretKey(t *testing.T) {
 		}
 	}
 }
+
+// KIPITID_PROVISION_SECRET is long enough to resist guessing, and needs OpenID Connect on.
+func TestLoadProvisionSecret(t *testing.T) {
+	const key = "AGE-SECRET-KEY-1QYPQXPQ9QCRSSZG2PVXQ6RS0ZQG3YYC5Z5TPWXQERGD3C8G7RUSQGPQYEE"
+	long := strings.Repeat("p", MinProvisionSecret)
+	for _, c := range []struct {
+		name, secret, key string
+		ok                bool
+	}{
+		{"none", "", "", true},
+		{"set", long, key, true},
+		{"spaces around", " " + long + "\n", key, true},
+		{"short", long[1:], key, false},
+		{"without a secret key", long, "", false},
+	} {
+		t.Setenv("KIPITID_PROVISION_SECRET", c.secret)
+		t.Setenv("KIPITID_SECRET_KEY", c.key)
+		cfg, err := Load()
+		if c.ok != (err == nil) {
+			t.Errorf("%s: err = %v", c.name, err)
+		}
+		if err != nil && !strings.Contains(err.Error(), "KIPITID_PROVISION_SECRET") {
+			t.Errorf("%s: %v doesn't name the setting", c.name, err)
+		}
+		if c.ok && cfg.ProvisionSecret != strings.TrimSpace(c.secret) {
+			t.Errorf("%s: secret = %q", c.name, cfg.ProvisionSecret)
+		}
+	}
+}

@@ -184,6 +184,7 @@
     "copyValue": "Copier : {{what}}",
     "appSecretSaved": "Terminé",
     "appFromEnv": "KIPITID_CLIENTS",
+    "appProvisioned": "Provisionnée",
     "twoSecrets": "Deux secrets",
     "editApp": "Modifier",
     "editAppOf": "Modifier {{name}}",
@@ -259,7 +260,7 @@
       "client_updated": "Appli modifiée",
       "client_secret_rotated": "Secret d'appli remplacé",
       "client_deleted": "Appli supprimée",
-      "connect_refused": "Liaison d’appli refusée",
+      "provision_refused": "Provisionnement refusé",
       "refresh_reused": "Jeton de renouvellement copié utilisé",
       "username_changed": "Nom d'utilisateur changé"
     },
