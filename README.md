@@ -413,6 +413,23 @@ approvals wait at most; wrong codes count against the address, 30 in 10 minutes.
 `client_created` (detail `<id>: connected from <host>`, actor the admin who approved), poked at once, and the kipit
 parts turn on if it is the first kipit app; deleting it in the panel turns them off with the last one.
 
+#### From the app's admin pages
+
+The modules do the app's side. `accounts.Service` has the rules: `StartConnect` (an admin past the admin pages'
+second factor names kipitid by host name or `https` URL, `http` only on localhost), `FinishConnect` (only the session
+that started it, within 10 minutes, `iss` checked; the client secret sealed with `Options.Secrets` into
+`Options.Connection`, a `ConnectionRepo` the app stores, `kipitid_connected` in the audit log), `KipitidLink`
+(the state the page shows) and `Disconnect` (`kipitid_disconnected`; refused, `disconnect_synced`, once kipitid's
+people are in the app). The protocol is `client.Connector`, which the app hands over as `Options.Connector`
+through a short adapter (`client.ConnectRequest(r)` converts, `client.ErrNotKipitid` wraps into
+`accounts.ErrNotKipitid`). A provider the environment sets wins: the page shows it, read-only (`connect_env`).
+The app takes the connection at its next start, `accounts.StoredHome(ctx, repo, secrets)` giving issuer, client ID
+and secret when its environment names no provider, or at once by wiring itself again in `Options.OnConnected`.
+`accountstest.RunConnection` is the contract of the app's `ConnectionRepo`, `accountstest.Connector` and
+`Connections` the fakes. `accountshttp` serves `GET`/`POST`/`DELETE /api/admin/kipitid` and the callback,
+`GET /api/kipitid/connected`, which lands on the admin page the flow started from with `?kipitid=connected` or
+`?kipitid_error=<code>`; `@kipit-labs/accounts`' `KipitidConnection` is the section of the admin pages.
+
 - **Flow:** `response_type=code` only, with PKCE `S256` (required), `state` and `nonce`; the secret goes as HTTP Basic or
   in the form, a `public` app sends its `client_id` alone. No implicit or hybrid flow, no `response_mode` but `query`. The authorization response carries `iss`
   (RFC 9207). Codes work once, for a minute; a code tried with a wrong secret or verifier is spent. `prompt=login` and
@@ -587,8 +604,8 @@ module (standard library only), nothing else.
 
 | Package | What |
 |---|---|
-| `client` | `New(Config, App)`; `Start` and `Callback`, the handlers of the code flow on `StartPath` (`/api/auth/oidc/start`) and `CallbackPath` (`/api/auth/oidc/callback`); `SignOutURL`; `HoldLink`, `PendingLink`, `ClaimLink`, `DropLink`; `IsKipitid`, `Puller`, `Friends` and the writes ([sync](#syncing-people-and-friendships)); the JSON of `/api/v1` (`api.go`); `HoldLink`, `PendingLink`, `ClaimLink`, `DropLink` for linking an existing account |
-| `clienttest` | `New(t, id, secret)`: a fake provider on `httptest` (code flow, PKCE, RS256 ID tokens, sign-out), for an app's journeys; `NewKipitid(t, id, secret)`: the same with kipitid's `/api/v1` ([below](#testing-connected-mode)) |
+| `client` | `Connector`: `Start` and `Exchange`, connecting the app from its admin pages ([above](#from-the-apps-admin-pages)); `New(Config, App)`; `Start` and `Callback`, the handlers of the code flow on `StartPath` (`/api/auth/oidc/start`) and `CallbackPath` (`/api/auth/oidc/callback`); `SignOutURL`; `HoldLink`, `PendingLink`, `ClaimLink`, `DropLink`; `IsKipitid`, `Puller`, `Friends` and the writes ([sync](#syncing-people-and-friendships)); the JSON of `/api/v1` (`api.go`); `HoldLink`, `PendingLink`, `ClaimLink`, `DropLink` for linking an existing account |
+| `clienttest` | `New(t, id, secret)`: a fake provider on `httptest` (code flow, PKCE, RS256 ID tokens, sign-out), for an app's journeys; `NewKipitid(t, id, secret)`: the same with kipitid's `/api/v1` ([below](#testing-connected-mode)) and its connect flow, approved at once, the code trading for `id` and `secret` |
 
 ```go
 c := client.New(client.Config{Issuer: "https://id.example.com", ClientID: "kipitfit", ClientSecret: secret,
@@ -744,6 +761,7 @@ srv := accountshttp.Mount(mux, svc, accountshttp.Options[User]{
 	Public:   []string{"GET /api/health", "GET /api/auth/oidc/start", "GET /api/auth/oidc/callback"},
 	LocalOff: cfg.LocalOff, PasswordsOff: !cfg.Passwords, MailOff: mailer == nil, PasskeysOff: webauthn == nil,
 	ProvidersOff: true,          // no outside providers (kipitid's admin adds them)
+	ConnectOff: connections == nil, // no connecting to kipitid from the admin pages
 	Home:   home,                // accountshttp.Home over the client module's HoldLink/PendingLink/ClaimLink/DropLink/SignOutURL
 })
 mux.HandleFunc("GET /api/workouts", func(w http.ResponseWriter, r *http.Request) {
@@ -806,6 +824,8 @@ handler := accountshttp.RealIP(accountshttp.Proxies{Header: cfg.RealIPHeader, Tr
 | `GET /api/admin/users`, `DELETE /api/admin/users/{id}`, `PUT`/`DELETE /api/admin/users/{id}/ban`, `GET`/`DELETE /api/admin/users/{id}/sessions`, `DELETE …/sessions/{sid}`, `GET /api/admin/groups`, `PUT`/`DELETE /api/admin/users/{id}/groups/{group}`, `GET /api/admin/audit` | 401, members 403 | |
 | `POST /api/admin/users/{id}/password-link`, `GET`/`POST /api/admin/invites`, `DELETE /api/admin/invites/{id}` | 401, members 403 | `LocalOff` |
 | `POST /api/admin/users/{id}/recovery-link` | 401, members 403 | `MailOff` |
+| `GET`/`POST`/`DELETE /api/admin/kipitid` | 401, members 403 | `ConnectOff` |
+| `GET /api/kipitid/connected` | 401 | `ConnectOff` |
 
 ## The `social` module
 
