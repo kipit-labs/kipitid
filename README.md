@@ -339,9 +339,10 @@ declares.
 
 ## Apps (OpenID Connect)
 
-kipitid is an OpenID Connect provider for the apps listed in `KIPITID_CLIENTS` and those admins add in the panel
-(`oidc` only, on the admin pages' *Apps*: the client ID, name, redirect URIs, groups and switches; the secret is shown
-once, and *New secret* keeps the old one working until *Retire the old secret*): the authorization code flow with
+kipitid is an OpenID Connect provider for the apps listed in `KIPITID_CLIENTS`, those admins add in the panel
+(`oidc` apps, on the admin pages' *Apps*: the client ID, name, redirect URIs, groups and switches; the secret is shown
+once, and *New secret* keeps the old one working until *Retire the old secret*) and the kipit apps that
+[connect themselves](#connecting-a-kipit-app) (listed there too, their poke URL editable): the authorization code flow with
 PKCE, for confidential clients and public ones (no secret). It is on once `KIPITID_SECRET_KEY` is set. The issuer is
 `KIPITID_APP_URL`; apps find everything else at
 `<issuer>/.well-known/openid-configuration`. [docs/apps.md](docs/apps.md) connects Immich, Jellyfin, Forgejo and
@@ -377,7 +378,7 @@ KIPITID_CLIENTS='[{"id": "kipitrek", "profile": "kipit", "secrets": ["…"],
 | `restricted` | optional: `true` signs in only admins and members of one of the app's groups; anyone else gets a kipitid page saying they have no access (`/no-access`), and the app nothing (`access_denied` with `prompt=none`), logged as `app_refused` |
 | `mfa` | optional: `true` gives the app codes only from a session that passed kipitid's second factor (`amr` holds `mfa`; a provider's sign-in alone doesn't count), for apps that don't check `acr` or `amr` themselves. A session without one goes to kipitid's second-factor page (`/second-factor`): a passkey or a code, or, for an account without a second factor, setting one up there; then on to the app. `prompt=none` hears `interaction_required` |
 | `public` | optional, `oidc` only: `true` for an app that can't keep a secret (a phone's, or a single-page app): no `secrets`, it exchanges its code with `client_id` and the PKCE verifier alone (`token_endpoint_auth_method` `none`) |
-| `poke` | optional, `kipit` only: where kipitid POSTs an empty body after each change of people ([sync](#the-apps-sync-apiv1)); `http` or `https`, on the project network |
+| `poke` | optional, `kipit` only: where kipitid POSTs an empty body after each change of people ([sync](#the-apps-sync-apiv1)); `http` or `https`, on the project network or public. An app is poked at start, when it appears, and after each change |
 
 A broken list stops kipitid at start. Unknown fields are refused, so a misspelled one doesn't silently drop a setting.
 
@@ -385,9 +386,32 @@ The app's side (kipitrek, kipitfit): issuer `https://id.example.com`, client id 
 `openid profile email groups kipit`, and the redirect URI above. Any other app (`oidc`) asks for `openid profile email
 groups`: the `kipit` scope is dropped from its requests.
 
-The profile decides what an app may do, and only the operator sets it, in `KIPITID_CLIENTS`. The kipit parts follow
-from the clients: with at least one `kipit` client, `/api/v1` is served and discovery carries the `kipit` scope and
+The profile decides what an app may do, and only the operator sets it: in `KIPITID_CLIENTS`, or by approving a kipit
+app that connects itself; an app added in the panel is `oidc`. The kipit parts follow from the clients, those of both,
+as they change: with at least one `kipit` client, `/api/v1` is served and discovery carries the `kipit` scope and
 `kipitid_changes_endpoint`; with none, kipitid is a plain OpenID Connect provider, without either.
+
+### Connecting a kipit app
+
+A kipit app can connect itself, with no secret to copy and nothing to restart, as GitHub's app manifests do:
+
+1. The app's admin sends the browser to `kipitid_connect_endpoint` (discovery: `<issuer>/connect`) with
+   `app_url` (the app's URL: `https://<host>`, or `http` on localhost, with no path), `name`, `kind` (the client ID it
+   suggests: `kipitchat`…), `state` and `code_challenge` (PKCE `S256`).
+2. A kipitid admin, past the admin pages' second factor, sees the app's name and host, what it gets and the client ID
+   it would take (`kind`, else `kind-2`… when taken; editable), and connects it or not.
+3. Either way the browser goes back to `<app_url>/api/kipitid/connected` with `state` and `iss`, and `code`, or
+   `error=access_denied`.
+4. The app's server posts `POST /api/connect/token` with JSON `{"code", "codeVerifier"}` and gets
+   `{"clientId", "clientSecret"}`, the secret shown this once (`400 connect_code_invalid` otherwise).
+
+The client is a `kipit` one, every URL from `app_url`: redirect URI `<app_url>/api/auth/oidc/callback`, post-logout one
+`<app_url>/`, poke `<app_url>/api/kipitid/poke` (the public URL: the app may not be on kipitid's network; an admin can
+point it at an internal address in the panel). Nothing exists until the exchange. A code works once, for a minute,
+bound to its PKCE challenge: tried with a wrong verifier, it is spent (`connect_refused` in the audit log). 100
+approvals wait at most; wrong codes count against the address, 30 in 10 minutes. Connected, the app is
+`client_created` (detail `<id>: connected from <host>`, actor the admin who approved), poked at once, and the kipit
+parts turn on if it is the first kipit app; deleting it in the panel turns them off with the last one.
 
 - **Flow:** `response_type=code` only, with PKCE `S256` (required), `state` and `nonce`; the secret goes as HTTP Basic or
   in the form, a `public` app sends its `client_id` alone. No implicit or hybrid flow, no `response_mode` but `query`. The authorization response carries `iss`
@@ -466,6 +490,9 @@ The standard scopes give only standard claims, so any OpenID Connect app can sig
 | `GET`/`POST /oidc/userinfo` | userinfo, with the access token in the `Authorization` header |
 | `GET`/`POST /oidc/end_session` | sign-out; the web app's `/sign-out` posts it back with `confirm=1` |
 | `GET /oidc/keys` | JWKS |
+| `GET /api/admin/connect?app_url=&name=&kind=&state=&code_challenge=` | the connect page's data, for an admin: `{host, name, clientId, redirectURIs, postLogoutRedirectURIs, poke}` |
+| `POST /api/admin/connect` | the connect page's answer: JSON with `appUrl`, `name`, `kind`, `state`, `codeChallenge`, `clientId` (and `deny`); `{redirect}`, back to the app |
+| `POST /api/connect/token` | the app's server: `{code, codeVerifier}` for `{clientId, clientSecret}` |
 
 **Signing keys** are made on first start, stored in the database sealed with `KIPITID_SECRET_KEY` (so they are in
 its backup; keep the secret key apart from it, and safe: without it the keys can't be opened). `kipitid keys rotate`
@@ -479,8 +506,8 @@ kipitid holds the people of the world and their friendships; each app keeps a co
 Apps find it by `kipitid_changes_endpoint` in the discovery document (`<issuer>/api/v1/changes`): another provider
 has none, nor has a kipitid without a `kipit` client, and an app pointed at it only signs people in.
 
-Every route takes the app's client credentials, HTTP Basic `client_id:secret` (the secrets of `KIPITID_CLIENTS`,
-compared as SHA-256 in constant time), of a `kipit` client: an `oidc` client's right secret is `403 first_party_only`
+Every route takes the app's client credentials, HTTP Basic `client_id:secret` (the secrets of `KIPITID_CLIENTS`, or of
+a connected app, compared as SHA-256 in constant time), of a `kipit` client: an `oidc` client's right secret is `403 first_party_only`
 (not counted below), a wrong secret `401 invalid_client`. Wrong secrets count against the address, 10 in 15 minutes, then
 `429`, in a limiter of the apps' own: only failures count, so an app's own requests, however many at once, never
 lock it out, nor the people signing in from its address. A request with no credentials guesses nothing and isn't
