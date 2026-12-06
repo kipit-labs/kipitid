@@ -295,7 +295,10 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 		}
 		api.SetGrants(svc)
 		api.SetClients(svc)
-		api.SetConnects(svc)
+		if cfg.ProvisionSecret != "" {
+			svc.SetProvisionSecret(cfg.ProvisionSecret)
+			api.SetProvisions(svc)
+		}
 		h, err := oidcdelivery.New(svc, authSvc, oidcdelivery.Options{Issuer: cfg.AppURL, SessionToken: api.SessionToken,
 			SecureCookies: cfg.CookieSecure, Log: log})
 		if err != nil {
@@ -312,7 +315,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 				log.Info(fmt.Sprintf("client %q skips consent: its grants are recorded at sign-in without asking", c.ID))
 			}
 		}
-		// Served whatever World says now: an app connected from /connect turns it on (Apps answers as the API
+		// Served whatever World says now: a kipit app made in the panel or provisioned turns it on (Apps answers as the API
 		// until then).
 		mux.Handle("/api/v1/", api.Apps(ppl, svc.CheckApp, svc.World))
 		handler = httpdelivery.KickAfterWrites(mux, ppl.Kick)

@@ -149,6 +149,8 @@ type client struct {
 	app  *testApp
 	// clientID and secret, when set, are an app's credentials it sends (HTTP Basic).
 	clientID, secret string
+	// bearer, when set, goes as its bearer token (the provision API's secret).
+	bearer string
 }
 
 func (a *testApp) client(t *testing.T) *client {
@@ -197,6 +199,9 @@ func (c *client) do(method, path string, body, out any) response {
 	req.Header.Set("User-Agent", c.ua)
 	if c.clientID != "" {
 		req.SetBasicAuth(c.clientID, c.secret)
+	}
+	if c.bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+c.bearer)
 	}
 	res, err := c.http.Do(req)
 	if err != nil {

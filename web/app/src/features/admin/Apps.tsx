@@ -74,6 +74,7 @@ export function AdminApps() {
                     <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                       {a.name}
                       {a.env && <Badge variant="secondary">{t("admin.appFromEnv")}</Badge>}
+                      {a.provisioned && <Badge variant="secondary">{t("admin.appProvisioned")}</Badge>}
                       {a.public && <Badge variant="outline">{t("admin.publicApp")}</Badge>}
                       {a.mfa && <Badge variant="outline">{t("admin.appMFA")}</Badge>}
                       {a.restricted && <Badge variant="outline">{t("admin.restricted")}</Badge>}

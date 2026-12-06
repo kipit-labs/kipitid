@@ -3,6 +3,7 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"os"
@@ -43,6 +44,9 @@ type Config struct {
 	// SecretKey is the age identity (AGE-SECRET-KEY-1…, or its 32 bytes as 64 hex characters) sealing the token
 	// signing keys and the authenticator apps' secrets, required with Clients; without it, authenticator apps are off.
 	SecretKey string
+	// ProvisionSecret lets a tool holding kipitid's environment (kipitiny) make and delete its apps' clients
+	// (/api/provision/clients); "" turns those routes off.
+	ProvisionSecret string
 
 	// Version is the running build (set by main, not the environment).
 	Version string
@@ -58,6 +62,9 @@ type SMTP struct {
 	// Insecure allows a server without STARTTLS that isn't on localhost.
 	Insecure bool
 }
+
+// MinProvisionSecret is the shortest KIPITID_PROVISION_SECRET taken.
+const MinProvisionSecret = 32
 
 func Load() (Config, error) {
 	addr := env("KIPITID_ADDR", ":8080")
@@ -90,6 +97,13 @@ func Load() (Config, error) {
 		if _, err := age.New(c.SecretKey); err != nil {
 			return c, err
 		}
+	}
+	c.ProvisionSecret = strings.TrimSpace(env("KIPITID_PROVISION_SECRET", ""))
+	if c.ProvisionSecret != "" && len(c.ProvisionSecret) < MinProvisionSecret {
+		return c, fmt.Errorf("KIPITID_PROVISION_SECRET needs at least %d characters", MinProvisionSecret)
+	}
+	if c.ProvisionSecret != "" && c.SecretKey == "" {
+		return c, errors.New("KIPITID_PROVISION_SECRET needs KIPITID_SECRET_KEY: apps sign in through OpenID Connect, which needs it")
 	}
 	if host := env("KIPITID_SMTP_HOST", ""); host != "" {
 		port, err := strconv.Atoi(env("KIPITID_SMTP_PORT", "587"))

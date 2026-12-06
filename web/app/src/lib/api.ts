@@ -84,20 +84,11 @@ export type AdminApp = AppSettings & {
   /** No secret: PKCE is its proof. */
   public: boolean;
   env: boolean;
+  /** Made by the provision API (kipitiny), which may delete it. */
+  provisioned: boolean;
   /** How many secrets work: two during a rotation. */
   secrets: number;
   createdAt?: string;
-};
-/** A kipit app asking to connect itself (/connect), with the client ID the admin picked. */
-export type ConnectRequest = { appUrl: string; name: string; kind: string; state: string; codeChallenge: string; clientId: string };
-/** What connecting would make: where the app's codes go, and its client. */
-export type ConnectPreview = {
-  host: string;
-  name: string;
-  clientId: string;
-  redirectURIs: string[];
-  postLogoutRedirectURIs: string[];
-  poke: string;
 };
 /** What an admin sets of an app made in the panel. */
 export type AppSettings = {
@@ -115,7 +106,7 @@ export type AppSettings = {
 /** Every kind of security event, by what it is about; domain.AuditKinds on the server. */
 export const auditCategories = {
   signIn: ["sign_in", "sign_in_pending", "step_up", "session_revoked", "other_sessions_revoked", "sessions_revoked"],
-  failure: ["sign_in_failed", "password_check_failed", "locked", "mfa_failed", "passkey_cloned", "external_refused", "token_refused", "connect_refused"],
+  failure: ["sign_in_failed", "password_check_failed", "locked", "mfa_failed", "passkey_cloned", "external_refused", "token_refused", "provision_refused"],
   secondFactor: ["totp_enabled", "totp_disabled", "recovery_code_used", "passkey_added", "passkey_recovered", "second_factors_removed", "passkey_renamed", "passkey_removed"],
   account: ["registered", "password_changed", "password_reset", "external_linked", "external_unlinked", "username_changed", "account_deleted"],
   admin: ["setup", "banned", "unbanned", "group_added", "group_removed", "password_link", "recovery_link", "branding_changed"],
@@ -165,8 +156,6 @@ export const api = {
   updateClient: (id: string, b: AppSettings) => send<AdminApp>("PUT", `/admin/clients/${encodeURIComponent(id)}`, b),
   rotateClientSecret: (id: string) => send<{ secret: string }>("POST", `/admin/clients/${encodeURIComponent(id)}/secret`, {}),
   endClientRotation: (id: string) => send<void>("DELETE", `/admin/clients/${encodeURIComponent(id)}/old-secret`),
-  previewConnect: (search: string) => request<ConnectPreview>(`/admin/connect${search}`),
-  approveConnect: (b: ConnectRequest & { deny: boolean }) => send<{ redirect: string }>("POST", "/admin/connect", b),
   removeClient: (id: string) => send<void>("DELETE", `/admin/clients/${encodeURIComponent(id)}`),
   /** A page of the audit log; query holds the filters (kind, email, actor, ip, from, to, q) and before. */
   audit: (query: URLSearchParams) => request<AuditEvent[]>(`/admin/audit?${query}`),

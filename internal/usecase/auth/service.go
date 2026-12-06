@@ -44,7 +44,7 @@ type Options struct {
 	// Federation signs people in at external providers.
 	Federation domain.Federation
 	// World is whether a kipit app is among the clients: only then do unit and default visibility mean something.
-	// Asked each time, as an app connected from /connect turns it on. Nil is never.
+	// Asked each time, as a kipit app made in the panel or provisioned turns it on. Nil is never.
 	World func() bool
 	// Groups lists the groups an admin may put people in (provider.Service.Groups); domain.Groups when nil.
 	Groups func(ctx context.Context) ([]string, error)

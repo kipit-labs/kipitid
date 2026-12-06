@@ -1,7 +1,7 @@
 import { type Page } from "@playwright/test";
 
 import { expect, heading, navLink, test, toast } from "./fixtures";
-import { RP, registerClient } from "./rp";
+import { PROVISION_SECRET, RP, registerClient } from "./rp";
 
 /** The secret the dialog shows once, which it then closes. */
 async function shownSecret(admin: Page, id: string): Promise<string> {
@@ -126,5 +126,31 @@ test("a public app has no secret, and signs people in with PKCE alone", async ({
 
   await admin.getByRole("button", { name: `Remove ${name}` }).click();
   await admin.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await expect(row).toHaveCount(0);
+});
+
+test("an app provisioned over the API signs people in, shows in the panel, and is deleted the same way", async ({ admin, member, baseURL, request }) => {
+  const id = `e2e-linked-${crypto.randomUUID().slice(0, 8)}`;
+  const name = `Linked ${id.slice(-8)}`;
+  const auth = { Authorization: `Bearer ${PROVISION_SECRET}` };
+  const res = await request.post(`${baseURL}/api/provision/clients`, {
+    headers: auth,
+    data: { profile: "oidc", clientId: id, name, redirectURIs: [`${RP}/callback`] },
+  });
+  expect(res.status()).toBe(201);
+  const made = (await res.json()) as { clientId: string; clientSecret: string };
+  expect(made.clientId).toBe(id);
+  await registerClient(id, { id, secret: made.clientSecret });
+  await member.page.goto(`${RP}/login?as=${id}`);
+  await member.page.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(member.page.getByText(`Signed in as ${member.account.name} (${member.account.email})`)).toBeVisible();
+
+  await admin.goto("/admin/apps");
+  const row = admin.getByRole("list", { name: "Apps" }).getByRole("listitem", { name });
+  await expect(row).toContainText("Provisioned");
+
+  expect((await request.delete(`${baseURL}/api/provision/clients/${id}`, { headers: auth })).status()).toBe(204);
+  await admin.reload();
+  await expect(heading(admin, "Apps")).toBeVisible();
   await expect(row).toHaveCount(0);
 });

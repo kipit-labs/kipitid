@@ -93,6 +93,7 @@ The image is `ghcr.io/kipit-labs/kipitid`, distroless, running as a non-root use
 | `KIPITID_SMTP_FROM` | | the sender, e.g. `kipitid <id@example.com>`; required with a host |
 | `KIPITID_CLIENTS` | | the apps signing in through kipitid, JSON (see [Apps](#apps-openid-connect)); admins can add more in the panel |
 | `KIPITID_SECRET_KEY` | | an age secret key (`AGE-SECRET-KEY-1…`, uppercase as age prints it), or the same key's 32 bytes as 64 hex characters (all lowercase or all uppercase, e.g. `openssl rand -hex 32`); both forms are one key, so either replaces the other. Wrong lengths, other characters, mixed case and all zeros stop kipitid at start. It seals the token signing keys and the authenticator apps' secrets in the database; required with clients and turns OpenID Connect on (without it, no app signs in through kipitid), for authenticator apps (without it only passkeys are second factors) and for [sign-in providers](#sign-in-providers) (their client secrets). Keep it: a lost key strands them |
+| `KIPITID_PROVISION_SECRET` | | at least 32 characters (`openssl rand -hex 32`), with `KIPITID_SECRET_KEY`: turns on the [provision API](#provisioning-apps), by which kipitiny links its apps to kipitid. Unset, its routes answer 404 |
 
 Behind a reverse proxy, set `KIPITID_REAL_IP_HEADER` and `KIPITID_TRUSTED_PROXIES` to the proxy's own addresses
 (the narrowest range that holds them): without them every client counts as the proxy's IP in the sign-in limits,
@@ -320,7 +321,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `DELETE /api/admin/branding/logo` | admin | → the branding, back to kipitid's logo |
 | `GET /api/branding/logo` | anyone | the logo, `image/png`; kept for good by browsers at `?v=<logo>` (the hash in the state), `no-cache` otherwise; `404 no_logo` without one |
 | `GET /api/admin/groups` | admin | the groups an admin may put people in: `admin`, then each app's `<client>:<name>` for the names its client declares (`groups`) |
-| `GET` / `POST /api/admin/clients` | admin | the apps, `[{id, name, profile, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, public, env, secrets, createdAt?}]`, those of `KIPITID_CLIENTS` first (`env`, read-only) / `{id, name, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, public}` → 201 `{client, secret}`: an `oidc` app, its secret shown this once (kipitid keeps its SHA-256); `public` is set here for good, and such an app has no secret (`""`, and `public_client` from `…/secret`). The same rules as `KIPITID_CLIENTS`; `client_taken` for an id in use, `oidc_off` without `KIPITID_SECRET_KEY` |
+| `GET` / `POST /api/admin/clients` | admin | the apps, `[{id, name, profile, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, public, poke, env, provisioned, secrets, createdAt?}]`, those of `KIPITID_CLIENTS` first (`env`, read-only) / `{id, name, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, public}` → 201 `{client, secret}`: an `oidc` app, its secret shown this once (kipitid keeps its SHA-256); `public` is set here for good, and such an app has no secret (`""`, and `public_client` from `…/secret`). The same rules as `KIPITID_CLIENTS`; `client_taken` for an id in use, `oidc_off` without `KIPITID_SECRET_KEY` |
 | `PUT` / `DELETE /api/admin/clients/{id}` | admin | an app of the panel: `{name, redirectURIs, …}` (all but the id) → the app / 204, deleted with its grants and sign-ins in progress; `env_client` for one of `KIPITID_CLIENTS` |
 | `POST /api/admin/clients/{id}/secret` | admin | `{}` → `{secret}`: a new secret, shown once; the last one keeps working until `DELETE /api/admin/clients/{id}/old-secret` (204) |
 | `PUT` / `DELETE /api/admin/users/{id}/groups/{group}` | admin | 204: adds to or removes from one of those groups (`unknown_group` for another); an app's group it no longer declares can still be removed |
@@ -342,7 +343,7 @@ declares.
 kipitid is an OpenID Connect provider for the apps listed in `KIPITID_CLIENTS`, those admins add in the panel
 (`oidc` apps, on the admin pages' *Apps*: the client ID, name, redirect URIs, groups and switches; the secret is shown
 once, and *New secret* keeps the old one working until *Retire the old secret*) and the kipit apps that
-[connect themselves](#connecting-a-kipit-app) (listed there too, their poke URL editable): the authorization code flow with
+are [provisioned](#provisioning-apps) by kipitiny (listed there too, their poke URL editable): the authorization code flow with
 PKCE, for confidential clients and public ones (no secret). It is on once `KIPITID_SECRET_KEY` is set. The issuer is
 `KIPITID_APP_URL`; apps find everything else at
 `<issuer>/.well-known/openid-configuration`. [docs/apps.md](docs/apps.md) connects Immich, Jellyfin, Forgejo and
@@ -386,32 +387,33 @@ The app's side (kipitrek, kipitfit): issuer `https://id.example.com`, client id 
 `openid profile email groups kipit`, and the redirect URI above. Any other app (`oidc`) asks for `openid profile email
 groups`: the `kipit` scope is dropped from its requests.
 
-The profile decides what an app may do, and only the operator sets it: in `KIPITID_CLIENTS`, or by approving a kipit
-app that connects itself; an app added in the panel is `oidc`. The kipit parts follow from the clients, those of both,
+The profile decides what an app may do, and only the operator sets it: in `KIPITID_CLIENTS`, or through the provision
+API; an app added in the panel is `oidc`. The kipit parts follow from the clients, those of both,
 as they change: with at least one `kipit` client, `/api/v1` is served and discovery carries the `kipit` scope and
 `kipitid_changes_endpoint`; with none, kipitid is a plain OpenID Connect provider, without either.
 
-### Connecting a kipit app
+### Provisioning apps
 
-A kipit app can connect itself, with no secret to copy and nothing to restart, as GitHub's app manifests do:
+kipitiny links the apps it runs to the kipitid on the same server, with nothing to copy: it holds
+`KIPITID_PROVISION_SECRET` (whoever sets kipitid's environment could set `KIPITID_CLIENTS` as well, so it adds no
+trust) and makes each app's client over the provision API, then gives the app its issuer, client ID and secret.
 
-1. The app's admin sends the browser to `kipitid_connect_endpoint` (discovery: `<issuer>/connect`) with
-   `app_url` (the app's URL: `https://<host>`, or `http` on localhost, with no path), `name`, `kind` (the client ID it
-   suggests: `kipitchat`…), `state` and `code_challenge` (PKCE `S256`).
-2. A kipitid admin, past the admin pages' second factor, sees the app's name and host, what it gets and the client ID
-   it would take (`kind`, else `kind-2`… when taken; editable), and connects it or not.
-3. Either way the browser goes back to `<app_url>/api/kipitid/connected` with `state` and `iss`, and `code`, or
-   `error=access_denied`.
-4. The app's server posts `POST /api/connect/token` with JSON `{"code", "codeVerifier"}` and gets
-   `{"clientId", "clientSecret"}`, the secret shown this once (`400 connect_code_invalid` otherwise).
+- `POST /api/provision/clients` with `Authorization: Bearer <KIPITID_PROVISION_SECRET>` and JSON `{profile, clientId,
+  name, appUrl}` for a `kipit` app, or `{profile: "oidc", clientId, name, redirectURIs, postLogoutRedirectURIs}` for any
+  other: `201 {clientId, clientSecret}`, the secret shown this once. `clientId` is a wish: taken (in `KIPITID_CLIENTS`
+  or the panel), it gets `clientId-2`… up to `-20`, then `409 client_taken`.
+- A `kipit` client's URLs all come from `appUrl` (`https://<host>`, or `http` on localhost, with no path:
+  `400 invalid_app_url` otherwise): redirect URI `<appUrl>/api/auth/oidc/callback`, post-logout one `<appUrl>/`, poke
+  `<appUrl>/api/kipitid/poke` (an admin can point it at an internal address in the panel).
+- `GET /api/provision/clients/{id}`: the app as the panel shows it (no secret), `404` once gone.
+- `DELETE /api/provision/clients/{id}`: `204`, also when already gone; only a client the API made
+  (`403 not_provisioned` for one of `KIPITID_CLIENTS` or the panel).
 
-The client is a `kipit` one, every URL from `app_url`: redirect URI `<app_url>/api/auth/oidc/callback`, post-logout one
-`<app_url>/`, poke `<app_url>/api/kipitid/poke` (the public URL: the app may not be on kipitid's network; an admin can
-point it at an internal address in the panel). Nothing exists until the exchange. A code works once, for a minute,
-bound to its PKCE challenge: tried with a wrong verifier, it is spent (`connect_refused` in the audit log). 100
-approvals wait at most; wrong codes count against the address, 30 in 10 minutes. Connected, the app is
-`client_created` (detail `<id>: connected from <host>`, actor the admin who approved), poked at once, and the kipit
-parts turn on if it is the first kipit app; deleting it in the panel turns them off with the last one.
+A wrong or missing secret is `401 provision_refused` and in the audit log; wrong secrets count against the address, 30
+in 10 minutes, then `429`. Made or deleted, the client is `client_created` / `client_deleted` (actor `provisioner`,
+detail `<id>: provisioned for <host>`); a kipit app is poked at once and turns the kipit parts on if it is the first,
+deleting the last one turns them off. The panel lists provisioned apps with a *Provisioned* badge; an admin may change
+or delete them there too.
 
 - **Flow:** `response_type=code` only, with PKCE `S256` (required), `state` and `nonce`; the secret goes as HTTP Basic or
   in the form, a `public` app sends its `client_id` alone. No implicit or hybrid flow, no `response_mode` but `query`. The authorization response carries `iss`
@@ -490,9 +492,8 @@ The standard scopes give only standard claims, so any OpenID Connect app can sig
 | `GET`/`POST /oidc/userinfo` | userinfo, with the access token in the `Authorization` header |
 | `GET`/`POST /oidc/end_session` | sign-out; the web app's `/sign-out` posts it back with `confirm=1` |
 | `GET /oidc/keys` | JWKS |
-| `GET /api/admin/connect?app_url=&name=&kind=&state=&code_challenge=` | the connect page's data, for an admin: `{host, name, clientId, redirectURIs, postLogoutRedirectURIs, poke}` |
-| `POST /api/admin/connect` | the connect page's answer: JSON with `appUrl`, `name`, `kind`, `state`, `codeChallenge`, `clientId` (and `deny`); `{redirect}`, back to the app |
-| `POST /api/connect/token` | the app's server: `{code, codeVerifier}` for `{clientId, clientSecret}` |
+| `POST /api/provision/clients` | [provisioning](#provisioning-apps), bearer `KIPITID_PROVISION_SECRET`: `{profile, clientId, name, appUrl}` (kipit) or `{…, redirectURIs, postLogoutRedirectURIs}` (oidc) → 201 `{clientId, clientSecret}` |
+| `GET` / `DELETE /api/provision/clients/{id}` | the same: a provisioned app / delete it (204) |
 
 **Signing keys** are made on first start, stored in the database sealed with `KIPITID_SECRET_KEY` (so they are in
 its backup; keep the secret key apart from it, and safe: without it the keys can't be opened). `kipitid keys rotate`
@@ -507,7 +508,7 @@ Apps find it by `kipitid_changes_endpoint` in the discovery document (`<issuer>/
 has none, nor has a kipitid without a `kipit` client, and an app pointed at it only signs people in.
 
 Every route takes the app's client credentials, HTTP Basic `client_id:secret` (the secrets of `KIPITID_CLIENTS`, or of
-a connected app, compared as SHA-256 in constant time), of a `kipit` client: an `oidc` client's right secret is `403 first_party_only`
+an app made in the panel or provisioned, compared as SHA-256 in constant time), of a `kipit` client: an `oidc` client's right secret is `403 first_party_only`
 (not counted below), a wrong secret `401 invalid_client`. Wrong secrets count against the address, 10 in 15 minutes, then
 `429`, in a limiter of the apps' own: only failures count, so an app's own requests, however many at once, never
 lock it out, nor the people signing in from its address. A request with no credentials guesses nothing and isn't

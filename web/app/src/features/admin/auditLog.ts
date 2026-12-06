@@ -10,7 +10,7 @@ export const alarming: readonly AuditKind[] = [
   "mfa_failed",
   "passkey_cloned",
   "token_refused",
-  "connect_refused",
+  "provision_refused",
   "external_refused",
   "banned",
 ];

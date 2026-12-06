@@ -184,6 +184,7 @@
     "copyValue": "Copy the {{what}}",
     "appSecretSaved": "Done",
     "appFromEnv": "KIPITID_CLIENTS",
+    "appProvisioned": "Provisioned",
     "twoSecrets": "Two secrets",
     "editApp": "Change",
     "editAppOf": "Change {{name}}",
@@ -259,7 +260,7 @@
       "client_updated": "App changed",
       "client_secret_rotated": "App secret replaced",
       "client_deleted": "App deleted",
-      "connect_refused": "App connection refused",
+      "provision_refused": "Provisioning refused",
       "refresh_reused": "Copied refresh token used",
       "username_changed": "Username changed"
     },

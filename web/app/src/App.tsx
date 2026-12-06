@@ -23,7 +23,6 @@ import { afterSignIn, authQuery, signedOutPaths, signInAgain } from "@/lib/auth"
 import { defaultName } from "@/lib/branding";
 
 import { AppSecondFactor } from "./features/auth/AppSecondFactor";
-import { Connect } from "./features/auth/Connect";
 import { Consent, NoAccess } from "./features/auth/Consent";
 import { Brand } from "./features/layout/Brand";
 import { SignOut } from "./features/auth/SignOut";
@@ -92,7 +91,6 @@ function Screen() {
   if (signedOutPaths.includes(pathname)) return <Navigate to="/" replace />;
   if (pathname === "/sign-out") return <SignOut />;
   if (pathname === "/consent") return <Consent />;
-  if (pathname === "/connect") return <Connect />;
   if (pathname === "/no-access") return <NoAccess />;
   if (pathname === "/second-factor") return <AppSecondFactor />;
   return <Layout />;

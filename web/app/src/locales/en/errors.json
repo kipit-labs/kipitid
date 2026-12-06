@@ -107,9 +107,6 @@
     "invalid_redirect": "A redirect URI is a full https address (http only on localhost, or a public app's own scheme such as com.example.app:/callback), without # or a user.",
     "invalid_poke": "A poke URL is a full http or https address, and only kipit apps have one.",
     "invalid_app_url": "This app's address must be https://<host> (http only on localhost), with no path.",
-    "invalid_connect_request": "This app's request is incomplete. Start again from the app.",
-    "connect_code_invalid": "This connection code is unknown, used or expired. Start again from the app.",
-    "connect_busy": "Too many apps are waiting to connect. Try again in a minute.",
     "client_name_too_long": "An app's name takes up to 80 characters.",
     "invalid_group_name": "A group's name takes lowercase letters, digits, - and _, once each; up to 20 groups.",
     "client_taken": "An app already has this id.",
@@ -119,6 +116,9 @@
     "invalid_username": "A username is {{min}} to {{max}} letters, digits, dots, dashes or underscores, beginning and ending with a letter or digit.",
     "username_reserved": "This username is reserved: pick another.",
     "username_taken": "This username is taken: pick another.",
-    "usernames_off": "This app has no usernames."
+    "usernames_off": "This app has no usernames.",
+    "provision_refused": "Provisioning refused: wrong secret.",
+    "invalid_provision_request": "A provisioned app needs a profile (kipit or oidc), a valid client ID, and its URL or redirect URIs.",
+    "not_provisioned": "This app wasn't made by provisioning: delete it in the admin panel."
   }
 }
