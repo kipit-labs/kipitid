@@ -1,11 +1,12 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { Shell, Switch } from "@kipit-labs/accounts";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { CardContent } from "@kipit-labs/kipitidy/card";
 import { Loading } from "@kipit-labs/kipitidy/loading";
 
-import { pendingAuthRequest } from "@/lib/auth";
+import { afterSignIn, pendingAuthRequest, useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { oidc, screenQuery } from "@/lib/oidc";
 
@@ -25,16 +26,7 @@ export function Consent() {
     onSuccess: ({ redirect }) => window.location.assign(redirect),
   });
   if (screen.isPending) return <Loading className="min-h-svh items-center" />;
-  if (screen.isError)
-    return (
-      <Shell title={t("consent.goneTitle")}>
-        <CardContent>
-          <p role="alert" className="text-sm text-muted-foreground">
-            {t("consent.gone")}
-          </p>
-        </CardContent>
-      </Shell>
-    );
+  if (screen.isError) return <Gone />;
   const { app, host, scopes } = screen.data;
   return (
     <Shell title={t("consent.title", { app })} subtitle={t("consent.subtitle", { host })}>
@@ -63,20 +55,45 @@ export function Consent() {
   );
 }
 
+/** The app's sign-in is unknown, used or expired: only the app can start another. */
+function Gone() {
+  const { t } = useTranslation();
+  return (
+    <Shell title={t("consent.goneTitle")}>
+      <CardContent>
+        <p role="alert" className="text-sm text-muted-foreground">
+          {t("consent.gone")}
+        </p>
+      </CardContent>
+    </Shell>
+  );
+}
+
 /** Where kipitid sends a restricted app's sign-in for someone in none of its groups: it says why, and the app only
- * hears nothing back. */
+ * hears nothing back. Once an admin let them in, the same sign-in goes on from here, as with another account. */
 export function NoAccess() {
   const { t } = useTranslation();
+  const { email } = useMe();
   const id = pendingAuthRequest() ?? "";
   const screen = useQuery(screenQuery(id));
   if (screen.isPending) return <Loading className="min-h-svh items-center" />;
-  const app = screen.data?.app;
+  if (screen.isError) return <Gone />;
+  // Read again first: an expired sign-in shows as one here, not as an error outside the web app.
+  const tryAgain = async () => {
+    if ((await screen.refetch()).isSuccess) window.location.assign(afterSignIn()!);
+  };
   return (
-    <Shell title={app ? t("consent.noAccessTitle", { app }) : t("consent.noAccessAnyTitle")} footer={<Switch to="/" link={t("consent.backToAccount")} />}>
-      <CardContent>
+    <Shell title={t("consent.noAccessTitle", { app: screen.data.app })} footer={<Switch to="/" link={t("consent.backToAccount")} />}>
+      <CardContent className="space-y-4">
         <p role="alert" className="text-sm">
-          {t("errors.app_restricted")}
+          {t("consent.noAccess", { email })}
         </p>
+        <Button size="lg" className="h-11 w-full rounded-xl" loading={screen.isFetching} onClick={tryAgain}>
+          {t("consent.tryAgain")}
+        </Button>
+        <Button size="lg" variant="outline" className="h-11 w-full rounded-xl" asChild>
+          <Link to={`/?authRequest=${encodeURIComponent(id)}&login=1`}>{t("consent.otherAccount")}</Link>
+        </Button>
       </CardContent>
     </Shell>
   );

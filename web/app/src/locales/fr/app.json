@@ -23,7 +23,8 @@
     "saveFailed": "Enregistrement impossible",
     "signOut": "Se déconnecter",
     "usernameConfirmApps": "Une appli qui reconnaît les gens à leur nom d'utilisateur vous verra comme quelqu'un de nouveau, avec un compte vide. L'ancien nom reste à vous. Vos applis : {{apps}}.",
-    "backTo": "Retour à {{app}}"
+    "backTo": "Retour à {{app}}",
+    "adminNoMFA": "Vous êtes admin sans second facteur : les applis vous traitent comme un membre, et les pages d'admin restent fermées. Ajoutez-en un ci-dessous, puis reconnectez-vous à l'appli."
   },
   "mfa": {
     "appAsks": "{{app}} demande votre second facteur",
