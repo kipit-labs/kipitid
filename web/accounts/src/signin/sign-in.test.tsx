@@ -2,6 +2,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DeleteAccount } from "../account/delete-account.js";
 import { accountsKeys, useSignOut } from "../state.js";
 import { me, mockApi, renderAccounts, state } from "../test/render.js";
 import { SignIn } from "./sign-in.js";
@@ -163,5 +164,17 @@ describe("SignIn, the home provider the only way in", () => {
     expect(replace).not.toHaveBeenCalled();
     expect(button()).toBeInTheDocument();
     answer();
+  });
+
+  it("stays after leaving the app: the provider still has its session, and would make the account again", async () => {
+    const calls = mockApi({ "DELETE /api/me": { status: 204 } });
+    const app = renderAccounts(<DeleteAccount />, { ...onlyHome, auth: state({ user: me, atProvider: true, localOff: true }) });
+    await userEvent.click(screen.getByRole("button", { name: "Leave kipitfit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Leave kipitfit for good" }));
+    await expect.poll(() => calls).toContainEqual({ method: "DELETE", url: "/api/me", body: { password: "" } });
+    app.unmount();
+    renderAccounts(<SignIn />, onlyHome);
+    expect(replace).not.toHaveBeenCalled();
+    expect(button()).toBeInTheDocument();
   });
 });
