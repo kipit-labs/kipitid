@@ -2,8 +2,8 @@ package provider
 
 import (
 	"crypto/sha256"
-	"fmt"
 	"encoding/base64"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
