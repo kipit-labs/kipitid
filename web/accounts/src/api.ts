@@ -5,6 +5,7 @@ import type {
   Ceremony,
   Identities,
   Invite,
+  KipitidLink,
   MFAState,
   Passkey,
   Proof,
@@ -155,6 +156,10 @@ export function accountsApi(fetch: Fetcher) {
     deleteInvite: (invite: string) => send<void>("DELETE", `/admin/invites/${id(invite)}`),
     /** A page of the audit log; query holds the filters (kind, email, actor, ip, from, to, q) and before. */
     audit: (query: URLSearchParams) => get<AuditEvent[]>(`/admin/audit?${query}`),
+    kipitidLink: () => get<KipitidLink>("/admin/kipitid"),
+    /** redirect: kipitid's page where its admin approves the app; it sends the browser back to page. */
+    connectKipitid: (issuer: string, page: string) => send<{ redirect: string }>("POST", "/admin/kipitid", { issuer, page }),
+    disconnectKipitid: () => send<void>("DELETE", "/admin/kipitid"),
   };
 }
 

@@ -25,6 +25,7 @@ export const accountsKeys = {
   invites: ["admin", "invites"] as const,
   groups: ["admin", "groups"] as const,
   audit: ["admin", "audit"] as const,
+  kipitid: ["admin", "kipitid"] as const,
 };
 
 /**
@@ -247,6 +248,17 @@ export function externalError(search: string): { code: string | null; search: st
   q.delete("external_error");
   const rest = q.toString();
   return { code, search: rest && `?${rest}` };
+}
+
+/** What kipitid sent the browser back with (?kipitid=connected or ?kipitid_error=), and the query without it. */
+export function connectResult(search: string): { connected: boolean; code: string | null; search: string } {
+  const q = new URLSearchParams(search);
+  const connected = q.get("kipitid") === "connected";
+  const code = q.get("kipitid_error");
+  q.delete("kipitid");
+  q.delete("kipitid_error");
+  const rest = q.toString();
+  return { connected, code, search: rest && `?${rest}` };
 }
 
 /** Why the provider sign-in that sent the browser here failed, if it did; taken off the address bar once read. */

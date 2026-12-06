@@ -167,6 +167,12 @@ export const AuditExternalLinked: AuditKind = "external_linked";
 export const AuditExternalUnlinked: AuditKind = "external_unlinked";
 export const AuditExternalRefused: AuditKind = "external_refused";
 /**
+ * AuditKipitidConnected is the app connected to its kipitid from its admin pages (detail: the issuer and client
+ * ID), AuditKipitidDisconnected that connection removed (detail: the issuer).
+ */
+export const AuditKipitidConnected: AuditKind = "kipitid_connected";
+export const AuditKipitidDisconnected: AuditKind = "kipitid_disconnected";
+/**
  * AuditEvent is one security event. Emails are copied in, so the log outlives the accounts.
  */
 export interface AuditEvent {
@@ -426,7 +432,41 @@ export const CodeSignInRevoked = "sign_in_revoked";
 export const CodeAtProvider = "at_provider";
 export const CodeReauthRequired = "reauth_required";
 export const CodeProviderMfaRequired = "provider_mfa_required";
+export const CodeConnectOff = "connect_off";
+export const CodeConnectEnv = "connect_env";
+export const CodeInvalidIssuer = "invalid_issuer";
+export const CodeNotKipitid = "not_kipitid";
+export const CodeKipitidUnavailable = "kipitid_unavailable";
+export const CodeConnectExpired = "connect_expired";
+export const CodeConnectDenied = "connect_denied";
+export const CodeDisconnectSynced = "disconnect_synced";
 /**
  * Codes of the errors the UI translates: each is an Error in Codes.
  */
-export type Code = typeof CodeSignedOut | typeof CodeInvalidCredentials | typeof CodeAccountLocked | typeof CodeBanned | typeof CodeWrongSetupToken | typeof CodeSetupDone | typeof CodeAdminOnly | typeof CodeInvalidEmail | typeof CodeEmailTaken | typeof CodeRegistrationClosed | typeof CodeInvalidInvite | typeof CodeInvalidSignup | typeof CodeInvalidReset | typeof CodeEmailDisabled | typeof CodeWrongPassword | typeof CodeCurrentSession | typeof CodeLastAdmin | typeof CodeNameTooLong | typeof CodePasswordTooShort | typeof CodePasswordTooLong | typeof CodeBannedUser | typeof CodeSelf | typeof CodeAdminUser | typeof CodeReasonRequired | typeof CodeReasonTooLong | typeof CodeUsernameTaken | typeof CodeUsernamesOff | typeof CodeUnknownGroup | typeof CodeInvalidUsername | typeof CodeUsernameReserved | typeof CodeInvalidFilter | typeof CodePasswordsOff | typeof CodeConfirmRequired | typeof CodeMfaSetupRequired | typeof CodeStepUpRequired | typeof CodeWrongCode | typeof CodeCodeUsed | typeof CodeMfaLocked | typeof CodeTotpOn | typeof CodeTotpOff | typeof CodeTotpSetupExpired | typeof CodeTotpNeedsKey | typeof CodeSignInExpired | typeof CodeMfaUnavailable | typeof CodePasskeysOff | typeof CodePasskeyRefused | typeof CodePasskeyExists | typeof CodeNoPasskey | typeof CodePasskeyName | typeof CodeRecoveryNeedsAdmin | typeof CodeRecoveryNeedsEmail | typeof CodeExternalExpired | typeof CodeProviderRefused | typeof CodeProviderUnavailable | typeof CodeProviderSignInOff | typeof CodeExternalNotLinked | typeof CodeExternalUnverified | typeof CodeExternalDomain | typeof CodeExternalEmailTaken | typeof CodeExternalLinkedElsewhere | typeof CodeExternalNotFresh | typeof CodeExternalNotYours | typeof CodeLastSignIn | typeof CodeLocalLoginOff | typeof CodeOidcEmailMissing | typeof CodeOidcEmailTaken | typeof CodeLinkRequired | typeof CodeLinkExpired | typeof CodeSignInRevoked | typeof CodeAtProvider | typeof CodeReauthRequired | typeof CodeProviderMfaRequired;
+export type Code = typeof CodeSignedOut | typeof CodeInvalidCredentials | typeof CodeAccountLocked | typeof CodeBanned | typeof CodeWrongSetupToken | typeof CodeSetupDone | typeof CodeAdminOnly | typeof CodeInvalidEmail | typeof CodeEmailTaken | typeof CodeRegistrationClosed | typeof CodeInvalidInvite | typeof CodeInvalidSignup | typeof CodeInvalidReset | typeof CodeEmailDisabled | typeof CodeWrongPassword | typeof CodeCurrentSession | typeof CodeLastAdmin | typeof CodeNameTooLong | typeof CodePasswordTooShort | typeof CodePasswordTooLong | typeof CodeBannedUser | typeof CodeSelf | typeof CodeAdminUser | typeof CodeReasonRequired | typeof CodeReasonTooLong | typeof CodeUsernameTaken | typeof CodeUsernamesOff | typeof CodeUnknownGroup | typeof CodeInvalidUsername | typeof CodeUsernameReserved | typeof CodeInvalidFilter | typeof CodePasswordsOff | typeof CodeConfirmRequired | typeof CodeMfaSetupRequired | typeof CodeStepUpRequired | typeof CodeWrongCode | typeof CodeCodeUsed | typeof CodeMfaLocked | typeof CodeTotpOn | typeof CodeTotpOff | typeof CodeTotpSetupExpired | typeof CodeTotpNeedsKey | typeof CodeSignInExpired | typeof CodeMfaUnavailable | typeof CodePasskeysOff | typeof CodePasskeyRefused | typeof CodePasskeyExists | typeof CodeNoPasskey | typeof CodePasskeyName | typeof CodeRecoveryNeedsAdmin | typeof CodeRecoveryNeedsEmail | typeof CodeExternalExpired | typeof CodeProviderRefused | typeof CodeProviderUnavailable | typeof CodeProviderSignInOff | typeof CodeExternalNotLinked | typeof CodeExternalUnverified | typeof CodeExternalDomain | typeof CodeExternalEmailTaken | typeof CodeExternalLinkedElsewhere | typeof CodeExternalNotFresh | typeof CodeExternalNotYours | typeof CodeLastSignIn | typeof CodeLocalLoginOff | typeof CodeOidcEmailMissing | typeof CodeOidcEmailTaken | typeof CodeLinkRequired | typeof CodeLinkExpired | typeof CodeSignInRevoked | typeof CodeAtProvider | typeof CodeReauthRequired | typeof CodeProviderMfaRequired | typeof CodeConnectOff | typeof CodeConnectEnv | typeof CodeInvalidIssuer | typeof CodeNotKipitid | typeof CodeKipitidUnavailable | typeof CodeConnectExpired | typeof CodeConnectDenied | typeof CodeDisconnectSynced;
+/**
+ * KipitidLink is the app's connection to its kipitid, as its admin pages show it.
+ */
+export interface KipitidLink {
+  /**
+   * Issuer is kipitid's address; "" when the app isn't connected.
+   */
+  issuer: string;
+  clientId: string;
+  /**
+   * Env is a connection the app's environment sets: read-only on its pages.
+   */
+  env: boolean;
+  /**
+   * Pending is a connection made on the pages that the app doesn't run on yet: it takes it at its next start.
+   */
+  pending: boolean;
+  /**
+   * At is when it was made on the pages.
+   */
+  at?: string;
+  /**
+   * Synced is whether kipitid's people are in the app: it can't be disconnected then.
+   */
+  synced: boolean;
+}

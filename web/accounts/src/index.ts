@@ -73,6 +73,7 @@ export { HomeSignInAgain, StepUp } from "./account/step-up.js";
 export { AdminGate } from "./admin/admin-gate.js";
 export { Members } from "./admin/members.js";
 export { Invites } from "./admin/invites.js";
+export { KipitidConnection } from "./admin/kipitid.js";
 export { isAdmin } from "./people.js";
 export { accountsNamespace, accountsResources, languages } from "./i18n/index.js";
 export type { Catalog } from "./i18n/en.js";
