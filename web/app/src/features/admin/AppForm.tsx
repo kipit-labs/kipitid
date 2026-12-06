@@ -27,13 +27,14 @@ const fields = (a?: AdminApp) => ({
   mfa: a?.mfa ?? false,
   restricted: a?.restricted ?? false,
   public: false,
+  poke: a?.poke ?? "",
 });
 
 /** The dialog's form making an app (app unset) or changing one. onSaved gets the secret of an app just made. */
 export function AppForm({ app, onSaved }: { app?: AdminApp; onSaved: (made?: AppSecret) => void }) {
   const { t } = useTranslation();
   const [f, setF] = useState(() => fields(app));
-  const text = (k: "id" | "name") => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) });
+  const text = (k: "id" | "name" | "poke") => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) });
   const list = (k: "redirectURIs" | "postLogoutRedirectURIs" | "groups") => ({
     values: f[k],
     onChange: (v: string[]) => setF({ ...f, [k]: v }),
@@ -56,6 +57,7 @@ export function AppForm({ app, onSaved }: { app?: AdminApp; onSaved: (made?: App
         skipConsent: f.skipConsent,
         mfa: f.mfa,
         restricted: f.restricted,
+        poke: f.poke.trim(),
       };
       if (app) return void (await api.updateClient(app.id, set));
       const made = await api.addClient({ id: f.id.trim(), public: f.public, ...set });
@@ -87,6 +89,16 @@ export function AppForm({ app, onSaved }: { app?: AdminApp; onSaved: (made?: App
           className="md:col-span-2"
           {...list("redirectURIs")}
         />
+        {app?.profile === "kipit" && (
+          <FloatingInput
+            label={t("admin.poke")}
+            description={t("admin.pokeHint")}
+            type="url"
+            autoComplete="off"
+            className="md:col-span-2"
+            {...text("poke")}
+          />
+        )}
       </div>
       <div role="group" aria-label={t("admin.appAccess")} className="space-y-3">
         <p className="text-sm font-medium">{t("admin.appAccess")}</p>
@@ -116,7 +128,9 @@ export function AppForm({ app, onSaved }: { app?: AdminApp; onSaved: (made?: App
           />
           {/* Set once: a secret can't be added or taken away later. */}
           {!app && <CheckboxField label={t("admin.publicApp")} description={t("admin.publicAppHint")} {...check("public")} />}
-          <CheckboxField label={t("admin.skipConsent")} description={t("admin.skipConsentHint")} {...check("skipConsent")} />
+          {app?.profile !== "kipit" && (
+            <CheckboxField label={t("admin.skipConsent")} description={t("admin.skipConsentHint")} {...check("skipConsent")} />
+          )}
         </CollapsibleContent>
       </Collapsible>
       {save.isError && (

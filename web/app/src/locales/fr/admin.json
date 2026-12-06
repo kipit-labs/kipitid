@@ -170,6 +170,8 @@
     "appGroupNamesHint": "Les noms que l'appli lit dans l'information groups ; vous les attribuez sous la forme <appli>:<nom> depuis la page Personnes.",
     "skipConsent": "Sans demande d'accord",
     "skipConsentHint": "Pour une appli que vous gérez vous-même : on s'y connecte sans qu'on le demande.",
+    "poke": "URL de poke",
+    "pokeHint": "kipitid prévient l’appli ici quand des gens changent. Une adresse sur le réseau du serveur marche aussi.",
     "appMFA": "Second facteur",
     "appMFAHint": "Seules les connexions passées par un second facteur atteignent l'appli.",
     "restricted": "Ses groupes seulement",
@@ -257,7 +259,7 @@
       "client_updated": "Appli modifiée",
       "client_secret_rotated": "Secret d'appli remplacé",
       "client_deleted": "Appli supprimée",
-      "connect_refused": "Connexion d’app refusée",
+      "connect_refused": "Liaison d’appli refusée",
       "refresh_reused": "Jeton de renouvellement copié utilisé",
       "username_changed": "Nom d'utilisateur changé"
     },
