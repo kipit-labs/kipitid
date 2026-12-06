@@ -41,7 +41,7 @@ type API struct {
 func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
 	a := &API{auth: authSvc, cfg: cfg, log: log, connectLimiter: accountshttp.NewLimiter(30, 10*time.Minute)}
 	mux := http.NewServeMux()
-	a.acc = accountshttp.Mount(mux, authSvc, accountshttp.Options[domain.User]{Cookie: "kipitid", Secure: cfg.CookieSecure, Log: log,
+	a.acc = accountshttp.Mount(mux, authSvc, accountshttp.Options[domain.User]{Cookie: "kipitid", Secure: cfg.CookieSecure, Log: log, ConnectOff: true,
 		WriteError: func(w http.ResponseWriter, _ *http.Request, err error) { a.fail(w, err) },
 		State:      func(ctx context.Context, st accounts.State[domain.User]) any { return authSvc.WithKipitid(ctx, st) },
 		UpdateMe: func(ctx context.Context, me domain.User, decode func(any) error) (domain.User, error) {

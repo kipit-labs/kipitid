@@ -119,6 +119,14 @@
     "invalid_username": "Un nom d'utilisateur fait {{min}} à {{max}} lettres, chiffres, points, tirets ou tirets bas, et commence et finit par une lettre ou un chiffre.",
     "username_reserved": "Ce nom d'utilisateur est réservé : choisissez-en un autre.",
     "username_taken": "Ce nom d'utilisateur est pris : choisissez-en un autre.",
-    "usernames_off": "Cette application n'a pas de noms d'utilisateur."
+    "usernames_off": "Cette application n'a pas de noms d'utilisateur.",
+    "connect_off": "Lier kipitid d’ici demande la clé secrète de l’appli : demandez à qui l’héberge.",
+    "connect_env": "L’environnement de l’appli définit son kipitid : changez-le là.",
+    "invalid_issuer": "Entrez le nom d’hôte ou l’adresse https du kipitid, sans chemin.",
+    "not_kipitid": "Cette adresse n’est pas un kipitid qui lie des applis.",
+    "kipitid_unavailable": "kipitid est injoignable : réessayez.",
+    "connect_expired": "Cette liaison a expiré ou a été commencée ailleurs : recommencez.",
+    "connect_denied": "L’admin du kipitid n’a pas lié l’appli.",
+    "disconnect_synced": "Les personnes de kipitid sont dans l’appli : la liaison reste."
   }
 }

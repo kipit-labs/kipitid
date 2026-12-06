@@ -11,6 +11,9 @@ const CallbackPath = "/api/auth/external/callback"
 // LinkPath is the home provider's link step (the client module's LinkPath).
 const LinkPath = "/api/auth/oidc/link"
 
+// ConnectedPath is where kipitid sends the admin's browser back once it connected the app (kipitid's connect flow).
+const ConnectedPath = "/api/kipitid/connected"
+
 // needs are what a route is left out without.
 type needs uint8
 
@@ -22,6 +25,7 @@ const (
 	provider
 	home
 	profile
+	connect
 )
 
 type route struct {
@@ -99,13 +103,17 @@ var routes = []route{
 	{"POST /api/admin/invites", false, local},
 	{"DELETE /api/admin/invites/{id}", false, local},
 	{"GET /api/admin/audit", false, 0},
+	{"GET /api/admin/kipitid", false, connect},
+	{"POST /api/admin/kipitid", false, connect},
+	{"DELETE /api/admin/kipitid", false, connect},
+	{"GET " + ConnectedPath, false, connect}, // the admin's session, then kipitid's code
 }
 
 // Routes are what Mount serves with o, as "METHOD /path" patterns. Every one under /api/admin/ is the admins', past
 // a second factor (accounts.Service.AdminAccess); Public tells the ones answering signed out.
 func (o Options[U]) Routes() []string {
 	off := map[needs]bool{local: o.LocalOff, password: o.PasswordsOff, mail: o.MailOff, passkey: o.PasskeysOff,
-		provider: o.ProvidersOff, home: o.Home == nil, profile: o.UpdateMe == nil}
+		provider: o.ProvidersOff, home: o.Home == nil, profile: o.UpdateMe == nil, connect: o.ConnectOff}
 	var out []string
 	for _, r := range routes {
 		served := true
@@ -191,5 +199,9 @@ func (s *Server[U]) handlers() map[string]http.HandlerFunc {
 		"POST /api/admin/invites":                     s.createInvite,
 		"DELETE /api/admin/invites/{id}":              s.deleteInvite,
 		"GET /api/admin/audit":                        s.audit,
+		"GET /api/admin/kipitid":                      s.kipitidLink,
+		"POST /api/admin/kipitid":                     s.connect,
+		"DELETE /api/admin/kipitid":                   s.disconnect,
+		"GET " + ConnectedPath:                        s.connected,
 	}
 }

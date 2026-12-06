@@ -21,7 +21,7 @@ func TestEveryRouteSignedOut(t *testing.T) {
 	admin := a.setUp(t)
 	member := invite(t, a, admin, "member@b.c")
 	routes := o.Routes()
-	if len(routes) != 63 {
+	if len(routes) != 67 {
 		t.Errorf("%d routes", len(routes))
 	}
 	for _, route := range routes {
@@ -69,6 +69,8 @@ func TestRoutesOff(t *testing.T) {
 		"no home": {accountshttp.Options[user]{}, []string{"GET " + accountshttp.LinkPath, "POST " + accountshttp.LinkPath,
 			"POST " + accountshttp.LinkPath + "/passkey/options", "POST " + accountshttp.LinkPath + "/passkey", "DELETE " + accountshttp.LinkPath}},
 		"no profile": {accountshttp.Options[user]{Home: &holder{}}, []string{"PATCH /api/me"}},
+		"connect off": {accountshttp.Options[user]{ConnectOff: true}, []string{"GET /api/admin/kipitid", "POST /api/admin/kipitid",
+			"DELETE /api/admin/kipitid", "GET " + accountshttp.ConnectedPath}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if c.o.Home == nil && name != "no home" {

@@ -95,6 +95,11 @@ type Service[U any] interface {
 	CreateInvite(ctx context.Context, me U, email string, send bool) (accounts.InviteLink, error)
 	DeleteInvite(ctx context.Context, me U, id string) error
 	Audit(ctx context.Context, me U, q accounts.AuditQuery) ([]accounts.AuditEvent, error)
+
+	KipitidLink(ctx context.Context, me U) (accounts.KipitidLink, error)
+	StartConnect(ctx context.Context, me U, sess accounts.Session, issuer, page string) (string, error)
+	FinishConnect(ctx context.Context, me U, sess accounts.Session, response url.Values) (string, error)
+	Disconnect(ctx context.Context, me U, sess accounts.Session) error
 }
 
 // Options are the app's. Cookie is required: Mount panics without it. The app's U is sent whole, to its owner (the
@@ -123,6 +128,9 @@ type Options[U any] struct {
 	// in), PasswordsOff, MailOff (no Mailer), PasskeysOff (no WebAuthn), ProvidersOff (no outside providers). Left
 	// false, a route the service has turned off answers its error (passwords_off, passkeys_off…).
 	LocalOff, PasswordsOff, MailOff, PasskeysOff, ProvidersOff bool
+	// ConnectOff leaves out connecting the app to kipitid from its admin pages (/api/admin/kipitid, ConnectedPath):
+	// kipitid itself, or an app with no accounts.Options.Connection.
+	ConnectOff bool
 	// Home holds the sign-ins of the app's home provider waiting for the link step (the client module's); nil
 	// serves no link step.
 	Home Home

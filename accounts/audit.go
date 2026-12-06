@@ -16,7 +16,8 @@ var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPa
 	AuditSessionRevoked, AuditOtherSessionsRevoked, AuditSessionsRevoked, AuditTOTPEnabled, AuditTOTPDisabled, AuditRecoveryCodeUsed,
 	AuditPasskeyAdded, AuditPasskeyRemoved, AuditMFAFailed, AuditStepUp, AuditPasskeyCloned, AuditSignInPending,
 	AuditPasskeyRenamed, AuditInviteOpened, AuditUsernameChanged, AuditPasskeyRecovered, AuditRecoveryLink,
-	AuditSecondFactorsRemoved, AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused}
+	AuditSecondFactorsRemoved, AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused, AuditKipitidConnected,
+	AuditKipitidDisconnected}
 
 // AuditFilter narrows the audit log; a zero field matches every event.
 type AuditFilter struct {

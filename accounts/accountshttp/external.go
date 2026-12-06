@@ -115,13 +115,16 @@ func (s *Server[U]) code(err error) string {
 }
 
 // withError adds the error code to page's query, keeping its fragment (an invite's token).
-func withError(page, code string) string {
+func withError(page, code string) string { return withQuery(page, "external_error", code) }
+
+// withQuery sets key in page's query, keeping its fragment; a page that doesn't parse is "/".
+func withQuery(page, key, value string) string {
 	u, err := url.Parse(page)
 	if err != nil {
 		u = &url.URL{Path: "/"}
 	}
 	q := u.Query()
-	q.Set("external_error", code)
+	q.Set(key, value)
 	u.RawQuery = q.Encode()
 	return u.String()
 }

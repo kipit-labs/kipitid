@@ -153,6 +153,10 @@ const (
 	AuditExternalLinked   AuditKind = "external_linked"
 	AuditExternalUnlinked AuditKind = "external_unlinked"
 	AuditExternalRefused  AuditKind = "external_refused"
+	// AuditKipitidConnected is the app connected to its kipitid from its admin pages (detail: the issuer and client
+	// ID), AuditKipitidDisconnected that connection removed (detail: the issuer).
+	AuditKipitidConnected    AuditKind = "kipitid_connected"
+	AuditKipitidDisconnected AuditKind = "kipitid_disconnected"
 )
 
 // AuditEvent is one security event. Emails are copied in, so the log outlives the accounts.
@@ -386,4 +390,27 @@ const (
 	CodeAtProvider              = "at_provider"
 	CodeReauthRequired          = "reauth_required"
 	CodeProviderMfaRequired     = "provider_mfa_required"
+	CodeConnectOff              = "connect_off"
+	CodeConnectEnv              = "connect_env"
+	CodeInvalidIssuer           = "invalid_issuer"
+	CodeNotKipitid              = "not_kipitid"
+	CodeKipitidUnavailable      = "kipitid_unavailable"
+	CodeConnectExpired          = "connect_expired"
+	CodeConnectDenied           = "connect_denied"
+	CodeDisconnectSynced        = "disconnect_synced"
 )
+
+// KipitidLink is the app's connection to its kipitid, as its admin pages show it.
+type KipitidLink struct {
+	// Issuer is kipitid's address; "" when the app isn't connected.
+	Issuer   string `json:"issuer"`
+	ClientID string `json:"clientId"`
+	// Env is a connection the app's environment sets: read-only on its pages.
+	Env bool `json:"env"`
+	// Pending is a connection made on the pages that the app doesn't run on yet: it takes it at its next start.
+	Pending bool `json:"pending"`
+	// At is when it was made on the pages.
+	At *time.Time `json:"at,omitempty"`
+	// Synced is whether kipitid's people are in the app: it can't be disconnected then.
+	Synced bool `json:"synced"`
+}

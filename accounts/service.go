@@ -84,6 +84,13 @@ type Options[U any] struct {
 	// Kipitid is the app's kipitid world when the home provider is kipitid: its people, bans and sign-outs, and what
 	// an account linked to it owes it. Nil otherwise.
 	Kipitid Kipitid[U]
+	// Connection keeps the app's client at its kipitid made from its admin pages, Connector runs the protocol there
+	// (the client module's): connecting from the pages needs both, and Secrets to seal the client secret.
+	// OnConnected is told once a connection is stored, to wire the app again with it; else the app takes it at its
+	// next start (StoredHome).
+	Connection  ConnectionRepo
+	Connector   Connector
+	OnConnected func(Connection)
 }
 
 // Service signs people up and in: the first admin, invites, sessions, passwords, second factors. U is the app's user
@@ -104,8 +111,10 @@ type Service[U any] struct {
 	ceremonies *expiring[ceremony]
 	pending    *expiring[pendingSignIn]
 	totpSetups *expiring[string]
-	// externals are the sign-ins at an outside provider, by their state's hash.
+	// externals are the sign-ins at an outside provider, by their state's hash; connects the connections to kipitid
+	// waiting for its admin, the same.
 	externals *expiring[externalFlow]
+	connects  *expiring[connectFlow]
 	// verifying counts the second-factor checks under way, by account ID (verify).
 	verifyMu  sync.Mutex
 	verifying map[string]int
@@ -177,7 +186,7 @@ func New[U any](repo Repo[U], opts Options[U]) *Service[U] {
 	}
 	clock := func() time.Time { return s.now() }
 	s.ceremonies, s.pending, s.totpSetups = newExpiring[ceremony](clock), newExpiring[pendingSignIn](clock), newExpiring[string](clock)
-	s.externals = newExpiring[externalFlow](clock)
+	s.externals, s.connects = newExpiring[externalFlow](clock), newExpiring[connectFlow](clock)
 	s.verifying = map[string]int{}
 	return s
 }

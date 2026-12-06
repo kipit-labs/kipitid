@@ -119,6 +119,14 @@
     "invalid_username": "A username is {{min}} to {{max}} letters, digits, dots, dashes or underscores, beginning and ending with a letter or digit.",
     "username_reserved": "This username is reserved: pick another.",
     "username_taken": "This username is taken: pick another.",
-    "usernames_off": "This app has no usernames."
+    "usernames_off": "This app has no usernames.",
+    "connect_off": "Connecting to kipitid from here needs the app's secret key: ask whoever runs it.",
+    "connect_env": "The app's environment sets its kipitid: change it there.",
+    "invalid_issuer": "Enter kipitid's host name or https address, without a path.",
+    "not_kipitid": "This address isn't a kipitid that connects apps.",
+    "kipitid_unavailable": "kipitid can't be reached: try again.",
+    "connect_expired": "This connection expired or was started elsewhere: start again.",
+    "connect_denied": "kipitid's admin didn't connect the app.",
+    "disconnect_synced": "kipitid's people are in the app: it stays connected."
   }
 }
