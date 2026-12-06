@@ -16,6 +16,8 @@ type Provisions interface {
 	Provision(ctx context.Context, secret string, req provider.ProvisionRequest) (string, string, error)
 	ProvisionedClient(ctx context.Context, secret, id string) (provider.AdminClient, error)
 	Unprovision(ctx context.Context, secret, id string) error
+	SetProvisionedAccess(ctx context.Context, secret, id string, access provider.Access) (provider.AdminClient, error)
+	ProvisionGroups(ctx context.Context, secret string) ([]string, error)
 }
 
 // SetProvisions serves the provision API from p; called before serving.
@@ -39,6 +41,23 @@ func (a *API) provisioned(w http.ResponseWriter, r *http.Request) {
 	}
 	c, err := a.provisions.ProvisionedClient(r.Context(), bearer(r), r.PathValue("id"))
 	a.provisionDone(w, r, http.StatusOK, c, err)
+}
+
+func (a *API) setProvisionedAccess(w http.ResponseWriter, r *http.Request) {
+	var b provider.Access
+	if !a.provisionable(w, r) || !decode(w, r, &b) {
+		return
+	}
+	c, err := a.provisions.SetProvisionedAccess(r.Context(), bearer(r), r.PathValue("id"), b)
+	a.provisionDone(w, r, http.StatusOK, c, err)
+}
+
+func (a *API) provisionGroups(w http.ResponseWriter, r *http.Request) {
+	if !a.provisionable(w, r) {
+		return
+	}
+	groups, err := a.provisions.ProvisionGroups(r.Context(), bearer(r))
+	a.provisionDone(w, r, http.StatusOK, groups, err)
 }
 
 func (a *API) unprovision(w http.ResponseWriter, r *http.Request) {

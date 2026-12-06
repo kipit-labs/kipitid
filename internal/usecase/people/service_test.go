@@ -191,28 +191,28 @@ func TestImportOnce(t *testing.T) {
 func TestChanges(t *testing.T) {
 	ctx := context.Background()
 	repos := newFakeRepos()
-	s, _ := newTestService(repos)
+	s, _ := newTestService(repos, domain.OIDCClient{ID: "trek"})
 	// Reading prunes nothing: the log is pruned on a timer, pulled or not (Run), so an app's pull never writes.
-	if ch, err := s.Changes(ctx, 7); err != nil || ch.Cursor != 7 || !repos.pruned.IsZero() {
+	if ch, err := s.Changes(ctx, "trek", 7); err != nil || ch.Cursor != 7 || !repos.pruned.IsZero() {
 		t.Fatalf("changes = %+v, %v; pruned before %v", ch, err, repos.pruned)
 	}
 	repos.changesErr = domain.ErrCursorPruned
-	if _, err := s.Changes(ctx, 7); !errors.Is(err, ErrCursorGone) || repos.epochs != 0 {
+	if _, err := s.Changes(ctx, "trek", 7); !errors.Is(err, ErrCursorGone) || repos.epochs != 0 {
 		t.Errorf("pruned cursor = %v, %d new epochs", err, repos.epochs)
 	}
 	repos.changesErr = domain.ErrCursorUnknown
-	if _, err := s.Changes(ctx, 7); !errors.Is(err, ErrCursorGone) || repos.epochs != 0 {
+	if _, err := s.Changes(ctx, "trek", 7); !errors.Is(err, ErrCursorGone) || repos.epochs != 0 {
 		t.Errorf("unknown cursor = %v, %d new epochs", err, repos.epochs)
 	}
-	if snap, err := s.Snapshot(ctx); err != nil || snap.Epoch != "e" {
+	if snap, err := s.Snapshot(ctx, "trek"); err != nil || snap.Epoch != "e" {
 		t.Errorf("snapshot = %+v, %v", snap, err)
 	}
 	repos.changesErr = errStorage
-	if _, err := s.Changes(ctx, 7); !errors.Is(err, errStorage) {
+	if _, err := s.Changes(ctx, "trek", 7); !errors.Is(err, errStorage) {
 		t.Errorf("storage failing = %v", err)
 	}
 	repos.fail = errStorage
-	if _, err := s.Snapshot(ctx); !errors.Is(err, errStorage) {
+	if _, err := s.Snapshot(ctx, "trek"); !errors.Is(err, errStorage) {
 		t.Errorf("snapshot, storage failing = %v", err)
 	}
 }

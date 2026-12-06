@@ -71,6 +71,9 @@ const (
 	AuditClientUpdated       AuditKind = "client_updated"
 	AuditClientSecretRotated AuditKind = "client_secret_rotated"
 	AuditClientDeleted       AuditKind = "client_deleted"
+	// An admin made or deleted a shared group; detail: its name.
+	AuditGroupCreated AuditKind = "group_created"
+	AuditGroupDeleted AuditKind = "group_deleted"
 	// AuditProvisionRefused is a call to the provision API with a wrong or missing secret.
 	AuditProvisionRefused AuditKind = "provision_refused"
 	// AuditRefreshReused is a used refresh token coming back, copied: its family ended.
@@ -88,7 +91,7 @@ var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPa
 	AuditStepUp, AuditPasskeyCloned, AuditSignInPending, AuditPasskeyRenamed, AuditProviderAdded, AuditProviderRemoved,
 	AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused, AuditProviderSignInOff, AuditProviderSignInOn,
 	AuditConsentGranted, AuditConsentRevoked, AuditInviteOpened, AuditAppRefused,
-	AuditClientCreated, AuditClientUpdated, AuditClientSecretRotated, AuditClientDeleted, AuditProvisionRefused, AuditRefreshReused, AuditUsernameChanged,
+	AuditClientCreated, AuditClientUpdated, AuditClientSecretRotated, AuditClientDeleted, AuditGroupCreated, AuditGroupDeleted, AuditProvisionRefused, AuditRefreshReused, AuditUsernameChanged,
 	AuditPasskeyRecovered, AuditRecoveryLink, AuditSecondFactorsRemoved, AuditBrandingChanged}
 
 // AuditRepository keeps the security events.

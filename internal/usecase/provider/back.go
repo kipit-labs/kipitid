@@ -23,7 +23,7 @@ func (s *Service) Back(ctx context.Context, u domain.User, clientID string) (Bac
 		return Back{}, domain.ErrNotFound
 	case err != nil:
 		return Back{}, err
-	case len(c.PostLogoutRedirectURIs) == 0 || !allowed(c, u):
+	case len(c.PostLogoutRedirectURIs) == 0 || !c.Allows(u.Groups):
 		return Back{}, domain.ErrNotFound
 	}
 	return Back{Name: c.DisplayName(), URL: c.PostLogoutRedirectURIs[0]}, nil

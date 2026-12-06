@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,6 +14,8 @@ import { api, type AdminApp, type AppSettings } from "@/lib/api";
 import { filled } from "@/lib/apps";
 import { errorMessage } from "@/lib/errors";
 
+import { sharedGroupsKey } from "./Groups";
+
 /** A secret just made: the only time it shows. A public app has none (""). */
 export type AppSecret = { id: string; secret: string };
 
@@ -26,6 +28,7 @@ const fields = (a?: AdminApp) => ({
   skipConsent: a?.skipConsent ?? false,
   mfa: a?.mfa ?? false,
   restricted: a?.restricted ?? false,
+  allowedGroups: a?.allowedGroups ?? [],
   public: false,
   poke: a?.poke ?? "",
 });
@@ -46,6 +49,7 @@ export function AppForm({ app, onSaved }: { app?: AdminApp; onSaved: (made?: App
   // Open from the start when the app already uses one of its settings.
   const [advanced, setAdvanced] = useState(!!(app && (app.postLogoutRedirectURIs.length || app.groups.length || app.skipConsent)));
   const check = (k: "skipConsent" | "mfa" | "restricted" | "public") => ({ checked: f[k], onCheckedChange: (v: boolean) => setF({ ...f, [k]: v }) });
+  const shared = useQuery({ queryKey: sharedGroupsKey, queryFn: api.sharedGroups });
   const save = useMutation({
     meta: { error: false },
     mutationFn: async (): Promise<AppSecret | undefined> => {
@@ -57,6 +61,7 @@ export function AppForm({ app, onSaved }: { app?: AdminApp; onSaved: (made?: App
         skipConsent: f.skipConsent,
         mfa: f.mfa,
         restricted: f.restricted,
+        allowedGroups: f.allowedGroups,
         poke: f.poke.trim(),
       };
       if (app) return void (await api.updateClient(app.id, set));
@@ -104,6 +109,20 @@ export function AppForm({ app, onSaved }: { app?: AdminApp; onSaved: (made?: App
         <p className="text-sm font-medium">{t("admin.appAccess")}</p>
         <CheckboxField label={t("admin.appMFA")} description={t("admin.appMFAHint")} {...check("mfa")} />
         <CheckboxField label={t("admin.restricted")} description={t("admin.restrictedHint")} {...check("restricted")} />
+        {f.restricted && !!shared.data?.length && (
+          <div role="group" aria-label={t("admin.allowedGroups")} className="space-y-3 pl-7">
+            <p className="text-sm text-muted-foreground">{t("admin.allowedGroups")}</p>
+            {shared.data.map((g) => (
+              <CheckboxField
+                key={g.name}
+                label={g.name}
+                description={t("admin.groupMembers", { count: g.members })}
+                checked={f.allowedGroups.includes(g.name)}
+                onCheckedChange={(on) => setF({ ...f, allowedGroups: on ? [...f.allowedGroups, g.name] : f.allowedGroups.filter((n) => n !== g.name) })}
+              />
+            ))}
+          </div>
+        )}
       </div>
       <Collapsible open={advanced} onOpenChange={setAdvanced} className="space-y-4">
         <CollapsibleTrigger asChild>

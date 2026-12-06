@@ -29,6 +29,7 @@ type Repos interface {
 	domain.SigningKeyRepository
 	domain.GrantRepository
 	domain.ClientRepository
+	domain.GroupRepository
 	domain.RefreshTokenRepository
 	Record(ctx context.Context, e domain.AuditEvent) error
 }

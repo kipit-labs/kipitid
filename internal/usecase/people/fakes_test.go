@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -36,6 +38,11 @@ type fakeRepos struct {
 	importsFail error
 	// pairsFail fails reading (get) or writing (create) friendships.
 	pairsFail map[string]error
+	// snap and events are what Snapshot and Changes answer; groups who is in what, groupsFail fails reading it.
+	snap       domain.Snapshot
+	events     []domain.Event
+	groups     map[string][]string
+	groupsFail error
 }
 
 func (f *fakeRepos) GetFriendship(ctx context.Context, a, b string) (social.Friendship, error) {
@@ -108,11 +115,27 @@ func (f *fakeRepos) GetPerson(ctx context.Context, id string) (social.Person, so
 func (f *fakeRepos) Changes(_ context.Context, after int64, _ int) (domain.Changes, error) {
 	err := f.changesErr
 	f.changesErr = nil
-	return domain.Changes{Epoch: "e", Cursor: after}, err
+	return domain.Changes{Epoch: "e", Cursor: after, Events: slices.Clone(f.events)}, err
 }
 
 func (f *fakeRepos) Snapshot(context.Context) (domain.Snapshot, error) {
-	return domain.Snapshot{Epoch: "e", Cursor: f.seq}, f.fail
+	return domain.Snapshot{Epoch: "e", Cursor: f.seq, Users: slices.Clone(f.snap.Users), Friendships: slices.Clone(f.snap.Friendships),
+		Deleted: f.snap.Deleted}, f.fail
+}
+
+func (f *fakeRepos) GroupMembers(context.Context) (map[string][]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return maps.Clone(f.groups), f.groupsFail
+}
+
+func (f *fakeRepos) setGroups(id string, groups ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.groups == nil {
+		f.groups = map[string][]string{}
+	}
+	f.groups[id] = groups
 }
 
 func (f *fakeRepos) LatestSeq(context.Context) (int64, error) {

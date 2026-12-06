@@ -320,8 +320,10 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `PUT /api/admin/branding/logo` | admin | the image file as the body → the branding, with `logo`, the new logo's hash; `invalid_logo` for anything but a PNG or JPEG, `logo_too_large` |
 | `DELETE /api/admin/branding/logo` | admin | → the branding, back to kipitid's logo |
 | `GET /api/branding/logo` | anyone | the logo, `image/png`; kept for good by browsers at `?v=<logo>` (the hash in the state), `no-cache` otherwise; `404 no_logo` without one |
-| `GET /api/admin/groups` | admin | the groups an admin may put people in: `admin`, then each app's `<client>:<name>` for the names its client declares (`groups`) |
-| `GET` / `POST /api/admin/clients` | admin | the apps, `[{id, name, profile, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, public, poke, env, provisioned, secrets, createdAt?}]`, those of `KIPITID_CLIENTS` first (`env`, read-only) / `{id, name, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, public}` → 201 `{client, secret}`: an `oidc` app, its secret shown this once (kipitid keeps its SHA-256); `public` is set here for good, and such an app has no secret (`""`, and `public_client` from `…/secret`). The same rules as `KIPITID_CLIENTS`; `client_taken` for an id in use, `oidc_off` without `KIPITID_SECRET_KEY` |
+| `GET /api/admin/groups` | admin | the groups an admin may put people in: `admin`, the shared groups, then each app's `<client>:<name>` for the names its client declares (`groups`) |
+| `GET` / `POST /api/admin/shared-groups` | admin | the groups that belong to no app, `[{name, members, apps, createdAt}]` (`apps`: the names of those letting it in) / `{name}` → 204: written as a client's `id`, not `admin` (`invalid_shared_group`); `409 group_taken` |
+| `DELETE /api/admin/shared-groups/{name}` | admin | 204: takes everyone out of it; `409 group_used` while an app lets it in |
+| `GET` / `POST /api/admin/clients` | admin | the apps, `[{id, name, profile, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, allowedGroups, public, poke, env, provisioned, secrets, createdAt?}]`, those of `KIPITID_CLIENTS` first (`env`, read-only) / `{id, name, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, allowedGroups, public}` → 201 `{client, secret}`: an `oidc` app, its secret shown this once (kipitid keeps its SHA-256); `public` is set here for good, and such an app has no secret (`""`, and `public_client` from `…/secret`). The same rules as `KIPITID_CLIENTS`; `client_taken` for an id in use, `oidc_off` without `KIPITID_SECRET_KEY` |
 | `PUT` / `DELETE /api/admin/clients/{id}` | admin | an app of the panel: `{name, redirectURIs, …}` (all but the id) → the app / 204, deleted with its grants and sign-ins in progress; `env_client` for one of `KIPITID_CLIENTS` |
 | `POST /api/admin/clients/{id}/secret` | admin | `{}` → `{secret}`: a new secret, shown once; the last one keeps working until `DELETE /api/admin/clients/{id}/old-secret` (204) |
 | `PUT` / `DELETE /api/admin/users/{id}/groups/{group}` | admin | 204: adds to or removes from one of those groups (`unknown_group` for another); an app's group it no longer declares can still be removed |
@@ -336,7 +338,8 @@ Every `admin` route also needs the admin's second factor within 15 minutes ([sec
 Passkey ceremonies and provider sign-ins starting count against the network (30 in 15 minutes), as the server keeps each in memory until it
 ends. Admins are the members of the `admin` group, admin of kipitid and every app; an app's own groups
 (`<client>:admin`, `<client>:editor`…) come with [OpenID Connect](#apps-openid-connect), from the names its client
-declares.
+declares. An admin can also make groups that belong to no app (`family`), on the admin pages' *Groups*, for
+[`restricted`](#apps-openid-connect) apps to let in; they are in no token.
 
 ## Apps (OpenID Connect)
 
@@ -376,7 +379,8 @@ KIPITID_CLIENTS='[{"id": "kipitrek", "profile": "kipit", "secrets": ["…"],
 | `name` | optional: what the consent screen and the account page call the app, up to 80 characters; the `id` when missing |
 | `skipConsent` | optional, `oidc` only: `true` records the grant at sign-in without the consent screen (logged at start); still listed on the account page and revocable, and the next sign-in records it again |
 | `groups` | optional: the names of the app's groups, up to 20, as `id` is written: `["admin", "editor"]` lets admins put people in `<id>:admin` and `<id>:editor`, which the app sees in the `groups` claim |
-| `restricted` | optional: `true` signs in only admins and members of one of the app's groups; anyone else gets a kipitid page saying they have no access (`/no-access`), and the app nothing (`access_denied` with `prompt=none`), logged as `app_refused` |
+| `restricted` | optional: `true` signs in only admins and members of one of the app's groups or of `allowedGroups`; anyone else gets a kipitid page saying they have no access (`/no-access`), and the app nothing (`access_denied` with `prompt=none`), logged as `app_refused`. A `kipit` app's [sync](#the-apps-sync-apiv1) then holds only those people. Someone who loses access is signed out of a kipit app; any other keeps the sessions it made itself |
+| `allowedGroups` | optional: the shared groups a `restricted` app lets in, up to 20 |
 | `mfa` | optional: `true` gives the app codes only from a session that passed kipitid's second factor (`amr` holds `mfa`; a provider's sign-in alone doesn't count), for apps that don't check `acr` or `amr` themselves. A session without one goes to kipitid's second-factor page (`/second-factor`): a passkey or a code, or, for an account without a second factor, setting one up there; then on to the app. `prompt=none` hears `interaction_required` |
 | `public` | optional, `oidc` only: `true` for an app that can't keep a secret (a phone's, or a single-page app): no `secrets`, it exchanges its code with `client_id` and the PKCE verifier alone (`token_endpoint_auth_method` `none`) |
 | `poke` | optional, `kipit` only: where kipitid POSTs an empty body after each change of people ([sync](#the-apps-sync-apiv1)); `http` or `https`, on the project network or public. An app is poked at start, when it appears, and after each change |
@@ -405,6 +409,10 @@ trust) and makes each app's client over the provision API, then gives the app it
 - A `kipit` client's URLs all come from `appUrl` (`https://<host>`, or `http` on localhost, with no path:
   `400 invalid_app_url` otherwise): redirect URI `<appUrl>/api/auth/oidc/callback`, post-logout one `<appUrl>/`, poke
   `<appUrl>/api/kipitid/poke` (an admin can point it at an internal address in the panel).
+- `restricted` and `allowedGroups` in that JSON say who may sign in (everyone without them; `400 unknown_shared_group`
+  for a group that isn't there), and `PUT /api/provision/clients/{id}/access` with `{restricted, allowedGroups}` changes
+  it, for a client the API made. `GET /api/provision/groups` lists the shared groups' names to pick from; making them
+  and choosing who is in them is for kipitid's admins.
 - `GET /api/provision/clients/{id}`: the app as the panel shows it (no secret), `404` once gone.
 - `DELETE /api/provision/clients/{id}`: `204`, also when already gone; only a client the API made
   (`403 not_provisioned` for one of `KIPITID_CLIENTS` or the panel).
@@ -494,6 +502,8 @@ The standard scopes give only standard claims, so any OpenID Connect app can sig
 | `GET /oidc/keys` | JWKS |
 | `POST /api/provision/clients` | [provisioning](#provisioning-apps), bearer `KIPITID_PROVISION_SECRET`: `{profile, clientId, name, appUrl}` (kipit) or `{…, redirectURIs, postLogoutRedirectURIs}` (oidc) → 201 `{clientId, clientSecret}` |
 | `GET` / `DELETE /api/provision/clients/{id}` | the same: a provisioned app / delete it (204) |
+| `PUT /api/provision/clients/{id}/access` | the same: `{restricted, allowedGroups}`, who may sign in to it → the app |
+| `GET /api/provision/groups` | the same: the shared groups' names |
 
 **Signing keys** are made on first start, stored in the database sealed with `KIPITID_SECRET_KEY` (so they are in
 its backup; keep the secret key apart from it, and safe: without it the keys can't be opened). `kipitid keys rotate`
@@ -517,7 +527,7 @@ and out, `Cache-Control: no-store`; the types are the `client` module's (`client
 
 | Route | Body | Answer |
 |---|---|---|
-| `GET /api/v1/snapshot` | | `{epoch, cursor, users, friendships, deleted}`: everyone, as of `cursor`, and every subject ever deleted |
+| `GET /api/v1/snapshot` | | `{epoch, cursor, users, friendships, deleted}`: everyone (for a `restricted` app, who may sign in to it), as of `cursor`, and every subject ever deleted |
 | `GET /api/v1/changes?after={cursor}` | | `{epoch, cursor, more, events}`, 500 at most; `410 cursor_gone` when kipitid no longer has that cursor |
 | `POST /api/v1/friendships` | `{from, to}` | `{relation}`: `from` asks `to`, or accepts `to`'s request |
 | `POST /api/v1/friendships/accept` | `{from, to}` | 204: `from` accepts `to`'s request; 404 without one |
@@ -542,6 +552,12 @@ the world, never an email (the signed-in user's own comes in their ID token) nor
 the user's last `user.sessions_revoked`: a snapshot carries what the events would have, so an app that takes one signs
 out the banned and what was signed in before it, and misses no sign-out. It doesn't say which session ended, so the
 app ends all of that person's sessions made before it.
+
+**A `restricted` app** is told only of the people who may sign in to it and the friendships between them, deletions
+aside (an id). Its `epoch` also says who they are: when that changes (someone put in or taken out of a group, the app's
+groups, `restricted` itself), the app is poked, sees a new `epoch` and takes a snapshot. Someone who lost access is
+missing from it: the app ends their sessions and keeps what it has of them. An app that was open before keeps the
+profiles it already copied.
 
 **Events**, oldest first, each with its time `at` and the row as it is now (`user` or `friendship`; none once it is gone, a later event
 says so). An app ignores a kind it doesn't know.

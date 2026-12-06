@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/kipit-labs/kipitid/internal/config"
@@ -41,6 +42,14 @@ func (f *fakeProvisions) Unprovision(_ context.Context, secret, id string) error
 	return f.check(secret, "chat")
 }
 
+func (f *fakeProvisions) SetProvisionedAccess(_ context.Context, secret, id string, access provider.Access) (provider.AdminClient, error) {
+	return provider.AdminClient{ID: id, Restricted: access.Restricted, AllowedGroups: access.AllowedGroups}, f.check(secret, id)
+}
+
+func (f *fakeProvisions) ProvisionGroups(_ context.Context, secret string) ([]string, error) {
+	return []string{"family"}, f.check(secret, "chat")
+}
+
 // Off (no KIPITID_PROVISION_SECRET, or OpenID Connect off), the routes aren't there.
 func TestProvisionOff(t *testing.T) {
 	a := newAPI(t, config.Config{}, nil)
@@ -48,6 +57,8 @@ func TestProvisionOff(t *testing.T) {
 		{method: "POST", path: "/api/provision/clients", body: `{}`},
 		{method: "GET", path: "/api/provision/clients/chat"},
 		{method: "DELETE", path: "/api/provision/clients/chat"},
+		{method: "PUT", path: "/api/provision/clients/chat/access", body: `{}`},
+		{method: "GET", path: "/api/provision/groups"},
 	} {
 		r.header = map[string]string{"Authorization": "Bearer key"}
 		want(t, r.method+" off", do(a, r), http.StatusNotFound, "not_found")
@@ -70,6 +81,14 @@ func TestProvisionRoutes(t *testing.T) {
 		t.Errorf("provision = %d %s, asked %+v", w.Code, w.Body, f.got)
 	}
 	want(t, "not JSON", do(a, req{method: "POST", path: "/api/provision/clients", header: key, body: `nope`}), http.StatusBadRequest, "invalid_body")
+	if w := do(a, req{method: "PUT", path: "/api/provision/clients/chat/access", header: key, body: `{"restricted":true,"allowedGroups":["family"]}`}); w.Code != http.StatusOK ||
+		!strings.Contains(w.Body.String(), `"restricted":true,"allowedGroups":["family"]`) {
+		t.Errorf("access = %d %s", w.Code, w.Body)
+	}
+	if w := do(a, req{method: "GET", path: "/api/provision/groups", header: key}); w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `["family"]` {
+		t.Errorf("groups = %d %s", w.Code, w.Body)
+	}
+	want(t, "the groups without the secret", do(a, req{method: "GET", path: "/api/provision/groups"}), http.StatusUnauthorized, "provision_refused")
 	if w := do(a, req{method: "GET", path: "/api/provision/clients/chat", header: key}); w.Code != http.StatusOK {
 		t.Errorf("get = %d %s", w.Code, w.Body)
 	}

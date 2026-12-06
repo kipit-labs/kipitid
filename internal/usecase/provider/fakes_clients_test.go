@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
@@ -68,5 +69,38 @@ func (f *fakeRepos) DeleteClient(_ context.Context, id string) error {
 	delete(f.clients, id)
 	maps.DeleteFunc(f.grants, func(k string, _ domain.Grant) bool { return strings.HasSuffix(k, " "+id) })
 	maps.DeleteFunc(f.requests, func(_ string, r domain.AuthRequest) bool { return r.ClientID == id })
+	return nil
+}
+
+func (f *fakeRepos) ListSharedGroups(context.Context) ([]domain.SharedGroup, error) {
+	if err := f.err("ListSharedGroups"); err != nil {
+		return nil, err
+	}
+	var out []domain.SharedGroup
+	for _, name := range slices.Sorted(maps.Keys(f.shared)) {
+		out = append(out, f.shared[name])
+	}
+	return out, nil
+}
+
+func (f *fakeRepos) CreateSharedGroup(_ context.Context, name string, at time.Time) error {
+	if err := f.err("CreateSharedGroup"); err != nil {
+		return err
+	}
+	if _, ok := f.shared[name]; ok {
+		return domain.ErrConflict
+	}
+	f.shared[name] = domain.SharedGroup{Name: name, CreatedAt: at}
+	return nil
+}
+
+func (f *fakeRepos) DeleteSharedGroup(_ context.Context, name string) error {
+	if err := f.err("DeleteSharedGroup"); err != nil {
+		return err
+	}
+	if _, ok := f.shared[name]; !ok {
+		return domain.ErrNotFound
+	}
+	delete(f.shared, name)
 	return nil
 }

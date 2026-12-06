@@ -119,6 +119,10 @@
     "usernames_off": "Cette application n'a pas de noms d'utilisateur.",
     "provision_refused": "Provisionnement refusé : mauvais secret.",
     "invalid_provision_request": "Une appli provisionnée demande un profil (kipit ou oidc), un identifiant client valide, et son URL ou ses URI de redirection.",
-    "not_provisioned": "Cette appli n'a pas été provisionnée : supprimez-la depuis l'administration."
+    "not_provisioned": "Cette appli n'a pas été provisionnée : supprimez-la depuis l'administration.",
+    "invalid_shared_group": "Le nom d'un groupe prend des minuscules, des chiffres, - et _, jusqu'à 64, et ne peut pas être admin.",
+    "group_taken": "Un groupe a déjà ce nom.",
+    "group_used": "Ce groupe est admis par {{apps}} : modifiez d'abord cela.",
+    "unknown_shared_group": "Un de ces groupes n'existe plus : rechargez la page."
   }
 }

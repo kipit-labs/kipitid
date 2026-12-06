@@ -43,6 +43,8 @@ test("opens every admin page", async ({ admin, baseURL, isMobile }) => {
   await idp.remove();
   await navLink(admin, "Apps").click();
   await expect(admin.getByRole("list", { name: "Apps" })).toContainText("Gallery");
+  await navLink(admin, "Groups").click();
+  await expect(heading(admin, "Groups")).toBeVisible();
   await navLink(admin, "Branding").click();
   await expect(heading(admin, "Branding")).toBeVisible();
   await expect(admin.getByRole("group", { name: "Accent, dark theme" })).toBeVisible();

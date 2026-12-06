@@ -3,6 +3,8 @@ package domain
 import (
 	"cmp"
 	"context"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -27,8 +29,10 @@ type OIDCClient struct {
 	SkipConsent bool `json:"skipConsent,omitempty"`
 	// Groups are the names the app's groups take: "editor" lets an admin put people in "<id>:editor".
 	Groups []string `json:"groups,omitempty"`
-	// Restricted lets only admins and members of one of the app's groups sign in to it.
+	// Restricted lets only admins and members of one of the app's groups, or of AllowedGroups, sign in to it.
 	Restricted bool `json:"restricted,omitempty"`
+	// AllowedGroups are the shared groups a restricted app lets in; they do nothing on another.
+	AllowedGroups []string `json:"allowedGroups,omitempty"`
 	// MFA gives the app codes only from a session that passed a second factor, for apps that don't check amr.
 	MFA bool `json:"mfa,omitempty"`
 	// Public is an oidc app that can't keep a secret (on a phone, in a browser): it has none, PKCE is its proof, and
@@ -61,6 +65,14 @@ type ClientRepository interface {
 
 // Group is the app's group called name.
 func (c OIDCClient) Group(name string) string { return c.ID + ":" + name }
+
+// Allows is whether someone in groups may sign in to the app: anyone unless it is restricted.
+func (c OIDCClient) Allows(groups []string) bool {
+	return !c.Restricted || slices.ContainsFunc(groups, func(g string) bool {
+		name, own := strings.CutPrefix(g, c.ID+":")
+		return g == GroupAdmin || own && slices.Contains(c.Groups, name) || slices.Contains(c.AllowedGroups, g)
+	})
+}
 
 // DisplayName is what people see the app called.
 func (c OIDCClient) DisplayName() string { return cmp.Or(c.Name, c.ID) }

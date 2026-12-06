@@ -15,7 +15,7 @@
     "unavailable": "Les clés d'accès demandent kipitid à son adresse en HTTPS (ou sur localhost), dans un navigateur qui les prend en charge."
   },
   "admin": {
-    "appGroups": "Groupes des applis",
+    "appGroups": "Groupes",
     "grantDescription": "Les admins invitent, bannissent et nomment d'autres admins, ici et dans toutes les applis.",
     "deleteUserDescription": "Son compte {{app}} disparaît pour de bon, et chaque appli connectée supprime ce qui lui appartient. La personne est déconnectée. C'est irréversible."
   }

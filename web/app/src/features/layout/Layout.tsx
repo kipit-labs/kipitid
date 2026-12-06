@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AppWindow, KeyRound, LogOut, MailPlus, Paintbrush, ScrollText, UserRound, Users } from "lucide-react";
+import { AppWindow, KeyRound, LogOut, MailPlus, Paintbrush, ScrollText, UserRound, Users, UsersRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, Outlet, useLocation } from "react-router";
 import { cn } from "cn";
@@ -44,6 +44,7 @@ export function Layout() {
         item(t("admin.invites"), MailPlus, "/admin/invites"),
         item(t("admin.providers"), KeyRound, "/admin/providers"),
         item(t("admin.apps"), AppWindow, "/admin/apps"),
+        item(t("admin.groups"), UsersRound, "/admin/groups"),
         item(t("admin.branding"), Paintbrush, "/admin/branding"),
         item(t("admin.audit"), ScrollText, "/admin/audit"),
       ],
