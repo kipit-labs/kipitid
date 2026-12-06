@@ -66,8 +66,9 @@ func NewKipitid(t testing.TB, clientID, clientSecret string) *Kipitid {
 	k.repo = world{Fake: socialtest.NewFake(), k: k}
 	k.svc = social.NewService(k.repo, k.now)
 	k.mu.Lock()
-	k.changes = k.URL + "/api/v1/changes"
+	k.changes, k.connects = k.URL+"/api/v1/changes", map[string]string{}
 	k.mu.Unlock()
+	k.serveConnect()
 	for pattern, h := range map[string]func(http.ResponseWriter, *http.Request){
 		"GET /api/v1/changes":             k.serveChanges,
 		"GET /api/v1/snapshot":            func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, k.snapshot()) },

@@ -58,6 +58,8 @@ type Provider struct {
 	tamper    func(claims map[string]any)
 	// changes is kipitid_changes_endpoint, set by NewKipitid: without it the app only signs people in.
 	changes string
+	// connects are the codes of apps connected, by their PKCE challenge (NewKipitid's).
+	connects map[string]string
 }
 
 type grant struct {
@@ -138,6 +140,7 @@ func (p *Provider) discovery(w http.ResponseWriter, _ *http.Request) {
 	}
 	if changes != "" {
 		doc["kipitid_changes_endpoint"] = changes
+		doc["kipitid_connect_endpoint"] = p.URL + "/connect"
 	}
 	writeJSON(w, http.StatusOK, doc)
 }
