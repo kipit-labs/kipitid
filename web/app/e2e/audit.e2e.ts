@@ -46,7 +46,7 @@ test("filters the audit log from the bar and from its rows, in a link that keeps
   if (isMobile) await bar.getByRole("button", { name: "Done" }).click();
   await expect(entries).toHaveCount(3);
   bar = await filters(admin, isMobile);
-  await bar.getByRole("button", { name: "8 event types" }).click();
+  await bar.getByRole("button", { name: "9 event types" }).click();
   await admin.getByRole("option", { name: "Failed sign-in" }).click();
   await expect.poll(() => param(admin, "kind")?.includes("sign_in_failed")).toBe(false);
   await admin.keyboard.press("Escape");
