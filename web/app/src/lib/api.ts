@@ -88,6 +88,17 @@ export type AdminApp = AppSettings & {
   secrets: number;
   createdAt?: string;
 };
+/** A kipit app asking to connect itself (/connect), with the client ID the admin picked. */
+export type ConnectRequest = { appUrl: string; name: string; kind: string; state: string; codeChallenge: string; clientId: string };
+/** What connecting would make: where the app's codes go, and its client. */
+export type ConnectPreview = {
+  host: string;
+  name: string;
+  clientId: string;
+  redirectURIs: string[];
+  postLogoutRedirectURIs: string[];
+  poke: string;
+};
 /** What an admin sets of an app made in the panel. */
 export type AppSettings = {
   name: string;
@@ -97,6 +108,8 @@ export type AppSettings = {
   skipConsent: boolean;
   mfa: boolean;
   restricted: boolean;
+  /** Where kipitid pokes a kipit app after each change of people; "" for any other app. */
+  poke: string;
 };
 
 /** Every kind of security event, by what it is about; domain.AuditKinds on the server. */
@@ -152,6 +165,8 @@ export const api = {
   updateClient: (id: string, b: AppSettings) => send<AdminApp>("PUT", `/admin/clients/${encodeURIComponent(id)}`, b),
   rotateClientSecret: (id: string) => send<{ secret: string }>("POST", `/admin/clients/${encodeURIComponent(id)}/secret`, {}),
   endClientRotation: (id: string) => send<void>("DELETE", `/admin/clients/${encodeURIComponent(id)}/old-secret`),
+  previewConnect: (search: string) => request<ConnectPreview>(`/admin/connect${search}`),
+  approveConnect: (b: ConnectRequest & { deny: boolean }) => send<{ redirect: string }>("POST", "/admin/connect", b),
   removeClient: (id: string) => send<void>("DELETE", `/admin/clients/${encodeURIComponent(id)}`),
   /** A page of the audit log; query holds the filters (kind, email, actor, ip, from, to, q) and before. */
   audit: (query: URLSearchParams) => request<AuditEvent[]>(`/admin/audit?${query}`),

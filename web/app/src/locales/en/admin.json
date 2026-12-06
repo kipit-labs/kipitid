@@ -170,6 +170,8 @@
     "appGroupNamesHint": "Names the app reads in the groups claim; you grant them as <app>:<name> on the People page.",
     "skipConsent": "No consent screen",
     "skipConsentHint": "For an app you run yourself: people sign in without being asked.",
+    "poke": "Poke URL",
+    "pokeHint": "kipitid tells the app here that people changed. An address on the server's own network works too.",
     "appMFA": "Second factor",
     "appMFAHint": "Only sign-ins that passed a second factor reach the app.",
     "restricted": "Its groups only",
@@ -257,7 +259,7 @@
       "client_updated": "App changed",
       "client_secret_rotated": "App secret replaced",
       "client_deleted": "App deleted",
-      "connect_refused": "App connect refused",
+      "connect_refused": "App connection refused",
       "refresh_reused": "Copied refresh token used",
       "username_changed": "Username changed"
     },
