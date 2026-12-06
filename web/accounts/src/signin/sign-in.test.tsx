@@ -1,8 +1,8 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { accountsKeys } from "../state.js";
+import { accountsKeys, useSignOut } from "../state.js";
 import { me, mockApi, renderAccounts, state } from "../test/render.js";
 import { SignIn } from "./sign-in.js";
 
@@ -54,13 +54,6 @@ describe("SignIn", () => {
     expect(navigate).toHaveBeenCalledWith("/join");
   });
 
-  it("has no form when the home provider is the only way in", () => {
-    renderAccounts(<SignIn />, { ...signedOut({ localOff: true, registrationOpen: true }), config: { home: { name: "kipitid", start: "/auth/kipitid" } } });
-    expect(screen.queryByLabelText("Email")).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Create one" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Continue with kipitid" }).getAttribute("href")).toMatch(/^\/auth\/kipitid\?next=/);
-  });
-
   it("asks for no password when passwords are off", () => {
     renderAccounts(<SignIn />, signedOut({ passwordsOff: true, passkeys: true }));
     expect(screen.queryByLabelText("Password", { selector: "input" })).not.toBeInTheDocument();
@@ -81,5 +74,94 @@ describe("SignIn", () => {
     await userEvent.type(screen.getByLabelText("Password", { selector: "input" }), "correct horse");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     await expect.poll(() => qc.getQueryData(accountsKeys.state)).toEqual(signedIn);
+  });
+});
+
+describe("SignIn, the home provider the only way in", () => {
+  const onlyHome = { ...signedOut({ localOff: true, registrationOpen: true }), config: { home: { name: "kipitid", start: "/auth/kipitid" } } };
+  const button = () => screen.queryByRole("link", { name: "Continue with kipitid" });
+  const replace = vi.fn();
+  const at = (path: string) => {
+    vi.unstubAllGlobals();
+    window.history.replaceState(null, "", path);
+    vi.stubGlobal("location", { ...window.location, replace, assign: vi.fn() });
+  };
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    replace.mockClear();
+    at("/c/general?m=1");
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("goes straight there, and back to the page", () => {
+    renderAccounts(<SignIn />, onlyHome);
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/auth/kipitid?next=%2Fc%2Fgeneral%3Fm%3D1");
+    expect(button()).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["other ways in", { ...onlyHome, auth: state({}) }],
+    ["another provider too", { ...onlyHome, auth: state({ localOff: true, providers: [{ id: "google", name: "Google" }] }) }],
+  ])("stays with %s", (_, opts) => {
+    renderAccounts(<SignIn />, opts);
+    expect(replace).not.toHaveBeenCalled();
+    expect(button()).toBeInTheDocument();
+  });
+
+  it("stays to say why the sign-in there failed", () => {
+    at("/?external_error=banned");
+    renderAccounts(<SignIn />, onlyHome);
+    expect(replace).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(button()).toBeInTheDocument();
+    expect(screen.queryByLabelText("Email")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Create one" })).not.toBeInTheDocument();
+  });
+
+  it("stays when it just came back still signed out, rather than loop", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    renderAccounts(<SignIn />, onlyHome).unmount();
+    const again = renderAccounts(<SignIn />, onlyHome);
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(button()).toBeInTheDocument();
+    again.unmount();
+    vi.setSystemTime(Date.now() + 31_000);
+    renderAccounts(<SignIn />, onlyHome);
+    expect(replace).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["can't be read", "getItem"],
+    ["can't be written", "setItem"],
+  ] as const)("stays when the browser's storage %s: nothing would stop a loop", (_, method) => {
+    vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    renderAccounts(<SignIn />, onlyHome);
+    expect(replace).not.toHaveBeenCalled();
+    expect(button()).toBeInTheDocument();
+  });
+
+  it("stays after a sign-out, in the other tabs too: the provider may still have its session", async () => {
+    let answer = () => {};
+    vi.stubGlobal("fetch", () => new Promise((resolve) => (answer = () => resolve(new Response(null, { status: 204 })))));
+    function SignOut() {
+      const out = useSignOut();
+      return <button onClick={() => out.mutate()}>Sign out</button>;
+    }
+    const app = renderAccounts(<SignOut />, { ...onlyHome, auth: state({ user: me }) });
+    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    app.unmount();
+    sessionStorage.clear(); // another tab, told it is signed out before the answer
+    renderAccounts(<SignIn />, onlyHome);
+    expect(replace).not.toHaveBeenCalled();
+    expect(button()).toBeInTheDocument();
+    answer();
   });
 });

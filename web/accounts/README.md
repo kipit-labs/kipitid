@@ -40,10 +40,12 @@ the server's `accountshttp` routes under `/api`. `paths` defaults to `/` (sign-i
 **What the server says** comes from `GET /api/auth/state`, read once under `["auth"]`:
 
 - what it turned off (`localOff`, `passwordsOff`, `emailEnabled`, `passkeys`, `registrationOpen`, `providers`), left
-  out of the pages: no form when the home provider is the only way in, no password when passwords are off, an admin
-  link to copy when there is no mail. A signed-out page the server turned off (`Setup` once set up, `Register` while
-  sign-up is closed, `VerifyEmail` too, the others when only the home provider signs in) shows `Unavailable`
-  instead of its form: "Not available here", with the home provider's sign-in when there is one.
+  out of the pages: no form when the home provider is the only way in (`SignIn` goes straight there, unless the
+  sign-in there just failed, came back still signed out, or the person signed out in the last 30 seconds: then it
+  shows its button), no password when passwords are off, an admin link to copy when there is no mail. A signed-out
+  page the server turned off (`Setup` once set up, `Register` while sign-up is closed, `VerifyEmail` too, the others
+  when only the home provider signs in) shows `Unavailable` instead of its form: "Not available here", with the home
+  provider's sign-in when there is one.
 - `atProvider`: the account signs in at the home provider alone, so the account page links to its account there
   instead of a password and second factors (the `atProvider` prop overrides it). Its deletion says leaving the app
   (`account.leave*`: "Leave {{app}}", its account at the home provider stays), as the module's apps do: their

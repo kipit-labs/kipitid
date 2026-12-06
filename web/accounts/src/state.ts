@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { accountsApi, ApiError, request, type AuthState, type SignedIn } from "./api.js";
 import { useAccounts } from "./context.js";
 import { codeOf, isHttpError } from "./errors.js";
+import { hold } from "./signin/hold.js";
 import type { Account } from "./types.gen.js";
 
 /** The query keys of the package: the app invalidates them, or reads them with its own queries. */
@@ -139,6 +140,8 @@ export function useSignOut(onError?: (err: unknown) => void) {
   const qc = useQueryClient();
   return useMutation({
     meta: { error: false },
+    // Before the request: a tab may learn it is signed out before the answer.
+    onMutate: () => hold("localStorage"),
     mutationFn: api.logout,
     onSuccess: (r) => (r?.redirect ? window.location.assign(r.redirect) : qc.resetQueries()),
     onError,
