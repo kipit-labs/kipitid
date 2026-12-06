@@ -1,6 +1,6 @@
 {
   "name": "@kipit-labs/accounts",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "kipit-labs accounts: sign-in, sign-up, the account page and the admin's members, React components and TanStack Query hooks on the shared account routes.",
   "license": "MIT",
   "repository": {
