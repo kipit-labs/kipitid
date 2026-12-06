@@ -36,7 +36,7 @@ func newApps(t *testing.T, wait ...func()) (http.Handler, *sqlite.Store) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	a := New(auth.NewService(st, security.NewBcryptHasher(4), nil, auth.Options{}, log), config.Config{}, log)
 	svc := people.NewService(st, people.Options{Now: time.Now, Log: log})
-	check := func(id, secret string) error {
+	check := func(_ context.Context, id, secret string) error {
 		if id == "grafana" && secret == appSecret {
 			return domain.ErrFirstPartyOnly
 		}
@@ -48,7 +48,7 @@ func newApps(t *testing.T, wait ...func()) (http.Handler, *sqlite.Store) {
 		}
 		return nil
 	}
-	return a.Apps(svc, check), st
+	return a.Apps(svc, check, func() bool { return true }), st
 }
 
 func call(h http.Handler, method, path, body string, auth ...string) *httptest.ResponseRecorder {

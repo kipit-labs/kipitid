@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"testing"
@@ -36,12 +37,12 @@ func TestProfileOf(t *testing.T) {
 func TestCheckApp(t *testing.T) {
 	grafana := domain.OIDCClient{ID: "grafana", Profile: "oidc", Secrets: []string{secret}, RedirectURIs: trek.RedirectURIs}
 	s := NewService(newFakeRepos(), fakeCrypt{"k"}, []domain.OIDCClient{trek, grafana}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err := s.CheckApp("trek", secret); err != nil {
+	if err := s.CheckApp(context.Background(), "trek", secret); err != nil {
 		t.Errorf("kipit client: %v", err)
 	}
-	isErr(t, "oidc client", s.CheckApp("grafana", secret), domain.ErrFirstPartyOnly)
-	isErr(t, "oidc client, wrong secret", s.CheckApp("grafana", "guess"), ErrWrongSecret)
-	isErr(t, "unknown client", s.CheckApp("fit", secret), ErrUnknownClient)
+	isErr(t, "oidc client", s.CheckApp(context.Background(), "grafana", secret), domain.ErrFirstPartyOnly)
+	isErr(t, "oidc client, wrong secret", s.CheckApp(context.Background(), "grafana", "guess"), ErrWrongSecret)
+	isErr(t, "unknown client", s.CheckApp(context.Background(), "fit", secret), ErrUnknownClient)
 }
 
 // The kipit parts are on when at least one client is kipit.

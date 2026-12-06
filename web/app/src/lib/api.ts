@@ -102,7 +102,7 @@ export type AppSettings = {
 /** Every kind of security event, by what it is about; domain.AuditKinds on the server. */
 export const auditCategories = {
   signIn: ["sign_in", "sign_in_pending", "step_up", "session_revoked", "other_sessions_revoked", "sessions_revoked"],
-  failure: ["sign_in_failed", "password_check_failed", "locked", "mfa_failed", "passkey_cloned", "external_refused", "token_refused"],
+  failure: ["sign_in_failed", "password_check_failed", "locked", "mfa_failed", "passkey_cloned", "external_refused", "token_refused", "connect_refused"],
   secondFactor: ["totp_enabled", "totp_disabled", "recovery_code_used", "passkey_added", "passkey_recovered", "second_factors_removed", "passkey_renamed", "passkey_removed"],
   account: ["registered", "password_changed", "password_reset", "external_linked", "external_unlinked", "username_changed", "account_deleted"],
   admin: ["setup", "banned", "unbanned", "group_added", "group_removed", "password_link", "recovery_link", "branding_changed"],

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -73,18 +74,21 @@ type Service struct {
 	repos   Repos
 	crypt   domain.Encryption
 	clients map[string]domain.OIDCClient
-	world   bool
-	log     *slog.Logger
-	now     func() time.Time
+	// envWorld is a kipit app in KIPITID_CLIENTS; panelWorld one made in the panel (LoadWorld, kept by each change).
+	envWorld   bool
+	panelWorld atomic.Bool
+	log        *slog.Logger
+	now        func() time.Time
 
-	mu   sync.Mutex
-	keys map[string]*rsa.PrivateKey // opened signing keys, by id
+	mu       sync.Mutex
+	keys     map[string]*rsa.PrivateKey // opened signing keys, by id
+	connects map[string]pendingConnect  // approvals waiting for their exchange, by their code's hash
 }
 
 // NewService serves clients (validated by config); crypt seals the signing keys.
 func NewService(repos Repos, crypt domain.Encryption, clients []domain.OIDCClient, log *slog.Logger) *Service {
 	s := &Service{repos: repos, crypt: crypt, clients: map[string]domain.OIDCClient{}, log: log, now: time.Now,
-		keys: map[string]*rsa.PrivateKey{}, world: World(clients)}
+		keys: map[string]*rsa.PrivateKey{}, connects: map[string]pendingConnect{}, envWorld: World(clients)}
 	for _, c := range clients {
 		s.clients[c.ID] = c
 	}

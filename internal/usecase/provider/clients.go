@@ -34,6 +34,7 @@ type AdminClient struct {
 	MFA                    bool     `json:"mfa"`
 	Restricted             bool     `json:"restricted"`
 	Public                 bool     `json:"public"`
+	Poke                   string   `json:"poke"`
 	// Env is an app set in KIPITID_CLIENTS: the panel shows it, never changes it.
 	Env bool `json:"env"`
 	// Secrets is how many secrets work: two during a rotation.
@@ -52,18 +53,20 @@ type ClientSettings struct {
 	Restricted             bool     `json:"restricted"`
 	// Public is set when the app is made, for good: a secret can't be added or taken away later.
 	Public bool `json:"public"`
+	// Poke is a kipit app's poke URL; an oidc app has none.
+	Poke string `json:"poke"`
 }
 
 func (set ClientSettings) apply(c domain.OIDCClient) domain.OIDCClient {
 	c.Name, c.RedirectURIs, c.PostLogoutRedirectURIs, c.Groups = strings.TrimSpace(set.Name), set.RedirectURIs, set.PostLogoutRedirectURIs, set.Groups
-	c.SkipConsent, c.MFA, c.Restricted = set.SkipConsent, set.MFA, set.Restricted
+	c.SkipConsent, c.MFA, c.Restricted, c.Poke = set.SkipConsent, set.MFA, set.Restricted, strings.TrimSpace(set.Poke)
 	return c
 }
 
 func adminClient(c domain.OIDCClient, env bool) AdminClient {
 	a := AdminClient{ID: c.ID, Name: c.DisplayName(), Profile: cmp.Or(c.Profile, "kipit"), RedirectURIs: orEmpty(c.RedirectURIs),
 		PostLogoutRedirectURIs: orEmpty(c.PostLogoutRedirectURIs), Groups: orEmpty(c.Groups), SkipConsent: c.SkipConsent, MFA: c.MFA,
-		Restricted: c.Restricted, Public: c.Public, Env: env, Secrets: len(c.Secrets) + len(c.SecretHashes)}
+		Restricted: c.Restricted, Public: c.Public, Poke: c.Poke, Env: env, Secrets: len(c.Secrets) + len(c.SecretHashes)}
 	if !c.CreatedAt.IsZero() {
 		a.CreatedAt = &c.CreatedAt
 	}
@@ -183,7 +186,16 @@ func (s *Service) DeleteClient(ctx context.Context, me domain.User, id string) e
 		return err
 	}
 	s.record(ctx, domain.AuditEvent{Kind: domain.AuditClientDeleted, Actor: me.Email, Detail: id})
+	s.reloadWorld(ctx)
 	return nil
+}
+
+// reloadWorld follows a change of the panel's apps: the deleted one may have been its last kipit app. A failure only
+// logs, the change being made: World keeps its last value until the next change or restart.
+func (s *Service) reloadWorld(ctx context.Context) {
+	if err := s.LoadWorld(ctx); err != nil && s.log != nil {
+		s.log.Error("read the panel's apps: World may be stale", "err", err)
+	}
 }
 
 // panelClient loads app id, made in the panel, for an admin to change.
@@ -205,6 +217,7 @@ func changes(old, c domain.OIDCClient) string {
 		"redirectURIs":           slices.Equal(old.RedirectURIs, c.RedirectURIs),
 		"postLogoutRedirectURIs": slices.Equal(old.PostLogoutRedirectURIs, c.PostLogoutRedirectURIs),
 		"groups":                 slices.Equal(old.Groups, c.Groups),
+		"poke":                   old.Poke == c.Poke,
 	} {
 		if !same {
 			out = append(out, name)

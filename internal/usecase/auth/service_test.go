@@ -120,7 +120,7 @@ func hasEvent(evs []domain.AuditEvent, kind domain.AuditKind, email, detail stri
 
 // The state the pages start from carries kipitid's own: whether kipit apps share it, its branding, its providers.
 func TestAuthState(t *testing.T) {
-	e := newEnv(t, false, Options{World: true})
+	e := newEnv(t, false, Options{World: func() bool { return true }})
 	st, err := e.svc.AuthState(ctx, "")
 	if err != nil || !st.SetupRequired || !st.World || st.Providers != nil {
 		t.Fatalf("fresh state = %+v, %v", st, err)

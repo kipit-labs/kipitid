@@ -44,7 +44,8 @@ type Options struct {
 	// Federation signs people in at external providers.
 	Federation domain.Federation
 	// World is whether a kipit app is among the clients: only then do unit and default visibility mean something.
-	World bool
+	// Asked each time, as an app connected from /connect turns it on. Nil is never.
+	World func() bool
 	// Groups lists the groups an admin may put people in (provider.Service.Groups); domain.Groups when nil.
 	Groups func(ctx context.Context) ([]string, error)
 }
@@ -99,7 +100,7 @@ func (s *Service) AuthState(ctx context.Context, sessionToken string) (AuthState
 
 // WithKipitid is the module's state with what kipitid adds: whether apps share it, its branding, its providers.
 func (s *Service) WithKipitid(ctx context.Context, st accounts.State[domain.User]) AuthState {
-	out := AuthState{State: st, World: s.opts.World, Branding: s.Branding(ctx)}
+	out := AuthState{State: st, World: s.opts.World != nil && s.opts.World(), Branding: s.Branding(ctx)}
 	if !st.SetupRequired {
 		out.Providers = s.buttons(ctx)
 	}

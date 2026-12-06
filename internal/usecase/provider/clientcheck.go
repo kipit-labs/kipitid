@@ -28,6 +28,7 @@ var (
 	ErrRedirect       = domain.Coded(domain.ErrInvalid, "invalid_redirect", "a redirect URI is absolute, https (http on localhost only, or a public app's own scheme), without a fragment or user")
 	ErrClientNameLong = domain.Coded(domain.ErrInvalid, "client_name_too_long", "an app's name takes up to 80 characters")
 	ErrGroupName      = domain.Coded(domain.ErrInvalid, "invalid_group_name", "a group's name takes lowercase letters, digits, - and _, once each, up to 20 groups")
+	ErrPoke           = domain.Coded(domain.ErrInvalid, "invalid_poke", "a poke URL is an absolute http(s) URL, for kipit apps only")
 )
 
 // CheckClient refuses a client whose id, redirect URIs, name or groups would be unsafe or ambiguous, wherever it
@@ -53,6 +54,13 @@ func CheckClient(c domain.OIDCClient) error {
 	for i, g := range c.Groups {
 		if !clientName.MatchString(g) || slices.Contains(c.Groups[:i], g) {
 			return fmt.Errorf("group %q: %w", g, ErrGroupName)
+		}
+	}
+	if c.Poke != "" {
+		// http too: a poke may go to the app over the project's network, as KIPITID_CLIENTS's examples do.
+		if u, err := url.Parse(c.Poke); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil ||
+			!ProfileOf(c).Poke {
+			return ErrPoke
 		}
 	}
 	return nil

@@ -13,16 +13,17 @@ import (
 func TestClients(t *testing.T) {
 	s := newStore(t)
 	at := time.Now().UTC().Truncate(time.Microsecond)
-	vault := domain.OIDCClient{ID: "vault", Name: "Vault", RedirectURIs: []string{"https://vault.example.com/cb"}, SecretHashes: []string{"h1"},
+	vault := domain.OIDCClient{ID: "vault", Profile: "oidc", Name: "Vault", RedirectURIs: []string{"https://vault.example.com/cb"}, SecretHashes: []string{"h1"},
 		SkipConsent: true, MFA: true, Groups: []string{"user"}, Restricted: true, CreatedAt: at}
-	for _, c := range []domain.OIDCClient{vault, {ID: "gitea", RedirectURIs: []string{"https://git.example.com/cb"}, Public: true, CreatedAt: at}} {
+	for _, c := range []domain.OIDCClient{vault, {ID: "gitea", Profile: "oidc", RedirectURIs: []string{"https://git.example.com/cb"}, Public: true, CreatedAt: at},
+		{ID: "chat", Profile: "kipit", Poke: "https://chat.example.com/api/kipitid/poke", RedirectURIs: []string{"https://chat.example.com/cb"}, CreatedAt: at}} {
 		if err := s.CreateClient(ctx, c); err != nil {
 			t.Fatal(err)
 		}
 	}
 	is(t, "an id taken", s.CreateClient(ctx, vault), domain.ErrConflict)
 	got, err := s.GetClient(ctx, "vault")
-	vault.Profile, vault.PostLogoutRedirectURIs = "oidc", []string{}
+	vault.PostLogoutRedirectURIs = []string{}
 	if err != nil || got.Name != "Vault" || !slices.Equal(got.RedirectURIs, vault.RedirectURIs) || !slices.Equal(got.SecretHashes, []string{"h1"}) ||
 		!got.SkipConsent || !got.MFA || !got.Restricted || !slices.Equal(got.Groups, []string{"user"}) || !got.CreatedAt.Equal(at) ||
 		got.Profile != "oidc" || got.PostLogoutRedirectURIs == nil {
@@ -30,6 +31,12 @@ func TestClients(t *testing.T) {
 	}
 	if got, err := s.GetClient(ctx, "gitea"); err != nil || !got.Public || got.SecretHashes == nil || got.Public == vault.Public {
 		t.Errorf("a public client = %+v, %v", got, err)
+	}
+	if got, err := s.GetClient(ctx, "chat"); err != nil || got.Profile != "kipit" || got.Poke != "https://chat.example.com/api/kipitid/poke" {
+		t.Errorf("a kipit client = %+v, %v", got, err)
+	}
+	if err := s.CreateClient(ctx, domain.OIDCClient{ID: "none", RedirectURIs: vault.RedirectURIs, CreatedAt: at}); err == nil {
+		t.Error("a client without a profile is kept") // the schema refuses it: the use cases always set one
 	}
 	_, err = s.GetClient(ctx, "nope")
 	is(t, "unknown", err, domain.ErrNotFound)
@@ -43,7 +50,7 @@ func TestClients(t *testing.T) {
 	}
 	is(t, "update a gone one", s.UpdateClient(ctx, domain.OIDCClient{ID: "nope"}), domain.ErrNotFound)
 	list, err := s.ListClients(ctx)
-	if err != nil || len(list) != 2 || list[0].ID != "gitea" || list[1].ID != "vault" {
+	if err != nil || len(list) != 3 || list[0].ID != "chat" || list[1].ID != "gitea" || list[2].ID != "vault" {
 		t.Fatalf("list = %+v, %v", list, err)
 	}
 

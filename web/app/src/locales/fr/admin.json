@@ -257,6 +257,7 @@
       "client_updated": "Appli modifiée",
       "client_secret_rotated": "Secret d'appli remplacé",
       "client_deleted": "Appli supprimée",
+      "connect_refused": "Connexion d’app refusée",
       "refresh_reused": "Jeton de renouvellement copié utilisé",
       "username_changed": "Nom d'utilisateur changé"
     },

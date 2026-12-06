@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"net/url"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/usecase/provider"
@@ -59,14 +58,6 @@ func checkClient(c domain.OIDCClient) error {
 	}
 	if c.SkipConsent && !provider.ProfileOf(c).Consent {
 		return fmt.Errorf("skipConsent is for oidc apps only: kipit apps have no consent screen")
-	}
-	if c.Poke != "" {
-		if u, err := url.Parse(c.Poke); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return fmt.Errorf("poke must be an http(s) URL")
-		}
-		if !provider.ProfileOf(c).Poke {
-			return fmt.Errorf("poke is for kipit apps only")
-		}
 	}
 	return nil
 }

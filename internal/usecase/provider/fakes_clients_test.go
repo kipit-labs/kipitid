@@ -41,7 +41,6 @@ func (f *fakeRepos) CreateClient(_ context.Context, c domain.OIDCClient) error {
 	if _, ok := f.clients[c.ID]; ok {
 		return domain.ErrConflict
 	}
-	c.Profile = "oidc"
 	f.clients[c.ID] = c
 	return nil
 }
@@ -54,7 +53,7 @@ func (f *fakeRepos) UpdateClient(_ context.Context, c domain.OIDCClient) error {
 	if !ok {
 		return domain.ErrNotFound
 	}
-	c.Profile, c.CreatedAt = "oidc", old.CreatedAt
+	c.CreatedAt = old.CreatedAt
 	f.clients[c.ID] = c
 	return nil
 }
