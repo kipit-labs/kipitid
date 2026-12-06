@@ -34,7 +34,7 @@
     "prepack": "pnpm build"
   },
   "devDependencies": {
-    "@kipit-labs/kipitidy": "^0.7.0",
+    "@kipit-labs/kipitidy": "^0.9.0",
     "@tanstack/react-query": "^5.108.4",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
@@ -54,7 +54,7 @@
     "vitest": "^5.1.2"
   },
   "peerDependencies": {
-    "@kipit-labs/kipitidy": "^0.5.0 || ^0.6.0 || ^0.7.0 || ^0.8.0",
+    "@kipit-labs/kipitidy": "^0.5.0 || ^0.6.0 || ^0.7.0 || ^0.8.0 || ^0.9.0",
     "@tanstack/react-query": "^5.104.0",
     "i18next": "^26.4.2",
     "react": "^19.0.0",
