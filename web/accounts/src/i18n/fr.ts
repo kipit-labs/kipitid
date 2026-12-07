@@ -315,6 +315,8 @@ export const fr: Catalog = {
     mfaOn: "2FA activée",
     mfaMissing: "Sans 2FA",
     mfaOff: "Non",
+    mfaAtProvider: "Chez {{name}}",
+    mfaProvider: "le fournisseur",
     active: "Actif",
     seeInAudit: "Voir dans le journal",
     inviteSomeone: "Inviter quelqu'un",

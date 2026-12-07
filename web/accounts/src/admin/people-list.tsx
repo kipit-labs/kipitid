@@ -6,6 +6,7 @@ import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
 import { PersonRow } from "@kipit-labs/kipitidy/person-row";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@kipit-labs/kipitidy/table";
 
+import { useAccounts } from "../context.js";
 import { useFormat } from "../format-hooks.js";
 import { isAdmin } from "../people.js";
 import { useAuthState } from "../state.js";
@@ -103,10 +104,13 @@ export function PeopleRows({ users, meID, onOpen, onAction }: ListProps) {
   );
 }
 
-/** Green with a second factor; amber for an admin without one, who can't open the admin pages. quiet: nothing for
- * a member without one. */
+/** Where a home account's second factor is: at the provider. Else green with one; amber for an admin without one, who
+ * can't open the admin pages. quiet: only what matters on a phone, so nothing for a home account or a member without
+ * one. */
 export function MFABadge({ user, quiet }: { user: Account; quiet?: boolean }) {
   const { t } = useT();
+  const { home } = useAccounts();
+  if (user.atProvider) return quiet ? null : <Badge variant="secondary">{t("admin.mfaAtProvider", { name: home?.name ?? t("admin.mfaProvider") })}</Badge>;
   if (user.mfa) return <Badge variant="success">{t("admin.mfaOn")}</Badge>;
   if (isAdmin(user)) return <Badge variant="warning">{t("admin.mfaMissing")}</Badge>;
   return quiet ? null : <span className="text-muted-foreground">{t("admin.mfaOff")}</span>;

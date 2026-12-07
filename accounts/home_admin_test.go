@@ -115,3 +115,23 @@ func TestLinkedAdminThroughProviderMFA(t *testing.T) {
 		})
 	}
 }
+
+// The people's list says whose second factor is the home provider's, so an admin who has one there isn't shown
+// without.
+func TestUsersAtProvider(t *testing.T) {
+	e := newHomeEnv(t, false, false)
+	admin := e.admin(t)
+	home, _, _ := e.signIn(t, boss)
+	us, err := e.svc.Users(ctx, admin)
+	if err != nil || len(us) != 2 {
+		t.Fatalf("users = %+v, %v", us, err)
+	}
+	for _, u := range us {
+		if want := u.ID == home.ID; u.AtProvider != want {
+			t.Errorf("%s at the provider = %v, want %v", u.Name, u.AtProvider, want)
+		}
+	}
+	e.repos.Fail["ListIdentities"] = true
+	_, err = e.svc.Users(ctx, admin)
+	is(t, "storage down", err, errStorage)
+}

@@ -13,7 +13,19 @@ func (s *Service[U]) Users(ctx context.Context, me U) ([]U, error) {
 	if !s.acct(&me).IsAdmin() {
 		return nil, ErrNotAdmin
 	}
-	return s.repo.ListUsers(ctx)
+	us, err := s.repo.ListUsers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// shortcut: one read per account, for an admin's page; a Repo listing the home provider's accounts when a list is
+	// thousands long.
+	for i := range us {
+		a := s.acct(&us[i])
+		if a.AtProvider, err = s.homeOnly(ctx, a.ID); err != nil {
+			return nil, err
+		}
+	}
+	return us, nil
 }
 
 // Ban bars account id from signing in and signs them out everywhere; they see reason when they try. Admins are

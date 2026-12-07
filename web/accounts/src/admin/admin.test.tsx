@@ -86,6 +86,14 @@ describe("Members", () => {
     expect(calls).toContainEqual({ method: "PUT", url: "/api/admin/users/ana/ban", body: { reason: "spam" } });
   });
 
+  it("says a home account's second factor is at the provider", async () => {
+    mockApi({ "GET /api/admin/users": { json: [{ ...bob, atProvider: true }] } });
+    renderAccounts(<Members />, { config: { home: { name: "kipitid", start: "/auth/kipitid" } } });
+    expect((await screen.findAllByText("At kipitid")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("No 2FA")).not.toBeInTheDocument();
+    expect(screen.queryByText("without a second factor", { exact: false })).not.toBeInTheDocument();
+  });
+
   it("links to the invites and the person's audit through the app's pages", async () => {
     mockApi({ "GET /api/admin/users": { json: [me, ana] }, "GET /api/admin/groups": { json: ["admin"] } });
     const { navigate } = renderAccounts(<Members />, { config: { paths: { invites: "/people/invite", audit: (email) => `/log?email=${email}` } } });

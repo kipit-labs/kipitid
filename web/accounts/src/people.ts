@@ -14,7 +14,8 @@ export function filterPeople<U extends Account>(users: U[], search: string, filt
   );
 }
 
-/** Admins without a second factor: they can't open the admin pages until they add one. */
-export const adminsWithoutMFA = <U extends Account>(users: U[]) => users.filter((u) => isAdmin(u) && !u.mfa);
+/** Admins without a second factor: they can't open the admin pages until they add one. A home account's is the
+ * provider's, which says at each sign-in whether it passed: never listed here. */
+export const adminsWithoutMFA = <U extends Account>(users: U[]) => users.filter((u) => isAdmin(u) && !u.mfa && !u.atProvider);
 
 const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();

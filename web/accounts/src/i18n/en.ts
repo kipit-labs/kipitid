@@ -310,6 +310,8 @@ export const en = {
     mfaOn: "2FA on",
     mfaMissing: "No 2FA",
     mfaOff: "Off",
+    mfaAtProvider: "At {{name}}",
+    mfaProvider: "the provider",
     active: "Active",
     seeInAudit: "See in the audit log",
     inviteSomeone: "Invite someone",

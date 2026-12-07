@@ -33,6 +33,9 @@ type Account struct {
 	// MFA is whether the account has a second factor: TOTP or a passkey. Read only: the store fills it in from
 	// TOTPSecret and the passkeys.
 	MFA bool `json:"mfa"`
+	// AtProvider is whether the account signs in at the home provider alone: its second factor is there, whatever MFA
+	// says. Read only, set by Service.Users alone.
+	AtProvider bool `json:"atProvider,omitempty"`
 	// LastSignInAt is when the account last signed in (SignInKinds in the audit log), nil if never. Read only, set by
 	// ListUsers alone.
 	LastSignInAt *time.Time `json:"lastSignInAt,omitempty"`
