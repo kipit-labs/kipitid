@@ -138,6 +138,8 @@ function RecoverWithPasskey({ token, needsCode, onDone }: { token: string; needs
         />
         {needsCode && (
           <FloatingInput
+            id="otp"
+            name="otp"
             label={t("mfa.code")}
             description={t("mfa.codeHint")}
             required
