@@ -45,6 +45,9 @@ export function ProofForm({ methods, options, onProof, pending, error, submit }:
     >
       {code && (
         <FloatingInput
+          // Proton Pass can take the field for a username, in French at least, unless both say otp.
+          id="otp"
+          name="otp"
           label={t("mfa.code")}
           description={methods.includes("totp") ? t("mfa.codeHint") : t("mfa.recoveryHint")}
           required

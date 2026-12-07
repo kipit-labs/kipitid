@@ -95,6 +95,7 @@ function EnableTOTP({ onDone }: { onDone: () => void }) {
         <CopyField value={begin.data.secret.replace(/(.{4})/g, "$1 ").trim()} label={t("mfa.copyKey")} />
       </div>
       <FloatingInput
+        name="otp"
         label={t("mfa.code")}
         required
         autoFocus
@@ -179,6 +180,7 @@ function DisableTOTP({ onDone }: { onDone: () => void }) {
         <DialogDescription>{t("mfa.disableDescription")}</DialogDescription>
       </DialogHeader>
       <FloatingInput
+        name="otp"
         label={t("mfa.code")}
         description={error ?? t("mfa.codeHint")}
         aria-invalid={!!error || undefined}

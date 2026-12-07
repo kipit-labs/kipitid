@@ -39,3 +39,13 @@ describe("a session gone", () => {
     expect(qc.getQueryData<AuthState>(accountsKeys.state)?.mfa).toBeUndefined();
   });
 });
+
+describe("the second step's code", () => {
+  it("is named a one-time code, for the password managers that don't go by autocomplete", () => {
+    renderAccounts(<SecondStep methods={["totp"]} />, { auth: state({ mfa: ["totp"] }) });
+    const code = screen.getByLabelText("Code");
+    expect(code).toHaveAttribute("autocomplete", "one-time-code");
+    expect(code).toHaveAttribute("name", "otp");
+    expect(code).toHaveAttribute("id", "otp");
+  });
+});
