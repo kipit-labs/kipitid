@@ -40,6 +40,11 @@ export interface Account {
    */
   mfa: boolean;
   /**
+   * AtProvider is whether the account signs in at the home provider alone: its second factor is there, whatever MFA
+   * says. Read only, set by Service.Users alone.
+   */
+  atProvider?: boolean;
+  /**
    * LastSignInAt is when the account last signed in (SignInKinds in the audit log), nil if never. Read only, set by
    * ListUsers alone.
    */

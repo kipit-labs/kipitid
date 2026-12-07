@@ -38,5 +38,7 @@ describe("filterPeople", () => {
 });
 
 it("finds the admins without a second factor", () => {
-  expect(adminsWithoutMFA(all)).toEqual([cy]);
+  // di's second factor is the home provider's to ask for.
+  const di = person("Di", "di@b.c", { groups: ["admin"], atProvider: true });
+  expect(adminsWithoutMFA([...all, di])).toEqual([cy]);
 });
