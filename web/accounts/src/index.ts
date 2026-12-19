@@ -1,5 +1,5 @@
 export { AccountsProvider } from "./provider.js";
-export { defaultPaths, useAccounts, useGo, useLink, usePaths, type AccountsConfig, type AccountsPaths, type HomeProvider } from "./context.js";
+export { defaultPaths, useAccounts, useGo, useLink, usePaths, type AccountsConfig, type AccountsPageParts, type AccountsPaths, type HomeProvider } from "./context.js";
 export {
   accountsApi,
   ApiError,

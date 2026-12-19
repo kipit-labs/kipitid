@@ -5,13 +5,13 @@ import { Button } from "@kipit-labs/kipitidy/button";
 import { CheckboxField } from "@kipit-labs/kipitidy/checkbox-field";
 import { ConfirmDialog } from "@kipit-labs/kipitidy/confirm-dialog";
 import { Input } from "@kipit-labs/kipitidy/input";
-import { PageHeader } from "@kipit-labs/kipitidy/page-header";
 import { Section } from "@kipit-labs/kipitidy/section";
 
 import type { Link } from "../api.js";
 import { useErrorMessage, useErrorToast } from "../errors.js";
 import { useFormat } from "../format-hooks.js";
 import { ListState } from "../list-state.js";
+import { Page } from "../page.js";
 import { accountsKeys, useApi, useAuthState } from "../state.js";
 import { useT } from "../t.js";
 import type { Invite } from "../types.gen.js";
@@ -54,37 +54,36 @@ export function Invites() {
     },
   });
   // The server serves no invites then: the home provider is the only way in.
-  if (localOff) return <PageHeader title={t("admin.invites")} description={t("admin.invitesOff")} />;
+  if (localOff) return <Page title={t("admin.invites")} description={t("admin.invitesOff")} />;
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={t("admin.invites")}
-        description={t("admin.inviteDescription")}
-        actions={
-          <form
-            className="flex w-full flex-wrap items-center gap-2 sm:w-auto"
-            onSubmit={(e) => {
-              e.preventDefault();
-              create.mutate();
-            }}
-          >
-            <Input
-              type="email"
-              required
-              autoComplete="off"
-              aria-label={t("auth.email")}
-              placeholder={t("admin.invitePlaceholder")}
-              className="min-w-0 flex-1 sm:w-64"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            <Button type="submit" loading={create.isPending}>
-              {t("admin.invite")}
-            </Button>
-            {emailEnabled && <CheckboxField label={t("admin.sendInvite")} checked={send} onCheckedChange={setSend} />}
-          </form>
-        }
-      />
+    <Page
+      title={t("admin.invites")}
+      description={t("admin.inviteDescription")}
+      actions={
+        <form
+          className="flex w-full flex-wrap items-center gap-2 sm:w-auto"
+          onSubmit={(e) => {
+            e.preventDefault();
+            create.mutate();
+          }}
+        >
+          <Input
+            type="email"
+            required
+            autoComplete="off"
+            aria-label={t("auth.email")}
+            placeholder={t("admin.invitePlaceholder")}
+            className="min-w-0 flex-1 sm:w-64"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <Button type="submit" loading={create.isPending}>
+            {t("admin.invite")}
+          </Button>
+          {emailEnabled && <CheckboxField label={t("admin.sendInvite")} checked={send} onCheckedChange={setSend} />}
+        </form>
+      }
+    >
       {create.isError && (
         <p role="alert" className="text-sm text-destructive">
           {errorMessage(create.error)}
@@ -130,6 +129,6 @@ export function Invites() {
             <p className="text-sm text-muted-foreground">{t("admin.noInvites")}</p>
           ))}
       </Section>
-    </div>
+    </Page>
   );
 }

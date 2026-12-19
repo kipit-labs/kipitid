@@ -1,10 +1,10 @@
 import { LogOut } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@kipit-labs/kipitidy/button";
-import { PageHeader } from "@kipit-labs/kipitidy/page-header";
 
 import { useAccounts } from "../context.js";
 import { useErrorToast } from "../errors.js";
+import { Page } from "../page.js";
 import { useAtProvider, useAuthState, useSignOut } from "../state.js";
 import { useT } from "../t.js";
 import { DeleteAccount } from "./delete-account.js";
@@ -39,18 +39,17 @@ export function AccountPage({ before, profile, aside, children, usernameWarning 
   const logout = useSignOut(toastError());
   const { passwordsOff, localOff } = useAuthState().data ?? {};
   return (
-    <div className="space-y-6">
-      {before}
-      <PageHeader
-        title={t("account.title")}
-        description={t("account.description")}
-        actions={
-          <Button variant="outline" loading={logout.isPending} onClick={() => logout.mutate()}>
-            <LogOut data-icon="inline-start" />
-            {t("account.signOut")}
-          </Button>
-        }
-      />
+    <Page
+      before={before}
+      title={t("account.title")}
+      description={t("account.description")}
+      actions={
+        <Button variant="outline" loading={logout.isPending} onClick={() => logout.mutate()}>
+          <LogOut data-icon="inline-start" />
+          {t("account.signOut")}
+        </Button>
+      }
+    >
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
         <div className="space-y-4">
           <ProfileSection>{profile}</ProfileSection>
@@ -66,6 +65,6 @@ export function AccountPage({ before, profile, aside, children, usernameWarning 
       <Sessions />
       {children}
       <DeleteAccount />
-    </div>
+    </Page>
   );
 }

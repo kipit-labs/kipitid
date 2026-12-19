@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { PageHeader } from "@kipit-labs/kipitidy/page-header";
 
 import { SecondFactors } from "../account/second-factors.js";
 import { StepUp } from "../account/step-up.js";
 import { stepUpCodes, useAuthState, useStepUp, type StepUpReason } from "../state.js";
+import { Page } from "../page.js";
 import { useT } from "../t.js";
 
 /** Holds the admin pages (children) until the server lets this session act as admin (State.adminAccess, what
@@ -16,18 +16,16 @@ export function AdminGate({ children }: { children: ReactNode }) {
   const refused = useStepUp();
   if (access === "mfa_setup_required")
     return (
-      <div className="max-w-2xl space-y-6">
-        <PageHeader title={t("mfa.adminTitle")} description={t("mfa.adminDescription")} />
+      <Page title={t("mfa.adminTitle")} description={t("mfa.adminDescription")} className="max-w-2xl space-y-6">
         <SecondFactors />
-      </div>
+      </Page>
     );
   const stepUp = refused || (stepUpCodes.includes(access as StepUpReason) ? (access as StepUpReason) : false);
   if (stepUp)
     return (
-      <div className="max-w-2xl space-y-6">
-        <PageHeader title={t("admin.title")} />
+      <Page title={t("admin.title")} className="max-w-2xl space-y-6">
         <StepUp description={t("mfa.stepUpDescription")} reason={stepUp} />
-      </div>
+      </Page>
     );
   return children;
 }

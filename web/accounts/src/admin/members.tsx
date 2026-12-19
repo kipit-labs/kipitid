@@ -4,13 +4,13 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { Input } from "@kipit-labs/kipitidy/input";
-import { PageHeader } from "@kipit-labs/kipitidy/page-header";
 import { Section } from "@kipit-labs/kipitidy/section";
 import { Segmented, SegmentedItem } from "@kipit-labs/kipitidy/segmented";
 
 import { useAccounts, useLink, usePaths } from "../context.js";
 import { useErrorToast } from "../errors.js";
 import { ListState } from "../list-state.js";
+import { Page } from "../page.js";
 import { adminsWithoutMFA, filterPeople, type PeopleFilter } from "../people.js";
 import { accountsKeys, useApi, useAuthState, useMe } from "../state.js";
 import { useT } from "../t.js";
@@ -71,22 +71,21 @@ export function Members() {
   const name = pending?.user.name ?? "";
   const props = { users: list, meID: me.id, onOpen: setShown, onAction: (user: Account, action: Action) => setPending({ user, action }) };
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={t("admin.users")}
-        description={t("admin.usersDescription")}
-        actions={
-          // Local login off, the server serves no invites.
-          !localOff && (
-            <Button asChild>
-              <a {...invitesLink}>
-                <MailPlus data-icon="inline-start" />
-                {t("admin.inviteSomeone")}
-              </a>
-            </Button>
-          )
-        }
-      />
+    <Page
+      title={t("admin.users")}
+      description={t("admin.usersDescription")}
+      actions={
+        // Local login off, the server serves no invites.
+        !localOff && (
+          <Button asChild>
+            <a {...invitesLink}>
+              <MailPlus data-icon="inline-start" />
+              {t("admin.inviteSomeone")}
+            </a>
+          </Button>
+        )
+      }
+    >
       {noMFA.length > 0 && (
         <p className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2.5 text-sm text-warning">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -172,6 +171,6 @@ export function Members() {
       {pending?.action === "sessions" && <UserSessionsDialog user={pending.user} onClose={close} />}
       {pending?.action === "ban" && <BanDialog user={pending.user} onClose={close} onBanned={() => changed(t("admin.bannedToast", { name }))} />}
       {pending?.action === "link" && <PasswordLinkDialog user={pending.user} onClose={close} />}
-    </div>
+    </Page>
   );
 }
