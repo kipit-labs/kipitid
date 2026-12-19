@@ -34,6 +34,26 @@ describe("AccountPage", () => {
     expect(screen.getByRole("button", { name: "Delete my account" })).toBeInTheDocument();
   });
 
+  it("lays out through the app's page, when it has one", async () => {
+    mockApi(routes);
+    renderAccounts(<AccountPage before={<a href="/back">Back</a>} />, {
+      config: {
+        page: ({ title, description, actions, children }) => (
+          <main aria-label={`App page: ${title}`}>
+            <p>{description}</p>
+            {actions}
+            {children}
+          </main>
+        ),
+      },
+    });
+    const page = screen.getByRole("main", { name: "App page: Account" });
+    expect(page).toContainElement(screen.getByRole("link", { name: "Back" }));
+    expect(page).toContainElement(screen.getByRole("button", { name: "Sign out" }));
+    expect(screen.queryByRole("heading", { name: "Account" })).not.toBeInTheDocument();
+    expect(await screen.findByText("Where you're signed in")).toBeInTheDocument();
+  });
+
   it("leaves out what the server or the app turned off", async () => {
     mockApi(routes);
     renderAccounts(<AccountPage />, { auth: state({ user: me, passwordsOff: true, providers: [{ id: "google", name: "Google" }] }), config: { providers: false, usernames: false } });

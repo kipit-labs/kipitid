@@ -30,6 +30,10 @@ export const defaultPaths: AccountsPaths = {
  * accounts change how they sign in. */
 export type HomeProvider = { name: string; start: string; account?: string };
 
+/** A signed-in page of the package's (account, members, invites, the admin gate): its title block's parts and its
+ * content. */
+export type AccountsPageParts = { title: string; description?: string; actions?: ReactNode; children?: ReactNode };
+
 export type AccountsConfig = {
   /** The app's name, in sentences such as "Passkeys need kipitfit at its address over HTTPS". */
   appName: string;
@@ -55,6 +59,9 @@ export type AccountsConfig = {
   providers?: boolean;
   /** false when the app has no usernames (accounts.Options.Usernames). */
   usernames?: boolean;
+  /** Lays out the signed-in pages, e.g. under the app's top bar with the title in it. Default: the kit's PageHeader
+   * over the content. */
+  page?: (parts: AccountsPageParts) => ReactNode;
   /** Called with the language the person picks on the account page, once saved: the app switches to it. */
   onLanguage?: (lng: string) => void;
 };
