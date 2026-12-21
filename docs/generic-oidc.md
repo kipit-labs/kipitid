@@ -354,7 +354,7 @@ Nothing to do on upgrade:
 
 ## Phases
 
-Each one is a PR that ships on its own, with tests in the five layers as CLAUDE.md says, README and design.md
+Each one is a PR that ships on its own, with tests in the five layers as AGENTS.md says, README and design.md
 updated with it.
 
 1. **Profiles.** `profile` in the client JSON; `poke` and the `kipit` scope only for `kipit`; `/api/v1` mounted
