@@ -57,3 +57,12 @@ test("a member is sent away from the admin pages", async ({ page, account }) => 
   await expect(heading(page, "Account")).toBeVisible();
   await expect(page.getByRole("main").getByText(account.email)).toBeVisible();
 });
+
+// The top of the page, the sidebar's or on phones the bar's, says which release runs; the avatar's menu signs out.
+test("shows the version and the account menu", async ({ page, account: _ }) => {
+  await page.goto("/");
+  await expect(page.getByText(/^v\d+\.\d+\.\d+$/).filter({ visible: true })).toBeVisible();
+  await page.getByRole("button", { name: /Account menu$/ }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(heading(page, "Sign in")).toBeVisible();
+});
