@@ -8,6 +8,7 @@
 </p>
 
 <p align="center">
+  <a href="https://kipit-labs.github.io/kipitid/">Website</a> ·
   <a href="docs/design.md">Design</a>
 </p>
 
@@ -58,7 +59,7 @@ One Go binary with the React app embedded, on SQLite. Clean architecture: `inter
 branding, app groups), `internal/usecase/provider` (the OpenID Connect rules),
 `internal/infrastructure` (SQLite with bun and goose migrations, bcrypt, SMTP, age), `internal/delivery/http` (routes,
 cookies, CSRF, rate limits), `internal/delivery/oidc` (the protocol, zitadel's `op`), wired in `cmd/kipitid`; the app
-is `web/app/`.
+is `web/app/`. The website is `web/app/site/`: `pnpm pages` builds it, and main publishes it.
 
 ### Quick start
 

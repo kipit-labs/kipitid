@@ -1,0 +1,111 @@
+@import "tailwindcss" source(none);
+@import "@kipit-labs/kipitidy/theme.css";
+
+/* This page's classes only: theme.css sources every kit component. */
+@source not "../node_modules";
+@source "./";
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-panel: var(--panel);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-field: var(--field);
+  --color-band: var(--band);
+  --color-band-ink: var(--band-ink);
+  --color-strap: var(--strap);
+  --color-tile: #2e1526;
+  --color-cta: var(--cta);
+  --color-cta-ink: var(--cta-ink);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+}
+
+/* The logo's rose and its dark tile trade places between the themes; the theme is the system's. accent is the app's
+   own primary (src/index.css). */
+:root {
+  color-scheme: light dark;
+  --paper: #fdf7fa;
+  --panel: #ffffff;
+  --ink: #2e1526;
+  --soft: #6d4d61;
+  --line: #efdbe6;
+  --field: #f8e6ef;
+  --band: #ff4fa3;
+  --band-ink: #2e1526;
+  --strap: #2e1526;
+  --cta: #2e1526;
+  --cta-ink: #ffffff;
+  --accent: #c81e6f;
+  --accent-ink: #ffffff;
+  --good: #18794e;
+  --bad: #b3261e;
+  --focus: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #170b13;
+    --panel: #26121f;
+    --ink: #fbeaf3;
+    --soft: #c9a5b9;
+    --line: #48283b;
+    --field: #3d2032;
+    --band: #3a1a2f;
+    --band-ink: #ffe3f0;
+    --strap: #ff4fa3;
+    --cta: #ff4fa3;
+    --cta-ink: #16161a;
+    --accent: #ff4fa3;
+    --accent-ink: #16161a;
+    --good: #6fd6a4;
+    --bad: #ff9d92;
+  }
+  /* The dark icon tiles, on a dark page. */
+  .dark-ring {
+    --tw-ring-shadow: 0 0 0 1px var(--tw-ring-color);
+    box-shadow: var(--tw-ring-shadow);
+  }
+}
+
+@layer base {
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+/* The one moment of motion: the badge swings to rest, then the apps open. */
+.badge {
+  transform: rotate(-3deg);
+  transform-origin: 50% -20rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .badge {
+    animation: swing 1.8s ease-out;
+  }
+  .opens {
+    animation: open 0.45s cubic-bezier(0.2, 0.8, 0.3, 1) calc(1s + var(--n) * 0.16s) backwards;
+  }
+}
+@keyframes swing {
+  0% { transform: rotate(7deg); }
+  35% { transform: rotate(-7deg); }
+  65% { transform: rotate(-0.5deg); }
+  100% { transform: rotate(-3deg); }
+}
+@keyframes open {
+  from {
+    opacity: 0;
+    transform: translateX(-2rem);
+  }
+}

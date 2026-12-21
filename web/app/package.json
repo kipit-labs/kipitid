@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "pages": "vite build -c vite.site.config.ts && vite build -c vite.site.config.ts --ssr entry-server.tsx --outDir ../pages-ssr && node scripts/pages.mjs",
     "typecheck": "tsc -b",
-    "lint": "oxlint src e2e",
+    "lint": "oxlint src site e2e",
     "test": "vitest run"
   },
   "dependencies": {

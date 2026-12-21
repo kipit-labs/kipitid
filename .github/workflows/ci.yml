@@ -64,6 +64,8 @@ jobs:
       - run: pnpm test
       # Type-checks too (tsc -b).
       - run: pnpm build
+      # The public page, published from main by pages.yml.
+      - run: pnpm pages
 
   ui:
     name: UI end to end
