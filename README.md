@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>One account for every kipit-labs app.</b><br>
-  Sign in once, keep the same friends in kipitrek, kipitfit and the apps that come next.
+  Sign in once, and keep the same friends from one app to the next.
 </p>
 
 <p align="center">
@@ -12,16 +12,19 @@
   <a href="docs/design.md">Design</a>
 </p>
 
-kipitid will be an OpenID Connect provider that holds what the apps of one deployment share: who people are and who
-their friends are. Each app keeps its own data.
+kipitid is an OpenID Connect provider that holds what the apps of one deployment share: who people are and who their
+friends are. Each app keeps its own data.
 
-**Status: phases 0 to 6 done.** The server runs accounts, invites, sessions, password resets, bans, admins,
-passkeys, authenticator apps (TOTP) with recovery codes, second factors required of admins, an audit log, sign-in
-through outside providers, and OpenID Connect for the apps. kipitrek (1.6.0) and kipitfit (0.6.0) sign in with it,
-link existing accounts, and share friends and profiles through its event log; kipitiny's `kipit-world` template
-deploys the three together. Next: kipitid as a general OIDC provider ([docs/generic-oidc.md](docs/generic-oidc.md))
-and phase 7. See
-[docs/design.md](docs/design.md).
+- **Accounts**: invites, passkeys, authenticator apps (TOTP) with recovery codes, password resets, sign-in through
+  outside providers, sessions, bans, groups and an audit log.
+- **The kipit apps** (kipitrek, kipitfit, kipitchat, kipitshare and kipitspend) sign in with it and follow its people.
+  Friends made in one app are friends in the others that have them. [kipitiny](https://github.com/kipit-labs/kipitiny)
+  installs kipitid and links the apps to it.
+- **Any other app** that speaks OpenID Connect can sign in with it too: [docs/apps.md](docs/apps.md) has the settings
+  for Immich, Jellyfin, Forgejo and Grafana.
+
+[docs/design.md](docs/design.md) explains the choices; what comes next is in the
+[issues](https://github.com/kipit-labs/kipitid/issues).
 
 ## Screenshots
 
