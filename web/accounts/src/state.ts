@@ -15,6 +15,7 @@ export const accountsKeys = {
   mfa: ["mfa"] as const,
   identities: ["identities"] as const,
   sessions: ["sessions"] as const,
+  agents: ["agents"] as const,
   /** Why the account's admin pages or second factors wait for the person to confirm it's them; false when they don't. */
   stepUp: ["stepUp"] as const,
   /** Recovery codes a sign-in brought, shown before it goes on. */

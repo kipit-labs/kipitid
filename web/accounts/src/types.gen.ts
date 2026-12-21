@@ -172,6 +172,13 @@ export const AuditExternalLinked: AuditKind = "external_linked";
 export const AuditExternalUnlinked: AuditKind = "external_unlinked";
 export const AuditExternalRefused: AuditKind = "external_refused";
 /**
+ * AuditAgentConnected and AuditAgentDisconnected are an AI agent its person let in, or out (detail: its name and
+ * host); AuditAgentTokenReused is one disconnected because a refresh token of its came back: it was copied.
+ */
+export const AuditAgentConnected: AuditKind = "agent_connected";
+export const AuditAgentDisconnected: AuditKind = "agent_disconnected";
+export const AuditAgentTokenReused: AuditKind = "agent_token_reused";
+/**
  * AuditEvent is one security event. Emails are copied in, so the log outlives the accounts.
  */
 export interface AuditEvent {
@@ -278,6 +285,42 @@ export interface SessionView extends Session {
    * Current is the session the list was asked from.
    */
   current: boolean;
+}
+/**
+ * Agent is an AI agent (an MCP client) the account let in: what it may do (Scopes), until it goes unused too long.
+ */
+export interface Agent {
+  id: string;
+  name: string;
+  host: string;
+  scopes: string[];
+  createdAt: string;
+  lastUsedAt?: string;
+  expiresAt: string;
+}
+/**
+ * AgentRequest is a client's authorization request, as its query names each parameter.
+ */
+export interface AgentRequest {
+  response_type: string;
+  client_id: string;
+  redirect_uri: string;
+  state: string;
+  scope: string;
+  resource: string;
+  code_challenge: string;
+  code_challenge_method: string;
+}
+/**
+ * AgentConsent is an AgentRequest as the consent page shows it. The answer goes to RedirectHost: Local when that is
+ * the person's own computer.
+ */
+export interface AgentConsent {
+  name: string;
+  host: string;
+  redirectHost: string;
+  local: boolean;
+  scopes: string[];
 }
 /**
  * MFAState is the signed-in account's second factors.
@@ -431,7 +474,9 @@ export const CodeSignInRevoked = "sign_in_revoked";
 export const CodeAtProvider = "at_provider";
 export const CodeReauthRequired = "reauth_required";
 export const CodeProviderMfaRequired = "provider_mfa_required";
+export const CodeAgentRequest = "agent_request";
+export const CodeAgentClient = "agent_client";
 /**
  * Codes of the errors the UI translates: each is an Error in Codes.
  */
-export type Code = typeof CodeSignedOut | typeof CodeInvalidCredentials | typeof CodeAccountLocked | typeof CodeBanned | typeof CodeWrongSetupToken | typeof CodeSetupDone | typeof CodeAdminOnly | typeof CodeInvalidEmail | typeof CodeEmailTaken | typeof CodeRegistrationClosed | typeof CodeInvalidInvite | typeof CodeInvalidSignup | typeof CodeInvalidReset | typeof CodeEmailDisabled | typeof CodeWrongPassword | typeof CodeCurrentSession | typeof CodeLastAdmin | typeof CodeNameTooLong | typeof CodePasswordTooShort | typeof CodePasswordTooLong | typeof CodeBannedUser | typeof CodeSelf | typeof CodeAdminUser | typeof CodeReasonRequired | typeof CodeReasonTooLong | typeof CodeUsernameTaken | typeof CodeUsernamesOff | typeof CodeUnknownGroup | typeof CodeInvalidUsername | typeof CodeUsernameReserved | typeof CodeInvalidFilter | typeof CodePasswordsOff | typeof CodeConfirmRequired | typeof CodeMfaSetupRequired | typeof CodeStepUpRequired | typeof CodeWrongCode | typeof CodeCodeUsed | typeof CodeMfaLocked | typeof CodeTotpOn | typeof CodeTotpOff | typeof CodeTotpSetupExpired | typeof CodeTotpNeedsKey | typeof CodeSignInExpired | typeof CodeMfaUnavailable | typeof CodePasskeysOff | typeof CodePasskeyRefused | typeof CodePasskeyExists | typeof CodeNoPasskey | typeof CodePasskeyName | typeof CodeRecoveryNeedsAdmin | typeof CodeRecoveryNeedsEmail | typeof CodeExternalExpired | typeof CodeProviderRefused | typeof CodeProviderUnavailable | typeof CodeProviderSignInOff | typeof CodeExternalNotLinked | typeof CodeExternalUnverified | typeof CodeExternalDomain | typeof CodeExternalEmailTaken | typeof CodeExternalLinkedElsewhere | typeof CodeExternalNotFresh | typeof CodeExternalNotYours | typeof CodeLastSignIn | typeof CodeLocalLoginOff | typeof CodeOidcEmailMissing | typeof CodeOidcEmailTaken | typeof CodeLinkRequired | typeof CodeLinkExpired | typeof CodeSignInRevoked | typeof CodeAtProvider | typeof CodeReauthRequired | typeof CodeProviderMfaRequired;
+export type Code = typeof CodeSignedOut | typeof CodeInvalidCredentials | typeof CodeAccountLocked | typeof CodeBanned | typeof CodeWrongSetupToken | typeof CodeSetupDone | typeof CodeAdminOnly | typeof CodeInvalidEmail | typeof CodeEmailTaken | typeof CodeRegistrationClosed | typeof CodeInvalidInvite | typeof CodeInvalidSignup | typeof CodeInvalidReset | typeof CodeEmailDisabled | typeof CodeWrongPassword | typeof CodeCurrentSession | typeof CodeLastAdmin | typeof CodeNameTooLong | typeof CodePasswordTooShort | typeof CodePasswordTooLong | typeof CodeBannedUser | typeof CodeSelf | typeof CodeAdminUser | typeof CodeReasonRequired | typeof CodeReasonTooLong | typeof CodeUsernameTaken | typeof CodeUsernamesOff | typeof CodeUnknownGroup | typeof CodeInvalidUsername | typeof CodeUsernameReserved | typeof CodeInvalidFilter | typeof CodePasswordsOff | typeof CodeConfirmRequired | typeof CodeMfaSetupRequired | typeof CodeStepUpRequired | typeof CodeWrongCode | typeof CodeCodeUsed | typeof CodeMfaLocked | typeof CodeTotpOn | typeof CodeTotpOff | typeof CodeTotpSetupExpired | typeof CodeTotpNeedsKey | typeof CodeSignInExpired | typeof CodeMfaUnavailable | typeof CodePasskeysOff | typeof CodePasskeyRefused | typeof CodePasskeyExists | typeof CodeNoPasskey | typeof CodePasskeyName | typeof CodeRecoveryNeedsAdmin | typeof CodeRecoveryNeedsEmail | typeof CodeExternalExpired | typeof CodeProviderRefused | typeof CodeProviderUnavailable | typeof CodeProviderSignInOff | typeof CodeExternalNotLinked | typeof CodeExternalUnverified | typeof CodeExternalDomain | typeof CodeExternalEmailTaken | typeof CodeExternalLinkedElsewhere | typeof CodeExternalNotFresh | typeof CodeExternalNotYours | typeof CodeLastSignIn | typeof CodeLocalLoginOff | typeof CodeOidcEmailMissing | typeof CodeOidcEmailTaken | typeof CodeLinkRequired | typeof CodeLinkExpired | typeof CodeSignInRevoked | typeof CodeAtProvider | typeof CodeReauthRequired | typeof CodeProviderMfaRequired | typeof CodeAgentRequest | typeof CodeAgentClient;

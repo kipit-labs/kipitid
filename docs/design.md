@@ -329,6 +329,24 @@ kipitfit, kipitrek and kipitchat move onto it. The rules shared, the storage in 
   - Storage: `ProviderRepo`, `IdentityRepo[U]` (with `LinkFirstIdentity`, one identity per provider in the write
     itself, `LinkOwedIdentity` marking the account owing in the same write, `JoinUser`, so a synced person joins with kipitid disconnected too, and `SetProviderAdmin`) and the session's `id_token`, `sid`, `admin`; `accountstest.Run` checks them (`Fixture.Issuer` names a
     provider the store has), `RunKipitid` an app's `Kipitid[U]` storage.
+- **AI agents connect by signing in** (`accounts/agents.go`, `accountshttp/agents.go`, #107), for an app with an MCP
+  server: the app, not kipitid, is the OAuth authorization server, so it works the same with local accounts and with
+  kipitid as home provider. Per the MCP authorization spec of 2026-07-28:
+  - A client names itself with the URL of its metadata document (Client ID Metadata Documents). No dynamic
+    registration, which the spec deprecated: it needs a public route that writes. So a client that only knows it can't
+    connect. The document is fetched when a signed-in person opens the request, limited per network, from public
+    addresses only (checked as dialed), with no redirect.
+  - The authorization endpoint is a page of the app (`/connect-agent`, the UI's `ConnectAgent`) and its answer a normal
+    session route: sign-in, second factors and CSRF are the ones there already.
+  - An access token lasts an hour, a connection 30 days unused. Refresh tokens rotate; a used one still works for 30
+    seconds (two processes of one client), later it disconnects the agent. Codes are in memory, as the other flows.
+  - An agent is good for `/mcp` alone, never the app's API, and never an admin. Scopes are the app's; the person may
+    grant fewer than asked.
+  - `Repo.DeleteUserSessions` ends the account's agents in the same write, so all that signs an account out everywhere
+    (a ban, a new password, a reset) disconnects them; kipitid's bans and sign-outs everywhere are checked at each
+    call. Signing out of one browser doesn't.
+  - Storage is `AgentRepo` (`Options.Agents`), apart from `Repo`: an app without MCP implements and serves nothing.
+    `accountstest.RunAgents` is its contract.
 - **`accountstest`**: `Run(t, newRepo)`, the contract every adapter passes (kipitid's SQLite runs it), `Fake`, an
   in-memory `Repo` with failure injection, `Kipitid`, a fake kipitid world on it, and fakes of the ports (`Hasher`,
   `Mailer`, `Secrets`, `WebAuthn`, `Federation`, `Clock`).

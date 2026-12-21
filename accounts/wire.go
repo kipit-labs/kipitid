@@ -156,6 +156,11 @@ const (
 	AuditExternalLinked   AuditKind = "external_linked"
 	AuditExternalUnlinked AuditKind = "external_unlinked"
 	AuditExternalRefused  AuditKind = "external_refused"
+	// AuditAgentConnected and AuditAgentDisconnected are an AI agent its person let in, or out (detail: its name and
+	// host); AuditAgentTokenReused is one disconnected because a refresh token of its came back: it was copied.
+	AuditAgentConnected    AuditKind = "agent_connected"
+	AuditAgentDisconnected AuditKind = "agent_disconnected"
+	AuditAgentTokenReused  AuditKind = "agent_token_reused"
 )
 
 // AuditEvent is one security event. Emails are copied in, so the log outlives the accounts.
@@ -257,6 +262,43 @@ type SessionView struct {
 	Session `tstype:",extends"`
 	// Current is the session the list was asked from.
 	Current bool `json:"current"`
+}
+
+// Agent is an AI agent (an MCP client) the account let in: what it may do (Scopes), until it goes unused too long.
+type Agent struct {
+	ID     string `json:"id"`
+	UserID string `json:"-"`
+	// ClientID is the URL of the client's metadata document, Host its host: the one thing about it that is proven.
+	// Name is what the document says.
+	ClientID   string     `json:"-"`
+	Name       string     `json:"name"`
+	Host       string     `json:"host"`
+	Scopes     []string   `json:"scopes"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+	ExpiresAt  time.Time  `json:"expiresAt"`
+}
+
+// AgentRequest is a client's authorization request, as its query names each parameter.
+type AgentRequest struct {
+	ResponseType        string `json:"response_type"`
+	ClientID            string `json:"client_id"`
+	RedirectURI         string `json:"redirect_uri"`
+	State               string `json:"state"`
+	Scope               string `json:"scope"`
+	Resource            string `json:"resource"`
+	CodeChallenge       string `json:"code_challenge"`
+	CodeChallengeMethod string `json:"code_challenge_method"`
+}
+
+// AgentConsent is an AgentRequest as the consent page shows it. The answer goes to RedirectHost: Local when that is
+// the person's own computer.
+type AgentConsent struct {
+	Name         string   `json:"name"`
+	Host         string   `json:"host"`
+	RedirectHost string   `json:"redirectHost"`
+	Local        bool     `json:"local"`
+	Scopes       []string `json:"scopes"`
 }
 
 // MFAState is the signed-in account's second factors.
@@ -389,4 +431,6 @@ const (
 	CodeAtProvider              = "at_provider"
 	CodeReauthRequired          = "reauth_required"
 	CodeProviderMfaRequired     = "provider_mfa_required"
+	CodeAgentRequest            = "agent_request"
+	CodeAgentClient             = "agent_client"
 )

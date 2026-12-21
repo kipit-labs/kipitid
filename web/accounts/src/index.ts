@@ -66,6 +66,8 @@ export { Passkeys } from "./account/passkeys.js";
 export { AuthenticatorApp } from "./account/totp.js";
 export { NewRecoveryCodes, RecoveryCodes } from "./account/recovery-codes.js";
 export { LinkedProviders } from "./account/linked-providers.js";
+export { Agents } from "./account/agents.js";
+export { ConnectAgent } from "./account/connect-agent.js";
 export { Sessions } from "./account/sessions.js";
 export { DeleteAccount } from "./account/delete-account.js";
 export { HomeSignInAgain, StepUp } from "./account/step-up.js";

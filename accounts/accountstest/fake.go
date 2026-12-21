@@ -46,6 +46,9 @@ type Fake[U any] struct {
 	providers  map[string]accounts.Provider
 	identities map[string]accounts.ExternalIdentity
 	racing     func()
+
+	agents      map[string]accounts.Agent
+	agentTokens map[string]accounts.AgentToken // by hash
 }
 
 // NewFake keeps users of type U, whose Account acct returns; now dates what it stores and what has expired.
@@ -54,7 +57,8 @@ func NewFake[U any](acct func(*U) *accounts.Account, now func() time.Time) *Fake
 		sessions: map[string]accounts.Session{}, invites: map[string]accounts.Invite{}, opened: map[string]bool{},
 		resets: map[string]accounts.PasswordReset{}, signups: map[string]accounts.SignUp{}, usernames: map[string]string{}, byProvider: map[string]bool{},
 		passkeys: map[string]accounts.Passkey{}, steps: map[string]int64{}, recovery: map[string]map[string]bool{},
-		providers: map[string]accounts.Provider{}, identities: map[string]accounts.ExternalIdentity{}}
+		providers: map[string]accounts.Provider{}, identities: map[string]accounts.ExternalIdentity{},
+		agents: map[string]accounts.Agent{}, agentTokens: map[string]accounts.AgentToken{}}
 }
 
 func (f *Fake[U]) id() string {
@@ -286,6 +290,7 @@ func (f *Fake[U]) DeleteUser(_ context.Context, id string) error {
 }
 
 func (f *Fake[U]) forget(id string) {
+	f.dropAgents(func(a accounts.Agent) bool { return a.UserID == id })
 	delete(f.users, id)
 	delete(f.byProvider, id)
 	for h, s := range f.sessions {

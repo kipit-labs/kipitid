@@ -84,6 +84,13 @@ type Options[U any] struct {
 	// Kipitid is the app's kipitid world when the home provider is kipitid: its people, bans and sign-outs, and what
 	// an account linked to it owes it. Nil otherwise.
 	Kipitid Kipitid[U]
+	// Agents keeps the AI agents connected to the app's MCP server (MCPPath); nil for an app without one, else
+	// AgentScopes and AgentDocument are required. AgentScopes are the app's, what each lets an agent do ("read",
+	// "write"), all asked when a client names none. AgentDocument fetches a client's metadata document
+	// (accountshttp.AgentDocument): from the public internet only, as anyone signed in names its URL.
+	Agents        AgentRepo
+	AgentScopes   []string
+	AgentDocument func(ctx context.Context, url string) ([]byte, error)
 }
 
 // Service signs people up and in: the first admin, invites, sessions, passwords, second factors. U is the app's user
@@ -106,6 +113,8 @@ type Service[U any] struct {
 	totpSetups *expiring[string]
 	// externals are the sign-ins at an outside provider, by their state's hash.
 	externals *expiring[externalFlow]
+	// agentCodes are the codes given to agents' clients, by their hash.
+	agentCodes *expiring[agentCode]
 	// verifying counts the second-factor checks under way, by account ID (verify).
 	verifyMu  sync.Mutex
 	verifying map[string]int
@@ -152,6 +161,8 @@ func New[U any](repo Repo[U], opts Options[U]) *Service[U] {
 		panic("accounts.New: Options.Hasher is required: the app's password hashing")
 	case strings.TrimSpace(opts.Name) == "":
 		panic("accounts.New: Options.Name is required: the app's name, in the emails and authenticator apps")
+	case opts.Agents != nil && (len(opts.AgentScopes) == 0 || opts.AgentDocument == nil):
+		panic("accounts.New: Options.Agents needs AgentScopes and AgentDocument")
 	}
 	opts.AppURL = strings.TrimRight(opts.AppURL, "/")
 	if len(opts.DeviceKey) == 0 {
@@ -177,7 +188,7 @@ func New[U any](repo Repo[U], opts Options[U]) *Service[U] {
 	}
 	clock := func() time.Time { return s.now() }
 	s.ceremonies, s.pending, s.totpSetups = newExpiring[ceremony](clock), newExpiring[pendingSignIn](clock), newExpiring[string](clock)
-	s.externals = newExpiring[externalFlow](clock)
+	s.externals, s.agentCodes = newExpiring[externalFlow](clock), newExpiring[agentCode](clock)
 	s.verifying = map[string]int{}
 	return s
 }

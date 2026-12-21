@@ -72,7 +72,8 @@ type SessionRepo interface {
 	ExpireSession(ctx context.Context, tokenHash string) error
 	// DeleteSessionByID deletes one of the account's sessions, or returns ErrNotFound.
 	DeleteSessionByID(ctx context.Context, userID, id string) error
-	// DeleteUserSessions deletes every session of the account but the one of keepTokenHash ("" for none).
+	// DeleteUserSessions deletes every session of the account but the one of keepTokenHash ("" for none), and in the
+	// same write its connected agents, in an app keeping them (AgentRepo).
 	DeleteUserSessions(ctx context.Context, userID, keepTokenHash string) error
 	DeleteExpiredSessions(ctx context.Context) error
 	// SetSessionMFA records that the session passed a second factor at at, and how it is signed in now.

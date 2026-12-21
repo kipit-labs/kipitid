@@ -1,6 +1,9 @@
 import type { CreationOptions, RequestOptions } from "./webauthn.js";
 import type {
   Account,
+  Agent,
+  AgentConsent,
+  AgentRequest,
   AuditEvent,
   Ceremony,
   Identities,
@@ -121,6 +124,12 @@ export function accountsApi(fetch: Fetcher) {
     sessions: () => get<SessionView[]>("/me/sessions"),
     revokeSession: (session: string) => send<void>("DELETE", `/me/sessions/${id(session)}`),
     revokeOtherSessions: () => send<void>("DELETE", "/me/sessions"),
+    /** The AI agents connected to the account's data (MCP), and an agent's request to be one: what to show, the answer
+     * (no scope refuses), and where to send the browser with it. */
+    agents: () => get<Agent[]>("/me/agents"),
+    agentConsent: (r: AgentRequest) => send<AgentConsent>("POST", "/me/agents/consent", r),
+    answerAgent: (request: AgentRequest, scopes: string[]) => send<{ redirect: string }>("POST", "/me/agents", { request, scopes }),
+    disconnectAgent: (agent: string) => send<void>("DELETE", `/me/agents/${id(agent)}`),
     mfa: () => get<MFAState>("/me/mfa"),
     stepUp: (p: Proof) => send<void>("POST", "/me/mfa", p),
     stepUpOptions: () => send<Ceremony & { options: RequestOptions }>("POST", "/me/mfa/options", {}),

@@ -16,16 +16,21 @@ func path(pattern string) string {
 
 // Signed out, only the public routes answer; a member is refused every admin route before anything else.
 func TestEveryRouteSignedOut(t *testing.T) {
-	o := accountshttp.Options[user]{Home: &holder{}, UpdateMe: updateMe}
+	o := accountshttp.Options[user]{Home: &holder{}, UpdateMe: updateMe, Agents: tool}
 	a := newApp(t, config{http: o})
 	admin := a.setUp(t)
 	member := invite(t, a, admin, "member@b.c")
 	routes := o.Routes()
-	if len(routes) != 63 {
+	if len(routes) != 72 {
 		t.Errorf("%d routes", len(routes))
 	}
 	for _, route := range routes {
-		method, pattern, _ := strings.Cut(route, " ")
+		method, pattern, ok := strings.Cut(route, " ")
+		if !ok {
+			method, pattern = "POST", route // /mcp, every method: its access token is the credential (TestAgentConnects)
+			want(t, route, a.do(req{method: method, path: pattern, body: "{}"}), http.StatusUnauthorized, "signed_out")
+			continue
+		}
 		if route == "POST /api/auth/logout" || route == "DELETE /api/me/sessions" || route == "DELETE /api/me" {
 			continue // would end the sessions the other checks use
 		}
@@ -44,7 +49,7 @@ func TestEveryRouteSignedOut(t *testing.T) {
 
 // Options leave out the routes of what the app doesn't have: answered as any unknown route, never by a handler.
 func TestRoutesOff(t *testing.T) {
-	all := accountshttp.Options[user]{Home: &holder{}, UpdateMe: updateMe}.Routes()
+	all := accountshttp.Options[user]{Home: &holder{}, UpdateMe: updateMe, Agents: tool}.Routes()
 	for name, c := range map[string]struct {
 		o   accountshttp.Options[user]
 		off []string
@@ -68,6 +73,9 @@ func TestRoutesOff(t *testing.T) {
 			"POST /api/me/identities", "DELETE /api/me/identities/{id}"}},
 		"no home": {accountshttp.Options[user]{}, []string{"GET " + accountshttp.LinkPath, "POST " + accountshttp.LinkPath,
 			"POST " + accountshttp.LinkPath + "/passkey/options", "POST " + accountshttp.LinkPath + "/passkey", "DELETE " + accountshttp.LinkPath}},
+		"no agents": {accountshttp.Options[user]{}, []string{"POST /api/me/agents", "POST /api/me/agents/consent", "GET /api/me/agents",
+			"DELETE /api/me/agents/{id}", "POST /api/auth/agents/token", "/mcp", "GET /.well-known/oauth-protected-resource",
+			"GET /.well-known/oauth-protected-resource/mcp", "GET /.well-known/oauth-authorization-server"}},
 		"no profile": {accountshttp.Options[user]{Home: &holder{}}, []string{"PATCH /api/me"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -76,6 +84,9 @@ func TestRoutesOff(t *testing.T) {
 			}
 			if c.o.UpdateMe == nil && name != "no profile" {
 				c.o.UpdateMe = updateMe
+			}
+			if name != "no agents" {
+				c.o.Agents = tool
 			}
 			got := c.o.Routes()
 			for _, r := range c.off {
