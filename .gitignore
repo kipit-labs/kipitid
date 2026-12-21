@@ -2,7 +2,3 @@ cover.out
 bin/
 data/
 web/app/dist/
-
-# Claude Code local files: it reads AGENTS.md itself, skills are linked by a local hook
-CLAUDE.md
-.claude/
