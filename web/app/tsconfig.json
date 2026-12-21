@@ -30,6 +30,8 @@
   },
   "include": [
     "src",
+    "site",
+    "vite.site.config.ts",
     "vite.config.ts",
     "e2e",
     "playwright.config.ts"

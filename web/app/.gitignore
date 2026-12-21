@@ -6,3 +6,5 @@ e2e-data/
 e2e-mail-data/
 e2e-passkey-data/
 .vitest/
+/pages/
+/pages-ssr/
