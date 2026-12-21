@@ -94,6 +94,7 @@ func (f *Fake[U]) DeleteUserSessions(_ context.Context, userID, keep string) err
 			delete(f.sessions, h)
 		}
 	}
+	f.dropAgents(func(a accounts.Agent) bool { return a.UserID == userID })
 	return nil
 }
 

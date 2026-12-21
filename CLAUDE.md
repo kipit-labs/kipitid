@@ -105,6 +105,10 @@ nothing else:
   `NeedsFresh` (kipitid's `GetAuthRequest`). Adding and removing providers stays in kipitid's server.
 - `LocalOff` turns off every local way in (password, passkey sign-in, setup, sign-up, invites, resets): a new one
   checks it, with a case in `TestLocalLoginOff`.
+- AI agents (`agents.go`, `accountshttp/agents.go`; `docs/design.md`) are off without `Options.Agents`. Their storage is
+  `AgentRepo`, not `Repo` (contract: `accountstest.RunAgents`), and an account's agents end with its sessions in
+  `DeleteUserSessions`. The document a client names is fetched with `accountshttp.AgentDocument` only: anyone signed in
+  picks its URL.
 - The app's user type is the app's: it embeds `accounts.Account`, and `Service[U]`/`Repo[U]` are generic over it. The
   module reads and writes only the embedded part; storage stays in each app behind `Repo[U]`, returning or wrapping
   `accounts.ErrNotFound` / `ErrConflict`. kipitid's SQLite store passes `accountstest.Run`.

@@ -799,6 +799,11 @@ handler := accountshttp.RealIP(accountshttp.Proxies{Header: cfg.RealIPHeader, Tr
   passkeys (it has one, the app takes them), local login off too. `POST /api/auth/logout` of a session the home
   provider signed in answers `200 {redirect}`, its `Home.SignOutURL`, for the browser to sign out there too (204 when
   the provider can't be reached, logged, and for every other session).
+- **An MCP server** (AI agents connect by signing in, no token to copy): `accounts.Options.Agents` (the store, passing
+  `accountstest.RunAgents`), `AgentScopes` and `AgentDocument: accountshttp.AgentDocument(appURL)`; `Options.Agents` is
+  the app's MCP handler, served at `/mcp` to agents' tokens alone, `accountshttp.AgentUser[User](ctx)` telling whose
+  and with which scopes. Send `accountshttp.AgentPaths` (`/mcp` and the OAuth metadata, outside `/api/`) to the same
+  handler, and show `ConnectAgent` at `/connect-agent`.
 - `accounts.Options.ProviderCallback` is `accountshttp.CallbackPath` for outside providers.
 - `Options.Routes()` lists what is served; a route an option turns off answers as an unknown one.
 
@@ -1092,6 +1097,7 @@ for (const [lng, bundle] of Object.entries(accountsResources)) i18n.addResourceB
   providers={false} // accountshttp.Options.ProvidersOff: no linked providers
   usernames={false} // accounts.Options.Usernames off
   onLanguage={(lng) => setLanguage(lng)} // the language picked on the account page, once saved
+  agentScopes={{ read: t("agents.read"), write: t("agents.write") }} // accountshttp.Options.Agents: what each scope lets an AI agent do
   afterSignIn={() => null} // optional: a page to load once signed in, instead of staying in the app
 >
 ```
@@ -1120,8 +1126,9 @@ the server's `accountshttp` routes under `/api`. `paths` defaults to `/` (sign-i
 | `LinkAccount` | the link step: the home provider signed in someone with the email of an account made here (`link_required`); they link it with its password or one of its passkeys (`GET /api/auth/oidc/link` says whether it has one), or cancel. The page the app's callback sends a held sign-in to (the client module's `HoldLink`) |
 | `Unavailable` | the signed-out pages' "not available here", for the app's own |
 | `NewRecoveryCodes` | the recovery codes a sign-in's new passkey brought, over the page, before the sign-in goes on: mount it once |
-| `AccountPage` `{before?, profile?, aside?, children?, usernameWarning?}` | the account page: profile, username, password, passkeys, authenticator app and recovery codes, linked providers, sessions, deletion |
-| `ProfileSection`, `UsernameSection`, `PasswordSection`, `SecondFactors`, `Passkeys`, `AuthenticatorApp`, `RecoveryCodes`, `LinkedProviders`, `Sessions`, `DeleteAccount`, `AtProvider`, `StepUp`, `HomeSignInAgain` | its sections, for a page of the app's own |
+| `AccountPage` `{before?, profile?, aside?, children?, usernameWarning?}` | the account page: profile, username, password, passkeys, authenticator app and recovery codes, linked providers, sessions, connected AI agents (with `agentScopes`), deletion |
+| `ProfileSection`, `UsernameSection`, `PasswordSection`, `SecondFactors`, `Passkeys`, `AuthenticatorApp`, `RecoveryCodes`, `LinkedProviders`, `Sessions`, `Agents`, `DeleteAccount`, `AtProvider`, `StepUp`, `HomeSignInAgain` | its sections, for a page of the app's own |
+| `ConnectAgent` | the page at `/connect-agent`, signed in, where an AI agent asks to connect (an app with an MCP server): signed out, show the sign-in there, which comes back |
 | `AdminGate` | the admin pages' gate, as the state's `adminAccess` says, or as an admin request refused |
 | `Members`, `Invites` | the admin's people (search, filters, ban, admin and groups, password and recovery links, details) and invites |
 | `Shell`, `Form`, `ProofForm`, `ProviderButtons`, `OrDivider`, `Switch`, `PasswordInput`, `UsernameInput`, `Setting`, `ListState` | the pieces, for the app's own signed-out pages and settings |

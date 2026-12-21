@@ -95,6 +95,14 @@ type Service[U any] interface {
 	CreateInvite(ctx context.Context, me U, email string, send bool) (accounts.InviteLink, error)
 	DeleteInvite(ctx context.Context, me U, id string) error
 	Audit(ctx context.Context, me U, q accounts.AuditQuery) ([]accounts.AuditEvent, error)
+
+	AgentIssuer() (issuer string, scopes []string)
+	AgentConsent(ctx context.Context, r accounts.AgentRequest) (accounts.AgentConsent, error)
+	AnswerAgent(ctx context.Context, me U, r accounts.AgentRequest, granted []string) (string, error)
+	AgentToken(ctx context.Context, r accounts.AgentTokenRequest) (accounts.AgentTokens, error)
+	AuthenticateAgent(ctx context.Context, token string) (U, accounts.Agent, error)
+	Agents(ctx context.Context, me U) ([]accounts.Agent, error)
+	DisconnectAgent(ctx context.Context, me U, id string) error
 }
 
 // Options are the app's. Cookie is required: Mount panics without it. The app's U is sent whole, to its owner (the
@@ -126,6 +134,10 @@ type Options[U any] struct {
 	// Home holds the sign-ins of the app's home provider waiting for the link step (the client module's); nil
 	// serves no link step.
 	Home Home
+	// Agents serves MCP, for an app that has it (accounts.Options.Agents), on accounts.MCPPath behind an agent's
+	// token (AgentUser says whose), with the OAuth routes agents connect by. They are outside /api/: the app sends
+	// AgentPaths to the same mux. Nil serves none of it.
+	Agents http.Handler
 }
 
 // Home is the app's home provider: its link step, where a sign-in whose email is an account's made here waits for the
@@ -154,7 +166,9 @@ type Server[U any] struct {
 	// made; ceremonies every passkey ceremony and external sign-in started, which the service keeps in memory
 	// until it ends.
 	limiter, resets, signups, ceremonies *failLimiter
-	public                               map[string]bool
+	// agents counts the agents' token requests refused, and consents every client description fetched.
+	agents, consents *failLimiter
+	public           map[string]bool
 }
 
 // Mount serves o.Routes() on mux. Serve mux through Protect.
@@ -163,7 +177,8 @@ func Mount[U any](mux *http.ServeMux, svc Service[U], o Options[U]) *Server[U] {
 		panic("accountshttp.Mount: Options.Cookie is required: it starts the cookies' names")
 	}
 	s := &Server[U]{svc: svc, o: o, log: o.Log, limiter: newFailLimiter(10, 15*time.Minute),
-		resets: newFailLimiter(5, 15*time.Minute), signups: newFailLimiter(10, time.Hour), ceremonies: newFailLimiter(30, 15*time.Minute), public: map[string]bool{}}
+		resets: newFailLimiter(5, 15*time.Minute), signups: newFailLimiter(10, time.Hour), ceremonies: newFailLimiter(30, 15*time.Minute),
+		agents: newFailLimiter(30, 15*time.Minute), consents: newFailLimiter(30, 15*time.Minute), public: map[string]bool{}}
 	if s.log == nil {
 		s.log = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}

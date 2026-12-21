@@ -3,6 +3,8 @@ package accountshttp
 import (
 	"net/http"
 	"slices"
+
+	"github.com/kipit-labs/kipitid/accounts"
 )
 
 // CallbackPath is where outside providers send the browser back: the app's accounts.Options.ProviderCallback.
@@ -22,6 +24,7 @@ const (
 	provider
 	home
 	profile
+	agents
 )
 
 type route struct {
@@ -83,6 +86,16 @@ var routes = []route{
 	{"POST /api/me/identities", false, provider},
 	{"DELETE /api/me/identities/{id}", false, provider},
 
+	{"GET " + protectedResourcePath, true, agents},
+	{"GET " + protectedResourcePath + accounts.MCPPath, true, agents},
+	{"GET " + authorizationServerPath, true, agents},
+	{"POST " + agentTokenPath, true, agents}, // the code and its verifier, or the refresh token, are the credential
+	{accounts.MCPPath, true, agents},         // the access token is the credential
+	{"POST /api/me/agents/consent", false, agents},
+	{"POST /api/me/agents", false, agents},
+	{"GET /api/me/agents", false, agents},
+	{"DELETE /api/me/agents/{id}", false, agents},
+
 	{"GET /api/admin/users", false, 0},
 	{"DELETE /api/admin/users/{id}", false, 0},
 	{"GET /api/admin/users/{id}/sessions", false, 0},
@@ -105,7 +118,7 @@ var routes = []route{
 // a second factor (accounts.Service.AdminAccess); Public tells the ones answering signed out.
 func (o Options[U]) Routes() []string {
 	off := map[needs]bool{local: o.LocalOff, password: o.PasswordsOff, mail: o.MailOff, passkey: o.PasskeysOff,
-		provider: o.ProvidersOff, home: o.Home == nil, profile: o.UpdateMe == nil}
+		provider: o.ProvidersOff, home: o.Home == nil, profile: o.UpdateMe == nil, agents: o.Agents == nil}
 	var out []string
 	for _, r := range routes {
 		served := true
@@ -128,68 +141,77 @@ func Public(pattern string) bool {
 
 func (s *Server[U]) handlers() map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
-		"GET /api/auth/state":                         s.authState,
-		"POST /api/auth/setup":                        s.setup,
-		"POST /api/auth/login":                        s.login,
-		"POST /api/auth/register":                     s.register,
-		"POST /api/auth/register/verify":              s.verifySignUp,
-		"POST /api/auth/logout":                       s.logout,
-		"POST /api/auth/password/forgot":              s.forgotPassword,
-		"POST /api/auth/password/reset":               s.resetPassword,
-		"POST /api/auth/recover/options":              s.recoverOptions,
-		"POST /api/auth/recover":                      s.recoverWithPasskey,
-		"POST /api/invites/preview":                   s.previewInvite,
-		"POST /api/invites/accept":                    s.acceptInvite,
-		"POST /api/auth/mfa":                          s.finishSignIn,
-		"POST /api/auth/mfa/options":                  s.secondStepOptions,
-		"POST /api/auth/passkey":                      s.passkeySignIn,
-		"POST /api/auth/passkey/options":              s.passkeySignInOptions,
-		"POST /api/auth/new-account/options":          s.newAccountOptions,
-		"POST /api/auth/external/{id}/start":          s.startExternal,
-		"POST /api/auth/external/{id}/invite":         s.startExternalInvite,
-		"GET " + CallbackPath:                         s.externalCallback,
-		"GET " + LinkPath:                             s.pendingLink,
-		"POST " + LinkPath:                            s.linkHome,
-		"POST " + LinkPath + "/passkey/options":       s.linkHomeOptions,
-		"POST " + LinkPath + "/passkey":               s.linkHomeWithPasskey,
-		"DELETE " + LinkPath:                          s.dropLink,
-		"GET /api/me":                                 s.me,
-		"PATCH /api/me":                               s.updateMe,
-		"DELETE /api/me":                              s.deleteMe,
-		"PUT /api/me/password":                        s.changePassword,
-		"PUT /api/me/username":                        s.setUsername,
-		"GET /api/me/sessions":                        s.sessions,
-		"DELETE /api/me/sessions":                     s.revokeOtherSessions,
-		"DELETE /api/me/sessions/{id}":                s.revokeSession,
-		"GET /api/me/mfa":                             s.mfaState,
-		"POST /api/me/mfa":                            s.stepUp,
-		"POST /api/me/mfa/options":                    s.stepUpOptions,
-		"POST /api/me/totp":                           s.beginTOTP,
-		"PUT /api/me/totp":                            s.enableTOTP,
-		"DELETE /api/me/totp":                         s.disableTOTP,
-		"POST /api/me/passkeys/options":               s.passkeyOptions,
-		"POST /api/me/passkeys":                       s.addPasskey,
-		"PATCH /api/me/passkeys/{id}":                 s.renamePasskey,
-		"DELETE /api/me/passkeys/{id}":                s.deletePasskey,
-		"POST /api/me/confirm":                        s.confirm,
-		"GET /api/me/identities":                      s.identities,
-		"POST /api/me/identities":                     s.link,
-		"DELETE /api/me/identities/{id}":              s.unlink,
-		"GET /api/admin/users":                        s.users,
-		"DELETE /api/admin/users/{id}":                s.deleteUser,
-		"GET /api/admin/users/{id}/sessions":          s.userSessions,
-		"DELETE /api/admin/users/{id}/sessions":       s.revokeUserSessions,
-		"DELETE /api/admin/users/{id}/sessions/{sid}": s.revokeUserSession,
-		"POST /api/admin/users/{id}/password-link":    s.passwordLink,
-		"POST /api/admin/users/{id}/recovery-link":    s.recoveryLink,
-		"PUT /api/admin/users/{id}/ban":               s.ban,
-		"DELETE /api/admin/users/{id}/ban":            s.unban,
-		"GET /api/admin/groups":                       s.groups,
-		"PUT /api/admin/users/{id}/groups/{group}":    s.addToGroup,
-		"DELETE /api/admin/users/{id}/groups/{group}": s.removeFromGroup,
-		"GET /api/admin/invites":                      s.listInvites,
-		"POST /api/admin/invites":                     s.createInvite,
-		"DELETE /api/admin/invites/{id}":              s.deleteInvite,
-		"GET /api/admin/audit":                        s.audit,
+		"GET /api/auth/state":                             s.authState,
+		"POST /api/auth/setup":                            s.setup,
+		"POST /api/auth/login":                            s.login,
+		"POST /api/auth/register":                         s.register,
+		"POST /api/auth/register/verify":                  s.verifySignUp,
+		"POST /api/auth/logout":                           s.logout,
+		"POST /api/auth/password/forgot":                  s.forgotPassword,
+		"POST /api/auth/password/reset":                   s.resetPassword,
+		"POST /api/auth/recover/options":                  s.recoverOptions,
+		"POST /api/auth/recover":                          s.recoverWithPasskey,
+		"POST /api/invites/preview":                       s.previewInvite,
+		"POST /api/invites/accept":                        s.acceptInvite,
+		"POST /api/auth/mfa":                              s.finishSignIn,
+		"POST /api/auth/mfa/options":                      s.secondStepOptions,
+		"POST /api/auth/passkey":                          s.passkeySignIn,
+		"POST /api/auth/passkey/options":                  s.passkeySignInOptions,
+		"POST /api/auth/new-account/options":              s.newAccountOptions,
+		"POST /api/auth/external/{id}/start":              s.startExternal,
+		"POST /api/auth/external/{id}/invite":             s.startExternalInvite,
+		"GET " + CallbackPath:                             s.externalCallback,
+		"GET " + LinkPath:                                 s.pendingLink,
+		"POST " + LinkPath:                                s.linkHome,
+		"POST " + LinkPath + "/passkey/options":           s.linkHomeOptions,
+		"POST " + LinkPath + "/passkey":                   s.linkHomeWithPasskey,
+		"DELETE " + LinkPath:                              s.dropLink,
+		"GET /api/me":                                     s.me,
+		"PATCH /api/me":                                   s.updateMe,
+		"DELETE /api/me":                                  s.deleteMe,
+		"PUT /api/me/password":                            s.changePassword,
+		"PUT /api/me/username":                            s.setUsername,
+		"GET /api/me/sessions":                            s.sessions,
+		"DELETE /api/me/sessions":                         s.revokeOtherSessions,
+		"DELETE /api/me/sessions/{id}":                    s.revokeSession,
+		"GET /api/me/mfa":                                 s.mfaState,
+		"POST /api/me/mfa":                                s.stepUp,
+		"POST /api/me/mfa/options":                        s.stepUpOptions,
+		"POST /api/me/totp":                               s.beginTOTP,
+		"PUT /api/me/totp":                                s.enableTOTP,
+		"DELETE /api/me/totp":                             s.disableTOTP,
+		"POST /api/me/passkeys/options":                   s.passkeyOptions,
+		"POST /api/me/passkeys":                           s.addPasskey,
+		"PATCH /api/me/passkeys/{id}":                     s.renamePasskey,
+		"DELETE /api/me/passkeys/{id}":                    s.deletePasskey,
+		"POST /api/me/confirm":                            s.confirm,
+		"GET /api/me/identities":                          s.identities,
+		"POST /api/me/identities":                         s.link,
+		"DELETE /api/me/identities/{id}":                  s.unlink,
+		"GET " + protectedResourcePath:                    s.protectedResource,
+		"GET " + protectedResourcePath + accounts.MCPPath: s.protectedResource,
+		"GET " + authorizationServerPath:                  s.authorizationServer,
+		"POST " + agentTokenPath:                          s.agentToken,
+		accounts.MCPPath:                                  s.serveAgent,
+		"POST /api/me/agents/consent":                     s.agentConsent,
+		"POST /api/me/agents":                             s.answerAgent,
+		"GET /api/me/agents":                              s.listAgents,
+		"DELETE /api/me/agents/{id}":                      s.disconnectAgent,
+		"GET /api/admin/users":                            s.users,
+		"DELETE /api/admin/users/{id}":                    s.deleteUser,
+		"GET /api/admin/users/{id}/sessions":              s.userSessions,
+		"DELETE /api/admin/users/{id}/sessions":           s.revokeUserSessions,
+		"DELETE /api/admin/users/{id}/sessions/{sid}":     s.revokeUserSession,
+		"POST /api/admin/users/{id}/password-link":        s.passwordLink,
+		"POST /api/admin/users/{id}/recovery-link":        s.recoveryLink,
+		"PUT /api/admin/users/{id}/ban":                   s.ban,
+		"DELETE /api/admin/users/{id}/ban":                s.unban,
+		"GET /api/admin/groups":                           s.groups,
+		"PUT /api/admin/users/{id}/groups/{group}":        s.addToGroup,
+		"DELETE /api/admin/users/{id}/groups/{group}":     s.removeFromGroup,
+		"GET /api/admin/invites":                          s.listInvites,
+		"POST /api/admin/invites":                         s.createInvite,
+		"DELETE /api/admin/invites/{id}":                  s.deleteInvite,
+		"GET /api/admin/audit":                            s.audit,
 	}
 }

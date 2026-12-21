@@ -7,6 +7,7 @@ import { useErrorToast } from "../errors.js";
 import { Page } from "../page.js";
 import { useAtProvider, useAuthState, useSignOut } from "../state.js";
 import { useT } from "../t.js";
+import { Agents } from "./agents.js";
 import { DeleteAccount } from "./delete-account.js";
 import { LinkedProviders } from "./linked-providers.js";
 import { PasswordSection } from "./password.js";
@@ -33,7 +34,7 @@ export type AccountPageProps = {
  * its foot. What the server turned off isn't shown. */
 export function AccountPage({ before, profile, aside, children, usernameWarning }: AccountPageProps) {
   const { t } = useT();
-  const { usernames, providers } = useAccounts();
+  const { usernames, providers, agentScopes } = useAccounts();
   const atProvider = useAtProvider();
   const toastError = useErrorToast();
   const logout = useSignOut(toastError());
@@ -63,6 +64,7 @@ export function AccountPage({ before, profile, aside, children, usernameWarning 
         </div>
       </div>
       <Sessions />
+      {agentScopes && <Agents />}
       {children}
       <DeleteAccount />
     </Page>

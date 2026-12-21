@@ -27,6 +27,7 @@ for (const [lng, bundle] of Object.entries(accountsResources)) i18n.addResourceB
   home={{ name: "kipitid", start: "/api/auth/oidc/start", account: "https://id.example.com/" }} // the home provider
   providers={false} // accountshttp.Options.ProvidersOff: no linked providers
   usernames={false} // accounts.Options.Usernames off
+  agentScopes={{ read: t("agents.read"), write: t("agents.write") }} // accountshttp.Options.Agents: what each scope lets an AI agent do
   onLanguage={(lng) => setLanguage(lng)} // the language picked on the account page, once saved
   afterSignIn={() => null} // optional: a page to load once signed in, instead of staying in the app
 >
@@ -61,8 +62,9 @@ the server's `accountshttp` routes under `/api`. `paths` defaults to `/` (sign-i
 | `LinkAccount` | the link step: the home provider signed in someone with the email of an account made here (`link_required`); they link it with its password or one of its passkeys (`GET /api/auth/oidc/link` says whether it has one), or cancel. The page the app's callback sends a held sign-in to (the client module's `HoldLink`) |
 | `Unavailable` | the signed-out pages' "not available here", for the app's own |
 | `NewRecoveryCodes` | the recovery codes a sign-in's new passkey brought, over the page, before the sign-in goes on: mount it once |
-| `AccountPage` `{before?, profile?, aside?, children?, usernameWarning?}` | the account page: profile, username, password, passkeys, authenticator app and recovery codes, linked providers, sessions, deletion |
-| `ProfileSection`, `UsernameSection`, `PasswordSection`, `SecondFactors`, `Passkeys`, `AuthenticatorApp`, `RecoveryCodes`, `LinkedProviders`, `Sessions`, `DeleteAccount`, `AtProvider`, `StepUp`, `HomeSignInAgain` | its sections, for a page of the app's own |
+| `AccountPage` `{before?, profile?, aside?, children?, usernameWarning?}` | the account page: profile, username, password, passkeys, authenticator app and recovery codes, linked providers, sessions, connected AI agents (with `agentScopes`), deletion |
+| `ProfileSection`, `UsernameSection`, `PasswordSection`, `SecondFactors`, `Passkeys`, `AuthenticatorApp`, `RecoveryCodes`, `LinkedProviders`, `Sessions`, `Agents`, `DeleteAccount`, `AtProvider`, `StepUp`, `HomeSignInAgain` | its sections, for a page of the app's own |
+| `ConnectAgent` | the page at `/connect-agent`, signed in, where an AI agent asks to connect (an app with an MCP server): signed out, show the sign-in there, which comes back |
 | `AdminGate` | the admin pages' gate, as the state's `adminAccess` says, or as an admin request refused |
 | `Members`, `Invites` | the admin's people (search, filters, ban, admin and groups, password and recovery links, where they are signed in with a way to sign them out of one device or everywhere, deleting their account, details) and invites |
 | `Shell`, `Form`, `ProofForm`, `ProviderButtons`, `OrDivider`, `Switch`, `PasswordInput`, `UsernameInput`, `Setting`, `ListState` | the pieces, for the app's own signed-out pages and settings |
@@ -95,7 +97,7 @@ package's bundle (`addResourceBundle(lng, accountsNamespace, mine, true, true)`)
 
 **Requests**: `fetcher` gets the full URL (`/api/...`); without it, the package fetches with the session cookie and
 throws its `ApiError`. Either way it reads a failed request by its `status`, `code` and `params`. Its queries use the
-keys `["auth"]`, `["mfa"]`, `["identities"]`, `["sessions"]` and `["admin", ...]`. Its mutations show their own toasts
+keys `["auth"]`, `["mfa"]`, `["identities"]`, `["sessions"]`, `["agents"]` and `["admin", ...]`. Its mutations show their own toasts
 (`meta: { error: false }` for an app whose cache shows them). Without the app's help, the package handles two
 answers itself:
 

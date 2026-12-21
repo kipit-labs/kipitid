@@ -59,6 +59,9 @@ export type AccountsConfig = {
   providers?: boolean;
   /** false when the app has no usernames (accounts.Options.Usernames). */
   usernames?: boolean;
+  /** What each scope lets an AI agent do, in the person's language, for an app with an MCP server
+   * (accountshttp.Options.Agents): { read: "See your spending" }. None: no connected agents on the account page. */
+  agentScopes?: Record<string, string>;
   /** Lays out the signed-in pages, e.g. under the app's top bar with the title in it. Default: the kit's PageHeader
    * over the content. */
   page?: (parts: AccountsPageParts) => ReactNode;

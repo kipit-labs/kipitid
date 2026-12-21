@@ -101,3 +101,9 @@ func TestFakeKipitid(t *testing.T) {
 			Kipitid: k, Sync: func(_ *testing.T, subject, name string) user { return k.Sync(issuer, subject, name) }}
 	})
 }
+
+func TestFakeAgents(t *testing.T) {
+	accountstest.RunAgents(t, func(*testing.T) accountstest.Fixture[user] {
+		return accountstest.Fixture[user]{Repo: newFake(), Account: account, Issuer: issuer}
+	})
+}
