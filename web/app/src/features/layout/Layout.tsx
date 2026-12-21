@@ -13,12 +13,13 @@ import {
   DropdownMenuTrigger,
 } from "@kipit-labs/kipitidy/dropdown-menu";
 import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
+import { SidebarUser } from "@kipit-labs/kipitidy/sidebar-user";
 import { useIsMobile } from "@kipit-labs/kipitidy/use-mobile";
 
 import { api, isAdmin } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 
-import { Wordmark } from "./Logo";
+import { Brand } from "./Logo";
 
 /** The signed-in app: a sidebar from md, a tab bar below it; the account's page in a column, the admin's wider. */
 export function Layout() {
@@ -53,7 +54,7 @@ export function Layout() {
     <AppShell
       // A phone shows the brand and the menu in its own top bar: no "More" tab, and no tab bar at all for one page.
       nav={mobile && !admin ? [] : nav}
-      header={!mobile && <Wordmark className="px-2 py-1.5" />}
+      header={!mobile && <Brand />}
       footer={!mobile && <UserMenu sidebar />}
       moreLabel={t("nav.more")}
       navLabel={t("nav.label")}
@@ -61,7 +62,7 @@ export function Layout() {
       renderLink={(item, children) => <Link to={item.href}>{children}</Link>}
     >
       <header className="flex h-14 shrink-0 items-center justify-between border-b px-4 pt-[env(safe-area-inset-top)] md:hidden">
-        <Wordmark />
+        <Brand className="px-0" />
         <UserMenu />
       </header>
       <div className={cn("mx-auto w-full flex-1 px-4 py-6 md:px-8 md:py-8", pathname.startsWith("/admin") ? "max-w-6xl" : "max-w-4xl")}>
@@ -71,45 +72,45 @@ export function Layout() {
   );
 }
 
-/** The avatar's menu: who is signed in, their account, sign out. In the sidebar it shows the name and email too. */
+/** The avatar's menu: who is signed in, their account, sign out. In the sidebar its button shows the name and email. */
 function UserMenu({ sidebar }: { sidebar?: boolean }) {
   const { t } = useTranslation();
   const me = useMe();
   const qc = useQueryClient();
   const logout = useMutation({ mutationFn: api.logout, onSuccess: () => qc.resetQueries() });
+  const items = (
+    <>
+      <DropdownMenuItem asChild>
+        <Link to="/">
+          <UserRound />
+          {t("nav.account")}
+        </Link>
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem variant="destructive" onSelect={() => logout.mutate()}>
+        <LogOut />
+        {t("account.signOut")}
+      </DropdownMenuItem>
+    </>
+  );
+  if (sidebar)
+    return (
+      <SidebarUser person={me} detail={me.email} label={`${me.name}, ${t("nav.menu")}`}>
+        {items}
+      </SidebarUser>
+    );
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={t("nav.menu")}
-        className={cn(
-          "flex min-w-0 items-center gap-2 rounded-lg text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-          sidebar ? "w-full p-2 hover:bg-sidebar-accent data-[state=open]:bg-sidebar-accent" : "rounded-full",
-        )}
-      >
+      <DropdownMenuTrigger aria-label={t("nav.menu")} className="rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
         <PersonAvatar person={me} className="size-8" />
-        {sidebar && (
-          <span className="min-w-0 flex-1 leading-tight">
-            <span className="block truncate text-sm font-medium">{me.name}</span>
-            <span className="block truncate text-xs text-muted-foreground">{me.email}</span>
-          </span>
-        )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align={sidebar ? "start" : "end"} side={sidebar ? "top" : "bottom"} className="min-w-56">
+      <DropdownMenuContent align="end" className="min-w-56">
         <DropdownMenuLabel className="font-normal">
           <span className="block truncate text-sm font-medium text-foreground">{me.name}</span>
           <span className="block truncate text-xs text-muted-foreground">{me.email}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link to="/">
-            <UserRound />
-            {t("nav.account")}
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => logout.mutate()}>
-          <LogOut />
-          {t("account.signOut")}
-        </DropdownMenuItem>
+        {items}
       </DropdownMenuContent>
     </DropdownMenu>
   );

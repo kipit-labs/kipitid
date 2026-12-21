@@ -14,6 +14,8 @@ WORKDIR /src/web/app
 COPY web/app/package.json web/app/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY web/app/ ./
+# vite.config.ts puts it in the sidebar.
+COPY VERSION /src/
 RUN pnpm build
 
 FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS api
