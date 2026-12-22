@@ -198,7 +198,16 @@ func (s *Service[U]) startProviderSession(ctx context.Context, userID string, am
 			sess.AMR, sess.MFAAt = append(sess.AMR, amrMFA), &signedIn
 		}
 	}
-	return s.startSessionWith(ctx, sess)
+	token, err := s.startSessionWith(ctx, sess)
+	if err != nil || !home {
+		return token, err
+	}
+	// Checked after the write, for a second step passed once the app left the provider too: a leave alongside ends the
+	// session, or shows here.
+	if err := s.notLeft(ctx); err != nil {
+		return "", errors.Join(err, s.repo.DeleteSession(context.WithoutCancel(ctx), HashToken(token)))
+	}
+	return token, nil
 }
 
 // atHome is whether sess was signed in at the home provider, whose accounts' second factor is its own.

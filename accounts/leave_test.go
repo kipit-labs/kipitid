@@ -14,6 +14,7 @@ func (e *homeEnv) start(t *testing.T, connected bool) {
 	t.Helper()
 	e.svc.SetOptions(func(o *accounts.Options[user]) {
 		o.Home, o.Kipitid, o.LocalOff = nil, nil, false
+		o.Providers = nil // an app has none but its home provider
 		if connected {
 			o.Home, o.Kipitid, o.LocalOff = &e.home, e.k, true
 		}

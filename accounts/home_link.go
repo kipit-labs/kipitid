@@ -147,6 +147,9 @@ func (s *Service[U]) linkHeld(ctx context.Context, p Provider, u U, id Identity,
 	if err != nil {
 		return none, "", err
 	}
+	if err := s.notLeft(ctx); err != nil { // left meanwhile: the account keeps its own ways in
+		return none, "", err
+	}
 	if err := s.repo.UpdatePassword(ctx, ext.UserID, ""); err != nil {
 		return none, "", err
 	}

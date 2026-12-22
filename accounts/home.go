@@ -193,6 +193,10 @@ func (s *Service[U]) setHomeAdmin(ctx context.Context, a *Account, p Provider, a
 	if err := s.repo.SetProviderAdmin(ctx, a.ID, admin); err != nil {
 		return err
 	}
+	// Checked again after the write: a leave alongside takes the row, or shows here.
+	if err := s.notLeft(ctx); err != nil {
+		return errors.Join(err, s.repo.SetProviderAdmin(context.WithoutCancel(ctx), a.ID, false))
+	}
 	u, err := s.repo.GetUser(ctx, a.ID)
 	if err != nil {
 		return err
