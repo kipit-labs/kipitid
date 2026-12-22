@@ -20,6 +20,8 @@ type emailSet struct {
 	// signUp holds a sign-up's link; signUpTaken answers a sign-up with an address that has an account (%s: the
 	// forgotten password page).
 	signUp, signUpTaken email
+	// emailChange holds the link sent to an account's new address; emailChanged tells the old one (%s: the new one).
+	emailChange, emailChanged email
 	// signsInWith ends a reset email to an account without a password; %s is its providers.
 	signsInWith string
 }
@@ -87,6 +89,19 @@ If it was you, sign in instead. Forgot your password? Choose a new one here:
 
 If it wasn't you, ignore this email: nothing changed.
 `},
+		emailChange: email{"Confirm your new email for {app}", `Someone asked to use this email address for their {app} account.
+
+If it was you, open this link, signed in to your account, to confirm the change:
+
+%s
+
+The link expires in 1 hour. If it wasn't you, ignore this email: nothing changes.
+`},
+		emailChanged: email{"Your {app} email was changed", `The email address of your {app} account is now %s.
+
+You sign in with it from now on, and this address gets no more emails from {app}. If you did not ask for this, tell
+an admin of {app} right away.
+`},
 		signsInWith: "\nThis account has no password yet and signs in with %s: a password adds a way in, it doesn't replace it.\n",
 	},
 	"fr": {
@@ -149,6 +164,19 @@ Si c'était vous, connectez-vous plutôt. Mot de passe oublié ? Choisissez-en u
 %s
 
 Si ce n'était pas vous, ignorez cet e-mail : rien n'a changé.
+`},
+		emailChange: email{"Confirmez votre nouvel e-mail pour {app}", `Quelqu'un a demandé à utiliser cette adresse e-mail pour son compte {app}.
+
+Si c'est vous, ouvrez ce lien en étant connecté à votre compte pour confirmer le changement :
+
+%s
+
+Le lien expire dans 1 heure. Si ce n'est pas vous, ignorez cet e-mail : rien ne change.
+`},
+		emailChanged: email{"Votre e-mail {app} a changé", `L'adresse e-mail de votre compte {app} est maintenant %s.
+
+C'est avec elle que vous vous connectez désormais, et {app} n'écrira plus à cette adresse-ci. Si vous n'avez rien
+demandé, prévenez tout de suite un administrateur de {app}.
 `},
 		signsInWith: "\nCe compte n'a pas encore de mot de passe et se connecte avec %s : un mot de passe ajoute un moyen d'entrer, il ne le remplace pas.\n",
 	},

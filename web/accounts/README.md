@@ -59,11 +59,12 @@ the server's `accountshttp` routes under `/api`. `paths` defaults to `/` (sign-i
 | Export | What |
 |---|---|
 | `SignIn`, `SecondStep` `{methods}`, `Setup`, `Register`, `VerifyEmail`, `AcceptInvite`, `ForgotPassword`, `ResetPassword` | the signed-out pages, one per route of the app's; `ResetPassword` also adds a passkey from a recovery link |
+| `ConfirmEmail` | the page of the link mailed to an account's new address, at `/confirm-email`, for the signed in and the signed out alike: it shows the sign-in first when there is none |
 | `LinkAccount` | the link step: the home provider signed in someone with the email of an account made here (`link_required`); they link it with its password or one of its passkeys (`GET /api/auth/oidc/link` says whether it has one), or cancel. The page the app's callback sends a held sign-in to (the client module's `HoldLink`) |
 | `Unavailable` | the signed-out pages' "not available here", for the app's own |
 | `NewRecoveryCodes` | the recovery codes a sign-in's new passkey brought, over the page, before the sign-in goes on: mount it once |
-| `AccountPage` `{before?, profile?, aside?, children?, usernameWarning?}` | the account page: profile, username, password, passkeys, authenticator app and recovery codes, linked providers, sessions, connected AI agents (with `agentScopes`), deletion |
-| `ProfileSection`, `UsernameSection`, `PasswordSection`, `SecondFactors`, `Passkeys`, `AuthenticatorApp`, `RecoveryCodes`, `LinkedProviders`, `Sessions`, `Agents`, `DeleteAccount`, `AtProvider`, `StepUp`, `HomeSignInAgain` | its sections, for a page of the app's own |
+| `AccountPage` `{before?, profile?, aside?, children?, usernameWarning?}` | the account page: profile, username, email, password, passkeys, authenticator app and recovery codes, linked providers, sessions, connected AI agents (with `agentScopes`), deletion |
+| `ProfileSection`, `UsernameSection`, `EmailSection`, `PasswordSection`, `SecondFactors`, `Passkeys`, `AuthenticatorApp`, `RecoveryCodes`, `LinkedProviders`, `Sessions`, `Agents`, `DeleteAccount`, `AtProvider`, `StepUp`, `HomeSignInAgain` | its sections, for a page of the app's own |
 | `ConnectAgent` | the page at `/connect-agent`, signed in, where an AI agent asks to connect (an app with an MCP server): signed out, show the sign-in there, which comes back |
 | `AdminGate` | the admin pages' gate, as the state's `adminAccess` says, or as an admin request refused |
 | `Members`, `Invites` | the admin's people (search, filters, ban, admin and groups, password and recovery links, where they are signed in with a way to sign them out of one device or everywhere, deleting their account, details) and invites |

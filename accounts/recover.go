@@ -100,7 +100,7 @@ func (s *Service[U]) RecoverWithPasskey(ctx context.Context, token, code, ceremo
 	} else if ok {
 		added.RecoveryCodes = codes
 	}
-	if err := s.repo.DeleteUserSessions(ctx, a.ID, ""); err != nil {
+	if err := s.endSessions(ctx, a.ID, ""); err != nil {
 		return none, "", NewPasskey{}, err
 	}
 	s.dropPending(a.ID)

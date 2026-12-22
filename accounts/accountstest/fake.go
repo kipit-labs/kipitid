@@ -198,6 +198,24 @@ func (f *Fake[U]) UpdatePassword(_ context.Context, id, hash string) error {
 	return f.update(id, func(a *accounts.Account) { a.PasswordHash = hash })
 }
 
+func (f *Fake[U]) SetEmail(_ context.Context, id, email string, verifiedAt *time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.err("SetEmail"); err != nil {
+		return err
+	}
+	for oid, o := range f.users {
+		if oid != id && f.acct(&o).Email == email {
+			return accounts.ErrConflict
+		}
+	}
+	if err := f.update(id, func(a *accounts.Account) { a.Email, a.EmailVerifiedAt = email, verifiedAt }); err != nil {
+		return err
+	}
+	f.deleteResets(id)
+	return nil
+}
+
 func (f *Fake[U]) ListUsers(context.Context) ([]U, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

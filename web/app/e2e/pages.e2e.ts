@@ -13,6 +13,7 @@ test("opens every signed-out page", async ({ guest, baseURL }) => {
     ["/forgot-password", "Forgot your password?"],
     ["/reset-password#token=x", "Choose a new password"],
     ["/verify-email#token=x", "Confirm your email"],
+    ["/confirm-email#token=x", "Sign in"],
     [invite, "You're invited"],
     ["/sign-out", "Sign in"],
   ]) {

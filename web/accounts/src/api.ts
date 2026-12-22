@@ -121,6 +121,9 @@ export function accountsApi(fetch: Fetcher) {
     deleteMe: (password: string) => send<void>("DELETE", "/me", { password }),
     changePassword: (b: { currentPassword: string; password: string }) => send<void>("PUT", "/me/password", b),
     setUsername: <U = Account>(username: string) => send<U>("PUT", "/me/username", { username }),
+    /** With email, a link goes to the new address (verify) and nothing changes until it is opened: confirmEmail. */
+    changeEmail: <U = Account>(b: { email: string; password: string }) => send<U | { verify: true }>("PUT", "/me/email", b),
+    confirmEmail: <U = Account>(token: string) => send<U>("POST", "/me/email/confirm", { token }),
     sessions: () => get<SessionView[]>("/me/sessions"),
     revokeSession: (session: string) => send<void>("DELETE", `/me/sessions/${id(session)}`),
     revokeOtherSessions: () => send<void>("DELETE", "/me/sessions"),

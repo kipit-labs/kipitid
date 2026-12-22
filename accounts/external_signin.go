@@ -34,9 +34,12 @@ func (s *Service[U]) signInWith(ctx context.Context, p Provider, id Identity) (U
 			return none, "", err
 		}
 		if s.acct(&u).Email == "" { // a person the sync made, here for the first time
-			if u, err = s.join(ctx, p, u, id); err != nil {
-				return none, "", err
-			}
+			u, err = s.join(ctx, p, u, id)
+		} else {
+			u, err = s.followHomeEmail(ctx, u, id)
+		}
+		if err != nil {
+			return none, "", err
 		}
 	}
 	if err := s.repo.IdentityUsed(ctx, i.ID, id.Email, s.now()); err != nil {

@@ -113,6 +113,8 @@ type Service[U any] struct {
 	totpSetups *expiring[string]
 	// externals are the sign-ins at an outside provider, by their state's hash.
 	externals *expiring[externalFlow]
+	// emailChanges are the changes of address waiting for their link, by its token's hash; one per account.
+	emailChanges *expiring[emailChange]
 	// agentCodes are the codes given to agents' clients, by their hash.
 	agentCodes *expiring[agentCode]
 	// verifying counts the second-factor checks under way, by account ID (verify).
@@ -189,6 +191,7 @@ func New[U any](repo Repo[U], opts Options[U]) *Service[U] {
 	clock := func() time.Time { return s.now() }
 	s.ceremonies, s.pending, s.totpSetups = newExpiring[ceremony](clock), newExpiring[pendingSignIn](clock), newExpiring[string](clock)
 	s.externals, s.agentCodes = newExpiring[externalFlow](clock), newExpiring[agentCode](clock)
+	s.emailChanges = newExpiring[emailChange](clock)
 	s.verifying = map[string]int{}
 	return s
 }

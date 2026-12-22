@@ -5,6 +5,7 @@ import { Navigate, useLocation, useNavigate } from "react-router";
 import {
   AcceptInvite,
   AccountsProvider,
+  ConfirmEmail,
   ForgotPassword,
   NewRecoveryCodes,
   Register,
@@ -76,6 +77,8 @@ function Screen() {
       </div>
     );
   const { setupRequired, registrationOpen, mfa, user } = auth.data;
+  // Signed in or not: the page asks for the sign-in itself, and keeps the link's token through it.
+  if (pathname === "/confirm-email" && !setupRequired) return <ConfirmEmail />;
   if (!user) {
     if (setupRequired) return <Setup />;
     if (mfa?.length) return <SecondStep methods={mfa} />;

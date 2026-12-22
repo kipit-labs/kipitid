@@ -276,10 +276,16 @@ kipitfit, kipitrek and kipitchat move onto it. The rules shared, the storage in 
   restart keeps the known devices. kipitid, kipitfit and kipitchat run one replica.
 - **What the rules cover**: setup token and the first admin; sign-up (open registration, invites); password sign-in
   with the same answer and timing for a wrong email and a wrong password (a dummy hash); sessions (list, touch, sign
-  out one or the others, idle and absolute expiry); password reset and change, email verification; bans with a
+  out one or the others, idle and absolute expiry); password reset and change, email verification and change; bans with a
   reason, admin rights, delete account with the last-admin rule; passkeys and second factors (TOTP, recovery codes, a
   sign-in that finds one returns `*SecondStep`, `Session.AMR`/`MFAAt`, step-up and the admin window); passwordless
   instances and recovery links; and the audit events all these write.
+- **A changed email is confirmed at the new address, by the account that asked** (#117). The link alone does nothing:
+  mailed to a mistyped address, it would hand the account to whoever has it. The old address is told and its reset links
+  die. The change waiting for its link is in memory: a restart only makes the person ask again, and no app needs a
+  migration. Ending an account's sessions drops it, as whoever asked may be whom that puts out. Without mail nothing can
+  be confirmed: the change is made at once and the address is unverified. A home provider's account changes it there, and
+  the app follows at the next sign-in.
 - **No app's name in what users see**: emails name `Options.Name` (or `Brand`, per request, for a renamed
   instance), the invite's `Pitch` follows it, and the app's text is never read as a format; the errors that name a
   setting use `KeyName`, `RecoveryCommand` and `Name`, the startup log `SetupTokenName`, and are generic without
@@ -472,7 +478,7 @@ built on it and behaves as before: its e2e tests are unchanged.
 | In the package | Stays in kipitid's `web/app` |
 |---|---|
 | sign-in with its second step, passkey and provider buttons; setup, sign-up, email verification; invite acceptance; forgotten and reset password; recovery link | the OIDC screens: consent, no access, an app's sign-out, an app asking for a second factor |
-| the account page: profile (name, language), username, password, passkeys, authenticator app and recovery codes, linked providers, sessions, deletion | its account page's own parts, in the package's slots: the way back to an app (`before`), unit and visibility (`profile`), the apps let in (`aside`), the username warning naming them |
+| the account page: profile (name, language), username, email and its link's page, password, passkeys, authenticator app and recovery codes, linked providers, sessions, deletion | its account page's own parts, in the package's slots: the way back to an app (`before`), unit and visibility (`profile`), the apps let in (`aside`), the username warning naming them |
 | the admin's members (search, filters, ban, admin and groups, password and recovery links, details) and invites; the admin gate (second factor first, then step-up) | branding, OIDC clients and apps, outside providers' admin, the audit log, the layout and its navigation, the wordmark |
 | TanStack Query hooks over the `accountshttp` routes; an `en`/`fr` catalog in the `accounts` namespace | kipitid's wording where it differs, as overrides in that namespace (`locales/*/accounts.json`) |
 
@@ -670,8 +676,8 @@ Plan for:
   `KIPITID_SECRET_KEY` itself (re-sealing the keys) is not built.
 - **Client secret rotation** (done). A client accepts two secrets during a rotation.
 - **Unverified emails.** `users.email_verified_at` is set by an emailed invite accepted, a sign-up's emailed link
-  opened and a provider's verified email at sign-up; the first admin, copied invite links and sign-ups on a server
-  without email stay unverified (`email_verified: false`).
+  opened, a changed email's link opened and a provider's verified email at sign-up; the first admin, copied invite
+  links, and sign-ups and changed emails on a server without email stay unverified (`email_verified: false`).
 - **OIDC conformance.** Config OP passes (`conformance/run.sh`, weekly). Basic OP isn't run: its modules send no
   PKCE but one, and kipitid refuses every authorization request without S256 (a decision on #7: let confidential
   clients skip it, or declare the deviation). Known gaps Basic OP would flag: `ui_locales` is ignored; a replayed code doesn't revoke the tokens of its first exchange (they last 10

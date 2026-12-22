@@ -36,6 +36,7 @@ func (fx Fixture[U]) id() string {
 // time.Now, which the store compares expiries with.
 func Run[U any](t *testing.T, newRepo func(t *testing.T) Fixture[U]) {
 	t.Run("users", func(t *testing.T) { runUsers(t, newRepo(t)) })
+	t.Run("email change", func(t *testing.T) { runSetEmail(t, newRepo(t)) })
 	t.Run("every getter", func(t *testing.T) { runGetters(t, newRepo(t)) })
 	t.Run("admins", func(t *testing.T) { runAdmins(t, newRepo(t)) })
 	t.Run("last admin, concurrently", func(t *testing.T) { runLastAdminRace(t, newRepo(t), ownAdmins) })

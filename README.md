@@ -293,6 +293,8 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `DELETE /api/me` | signed in | `{password}` → 204; never the last admin |
 | `PUT /api/me/password` | signed in | `{currentPassword, password}` → 204, the other sessions signed out |
 | `PUT /api/me/username` | signed in | `{username}` → the user. Every new account is made with one (setup, sign-up, invite); accounts from before pick theirs here. 3 to 32 lowercase ASCII letters, digits, `.`, `-`, `_`, a letter or digit at each end, no two punctuation marks in a row; typed upper case is folded (`invalid_username`). A short list (`admin`, `root`, `kipitid`, `support`…) is `username_reserved`. A name stays with the account that held it, after a rename or its deletion too: `username_taken` for anyone else. Audited (`username_changed`, old → new) |
+| `PUT /api/me/email` | signed in | `{email, password}` (no password when the account has none: confirmed at a provider or by its second factor lately, which an account with one always needs) → with email on `202 {verify: true}`: a link to `/confirm-email#token=` goes to the new address and nothing changes until it is opened (it works once, for an hour; asking again, a restart, or ending the account's other sessions drops it). With email off, the user, changed at once, `emailVerifiedAt` gone. `email_taken` once the password passed; each email sent or address found taken counts against the network, 5 per 15 minutes with the other emails. Audited (`email_changed`, old → new) |
+| `POST /api/me/email/confirm` | signed in to the account that asked, when email is on | `{token}` → the user, its new email verified; the old address is told, and reset links sent there stop working. `invalid_email_change` for any other link or account |
 | `GET /api/me/sessions` | signed in | `[{id, userAgent, ip, createdAt, lastUsedAt, current}]` |
 | `DELETE /api/me/sessions` | signed in | 204: signs out every other session, and the apps sign the user out of every app session made before it (`user.sessions_revoked`), even with no other kipitid session left |
 | `GET /api/me/apps` | signed in | `[{id, name, scopes, grantedAt, skipsConsent}]`: the apps allowed, newest first |
@@ -831,6 +833,8 @@ handler := accountshttp.RealIP(accountshttp.Proxies{Header: cfg.RealIPHeader, Tr
 | `GET`/`DELETE /api/me`, `PUT /api/me/username`, `GET`/`DELETE /api/me/sessions`, `DELETE /api/me/sessions/{id}` | 401 | |
 | `PATCH /api/me` | 401 | no `UpdateMe` |
 | `PUT /api/me/password` | 401 | `LocalOff`, `PasswordsOff` |
+| `PUT /api/me/email` | 401 | `LocalOff` |
+| `POST /api/me/email/confirm` | 401 | `LocalOff`, `MailOff` |
 | `GET`/`POST /api/me/mfa`, `POST`/`PUT`/`DELETE /api/me/totp` | 401 | |
 | `POST /api/me/mfa/options`, `POST /api/me/passkeys/options`, `POST /api/me/passkeys`, `PATCH`/`DELETE /api/me/passkeys/{id}` | 401 | `PasskeysOff` |
 | `POST /api/me/confirm`, `GET`/`POST /api/me/identities`, `DELETE /api/me/identities/{id}` | 401 | `ProvidersOff` |
@@ -916,7 +920,7 @@ go get github.com/kipit-labs/kipitid/accounts
 
 The account rules kipitid itself runs on, for an app's own accounts too (#74): the first admin with the setup token,
 sign-up (invites, open registration, email verification), password sign-in, sessions and the sessions list, password
-reset and change, bans, admins, deleting an account with the last-admin rule, passkeys, authenticator apps and
+reset and change, [changing the email](#changing-the-email), bans, admins, deleting an account with the last-admin rule, passkeys, authenticator apps and
 recovery codes, passwordless instances, recovery links, the audit log, and signing in at a provider (kipitid's outside
 providers, an app's home provider). Standard library only, Go 1.22 or later. Its UI is
 [`@kipit-labs/accounts`](#the-kipit-labsaccounts-package).
@@ -956,6 +960,24 @@ default), `ReservedUsernames` adds the app's own names to the generic reserved o
 second factor returns `*accounts.SecondStep`, never a session. Errors are `*accounts.Error` with a stable `Code`, all
 listed in `accounts.Codes`, under the kinds `ErrNotFound`, `ErrConflict`, `ErrInvalid`, `ErrUnauthorized`,
 `ErrForbidden` and `ErrLimited`; each code needs a translation in the app.
+
+### Changing the email
+
+`ChangeEmail` takes what any change to how the account signs in takes (the password, a recent second factor when it has
+one), then mails a link to the new address; `ConfirmEmail`, signed in to the same account, makes the change and tells
+the old address. Without a `Mailer` the change is made at once and the address is unverified. An account the home
+provider signs in is refused (`at_provider`): its email is the provider's, and follows it at the next sign-in, unless
+another account here has it.
+
+From 0.3.0 an app adds:
+
+1. `SetEmail` in its store (`UserRepo`): the email and its verified date, the account's reset links deleted in the same
+   transaction, `ErrConflict` when another account has the email. No migration: the change waiting for its link is in
+   memory, one replica as for the rest.
+2. The page `/confirm-email` (`ConfirmEmail` of `@kipit-labs/accounts` 0.5.0), routed whether signed in or not: it shows
+   the sign-in itself. An app composing its own account page adds `EmailSection`; `AccountPage` has it.
+3. A translation of `invalid_email_change`, and of the audit kind `email_changed` where it shows its log.
+4. Whatever of its own keeps the account's email (a copy in another table, a mailing list) read from the account.
 
 ### Signing in at a provider
 
@@ -1132,11 +1154,12 @@ the server's `accountshttp` routes under `/api`. `paths` defaults to `/` (sign-i
 | Export | What |
 |---|---|
 | `SignIn`, `SecondStep` `{methods}`, `Setup`, `Register`, `VerifyEmail`, `AcceptInvite`, `ForgotPassword`, `ResetPassword` | the signed-out pages, one per route of the app's; `ResetPassword` also adds a passkey from a recovery link |
+| `ConfirmEmail` | the page of the link mailed to an account's new address, at `/confirm-email`, for the signed in and the signed out alike: it shows the sign-in first when there is none |
 | `LinkAccount` | the link step: the home provider signed in someone with the email of an account made here (`link_required`); they link it with its password or one of its passkeys (`GET /api/auth/oidc/link` says whether it has one), or cancel. The page the app's callback sends a held sign-in to (the client module's `HoldLink`) |
 | `Unavailable` | the signed-out pages' "not available here", for the app's own |
 | `NewRecoveryCodes` | the recovery codes a sign-in's new passkey brought, over the page, before the sign-in goes on: mount it once |
-| `AccountPage` `{before?, profile?, aside?, children?, usernameWarning?}` | the account page: profile, username, password, passkeys, authenticator app and recovery codes, linked providers, sessions, connected AI agents (with `agentScopes`), deletion |
-| `ProfileSection`, `UsernameSection`, `PasswordSection`, `SecondFactors`, `Passkeys`, `AuthenticatorApp`, `RecoveryCodes`, `LinkedProviders`, `Sessions`, `Agents`, `DeleteAccount`, `AtProvider`, `StepUp`, `HomeSignInAgain` | its sections, for a page of the app's own |
+| `AccountPage` `{before?, profile?, aside?, children?, usernameWarning?}` | the account page: profile, username, email, password, passkeys, authenticator app and recovery codes, linked providers, sessions, connected AI agents (with `agentScopes`), deletion |
+| `ProfileSection`, `UsernameSection`, `EmailSection`, `PasswordSection`, `SecondFactors`, `Passkeys`, `AuthenticatorApp`, `RecoveryCodes`, `LinkedProviders`, `Sessions`, `Agents`, `DeleteAccount`, `AtProvider`, `StepUp`, `HomeSignInAgain` | its sections, for a page of the app's own |
 | `ConnectAgent` | the page at `/connect-agent`, signed in, where an AI agent asks to connect (an app with an MCP server): signed out, show the sign-in there, which comes back |
 | `AdminGate` | the admin pages' gate, as the state's `adminAccess` says, or as an admin request refused |
 | `Members`, `Invites` | the admin's people (search, filters, ban, admin and groups, password and recovery links, details) and invites |

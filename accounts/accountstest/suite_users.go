@@ -195,3 +195,46 @@ func admins[U any](t *testing.T, fx Fixture[U]) []string {
 	}
 	return ids
 }
+
+// runSetEmail checks a changed email moves the account whole: found by the new one only, its verification replaced,
+// its reset links gone, its sessions kept; and nothing of that when the email is another account's.
+func runSetEmail[U any](t *testing.T, fx Fixture[U]) {
+	ana := create(t, fx, "ana@example.com", "Ana")
+	create(t, fx, "bo@example.com", "Bo")
+	now := time.Now().UTC().Truncate(time.Second)
+	hash := accounts.HashToken("reset")
+	reset := accounts.PasswordReset{TokenHash: hash, UserID: ana.ID, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}
+	if err := fx.Repo.ReplaceReset(ctx, reset); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.Repo.CreateSession(ctx, newSession(fx, ana.ID, "ana", now, now.Add(time.Hour))); err != nil {
+		t.Fatal(err)
+	}
+	is(t, "SetEmail to a taken email", fx.Repo.SetEmail(ctx, ana.ID, "bo@example.com", &now), accounts.ErrConflict)
+	if got := get(t, fx, ana.ID); got.Email != "ana@example.com" || got.EmailVerifiedAt != nil {
+		t.Errorf("a refused SetEmail = %q, verified %v", got.Email, got.EmailVerifiedAt)
+	}
+	if _, err := fx.Repo.FindReset(ctx, hash); err != nil {
+		t.Errorf("a refused SetEmail dropped the reset link: %v", err)
+	}
+	is(t, "SetEmail of nobody", fx.Repo.SetEmail(ctx, fx.id(), "new@example.com", nil), accounts.ErrNotFound)
+
+	if err := fx.Repo.SetEmail(ctx, ana.ID, "new@example.com", &now); err != nil {
+		t.Fatal(err)
+	}
+	u, err := fx.Repo.GetUserByEmail(ctx, "new@example.com")
+	if a := fx.Account(&u); err != nil || a.ID != ana.ID || a.EmailVerifiedAt == nil || !a.EmailVerifiedAt.Equal(now) || a.PasswordHash != ana.PasswordHash {
+		t.Errorf("by the new email = %+v, %v", a, err)
+	}
+	_, err = fx.Repo.GetUserByEmail(ctx, "ana@example.com")
+	is(t, "by the old email", err, accounts.ErrNotFound)
+	_, err = fx.Repo.FindReset(ctx, hash)
+	is(t, "the reset link sent to the old email", err, accounts.ErrNotFound)
+	if list, err := fx.Repo.ListSessions(ctx, ana.ID); err != nil || len(list) != 1 {
+		t.Errorf("sessions after SetEmail = %d, %v", len(list), err)
+	}
+	if err := fx.Repo.SetEmail(ctx, ana.ID, "newer@example.com", nil); err != nil || get(t, fx, ana.ID).EmailVerifiedAt != nil {
+		t.Errorf("SetEmail unverified = %v", err)
+	}
+	create(t, fx, "ana@example.com", "The old email, free again")
+}

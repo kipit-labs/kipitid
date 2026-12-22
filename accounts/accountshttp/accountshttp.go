@@ -52,6 +52,8 @@ type Service[U any] interface {
 
 	SetUsername(ctx context.Context, me U, raw string) (U, error)
 	DeleteMe(ctx context.Context, me U, sess accounts.Session, password string) error
+	ChangeEmail(ctx context.Context, me U, sess accounts.Session, email, password string) (u U, verify bool, err error)
+	ConfirmEmail(ctx context.Context, me U, token string) (U, error)
 	ChangePassword(ctx context.Context, me U, current accounts.Session, old, password string) error
 	Sessions(ctx context.Context, me U, current accounts.Session) ([]accounts.SessionView, error)
 	RevokeSession(ctx context.Context, me U, current accounts.Session, id string) error
@@ -162,7 +164,7 @@ type Server[U any] struct {
 	svc Service[U]
 	o   Options[U]
 	log *slog.Logger
-	// limiter counts failed credential checks per network; resets every email asked for; signups every sign-up
+	// limiter counts failed credential checks per network; resets every email asked for (a reset, a change of address); signups every sign-up
 	// made; ceremonies every passkey ceremony and external sign-in started, which the service keeps in memory
 	// until it ends.
 	limiter, resets, signups, ceremonies *failLimiter

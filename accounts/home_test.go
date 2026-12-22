@@ -13,7 +13,7 @@ import (
 // The home provider's sign-ins, as kipitfit and kipitrek had them (their oidc_test.go).
 
 // The first sign-in makes the account, keyed by issuer and subject; the next ones find it, whatever the email says
-// now. The provider's groups set admin each time, and only the sessions it said admin in act as one. The session
+// now, and bring it along. The provider's groups set admin each time, and only the sessions it said admin in act as one. The session
 // keeps the ID token for signing out there, and the provider's session for being signed out from it.
 func TestSignInHome(t *testing.T) {
 	e := newHomeEnv(t, false, false)
@@ -31,7 +31,7 @@ func TestSignInHome(t *testing.T) {
 	again := ana
 	again.Email, again.Admin, again.IDToken, again.SID = "other@example.com", true, "id-token-2", "sid-2"
 	u2, sess2, token2 := e.signIn(t, again)
-	if u2.ID != u.ID || !u2.IsAdmin() || !e.get(t, u.ID).IsAdmin() || e.get(t, u.ID).Email != "ana@example.com" {
+	if u2.ID != u.ID || !u2.IsAdmin() || !e.get(t, u.ID).IsAdmin() || e.get(t, u.ID).Email != "other@example.com" {
 		t.Fatalf("second sign-in = %+v", u2)
 	}
 	if sess2.IDToken != "id-token-2" || sess2.SID != "sid-2" || !sess2.Admin {

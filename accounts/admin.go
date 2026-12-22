@@ -51,7 +51,7 @@ func (s *Service[U]) Ban(ctx context.Context, me U, id, reason string) error {
 	} else if err != nil {
 		return err
 	}
-	if err := s.repo.DeleteUserSessions(ctx, a.ID, ""); err != nil {
+	if err := s.endSessions(ctx, a.ID, ""); err != nil {
 		return err
 	}
 	s.Record(ctx, AuditEvent{Kind: AuditBanned, Email: a.Email, Actor: s.acct(&me).Email, Detail: reason})
@@ -184,7 +184,7 @@ func (s *Service[U]) RevokeUserSessions(ctx context.Context, me U, id string) er
 		return err
 	}
 	a := s.acct(&u)
-	if err := s.repo.DeleteUserSessions(ctx, a.ID, ""); err != nil {
+	if err := s.endSessions(ctx, a.ID, ""); err != nil {
 		return err
 	}
 	s.Record(ctx, AuditEvent{Kind: AuditSessionsRevoked, Email: a.Email, Actor: s.acct(&me).Email})
