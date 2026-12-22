@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
-import { me, mockApi, renderAccounts } from "../test/render.js";
+import { me, mockApi, renderAccounts, state } from "../test/render.js";
 import type { Account, SessionView } from "../types.gen.js";
 import { Members } from "./members.js";
 
@@ -18,6 +18,8 @@ const session = (id: string, userAgent: string, ip: string): SessionView => ({
 });
 const firefox = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0";
 const safari = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+
+const home = { name: "kipitid", start: "/auth/kipitid" };
 
 async function act(name: string) {
   await userEvent.click((await screen.findAllByRole("button", { name: "Actions for Ana" }))[0]);
@@ -79,11 +81,13 @@ describe("Members, deleting an account", () => {
   });
 
   it("says an account of the home provider stays there", async () => {
-    mockApi({ "GET /api/admin/users": { json: [me, ana] } });
-    renderAccounts(<Members />, { config: { home: { name: "kipitid", start: "/auth/kipitid" } } });
-    await act("Delete account");
-    const dialog = await screen.findByRole("dialog", { name: "Delete Ana's account?" });
-    expect(within(dialog).getByText(/If they sign in with kipitid, that account stays/)).toBeInTheDocument();
+    mockApi({ "GET /api/admin/users": { json: [me, { ...ana, atProvider: true }] }, "DELETE /api/admin/users/ana": { status: 204 } });
+    renderAccounts(<Members />, { config: { home } });
+    await act("Remove from kipitfit");
+    const dialog = await screen.findByRole("dialog", { name: "Remove Ana from kipitfit?" });
+    expect(within(dialog).getByText(/Their kipitid account stays/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remove from kipitfit" }));
+    expect(await screen.findByText("Ana is removed from kipitfit.")).toBeInTheDocument();
   });
 
   it("says why the server refused", async () => {
@@ -92,6 +96,44 @@ describe("Members, deleting an account", () => {
     await act("Delete account");
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete account" }));
     expect(await screen.findByText("Couldn't delete the account")).toBeInTheDocument();
+  });
+});
+
+describe("Members, someone the home provider signs in", () => {
+  const menu = async (user: Account, mail = true) => {
+    mockApi({ "GET /api/admin/users": { json: [me, user] }, "GET /api/admin/users/ana/sessions": { json: [session("s1", firefox, "192.0.2.1")] }, "GET /api/admin/groups": { json: [] } });
+    renderAccounts(<Members />, { auth: state({ user: me, emailEnabled: mail }), config: { home } });
+    await userEvent.click((await screen.findAllByRole("button", { name: "Actions for Ana" }))[0]);
+    return (await screen.findAllByRole("menuitem")).map((i) => i.textContent);
+  };
+
+  it.each<[string, Partial<Account>, string[]]>([
+    ["a member", {}, ["Signed-in devices", "Ban from kipitfit", "Remove from kipitfit"]],
+    ["an admin", { groups: ["admin"] }, ["Signed-in devices", "Remove from kipitfit"]],
+    ["someone banned", { bannedAt: "2026-12-01T00:00:00Z" }, ["Signed-in devices", "Lift the ban", "Remove from kipitfit"]],
+  ])("offers what applies to this app alone: %s", async (_, user, items) => {
+    expect(await menu({ ...ana, atProvider: true, ...user })).toEqual(items);
+  });
+
+  it("offers everything for an account made here", async () => {
+    expect(await menu(ana)).toEqual(["Password link", "Recovery link", "Make admin", "Signed-in devices", "Ban", "Delete account"]);
+  });
+
+  it("says a ban and a sign-out stop at this app", async () => {
+    await menu({ ...ana, atProvider: true });
+    await userEvent.click(screen.getByRole("menuitem", { name: "Ban from kipitfit" }));
+    expect(await screen.findByRole("dialog", { name: "Ban Ana from kipitfit?" })).toHaveTextContent("Their kipitid account and their other apps stay as they are.");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await act("Signed-in devices");
+    expect(await screen.findByRole("dialog")).toHaveTextContent("They stay signed in at kipitid");
+    expect(await screen.findByRole("button", { name: "Sign out of kipitfit" })).toBeInTheDocument();
+  });
+
+  it("says where the rest is managed", async () => {
+    await menu({ ...ana, atProvider: true });
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getAllByRole("button", { name: "Ana" })[0]);
+    expect(await screen.findByText(/^They sign in with kipitid: their password/)).toBeInTheDocument();
   });
 });
 

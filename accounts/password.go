@@ -89,7 +89,8 @@ func (s *Service[U]) sendReset(ctx context.Context, email string) error {
 
 // PasswordLink is, for an admin, a link where account id chooses a new password, which is how people who forgot
 // theirs get back in. With email on it goes to them alone and link is "": an admin never holds a way into someone's
-// account. Without email, the server's or theirs, the admin copies it to them. Not for admins: another admin would take their account.
+// account. Without email, the server's or theirs, the admin copies it to them. Not for admins: another admin
+// would take their account. Nor for an account the home provider signs in (ErrAtProvider): its password is there.
 func (s *Service[U]) PasswordLink(ctx context.Context, me U, id string) (link string, emailed bool, err error) {
 	if err := s.localOff(); err != nil {
 		return "", false, err
@@ -103,6 +104,9 @@ func (s *Service[U]) PasswordLink(ctx context.Context, me U, id string) (link st
 		return "", false, ErrBannedUser
 	case a.IsAdmin():
 		return "", false, ErrAdminUser
+	}
+	if err := s.notAtHome(ctx, a.ID); err != nil {
+		return "", false, err
 	}
 	if link, err = s.issueReset(ctx, a, AdminResetTTL, false); err != nil {
 		return "", false, err

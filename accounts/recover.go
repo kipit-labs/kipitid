@@ -153,7 +153,8 @@ func (s *Service[U]) resetUser(ctx context.Context, token string) (PasswordReset
 
 // RecoveryLink emails account id a recovery link, for whoever lost every second factor: opening it removes them,
 // then adds a passkey or sets a new password. It goes to the account's address alone, never to the admin, so an admin
-// may send one to another admin; without email, CommandRecoveryLink makes one on the server.
+// may send one to another admin; without email, CommandRecoveryLink makes one on the server. Neither does for an account
+// the home provider signs in (ErrAtProvider): its second factors are there.
 func (s *Service[U]) RecoveryLink(ctx context.Context, me U, id string) error {
 	if err := s.localOff(); err != nil {
 		return err
@@ -165,6 +166,9 @@ func (s *Service[U]) RecoveryLink(ctx context.Context, me U, id string) error {
 	a := s.acct(&u)
 	if a.BannedAt != nil {
 		return ErrBannedUser
+	}
+	if err := s.notAtHome(ctx, a.ID); err != nil {
+		return err
 	}
 	if s.opts.Mailer == nil {
 		return s.errRecoveryNeedsEmail()
@@ -200,6 +204,9 @@ func (s *Service[U]) CommandRecoveryLink(ctx context.Context, email string) (str
 	a := s.acct(&u)
 	if a.BannedAt != nil {
 		return "", ErrBannedUser
+	}
+	if err := s.notAtHome(ctx, a.ID); err != nil {
+		return "", err
 	}
 	link, err := s.issueReset(ctx, a, AdminResetTTL, true)
 	if err != nil {

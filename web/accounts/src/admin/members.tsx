@@ -29,7 +29,7 @@ export function Members() {
   const toastError = useErrorToast();
   const invitesLink = useLink(usePaths().invites);
   const localOff = useAuthState().data?.localOff;
-  const { home } = useAccounts();
+  const homeName = useAccounts().home?.name ?? t("admin.mfaProvider");
   const users = useQuery({ queryKey: accountsKeys.users, queryFn: () => api.users() });
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<PeopleFilter>("all");
@@ -66,9 +66,10 @@ export function Members() {
     meta: { error: false },
     onError: toastError(t("admin.deleteFailed")),
     mutationFn: (user: Account) => api.deleteUser(user.id),
-    onSuccess: (_, user) => changed(t("admin.userDeleted", { name: user.name })),
+    onSuccess: (_, user) => changed(user.atProvider ? t("admin.userRemoved", { name: user.name }) : t("admin.userDeleted", { name: user.name })),
   });
   const name = pending?.user.name ?? "";
+  const atHome = pending?.user.atProvider;
   const props = { users: list, meID: me.id, onOpen: setShown, onAction: (user: Account, action: Action) => setPending({ user, action }) };
   return (
     <Page
@@ -143,7 +144,7 @@ export function Members() {
         open={pending?.action === "unban"}
         onClose={close}
         title={t("admin.unbanTitle", { name })}
-        description={t("admin.unbanDescription")}
+        description={atHome ? t("admin.unbanDescriptionHome") : t("admin.unbanDescription")}
         confirm={t("admin.unban")}
         pending={unban.isPending}
         onConfirm={() => pending && unban.mutate(pending.user)}
@@ -160,16 +161,16 @@ export function Members() {
       <Confirm
         open={pending?.action === "delete"}
         onClose={close}
-        title={t("admin.deleteUserTitle", { name })}
-        // With a home provider, an account it signs in only leaves the app (the app's Repo.DeleteUser).
-        description={home ? t("admin.deleteUserDescriptionHome", { home: home.name }) : t("admin.deleteUserDescription")}
-        confirm={t("admin.deleteUser")}
+        title={atHome ? t("admin.removeUserTitle", { name }) : t("admin.deleteUserTitle", { name })}
+        // An account the home provider signs in only leaves the app (the app's Repo.DeleteUser).
+        description={atHome ? t("admin.deleteUserDescriptionHome", { home: homeName }) : t("admin.deleteUserDescription")}
+        confirm={atHome ? t("admin.removeUser") : t("admin.deleteUser")}
         destructive
         pending={remove.isPending}
         onConfirm={() => pending && remove.mutate(pending.user)}
       />
       {pending?.action === "sessions" && <UserSessionsDialog user={pending.user} onClose={close} />}
-      {pending?.action === "ban" && <BanDialog user={pending.user} onClose={close} onBanned={() => changed(t("admin.bannedToast", { name }))} />}
+      {pending?.action === "ban" && <BanDialog user={pending.user} onClose={close} onBanned={() => changed(atHome ? t("admin.bannedToastHome", { name }) : t("admin.bannedToast", { name }))} />}
       {pending?.action === "link" && <PasswordLinkDialog user={pending.user} onClose={close} />}
     </Page>
   );
