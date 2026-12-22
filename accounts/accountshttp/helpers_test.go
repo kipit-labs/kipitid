@@ -228,8 +228,9 @@ func (a *app) user(t *testing.T, session string) user {
 var ctx = accounts.WithClient(context.Background(), accounts.Client{IP: "192.0.2.1"})
 
 func tokenOf(link string) string {
-	token, _ := url.QueryUnescape(strings.SplitN(link, "#token=", 2)[1])
-	return token
+	_, fragment, _ := strings.Cut(link, "#")
+	q, _ := url.ParseQuery(fragment)
+	return q.Get("token")
 }
 
 var errDown = errors.New("down")

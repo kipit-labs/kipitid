@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 )
 
 func (s *Service[U]) Identities(ctx context.Context, me U) (Identities, error) {
@@ -13,7 +12,7 @@ func (s *Service[U]) Identities(ctx context.Context, me U) (Identities, error) {
 	if err != nil {
 		return Identities{}, err
 	}
-	is = slices.DeleteFunc(is, func(i ExternalIdentity) bool { return strings.HasPrefix(i.Issuer, leftPrefix) })
+	is = slices.DeleteFunc(is, func(i ExternalIdentity) bool { return IsLeftIssuer(i.Issuer) })
 	of := s.providerOf(ctx)
 	out := Identities{Password: a.PasswordHash != "" && !s.opts.PasswordsOff, Identities: make([]IdentityView, len(is))}
 	for n, i := range is {

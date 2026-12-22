@@ -169,7 +169,7 @@ func (s *Service[U]) RecoveryLink(ctx context.Context, me U, id string) error {
 	if s.opts.Mailer == nil {
 		return s.errRecoveryNeedsEmail()
 	}
-	link, err := s.issueReset(ctx, a.ID, AdminResetTTL, true)
+	link, err := s.issueReset(ctx, a, AdminResetTTL, true)
 	if err != nil {
 		return err
 	}
@@ -201,7 +201,7 @@ func (s *Service[U]) CommandRecoveryLink(ctx context.Context, email string) (str
 	if a.BannedAt != nil {
 		return "", ErrBannedUser
 	}
-	link, err := s.issueReset(ctx, a.ID, AdminResetTTL, true)
+	link, err := s.issueReset(ctx, a, AdminResetTTL, true)
 	if err != nil {
 		return "", err
 	}

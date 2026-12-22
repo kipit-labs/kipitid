@@ -65,6 +65,7 @@ export const en = {
     resetSubtitlePasskey: "Your device makes a new passkey for this account. It signs you out everywhere else.",
     resetSubmit: "Save and sign in",
     recoverInstead: "Lost your passkey? Add a new one",
+    passkeyInstead: "Add a passkey instead",
     recoverStart: "Add a passkey",
     recoverTitle: "Add a passkey",
     recoverSubtitle: "Your device makes a new passkey for this account. It signs you out everywhere else.",

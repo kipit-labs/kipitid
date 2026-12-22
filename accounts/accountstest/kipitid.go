@@ -160,7 +160,7 @@ func (k *Kipitid[U]) DeleteUser(_ context.Context, id string) error {
 		}
 	}
 	k.forget(id)
-	if len(kept) == 0 {
+	if !slices.ContainsFunc(kept, func(i accounts.ExternalIdentity) bool { return !accounts.IsLeftIssuer(i.Issuer) }) {
 		return nil
 	}
 	var person U
@@ -211,6 +211,13 @@ func (k *Kipitid[U]) Leave(_ context.Context, issuer, adminID string) error {
 		return accounts.ErrConflict
 	}
 	kept, now := accounts.LeftIssuer(issuer), k.now()
+	here := false
+	for _, i := range k.identities {
+		here = here || i.Issuer == issuer || i.Issuer == kept
+	}
+	if !here {
+		return accounts.ErrNotOnKipitid
+	}
 	for id, i := range k.identities {
 		if i.Issuer != issuer {
 			continue
@@ -241,6 +248,7 @@ func (k *Kipitid[U]) Leave(_ context.Context, issuer, adminID string) error {
 			return err
 		}
 		delete(k.byProvider, i.UserID)
+		delete(k.banned, i.UserID)
 	}
 	k.cursor, k.left = false, true
 	return k.update(adminID, func(a *accounts.Account) {

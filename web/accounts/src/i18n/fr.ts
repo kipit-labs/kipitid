@@ -67,6 +67,7 @@ export const fr: Catalog = {
     resetSubtitlePasskey: "Votre appareil crée une nouvelle clé d'accès pour ce compte. Elle vous déconnecte partout ailleurs.",
     resetSubmit: "Enregistrer et se connecter",
     recoverInstead: "Clé d'accès perdue ? En ajouter une",
+    passkeyInstead: "Ajouter plutôt une clé d'accès",
     recoverStart: "Ajouter une clé d'accès",
     recoverTitle: "Ajouter une clé d'accès",
     recoverSubtitle: "Votre appareil crée une nouvelle clé d'accès pour ce compte. Elle vous déconnecte partout ailleurs.",
