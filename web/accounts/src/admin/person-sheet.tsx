@@ -13,7 +13,7 @@ import {
   ResponsiveSheetTitle,
 } from "@kipit-labs/kipitidy/responsive-sheet";
 
-import { useLink, usePaths } from "../context.js";
+import { useAccounts, useLink, usePaths } from "../context.js";
 import { useFormat } from "../format-hooks.js";
 import { isAdmin } from "../people.js";
 import { useT } from "../t.js";
@@ -26,6 +26,7 @@ export function PersonSheet({ user, onClose }: { user: Account | null; onClose: 
   const { t } = useT();
   const format = useFormat();
   const { audit } = usePaths();
+  const home = useAccounts().home?.name ?? t("admin.mfaProvider");
   return (
     <ResponsiveSheet open={!!user} onOpenChange={(o) => !o && onClose()}>
       <ResponsiveSheetContent desktop="right" showCloseButton={false}>
@@ -51,6 +52,7 @@ export function PersonSheet({ user, onClose }: { user: Account | null; onClose: 
                 {user.lastSignInAt ? <span title={format.dateTime(user.lastSignInAt)}>{format.relative(user.lastSignInAt)}</span> : t("admin.never")}
               </Detail>
             </dl>
+            {user.atProvider && <p className="px-4 text-sm text-muted-foreground">{t("admin.atProvider", { home })}</p>}
             {user.email && <Groups key={user.id} user={user} />}
             <ResponsiveSheetFooter>
               <ResponsiveSheetClose asChild>

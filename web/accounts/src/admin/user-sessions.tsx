@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@kipit-labs/kipitidy/dialog";
 
+import { useAccounts } from "../context.js";
 import { useErrorToast } from "../errors.js";
 import { useFormat } from "../format-hooks.js";
 import { ListState } from "../list-state.js";
@@ -36,10 +37,11 @@ export function UserSessionsDialog({ user, onClose }: { user: Account; onClose: 
   const all = useMutation({
     meta: { error: false },
     mutationFn: () => api.revokeUserSessions(user.id),
-    onSuccess: done(t("admin.signedOutEverywhere", { name: user.name })),
+    onSuccess: done(user.atProvider ? t("admin.signedOutHome", { name: user.name }) : t("admin.signedOutEverywhere", { name: user.name })),
     onError: toastError(t("sessions.revokeFailed")),
     onSettled: refresh,
   });
+  const home = useAccounts().home?.name ?? t("admin.mfaProvider");
   const title = t("admin.sessionsTitle", { name: user.name });
   const groups = groupSessions(sessions.data ?? [], t);
   return (
@@ -47,7 +49,7 @@ export function UserSessionsDialog({ user, onClose }: { user: Account; onClose: 
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{t("admin.sessionsDescription")}</DialogDescription>
+          <DialogDescription>{user.atProvider ? t("admin.sessionsDescriptionHome", { home }) : t("admin.sessionsDescription")}</DialogDescription>
         </DialogHeader>
         <ListState query={sessions} rows={2} />
         {sessions.data &&
@@ -80,7 +82,7 @@ export function UserSessionsDialog({ user, onClose }: { user: Account; onClose: 
           </Button>
           {groups.length > 0 && (
             <Button variant="destructive" loading={all.isPending} onClick={() => all.mutate()}>
-              {t("admin.signOutEverywhere")}
+              {user.atProvider ? t("admin.signOutHome") : t("admin.signOutEverywhere")}
             </Button>
           )}
         </DialogFooter>

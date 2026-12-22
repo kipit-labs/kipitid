@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { FloatingTextarea } from "@kipit-labs/kipitidy/floating-textarea";
 
 import type { Link } from "../api.js";
+import { useAccounts } from "../context.js";
 import { useErrorMessage, useErrorToast } from "../errors.js";
 import { useApi, useAuthState } from "../state.js";
 import { useT } from "../t.js";
@@ -49,6 +50,7 @@ export function BanDialog({ user, onClose, onBanned }: { user: Account; onClose:
   const api = useApi();
   const errorMessage = useErrorMessage();
   const [reason, setReason] = useState("");
+  const home = useAccounts().home?.name ?? t("admin.mfaProvider");
   const ban = useMutation({ meta: { error: false }, mutationFn: () => api.ban(user.id, reason), onSuccess: onBanned });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -61,8 +63,8 @@ export function BanDialog({ user, onClose, onBanned }: { user: Account; onClose:
           }}
         >
           <DialogHeader>
-            <DialogTitle>{t("admin.banTitle", { name: user.name })}</DialogTitle>
-            <DialogDescription>{t("admin.banDescription")}</DialogDescription>
+            <DialogTitle>{user.atProvider ? t("admin.banTitleHome", { name: user.name }) : t("admin.banTitle", { name: user.name })}</DialogTitle>
+            <DialogDescription>{user.atProvider ? t("admin.banDescriptionHome", { home }) : t("admin.banDescription")}</DialogDescription>
           </DialogHeader>
           <FloatingTextarea
             label={t("admin.banReason")}

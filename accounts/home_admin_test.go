@@ -116,6 +116,54 @@ func TestLinkedAdminThroughProviderMFA(t *testing.T) {
 	}
 }
 
+// What an admin here may do to an account the home provider signs in: keep it out of this app, sign it out of it,
+// remove it from it. How it signs in and its admin are the provider's, a password it has here besides or not; after
+// leaving kipitid, all of it is the app's.
+func TestAdminOnHomeAccount(t *testing.T) {
+	for _, password := range []bool{false, true} {
+		e := newHomeEnv(t, false, true)
+		admin := e.admin(t)
+		u, _, _ := e.signIn(t, ana)
+		if password {
+			if err := e.repos.UpdatePassword(ctx, u.ID, "hashed:"+pw); err != nil {
+				t.Fatal(err)
+			}
+		}
+		theirs := map[string]func() error{
+			"password link":    func() error { _, _, err := e.svc.PasswordLink(ctx, admin, u.ID); return err },
+			"recovery link":    func() error { return e.svc.RecoveryLink(ctx, admin, u.ID) },
+			"recovery command": func() error { _, err := e.svc.CommandRecoveryLink(ctx, u.Email); return err },
+			"make admin":       func() error { return e.svc.SetGroup(ctx, admin, u.ID, accounts.GroupAdmin, true) },
+			"remove admin":     func() error { return e.svc.SetGroup(ctx, admin, u.ID, accounts.GroupAdmin, false) },
+		}
+		for what, do := range theirs {
+			is(t, what, do(), accounts.ErrAtProvider)
+		}
+		if n := len(e.mailer.Sent); n != 0 {
+			t.Errorf("%d emails sent for links that can't work", n)
+		}
+		if n := e.sessionsOf(t, u.ID); n != 1 {
+			t.Errorf("%d sessions after the refusals, want 1", n)
+		}
+		is(t, "sign out", e.svc.RevokeUserSessions(ctx, admin, u.ID), nil)
+		is(t, "ban", e.svc.Ban(ctx, admin, u.ID, "spam"), nil)
+		_, _, err := e.svc.SignInHome(ctx, ana)
+		if !errors.Is(err, accounts.ErrBanned) {
+			t.Errorf("a sign-in while banned here: %v", err)
+		}
+		is(t, "lifting it", e.svc.Unban(ctx, admin, u.ID), nil)
+
+		if _, err := e.svc.LeaveKipitid(ctx, admin.Email); err != nil {
+			t.Fatal(err)
+		}
+		e.start(t, false)
+		for _, what := range []string{"password link", "recovery link", "recovery command", "make admin", "remove admin"} {
+			is(t, what+" after leaving", theirs[what](), nil)
+		}
+		is(t, "removal", e.svc.DeleteUser(ctx, admin, u.ID), nil)
+	}
+}
+
 // The people's list says whose second factor is the home provider's, so an admin who has one there isn't shown
 // without.
 func TestUsersAtProvider(t *testing.T) {

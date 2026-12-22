@@ -316,8 +316,8 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/me/confirm` | signed in | `{provider}` → `{url}`: a [confirm](#confirming-without-a-password) at the provider, which sends the browser back to `/` |
 | `DELETE /api/me/identities/{id}` | signed in | `{password}` → 204; never the last way to sign in |
 | `GET /api/admin/users` | admin | every user, with groups, ban, `mfa` (has a second factor), `atProvider` (an app's account signed in by its home provider: its second factor is there), `pending` (no password, passkey or provider yet: it needs a link from an admin) and `lastSignInAt` (from the audit log; absent if never) |
-| `POST /api/admin/users/{id}/recovery-link` | admin | `{}` → 204: a recovery link, valid 24 h, emailed to the user alone (admins too, not banned users); without email `400 recovery_needs_email` |
-| `POST /api/admin/users/{id}/password-link` | admin | `{}` → `{link?, emailSent}`: a link valid 24 h, emailed to the user when email is on and they have an address (and then not returned); not for admins or banned users |
+| `POST /api/admin/users/{id}/recovery-link` | admin | `{}` → 204: a recovery link, valid 24 h, emailed to the user alone (admins too, not banned users); without email `400 recovery_needs_email`. `403 at_provider` for an app's account its home provider signs in: its second factor is there |
+| `POST /api/admin/users/{id}/password-link` | admin | `{}` → `{link?, emailSent}`: a link valid 24 h, emailed to the user when email is on and they have an address (and then not returned); not for admins or banned users, nor (`403 at_provider`) for an app's account its home provider signs in: its password is there |
 | `PUT` / `DELETE /api/admin/users/{id}/ban` | admin | `{reason}` → 204: bans and signs out everywhere / lifts it |
 | `DELETE /api/admin/users/{id}` | admin | 204: deletes the account through the app's `Repo.DeleteUser`, as `DELETE /api/me` does (`account_deleted`, the admin as actor); `self` for the admin's own, `last_admin` for the last admin. In an app connected to kipitid, an account kipitid signs in leaves the app only, as on its own: it stays at kipitid, and may come back by signing in (ban it to keep it out) |
 | `GET /api/admin/users/{id}/sessions` | admin | where the user is signed in, as `GET /api/me/sessions` (`current` always false); `self` for the admin's own |
@@ -1010,7 +1010,8 @@ u, token, err := svc.SignInHome(ctx, id) // after the client module verified the
 - `LocalOff` turns off the password, its change, passkey sign-in, setup token, sign-up, invites and resets
   (`local_login_off`).
 - An account the home provider signs in is the provider's. It sets no password and never unlinks its home identity
-  (`at_provider`), and no admin here changes its admin (`at_provider`): the provider's groups make it admin or not at
+  (`at_provider`), whatever password it had here. No admin here changes its admin, nor makes it a password or recovery
+  link (`at_provider`): the provider's groups make it admin or not at
   each sign-in, the last admin too, and its older sessions follow. Deleting it, or changing its passkeys and second
   factors, needs a session whose sign-in at the provider (`AuthTime`; none said counts as long ago) is within
   `ReauthWindow` (10 minutes), whatever password or second factor it has: `reauth_required` otherwise. A sign-in

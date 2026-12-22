@@ -137,6 +137,9 @@ export function Status({ user }: { user: Account }) {
 function PersonActions({ user: u, meID, onAction }: { user: Account; meID: string; onAction: (u: Account, a: Action) => void }) {
   const { t } = useT();
   const { passwordsOff, localOff } = useAuthState().data ?? {};
+  // How a home account signs in and whether it is admin are the provider's: the server refuses those here. The rest
+  // applies to this app alone, and says so.
+  const home = u.atProvider;
   if (u.id === meID) return <span className="px-2 text-xs text-muted-foreground">{t("admin.you")}</span>;
   const pick = (a: Action) => () => onAction(u, a);
   return (
@@ -148,28 +151,25 @@ function PersonActions({ user: u, meID, onAction }: { user: Account; meID: strin
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {/* Local login off, the server serves neither link: the home provider is the only way in. */}
-        {!u.bannedAt && !isAdmin(u) && !localOff && (
+        {!u.bannedAt && !isAdmin(u) && !localOff && !home && (
           <DropdownMenuItem onSelect={pick("link")}>{passwordsOff ? t("admin.passkeyLink") : t("admin.passwordLink")}</DropdownMenuItem>
         )}
         {/* Someone who never signed in has no email, session or group yet: the server refuses them. */}
-        {!u.bannedAt && !localOff && u.email && <DropdownMenuItem onSelect={pick("recover")}>{t("admin.recoveryLink")}</DropdownMenuItem>}
-        {isAdmin(u) ? (
-          <DropdownMenuItem onSelect={pick("revoke")}>{t("admin.revoke")}</DropdownMenuItem>
-        ) : (
-          !u.bannedAt && u.email && <DropdownMenuItem onSelect={pick("grant")}>{t("admin.grant")}</DropdownMenuItem>
-        )}
+        {!u.bannedAt && !localOff && !home && u.email && <DropdownMenuItem onSelect={pick("recover")}>{t("admin.recoveryLink")}</DropdownMenuItem>}
+        {!home && isAdmin(u) && <DropdownMenuItem onSelect={pick("revoke")}>{t("admin.revoke")}</DropdownMenuItem>}
+        {!home && !isAdmin(u) && !u.bannedAt && u.email && <DropdownMenuItem onSelect={pick("grant")}>{t("admin.grant")}</DropdownMenuItem>}
         {u.email && <DropdownMenuItem onSelect={pick("sessions")}>{t("admin.sessions")}</DropdownMenuItem>}
         {u.bannedAt ? (
           <DropdownMenuItem onSelect={pick("unban")}>{t("admin.unban")}</DropdownMenuItem>
         ) : (
           !isAdmin(u) && (
             <DropdownMenuItem variant="destructive" onSelect={pick("ban")}>
-              {t("admin.ban")}
+              {home ? t("admin.banHome") : t("admin.ban")}
             </DropdownMenuItem>
           )
         )}
         <DropdownMenuItem variant="destructive" onSelect={pick("delete")}>
-          {t("admin.deleteUser")}
+          {home ? t("admin.removeUser") : t("admin.deleteUser")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
