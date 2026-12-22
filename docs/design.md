@@ -548,7 +548,7 @@ kipitid follows the kipitfit/kipitrek `CLAUDE.md` rules from the first commit, c
   contract (`routeAccess`), API journeys over the real `wire()`, Playwright end to end by role and label. Test first;
   `COVERAGE_FLOOR` only goes up.
 - OIDC conformance: the OpenID Foundation's suite runs weekly against kipitid in Docker (`conformance/run.sh`):
-  Config OP passes; Basic OP waits on PKCE (Gaps).
+  Config OP passes; Basic OP isn't run, as it sends no PKCE (Gaps).
 - The `social` and `client` modules: standard library (plus go-oidc for `client`), each with its own lint and coverage
   floor; `socialtest` is the contract every `Repo` passes.
 - Releases tagged and changelogged as the other repos; a renamed or removed exported type, route or JSON field is
@@ -693,11 +693,13 @@ Plan for:
 - **Unverified emails.** `users.email_verified_at` is set by an emailed invite accepted, a sign-up's emailed link
   opened, a changed email's link opened and a provider's verified email at sign-up; the first admin, copied invite
   links, and sign-ups and changed emails on a server without email stay unverified (`email_verified: false`).
-- **OIDC conformance.** Config OP passes (`conformance/run.sh`, weekly). Basic OP isn't run: its modules send no
-  PKCE but one, and kipitid refuses every authorization request without S256 (a decision on #7: let confidential
-  clients skip it, or declare the deviation). Known gaps Basic OP would flag: `ui_locales` is ignored; a replayed code doesn't revoke the tokens of its first exchange (they last 10
-  minutes); no `form_post`; access tokens are typed `JWT`, not RFC 9068's `at+jwt` (op signs every JWT so), so APIs
-  tell them from ID tokens by `client_id` and the missing `nonce`/`azp`.
+- **OIDC conformance.** Config OP passes (`conformance/run.sh`, weekly). **Known deviation, decided (#7):** every
+  client sends PKCE S256, confidential ones included, though OIDC Core doesn't ask it of them (RFC 9700 recommends it).
+  So Basic OP isn't run: all its modules but one send no PKCE, and kipitid refuses their authorization requests. An app
+  that can't do PKCE can't sign in with kipitid; an exception per client would be considered only if someone needs such
+  an app. Known gaps Basic OP would flag besides: `ui_locales` is ignored; a replayed code doesn't revoke the tokens of
+  its first exchange (they last 10 minutes); no `form_post`; access tokens are typed `JWT`, not RFC 9068's `at+jwt` (op
+  signs every JWT so), so APIs tell them from ID tokens by `client_id` and the missing `nonce`/`azp`.
 - **`amr` and `acr`** (done). Sessions record how they signed in; `provider.Methods` puts it in `amr`, and `acr` is
   `kipitid:mfa` or `kipitid:password` from it. `acr_values` isn't honoured: an app that needs a second factor checks
   the claim, or its client is `mfa` and kipitid asks for one before giving it a code.
