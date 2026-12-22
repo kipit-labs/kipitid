@@ -183,3 +183,42 @@ func TestUsersAtProvider(t *testing.T) {
 	_, err = e.svc.Users(ctx, admin)
 	is(t, "storage down", err, errStorage)
 }
+
+// Kipitid's ban is told to an admin apart from the app's own, which is lifted alone, and to nobody else; once the app
+// left kipitid it is the app's.
+func TestUsersBannedAtProvider(t *testing.T) {
+	e := newHomeEnv(t, false, true)
+	admin := e.admin(t)
+	home, _, _ := e.signIn(t, accounts.Identity{Subject: "s-ana", Email: "ana@example.com", Name: "Ana"})
+	e.k.Ban(home.ID, true)
+	check := func(what string, atProvider, here bool) {
+		t.Helper()
+		us, err := e.svc.Users(ctx, admin)
+		if err != nil || len(us) != 2 {
+			t.Fatalf("%s: users = %+v, %v", what, us, err)
+		}
+		for _, u := range us {
+			if is := u.ID == home.ID; u.BannedAtProvider != (is && atProvider) || (u.BannedAt != nil) != (is && here) {
+				t.Errorf("%s: %s banned at the provider = %v, here = %v", what, u.Name, u.BannedAtProvider, u.BannedAt)
+			}
+		}
+	}
+	check("banned at kipitid", true, false)
+	is(t, "Ban", e.svc.Ban(ctx, admin, home.ID, "spam"), nil)
+	check("banned at both", true, true)
+	is(t, "Unban", e.svc.Unban(ctx, admin, home.ID), nil)
+	check("the app's ban lifted", true, false)
+	_, err := e.svc.Users(ctx, home)
+	is(t, "a member", err, accounts.ErrNotAdmin)
+	if u, err := e.repos.GetUser(ctx, home.ID); err != nil || u.BannedAtProvider {
+		t.Errorf("outside the admin's list = %+v, %v", u, err)
+	}
+	e.k.Ban(home.ID, false)
+	check("kipitid's ban lifted", false, false)
+
+	e.k.Ban(home.ID, true)
+	if _, err := e.svc.LeaveKipitid(ctx, admin.Email); err != nil {
+		t.Fatal(err)
+	}
+	check("after leaving", false, true)
+}

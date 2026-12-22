@@ -658,11 +658,12 @@ Decided (the avatar, language and registration points stay open):
   - Someone who never signed in has no email, and gives one with their link. It is unverified: the link came from the
     admin's hands, not to that address.
 - **Who administers people** (decided, kipitfit#72). An app's admin keeps its own bans, sign-outs and removals for
-  people kipitid signs in: they apply to that app alone, and the people page says so. How those people sign in and
-  their admin role are kipitid's: the module refuses a password link, a recovery link (the command's too) and an admin
-  change (`at_provider`), and the page doesn't offer them, an account with a password here from before included, as
-  that password is never taken. Accounts made here keep everything, and so does everyone once the app left kipitid. An
-  admin can't be banned, so one kipitid makes admin loses that role there first.
+  people kipitid signs in: they apply to that app alone, and the people page says so. Kipitid's ban shows there beside
+  the app's own, to admins only, and only kipitid lifts it. How those people sign in and their admin role are kipitid's:
+  the module refuses a password link, a recovery link (the command's too) and an admin change (`at_provider`), and the
+  page doesn't offer them, an account with a password here from before included, as that password is never taken.
+  Accounts made here keep everything, and so does everyone once the app left kipitid. An admin can't be banned, so one
+  kipitid makes admin loses that role there first.
 - **Who emails and notifies.** Social events (friend request, accepted) are notified by kipitid only, or each app
   would send the same one.
 - **What apps learn of people.** Apps get id, name, avatar and default visibility of everyone in the world, never an

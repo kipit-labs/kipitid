@@ -54,7 +54,7 @@ export function Members() {
     meta: { error: false },
     onError: toastError(t("admin.saveFailed")),
     mutationFn: (user: Account) => api.unban(user.id),
-    onSuccess: (_, user) => changed(t("admin.unbanned", { name: user.name })),
+    onSuccess: (_, user) => changed(user.bannedAtProvider ? t("admin.unbannedHere", { name: user.name, home: homeName }) : t("admin.unbanned", { name: user.name })),
   });
   const recover = useMutation({
     meta: { error: false },
@@ -144,7 +144,7 @@ export function Members() {
         open={pending?.action === "unban"}
         onClose={close}
         title={t("admin.unbanTitle", { name })}
-        description={atHome ? t("admin.unbanDescriptionHome") : t("admin.unbanDescription")}
+        description={pending?.user.bannedAtProvider ? t("admin.unbanDescriptionHere", { home: homeName }) : atHome ? t("admin.unbanDescriptionHome") : t("admin.unbanDescription")}
         confirm={t("admin.unban")}
         pending={unban.isPending}
         onConfirm={() => pending && unban.mutate(pending.user)}

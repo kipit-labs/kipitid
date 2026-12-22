@@ -111,6 +111,8 @@ describe("Members, someone the home provider signs in", () => {
     ["a member", {}, ["Signed-in devices", "Ban from kipitfit", "Remove from kipitfit"]],
     ["an admin", { groups: ["admin"] }, ["Signed-in devices", "Remove from kipitfit"]],
     ["someone banned", { bannedAt: "2026-12-01T00:00:00Z" }, ["Signed-in devices", "Lift the ban", "Remove from kipitfit"]],
+    ["someone kipitid banned", { bannedAtProvider: true }, ["Signed-in devices", "Ban from kipitfit", "Remove from kipitfit"]],
+    ["someone banned at both", { bannedAt: "2026-12-01T00:00:00Z", bannedAtProvider: true }, ["Signed-in devices", "Lift the ban", "Remove from kipitfit"]],
   ])("offers what applies to this app alone: %s", async (_, user, items) => {
     expect(await menu({ ...ana, atProvider: true, ...user })).toEqual(items);
   });
@@ -134,6 +136,41 @@ describe("Members, someone the home provider signs in", () => {
     await userEvent.keyboard("{Escape}");
     await userEvent.click(screen.getAllByRole("button", { name: "Ana" })[0]);
     expect(await screen.findByText(/^They sign in with kipitid: their password/)).toBeInTheDocument();
+  });
+});
+
+describe("Members, someone kipitid banned", () => {
+  const eve: Account = { ...ana, atProvider: true, bannedAtProvider: true };
+  const both: Account = { ...eve, bannedAt: "2026-12-01T00:00:00Z", banReason: "Spam" };
+  const show = (user: Account) => {
+    const calls = mockApi({ "GET /api/admin/users": { json: [me, user] }, "DELETE /api/admin/users/ana/ban": { status: 204 }, "GET /api/admin/groups": { json: [] } });
+    renderAccounts(<Members />, { auth: state({ user: me }), config: { home } });
+    return calls;
+  };
+
+  it("is banned there, not active, in the list, the filter and the details", async () => {
+    show(eve);
+    // The table and the phone's rows are both in the page.
+    expect(await screen.findAllByText("Banned at kipitid")).toHaveLength(2);
+    expect(screen.getAllByText("Active")).toHaveLength(1);
+    await userEvent.click(screen.getByRole("radio", { name: "Banned" }));
+    expect(screen.getByRole("status")).toHaveTextContent("1 person");
+    expect(screen.getAllByText("Banned at kipitid")).toHaveLength(2);
+    await userEvent.click(screen.getAllByRole("button", { name: "Ana" })[0]);
+    const details = await screen.findByRole("dialog", { name: "Ana" });
+    expect(within(details).getByText("Banned at kipitid")).toBeInTheDocument();
+    expect(within(details).queryByText("Active")).not.toBeInTheDocument();
+  });
+
+  it("shows this app's ban apart, and says lifting it leaves kipitid's", async () => {
+    const calls = show(both);
+    expect(await screen.findAllByText("Banned at kipitid")).toHaveLength(2);
+    expect(screen.getAllByText("Reason: Spam")).toHaveLength(2);
+    await act("Lift the ban");
+    expect(await screen.findByRole("dialog", { name: "Lift Ana's ban?" })).toHaveTextContent("Only the ban from kipitfit goes: they stay banned at kipitid, where that ban is lifted.");
+    await userEvent.click(screen.getByRole("button", { name: "Lift the ban" }));
+    expect(await screen.findByText("Ana is no longer banned from kipitfit, but still is at kipitid.")).toBeInTheDocument();
+    expect(calls).toContainEqual({ method: "DELETE", url: "/api/admin/users/ana/ban", body: undefined });
   });
 });
 

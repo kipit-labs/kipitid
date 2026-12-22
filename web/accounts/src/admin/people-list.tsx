@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 import { useAccounts } from "../context.js";
 import { useFormat } from "../format-hooks.js";
-import { isAdmin } from "../people.js";
+import { isAdmin, isBanned } from "../people.js";
 import { useAuthState } from "../state.js";
 import { useT } from "../t.js";
 import type { Account } from "../types.gen.js";
@@ -90,8 +90,9 @@ export function PeopleRows({ users, meID, onOpen, onAction }: ListProps) {
                   <span className="flex flex-wrap gap-1">
                     {isAdmin(u) && <Badge>{t("admin.admin")}</Badge>}
                     <MFABadge user={u} quiet />
-                    {u.pending && !u.bannedAt && <Badge variant="warning">{t("admin.pending")}</Badge>}
+                    {u.pending && !isBanned(u) && <Badge variant="warning">{t("admin.pending")}</Badge>}
                     {u.bannedAt && <Badge variant="destructive">{t("admin.banned")}</Badge>}
+                    <ProviderBan user={u} />
                   </span>
                   {u.bannedAt && u.banReason && <span className="truncate">{t("admin.banReasonShown", { reason: u.banReason })}</span>}
                 </span>
@@ -117,18 +118,26 @@ export function MFABadge({ user, quiet }: { user: Account; quiet?: boolean }) {
   return quiet ? null : <span className="text-muted-foreground">{t("admin.mfaOff")}</span>;
 }
 
+/** The home provider's ban, which only it lifts: apart from this app's own. */
+function ProviderBan({ user }: { user: Account }) {
+  const { t } = useT();
+  const { home } = useAccounts();
+  return user.bannedAtProvider ? <Badge variant="destructive">{t("admin.bannedAtProvider", { name: home?.name ?? t("admin.mfaProvider") })}</Badge> : null;
+}
+
 export function Status({ user }: { user: Account }) {
   const { t } = useT();
-  if (user.pending && !user.bannedAt) return <Badge variant="warning">{t("admin.pending")}</Badge>;
-  if (!user.bannedAt) return <span className="text-muted-foreground">{t("admin.active")}</span>;
+  if (user.pending && !isBanned(user)) return <Badge variant="warning">{t("admin.pending")}</Badge>;
+  if (!isBanned(user)) return <span className="text-muted-foreground">{t("admin.active")}</span>;
   return (
     <span className="flex flex-col items-start gap-0.5">
-      <Badge variant="destructive">{t("admin.banned")}</Badge>
-      {user.banReason && (
+      {user.bannedAt && <Badge variant="destructive">{t("admin.banned")}</Badge>}
+      {user.bannedAt && user.banReason && (
         <span className="max-w-40 truncate text-xs text-muted-foreground" title={user.banReason}>
           {t("admin.banReasonShown", { reason: user.banReason })}
         </span>
       )}
+      <ProviderBan user={user} />
     </span>
   );
 }

@@ -24,6 +24,9 @@ func (s *Service[U]) Users(ctx context.Context, me U) ([]U, error) {
 		if a.AtProvider, err = s.homeOnly(ctx, a.ID); err != nil {
 			return nil, err
 		}
+		if s.opts.Kipitid != nil {
+			_, a.BannedAtProvider = s.opts.Kipitid.Synced(us[i])
+		}
 		if a.Pending, err = s.noWayIn(ctx, a); err != nil {
 			return nil, err
 		}

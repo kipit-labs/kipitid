@@ -45,6 +45,11 @@ export interface Account {
    */
   atProvider?: boolean;
   /**
+   * BannedAtProvider is whether kipitid banned the person (Kipitid.Synced), which only kipitid lifts; BannedAt stays the
+   * app's own ban. Read only, set by Service.Users alone: nobody but an admin learns of it.
+   */
+  bannedAtProvider?: boolean;
+  /**
    * Pending is whether the account has no way in yet: an admin hands its owner a link (PasswordLink), after the app
    * left kipitid. Read only, set by Service.Users alone.
    */
