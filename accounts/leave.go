@@ -108,13 +108,18 @@ func (s *Service[U]) madeHere(ctx context.Context, id Identity, email string) (U
 	return s.repo.GetUserByEmail(ctx, email)
 }
 
-// noWayIn is whether a has no way in yet but a link from an admin: no password, no passkey and no provider.
+// noWayIn is whether a has no way in yet but a link from an admin: no password, no passkey and no provider the app
+// has (one it left, or removed, signs no one in).
 func (s *Service[U]) noWayIn(ctx context.Context, a *Account) (bool, error) {
 	if a.AtProvider || a.PasswordHash != "" || a.MFA {
 		return false, nil
 	}
 	is, err := s.repo.ListIdentities(ctx, a.ID)
-	return !slices.ContainsFunc(is, func(i ExternalIdentity) bool { return !IsLeftIssuer(i.Issuer) }), err
+	if err != nil || len(is) == 0 {
+		return err == nil, err
+	}
+	of := s.providerOf(ctx)
+	return !slices.ContainsFunc(is, func(i ExternalIdentity) bool { return of(i.Issuer).ID != "" }), nil
 }
 
 // giveEmail gives u, someone kipitid's sync made who never signed in, the email they typed with their link; an account

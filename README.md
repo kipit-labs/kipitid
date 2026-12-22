@@ -1042,8 +1042,8 @@ so it works once kipitid is gone. The app gives it a command, run in its contain
 link, err := svc.LeaveKipitid(ctx, email) // `myapp leave-kipitid ana@example.com`, the app still configured for kipitid
 ```
 
-1. Back up the app's database and stop the app. Left running, a sign-in at kipitid at that very moment could be written
-   after the step (running the command again puts it right).
+1. Back up the app's database and stop the app. (One left running lets nobody in from kipitid once the step is done, not
+   even a sign-in already under way.)
 2. Run the command in a container of its own, with the email of the person who will be admin:
    `docker compose run --rm <app> leave-kipitid ana@example.com`. They must have signed in to this app before.
 3. Take kipitid out of the app's settings and start it. Started with kipitid still configured, it connects again:
