@@ -2,6 +2,7 @@ package accounts_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/kipit-labs/kipitid/accounts"
@@ -82,6 +83,9 @@ func TestLeaveKipitid(t *testing.T) {
 		if err != nil || emailed {
 			t.Fatalf("link: emailed %v, %v", emailed, err)
 		}
+		if asks := strings.HasSuffix(l, "&email=1"); asks != (id == eve.ID) {
+			t.Errorf("link %q asks for an email: %v", l, asks)
+		}
 		return tokenOf(t, l)
 	}
 	if u, _, err := e.svc.ResetPassword(ctx, link(anaUser.ID), pw, "ignored@example.com"); err != nil || u.ID != anaUser.ID || u.Email != "ana@example.com" {
@@ -109,6 +113,18 @@ func TestLeaveKipitid(t *testing.T) {
 		t.Error(err)
 	}
 	pending()
+}
+
+// The step's link lost once kipitid's settings are gone: the recovery command gives the admin another.
+func TestLeaveKipitidLinkLost(t *testing.T) {
+	e, me, _, _ := left(t, false)
+	link, err := e.svc.CommandRecoveryLink(ctx, me.Email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u, _, err := e.svc.ResetPassword(ctx, tokenOf(t, link), "another horse", ""); err != nil || u.ID != me.ID || !u.IsAdmin() {
+		t.Errorf("the admin back in: %+v, %v", u, err)
+	}
 }
 
 // A server sending email mails the links, except to who has no address yet: the admin hands that one out.

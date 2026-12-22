@@ -33,6 +33,15 @@ describe("ResetPassword", () => {
     ]);
   });
 
+  it("asks for it at once when the link says so, and offers a first passkey", async () => {
+    vi.stubGlobal("PublicKeyCredential", class {});
+    vi.stubGlobal("isSecureContext", true);
+    window.history.replaceState(null, "", "/reset-password#token=t1&email=1");
+    renderAccounts(<ResetPassword />, { auth: state({ passkeys: true }) });
+    expect(screen.getByLabelText("Email")).toBeRequired();
+    expect(screen.getByRole("button", { name: "Add a passkey instead" })).toBeInTheDocument();
+  });
+
   it("asks for it with the passkey too, in French", async () => {
     vi.stubGlobal("PublicKeyCredential", class {});
     vi.stubGlobal("isSecureContext", true);

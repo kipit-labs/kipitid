@@ -68,8 +68,9 @@ export function ResetPassword() {
   const [token, forget] = useLinkToken();
   const [password, setPassword] = useState("");
   const [email, setEmail] = useState("");
-  // Someone the app knew only through its home provider has no email here: the server asks for one.
-  const [needsEmail, setNeedsEmail] = useState(false);
+  // Someone the app knew only through its home provider has no email here: their link says so, else (the page
+  // reloaded, which drops it) the server does.
+  const [needsEmail, setNeedsEmail] = useState(() => new URLSearchParams(window.location.hash.slice(1)).has("email"));
   const reset = useSignIn(api.resetPassword);
   const { passkeys: on, passwordsOff } = useAuthState().data ?? {};
   const passkeys = on && passkeysSupported();
@@ -107,7 +108,7 @@ export function ResetPassword() {
           <CardContent className="space-y-2">
             <Button variant={passwordsOff ? "default" : "outline"} size="lg" className="h-11 w-full rounded-xl" loading={begin.isPending} onClick={() => begin.mutate()}>
               <KeyRound data-icon="inline-start" />
-              {passwordsOff ? t("auth.recoverStart") : t("auth.recoverInstead")}
+              {passwordsOff ? t("auth.recoverStart") : needsEmail ? t("auth.passkeyInstead") : t("auth.recoverInstead")}
             </Button>
             {begin.error && (
               <p role="alert" className="text-sm text-destructive">

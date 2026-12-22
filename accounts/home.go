@@ -31,15 +31,18 @@ type Kipitid[U any] interface {
 	// Leave takes the app off kipitid (issuer) in one transaction, keeping every account and what it has here:
 	//   - each identity at issuer moves to LeftIssuer(issuer), in place of what an earlier Leave kept for its account
 	//     or its subject; but a person who never signed in, whose subject is kept for an account, goes, what the app
-	//     keeps of them moving onto the account (as HandOver);
+	//     keeps of them moving onto the account (as HandOver). An account linked again since holds both: it is not such
+	//     a person;
 	//   - the sessions of those accounts end, their agents with them (as DeleteUserSessions), their reset links go, and
 	//     they owe no link;
 	//   - admins kipitid made (SetProviderAdmin) are members; adminID is an admin of the app's own, as those it had;
-	//   - who kipitid banned is banned here (Account.BannedAt, no reason) and no admin;
+	//   - who kipitid banned is banned here (Account.BannedAt, no reason) and no admin, and Synced says it no more;
 	//   - the sync's cursor goes, so the app starts without kipitid, and the sync writes nothing (ErrLeftKipitid) until
 	//     Rejoin.
 	// The people who never signed in stay too, listed by ListUsers from now on. ErrNotFound without an account of
-	// adminID with an email, ErrConflict when it is banned, here or there: nothing changes. Run twice, it is the same.
+	// adminID with an email, ErrConflict when it is banned, here or there, ErrNotOnKipitid when no identity is at issuer nor
+	// kept under LeftIssuer(issuer): nothing changes. Run twice, it is the same. The app's own queries leave the kept
+	// identities out (IsLeftIssuer): DeleteUser deletes an account that has no other for good, and none is a way in.
 	Leave(ctx context.Context, issuer, adminID string) error
 	// Left is whether the app left kipitid and didn't connect again since.
 	Left(ctx context.Context) (bool, error)

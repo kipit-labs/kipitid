@@ -1042,11 +1042,14 @@ so it works once kipitid is gone. The app gives it a command, run in its contain
 link, err := svc.LeaveKipitid(ctx, email) // `myapp leave-kipitid ana@example.com`, the app still configured for kipitid
 ```
 
-1. Back up the app's database, and stop the app if you can: a server still running refuses kipitid's sign-ins and syncs nobody.
-2. Run the command with the email of the person who will be admin. They must have signed in to this app before.
-3. Take kipitid out of the app's settings and restart it. Restarted with kipitid still configured, it connects again:
+1. Back up the app's database and stop the app. Left running, a sign-in at kipitid at that very moment could be written
+   after the step (running the command again puts it right).
+2. Run the command in a container of its own, with the email of the person who will be admin:
+   `docker compose run --rm <app> leave-kipitid ana@example.com`. They must have signed in to this app before.
+3. Take kipitid out of the app's settings and start it. Started with kipitid still configured, it connects again:
    nothing is lost, run the command again.
-4. Open the link (valid 24 h) and choose a password. Running the command again gives a new link.
+4. Open the link (valid 24 h) and choose a password. Lost it? Before step 3, run the command again; after, the app's
+   recovery command (`CommandRecoveryLink`) gives one.
 5. On the people page, everyone marked *Pending* has no way in yet: *Password link* makes theirs. Someone who never
    signed in here has no address, so the admin copies them the link, and they type their email with it (unverified).
    With email on, the others can also use *Forgot your password?* themselves.
@@ -1066,7 +1069,13 @@ What an app wires:
 
 - `Kipitid[U]`'s `Leave`, `Left` and `Rejoin` on its storage, checked by `accountstest.RunKipitid` (`KipitidFixture.Pull`,
   `Connected` and `Ban`). After `Leave` the sync's cursor is gone, so the app starts without kipitid.
-- Its sync returns `accounts.ErrLeftKipitid`, writing nothing, while `Left`: checked in the sync's own transaction.
+- `Leave` answers `accounts.ErrNotOnKipitid`, changing nothing, when the app has no one from that issuer: it never
+  connected, or is set up with another address.
+- Its sync returns `accounts.ErrLeftKipitid`, writing nothing, while `Left`. The `client` module's `Puller` has no
+  transaction of its own, so each write checks it in the write's: `UpsertUser`, `DeleteUser`, `RevokeSessions`,
+  `SetCursor`, and the sync's friendships. The app's own friend changes keep working.
+- The app's own queries leave the kept identities out (`accounts.IsLeftIssuer`): they are no way to sign in, and
+  deleting an account that has no other deletes it for good.
 - `ListUsers` lists people who never signed in while the app runs without kipitid.
 - `InitAuth` runs before the first sync, and never from the command, which would reconnect the app.
 - What it copied from kipitid (friends) becomes its own data.

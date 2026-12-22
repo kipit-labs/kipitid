@@ -57,6 +57,7 @@ func runLeaveKipitid[U any](t *testing.T, fx KipitidFixture[U]) {
 	is(t, "leaving with no one", fx.Kipitid.Leave(ctx, fx.Issuer, fx.id()), accounts.ErrNotFound)
 	is(t, "leaving with someone who never signed in", fx.Kipitid.Leave(ctx, fx.Issuer, pid), accounts.ErrNotFound)
 	is(t, "leaving with someone banned", fx.Kipitid.Leave(ctx, fx.Issuer, banned.ID), accounts.ErrConflict)
+	is(t, "leaving a kipitid the app isn't on", fx.Kipitid.Leave(ctx, "https://another.example", boss.ID), accounts.ErrNotOnKipitid)
 	if left, err := fx.Kipitid.Left(ctx); left || err != nil || !fx.Connected(t) || holder(t, fx, fx.Issuer, "s-boss") != boss.ID {
 		t.Fatalf("a refused leave: left %v, %v, connected %v", left, err, fx.Connected(t))
 	}
@@ -92,6 +93,10 @@ func runLeaveKipitid[U any](t *testing.T, fx KipitidFixture[U]) {
 	if a := get(t, fx.Fixture, banned.ID); a.BannedAt == nil || a.Email != "banned@example.com" {
 		t.Errorf("banned at kipitid = %+v", a)
 	}
+	u, err := fx.Repo.GetUser(ctx, banned.ID)
+	if _, still := fx.Kipitid.Synced(u); err != nil || still {
+		t.Errorf("kipitid's ban, the app's now, is still kipitid's: %v, %v", still, err)
+	}
 	if a := get(t, fx.Fixture, other.ID); a.BannedAt != nil || a.LinkOwed || a.Email != "other@example.com" || a.Name != "s-other" {
 		t.Errorf("a member = %+v", a)
 	}
@@ -107,6 +112,14 @@ func runLeaveKipitid[U any](t *testing.T, fx KipitidFixture[U]) {
 		t.Error("the sync wrote people after the app left")
 	}
 	is(t, "JoinUser after leaving", fx.Repo.JoinUser(ctx, pid, "person@example.com"), nil)
+
+	// Kept identities are no tie to kipitid: a deleted account goes for good.
+	is(t, "DeleteUser after leaving", fx.Repo.DeleteUser(ctx, other.ID), nil)
+	_, err = fx.Repo.GetUser(ctx, other.ID)
+	is(t, "an account deleted after leaving", err, accounts.ErrNotFound)
+	if holder(t, fx, kept, "s-other") != "" {
+		t.Error("an account deleted after leaving left its identity")
+	}
 }
 
 func runRejoin[U any](t *testing.T, fx KipitidFixture[U]) {

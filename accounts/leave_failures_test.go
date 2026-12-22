@@ -80,6 +80,7 @@ func TestReturnToKipitidFailures(t *testing.T) {
 // An app that left while someone was linking takes no link: their password and sessions stay.
 func TestLeftWhileLinking(t *testing.T) {
 	e, me, token := newLinkEnv(t, false, true, false)
+	e.k.Sync(homeIssuer, "sub-eve", "Eve")
 	if err := e.k.Leave(ctx, homeIssuer, me.ID); err != nil {
 		t.Fatal(err)
 	}

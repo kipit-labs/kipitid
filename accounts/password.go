@@ -68,7 +68,7 @@ func (s *Service[U]) sendReset(ctx context.Context, email string) error {
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return err
 	}
-	link, err := s.issueReset(ctx, a.ID, ResetTTL, false)
+	link, err := s.issueReset(ctx, a, ResetTTL, false)
 	if err != nil {
 		return err
 	}
@@ -104,7 +104,7 @@ func (s *Service[U]) PasswordLink(ctx context.Context, me U, id string) (link st
 	case a.IsAdmin():
 		return "", false, ErrAdminUser
 	}
-	if link, err = s.issueReset(ctx, a.ID, AdminResetTTL, false); err != nil {
+	if link, err = s.issueReset(ctx, a, AdminResetTTL, false); err != nil {
 		return "", false, err
 	}
 	event := AuditEvent{Kind: AuditPasswordLink, Email: a.Email, Actor: s.acct(&me).Email}
@@ -131,13 +131,17 @@ func (s *Service[U]) PasswordLink(ctx context.Context, me U, id string) (link st
 // issueReset stores a new reset token for the account, replacing any earlier one, and returns its link; a recovery
 // one removes the second factors when used. The token rides in the fragment, which browsers never send: it stays out
 // of access logs and Referer headers.
-func (s *Service[U]) issueReset(ctx context.Context, userID string, ttl time.Duration, recovery bool) (string, error) {
+func (s *Service[U]) issueReset(ctx context.Context, a *Account, ttl time.Duration, recovery bool) (string, error) {
 	token, now := randomToken(32), s.now()
-	r := PasswordReset{TokenHash: HashToken(token), UserID: userID, CreatedAt: now, ExpiresAt: now.Add(ttl), Recovery: recovery}
+	r := PasswordReset{TokenHash: HashToken(token), UserID: a.ID, CreatedAt: now, ExpiresAt: now.Add(ttl), Recovery: recovery}
 	if err := s.repo.ReplaceReset(ctx, r); err != nil {
 		return "", err
 	}
-	return s.opts.AppURL + "/reset-password#token=" + url.QueryEscape(token), nil
+	link := s.opts.AppURL + "/reset-password#token=" + url.QueryEscape(token)
+	if a.Email == "" {
+		link += "&email=1" // the page asks for one at once
+	}
+	return link, nil
 }
 
 // ResetPassword consumes a reset link, sets the new password, signs out every session and signs the account in. With
