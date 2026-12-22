@@ -392,8 +392,13 @@ KIPITID_CLIENTS='[{"id": "kipitrek", "profile": "kipit", "secrets": ["…"],
 A broken list stops kipitid at start. Unknown fields are refused, so a misspelled one doesn't silently drop a setting.
 
 The app's side (kipitrek, kipitfit): issuer `https://id.example.com`, client id `kipitrek`, its secret, scopes
-`openid profile email groups kipit`, and the redirect URI above. Any other app (`oidc`) asks for `openid profile email
-groups`: the `kipit` scope is dropped from its requests.
+`openid profile email groups` (what the [`client` module](#the-client-module) asks for), and the redirect URI above.
+Any other app (`oidc`) asks for the same.
+
+The `kipit` scope adds one claim, `kipitid_unit`, for a `kipit` app that wants the unit at sign-in; it is dropped from
+an `oidc` app's requests. The `client` module doesn't ask for it: the kipit apps get the unit through the
+[sync](#the-apps-sync-apiv1), and another OpenID Connect provider may refuse a sign-in naming a scope it doesn't know
+(RFC 6749's `invalid_scope`).
 
 The profile decides what an app may do, and only the operator sets it: in `KIPITID_CLIENTS`, or through the provision
 API; an app added in the panel is `oidc`. The kipit parts follow from the clients, those of both,
