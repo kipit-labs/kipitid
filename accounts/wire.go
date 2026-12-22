@@ -36,6 +36,9 @@ type Account struct {
 	// AtProvider is whether the account signs in at the home provider alone: its second factor is there, whatever MFA
 	// says. Read only, set by Service.Users alone.
 	AtProvider bool `json:"atProvider,omitempty"`
+	// BannedAtProvider is whether kipitid banned the person (Kipitid.Synced), which only kipitid lifts; BannedAt stays the
+	// app's own ban. Read only, set by Service.Users alone: nobody but an admin learns of it.
+	BannedAtProvider bool `json:"bannedAtProvider,omitempty"`
 	// Pending is whether the account has no way in yet: an admin hands its owner a link (PasswordLink), after the app
 	// left kipitid. Read only, set by Service.Users alone.
 	Pending bool `json:"pending,omitempty"`

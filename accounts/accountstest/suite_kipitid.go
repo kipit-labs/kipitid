@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/kipit-labs/kipitid/accounts"
 )
@@ -26,6 +27,7 @@ type KipitidFixture[U any] struct {
 func RunKipitid[U any](t *testing.T, newRepo func(t *testing.T) KipitidFixture[U]) {
 	t.Run("join", func(t *testing.T) { runJoin(t, newRepo(t)) })
 	t.Run("hand over", func(t *testing.T) { runHandOver(t, newRepo(t)) })
+	t.Run("kipitid's ban", func(t *testing.T) { runKipitidBan(t, newRepo(t)) })
 	t.Run("leave kipitid", func(t *testing.T) { runLeaveKipitid(t, newRepo(t)) })
 	t.Run("connect again", func(t *testing.T) { runRejoin(t, newRepo(t)) })
 	t.Run("leaving keeps the last admin", func(t *testing.T) { runLeaveLastAdmin(t, newRepo(t)) })
@@ -127,4 +129,31 @@ func runHandOver[U any](t *testing.T, fx KipitidFixture[U]) {
 	}
 	owes("a settled link", bo.ID, false)
 	owes("another account's link", ana.ID, true)
+}
+
+// runKipitidBan checks Synced says kipitid's ban of the accounts ListUsers returns, the admin's list, and keeps it apart
+// from the app's own (Account.BannedAt), which comes and goes alone.
+func runKipitidBan[U any](t *testing.T, fx KipitidFixture[U]) {
+	bo := linked(t, fx, "bo@example.com", "s-bo", false)
+	linked(t, fx, "ana@example.com", "s-ana", false)
+	fx.Ban(t, bo.ID)
+	check := func(what string, here bool) {
+		t.Helper()
+		us, err := fx.Repo.ListUsers(ctx)
+		if err != nil || len(us) != 2 {
+			t.Fatalf("%s: ListUsers = %d people, %v", what, len(us), err)
+		}
+		for _, u := range us {
+			a := fx.Account(&u)
+			if _, there := fx.Kipitid.Synced(u); there != (a.ID == bo.ID) || (a.BannedAt != nil) != (here && a.ID == bo.ID) {
+				t.Errorf("%s: %s banned at kipitid = %v, here = %v", what, a.Email, there, a.BannedAt)
+			}
+		}
+	}
+	check("banned at kipitid", false)
+	now := time.Now().UTC().Truncate(time.Second)
+	is(t, "SetBan", fx.Repo.SetBan(ctx, bo.ID, &now, "spam"), nil)
+	check("banned at both", true)
+	is(t, "SetBan lifting", fx.Repo.SetBan(ctx, bo.ID, nil, ""), nil)
+	check("the app's ban lifted", false)
 }

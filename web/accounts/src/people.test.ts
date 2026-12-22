@@ -18,6 +18,7 @@ const ana = person("Ana Lefèvre", "ana@b.c", { groups: ["admin"], mfa: true });
 const bo = person("Bo", "bo@example.com", { bannedAt: "2026-11-02T00:00:00Z", banReason: "spam" });
 const cy = person("Cy", "cy@b.c", { groups: ["admin"] });
 const all = [ana, bo, cy];
+const eve = person("Eve", "eve@b.c", { atProvider: true, bannedAtProvider: true });
 
 describe("filterPeople", () => {
   it.each<[string, string, PeopleFilter, Account[]]>([
@@ -35,6 +36,10 @@ describe("filterPeople", () => {
   ])("%s", (_, search, filter, want) => {
     expect(filterPeople(all, search, filter)).toEqual(want);
   });
+});
+
+it("finds who the home provider banned among the banned", () => {
+  expect(filterPeople([...all, eve], "", "banned")).toEqual([bo, eve]);
 });
 
 it("finds the admins without a second factor", () => {
