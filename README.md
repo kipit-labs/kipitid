@@ -1044,11 +1044,12 @@ link, err := svc.LeaveKipitid(ctx, email) // `myapp leave-kipitid ana@example.co
 
 1. Back up the app's database, and stop the app if you can: a server still running refuses kipitid's sign-ins and syncs nobody.
 2. Run the command with the email of the person who will be admin. They must have signed in to this app before.
-3. Take kipitid out of the app's settings and restart it.
+3. Take kipitid out of the app's settings and restart it. Restarted with kipitid still configured, it connects again:
+   nothing is lost, run the command again.
 4. Open the link (valid 24 h) and choose a password. Running the command again gives a new link.
 5. On the people page, everyone marked *Pending* has no way in yet: *Password link* makes theirs. Someone who never
-   signed in here has no address, so the admin copies them the link, and they type their email with it (unverified). With email on, the others can also use
-   *Forgot your password?* themselves.
+   signed in here has no address, so the admin copies them the link, and they type their email with it (unverified).
+   With email on, the others can also use *Forgot your password?* themselves.
 
 What it does, in one transaction:
 
@@ -1057,9 +1058,9 @@ What it does, in one transaction:
 - People banned at kipitid are banned in the app. An admin can lift it.
 - Who each person was at kipitid is kept, under `accounts.LeftIssuer(issuer)`, which signs no one in.
 
-**Coming back:** configure the same kipitid (same address) again and restart. `InitAuth` reconnects the app before its first sync: people who
-set no password or passkey since sign in as before; the others are asked to link their account, with that password or
-passkey, even if they changed their email here. Nobody gets a second account they can't link.
+**Coming back:** configure the same kipitid (same address) again and restart. `InitAuth` reconnects the app before its
+first sync: people who set no password or passkey since sign in as before; the others are asked to link their account,
+with that password or passkey, even if they changed their email here. Nobody gets a second account they can't link.
 
 What an app wires:
 
