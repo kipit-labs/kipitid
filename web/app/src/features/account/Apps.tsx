@@ -33,7 +33,7 @@ export function Apps() {
                 {[t("apps.since", { date: formatDateTime(a.grantedAt) }), a.skipsConsent && t("apps.skipsConsent")].filter(Boolean).join(" · ")}
               </p>
             </div>
-            <Button variant="ghost" size="sm" aria-label={t("apps.revokeOne", { app: a.name })} disabled={revoke.isPending} onClick={() => revoke.mutate(a)}>
+            <Button variant="destructive" size="sm" aria-label={t("apps.revokeOne", { app: a.name })} disabled={revoke.isPending} onClick={() => revoke.mutate(a)}>
               {t("apps.revoke")}
             </Button>
           </li>

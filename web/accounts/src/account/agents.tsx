@@ -47,7 +47,7 @@ export function Agents() {
                 </p>
               </div>
               <Button
-                variant="ghost"
+                variant="destructive"
                 size="sm"
                 aria-label={t("agents.disconnectOne", { name: a.name })}
                 disabled={disconnect.isPending}

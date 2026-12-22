@@ -72,7 +72,7 @@ export function Sessions() {
                 </div>
                 {g.sessions.some((s) => !s.current) && (
                   <Button
-                    variant="ghost"
+                    variant="destructive"
                     size="sm"
                     aria-label={t("sessions.signOutOne", { device: g.label })}
                     disabled={revoke.isPending}
