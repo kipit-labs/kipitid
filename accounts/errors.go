@@ -57,6 +57,8 @@ var (
 	ErrInvalidInvite      = Coded(ErrInvalid, CodeInvalidInvite, "this invite link is invalid, used or expired")
 	ErrInvalidSignUp      = Coded(ErrInvalid, CodeInvalidSignup, "this link is invalid, used or expired: sign up again")
 	ErrInvalidReset       = Coded(ErrInvalid, CodeInvalidReset, "this link is invalid, used or expired: ask for a new one")
+	// ErrInvalidEmailChange is the link of a change of address used, replaced, expired, or another account's.
+	ErrInvalidEmailChange = Coded(ErrInvalid, CodeInvalidEmailChange, "this link is invalid, used or expired, or for another account: ask for the change again")
 	ErrEmailDisabled      = Coded(ErrInvalid, CodeEmailDisabled, "this server sends no email: ask an admin for a link")
 	ErrWrongPassword      = Coded(ErrInvalid, CodeWrongPassword, "wrong password")
 	ErrCurrentSession     = Coded(ErrInvalid, CodeCurrentSession, "this is your current session: sign out instead")

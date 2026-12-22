@@ -145,6 +145,8 @@ const (
 	AuditInviteOpened AuditKind = "invite_opened"
 	// The account took a username; detail: the old one → the new one.
 	AuditUsernameChanged AuditKind = "username_changed"
+	// The account's email changed (Email is the new one); detail: the old one → the new one.
+	AuditEmailChanged AuditKind = "email_changed"
 	// AuditPasskeyRecovered is a passkey added with a reset link, by whoever lost theirs; detail: its name.
 	AuditPasskeyRecovered AuditKind = "passkey_recovered"
 	// AuditRecoveryLink is a recovery link sent by an admin (Actor) or printed on the server (detail: the command);
@@ -372,6 +374,7 @@ const (
 	CodeInvalidInvite           = "invalid_invite"
 	CodeInvalidSignup           = "invalid_signup"
 	CodeInvalidReset            = "invalid_reset"
+	CodeInvalidEmailChange      = "invalid_email_change"
 	CodeEmailDisabled           = "email_disabled"
 	CodeWrongPassword           = "wrong_password"
 	CodeCurrentSession          = "current_session"

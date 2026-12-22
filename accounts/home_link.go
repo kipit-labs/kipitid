@@ -151,7 +151,7 @@ func (s *Service[U]) linkHeld(ctx context.Context, p Provider, u U, id Identity,
 		return none, "", err
 	}
 	// Whoever else had the password is out: the provider signs the account in from now on.
-	if err := s.repo.DeleteUserSessions(ctx, ext.UserID, ""); err != nil {
+	if err := s.endSessions(ctx, ext.UserID, ""); err != nil {
 		return none, "", err
 	}
 	s.dropPending(ext.UserID)

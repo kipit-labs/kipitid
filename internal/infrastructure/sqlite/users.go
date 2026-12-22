@@ -115,6 +115,18 @@ func (s *Store) UpdatePassword(ctx context.Context, id, hash string) error {
 	return affected(s.db.NewUpdate().Model((*userRow)(nil)).Set("password_hash = ?", hash).Where("id = ?", id).Exec(ctx))
 }
 
+// SetEmail changes the account's email and drops its reset links, sent to the old one; ErrConflict when it is taken.
+func (s *Store) SetEmail(ctx context.Context, id, email string, verifiedAt *time.Time) error {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := affected(tx.NewUpdate().Model((*userRow)(nil)).Set("email = ?, email_verified_at = ?", email, tsp(verifiedAt)).
+			Where("id = ?", id).Exec(ctx)); err != nil {
+			return err
+		}
+		_, err := tx.NewDelete().Model((*resetRow)(nil)).Where("user_id = ?", id).Exec(ctx)
+		return mapErr(err)
+	})
+}
+
 func (s *Store) ListUsers(ctx context.Context) ([]domain.User, error) {
 	var rows []userRow
 	// The audit log keeps the email, not the account: audit_events_email_kind_at serves the lookup.

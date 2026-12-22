@@ -125,7 +125,7 @@ func (s *Service[U]) enrolled(ctx context.Context, me *Account, sess Session, me
 	if me.MFA {
 		return nil
 	}
-	if err := s.repo.DeleteUserSessions(ctx, me.ID, sess.TokenHash); err != nil {
+	if err := s.endSessions(ctx, me.ID, sess.TokenHash); err != nil {
 		return err
 	}
 	return s.markMFA(ctx, sess, method)

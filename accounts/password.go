@@ -218,7 +218,7 @@ func (s *Service[U]) storePassword(ctx context.Context, userID, hash, keep strin
 	if err := s.repo.UpdatePassword(ctx, userID, hash); err != nil {
 		return err
 	}
-	if err := s.repo.DeleteUserSessions(ctx, userID, keep); err != nil {
+	if err := s.endSessions(ctx, userID, keep); err != nil {
 		return err
 	}
 	s.dropPending(userID)

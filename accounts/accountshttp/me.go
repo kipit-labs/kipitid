@@ -1,7 +1,10 @@
 package accountshttp
 
 import (
+	"errors"
 	"net/http"
+
+	"github.com/kipit-labs/kipitid/accounts"
 )
 
 func (s *Server[U]) me(w http.ResponseWriter, r *http.Request) {
@@ -21,6 +24,48 @@ func (s *Server[U]) setUsername(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := s.svc.SetUsername(r.Context(), s.current(r).user, b.Username)
+	s.reply(w, r, http.StatusOK, u, err)
+}
+
+// changeEmail answers 202 {verify: true} when a link went to the new address, the user when the change is made. Past the
+// password, each counts against the network as a reset email does: it sends one, or tells who has an account.
+func (s *Server[U]) changeEmail(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+	ip := clientNet(r)
+	if !s.resets.allow(r.Context(), ip) {
+		s.fail(w, r, ErrTooMany)
+		return
+	}
+	defer s.resets.pass(r.Context(), ip)
+	c := s.current(r)
+	var u U
+	var verify bool
+	if !s.checked(w, r, &b, func() (err error) {
+		if u, verify, err = s.svc.ChangeEmail(r.Context(), c.user, c.session, b.Email, b.Password); err == nil || errors.Is(err, accounts.ErrEmailTaken) {
+			s.resets.fail(r.Context(), ip)
+		}
+		return err
+	}) {
+		return
+	}
+	if verify {
+		writeJSON(w, http.StatusAccepted, map[string]bool{"verify": true})
+		return
+	}
+	writeJSON(w, http.StatusOK, u)
+}
+
+func (s *Server[U]) confirmEmail(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Token string `json:"token"`
+	}
+	if !s.decode(w, r, &b) {
+		return
+	}
+	u, err := s.svc.ConfirmEmail(r.Context(), s.current(r).user, b.Token)
 	s.reply(w, r, http.StatusOK, u, err)
 }
 

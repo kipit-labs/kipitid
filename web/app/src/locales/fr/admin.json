@@ -288,6 +288,7 @@
       "provision_refused": "Provisionnement refusé",
       "refresh_reused": "Jeton de renouvellement copié utilisé",
       "username_changed": "Nom d'utilisateur changé",
+      "email_changed": "E-mail changé",
       "group_created": "Groupe créé",
       "group_deleted": "Groupe supprimé"
     },

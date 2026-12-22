@@ -72,7 +72,7 @@ func (s *Service[U]) Unlink(ctx context.Context, me U, sess Session, id, passwor
 	if err != nil {
 		return err
 	}
-	if err := s.repo.DeleteUserSessions(ctx, a.ID, sess.TokenHash); err != nil {
+	if err := s.endSessions(ctx, a.ID, sess.TokenHash); err != nil {
 		return err
 	}
 	s.Record(ctx, AuditEvent{Kind: AuditExternalUnlinked, Email: a.Email, Detail: s.providerOf(ctx)(i.Issuer).Name})

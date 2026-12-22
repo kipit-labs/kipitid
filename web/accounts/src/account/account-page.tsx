@@ -9,6 +9,7 @@ import { useAtProvider, useAuthState, useSignOut } from "../state.js";
 import { useT } from "../t.js";
 import { Agents } from "./agents.js";
 import { DeleteAccount } from "./delete-account.js";
+import { EmailSection } from "./email.js";
 import { LinkedProviders } from "./linked-providers.js";
 import { PasswordSection } from "./password.js";
 import { ProfileSection } from "./profile.js";
@@ -29,7 +30,7 @@ export type AccountPageProps = {
   usernameWarning?: string;
 };
 
-/** The signed-in person's own account: profile and password, then the ways to sign in, side by side from lg; the
+/** The signed-in person's own account: profile, email and password, then the ways to sign in, side by side from lg; the
  * sessions and the deletion under them. Adding or turning something on sits in a card's header, a form's submit at
  * its foot. What the server turned off isn't shown. */
 export function AccountPage({ before, profile, aside, children, usernameWarning }: AccountPageProps) {
@@ -55,6 +56,7 @@ export function AccountPage({ before, profile, aside, children, usernameWarning 
         <div className="space-y-4">
           <ProfileSection>{profile}</ProfileSection>
           {usernames !== false && <UsernameSection warning={usernameWarning} />}
+          {!localOff && !atProvider && <EmailSection />}
           {!passwordsOff && !localOff && !atProvider && <PasswordSection />}
         </div>
         <div className="space-y-4">

@@ -15,7 +15,7 @@ var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPa
 	AuditPasswordCheckFailed, AuditRegistered, AuditInviteCreated, AuditInviteDeleted, AuditInviteAccepted,
 	AuditSessionRevoked, AuditOtherSessionsRevoked, AuditSessionsRevoked, AuditTOTPEnabled, AuditTOTPDisabled, AuditRecoveryCodeUsed,
 	AuditPasskeyAdded, AuditPasskeyRemoved, AuditMFAFailed, AuditStepUp, AuditPasskeyCloned, AuditSignInPending,
-	AuditPasskeyRenamed, AuditInviteOpened, AuditUsernameChanged, AuditPasskeyRecovered, AuditRecoveryLink,
+	AuditPasskeyRenamed, AuditInviteOpened, AuditUsernameChanged, AuditEmailChanged, AuditPasskeyRecovered, AuditRecoveryLink,
 	AuditSecondFactorsRemoved, AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused,
 	AuditAgentConnected, AuditAgentDisconnected, AuditAgentTokenReused}
 

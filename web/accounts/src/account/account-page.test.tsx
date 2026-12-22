@@ -31,6 +31,7 @@ describe("AccountPage", () => {
     expect(screen.getByText("Authenticator app")).toBeInTheDocument();
     expect(screen.getByText("Where you're signed in")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Change password" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Change email" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delete my account" })).toBeInTheDocument();
   });
 

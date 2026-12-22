@@ -21,7 +21,7 @@ func TestEveryRouteSignedOut(t *testing.T) {
 	admin := a.setUp(t)
 	member := invite(t, a, admin, "member@b.c")
 	routes := o.Routes()
-	if len(routes) != 72 {
+	if len(routes) != 74 {
 		t.Errorf("%d routes", len(routes))
 	}
 	for _, route := range routes {
@@ -58,11 +58,12 @@ func TestRoutesOff(t *testing.T) {
 			"POST /api/auth/register", "POST /api/auth/register/verify", "POST /api/auth/password/forgot", "POST /api/auth/password/reset",
 			"POST /api/auth/recover/options", "POST /api/auth/recover", "POST /api/invites/preview", "POST /api/invites/accept",
 			"POST /api/auth/passkey", "POST /api/auth/passkey/options", "POST /api/auth/new-account/options",
-			"POST /api/auth/external/{id}/invite", "PUT /api/me/password", "POST /api/admin/users/{id}/password-link",
+			"POST /api/auth/external/{id}/invite", "PUT /api/me/password", "PUT /api/me/email", "POST /api/me/email/confirm",
+			"POST /api/admin/users/{id}/password-link",
 			"GET /api/admin/invites", "POST /api/admin/invites", "DELETE /api/admin/invites/{id}"}},
 		"passwords off": {accountshttp.Options[user]{PasswordsOff: true}, []string{"POST /api/auth/login", "POST /api/auth/password/reset",
 			"POST " + accountshttp.LinkPath, "PUT /api/me/password"}},
-		"no mail": {accountshttp.Options[user]{MailOff: true}, []string{"POST /api/auth/register/verify", "POST /api/auth/password/forgot",
+		"no mail": {accountshttp.Options[user]{MailOff: true}, []string{"POST /api/auth/register/verify", "POST /api/me/email/confirm", "POST /api/auth/password/forgot",
 			"POST /api/admin/users/{id}/recovery-link"}},
 		"no passkeys": {accountshttp.Options[user]{PasskeysOff: true}, []string{"POST /api/auth/passkey", "POST /api/auth/recover/options",
 			"POST /api/auth/recover", "POST /api/auth/mfa/options", "POST /api/auth/passkey/options", "POST /api/auth/new-account/options",

@@ -265,7 +265,7 @@ func (s *Service[U]) RevokeSession(ctx context.Context, me U, current Session, i
 // RevokeOtherSessions signs the account out everywhere but here.
 func (s *Service[U]) RevokeOtherSessions(ctx context.Context, me U, current Session) error {
 	a := s.acct(&me)
-	if err := s.repo.DeleteUserSessions(ctx, a.ID, current.TokenHash); err != nil {
+	if err := s.endSessions(ctx, a.ID, current.TokenHash); err != nil {
 		return err
 	}
 	s.Record(ctx, AuditEvent{Kind: AuditOtherSessionsRevoked, Email: a.Email})

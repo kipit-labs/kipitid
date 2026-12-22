@@ -41,6 +41,10 @@ type UserRepo[U any] interface {
 	GetUser(ctx context.Context, id string) (U, error)
 	GetUserByEmail(ctx context.Context, email string) (U, error)
 	UpdatePassword(ctx context.Context, id, hash string) error
+	// SetEmail changes the account's email (lower case), verified at verifiedAt (nil: not verified), and deletes its
+	// reset links, sent to the old one, in the same transaction; ErrConflict, changing nothing, when another account
+	// has the email.
+	SetEmail(ctx context.Context, id, email string, verifiedAt *time.Time) error
 	// ListUsers returns every account, by name, with its LastSignInAt.
 	ListUsers(ctx context.Context) ([]U, error)
 	// SetUsername sets the account's username; ErrUsernameTaken when another account has or ever had it, so a name

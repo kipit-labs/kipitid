@@ -20,6 +20,7 @@
     "registration_closed": "L'inscription se fait sur invitation.",
     "invalid_invite": "Ce lien d'invitation est invalide, déjà utilisé ou expiré.",
     "invalid_reset": "Ce lien est invalide, déjà utilisé ou expiré : demandez-en un nouveau.",
+    "invalid_email_change": "Ce lien est invalide, déjà utilisé, expiré ou pour un autre compte : changez à nouveau votre e-mail.",
     "passwords_off": "Les mots de passe sont désactivés ici : utilisez une clé d'accès.",
     "recovery_needs_email": "Ce serveur n'envoie pas d'e-mail : lancez kipitid recovery-link <e-mail> sur le serveur.",
     "invalid_brand_name": "Le nom fait au plus 40 caractères, sur une ligne.",

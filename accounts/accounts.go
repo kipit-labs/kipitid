@@ -19,8 +19,8 @@ const GroupAdmin = "admin"
 func (a Account) IsAdmin() bool { return slices.Contains(a.Groups, GroupAdmin) }
 
 // SignInKinds are the audit events where an account signs in: a sign-in, and the setup, sign-up, invite or password
-// reset that signs it in.
-var SignInKinds = []AuditKind{AuditSignIn, AuditSetup, AuditRegistered, AuditInviteAccepted, AuditPasswordReset}
+// reset that signs it in. A changed email counts too: the log goes by email, and the new one would have none.
+var SignInKinds = []AuditKind{AuditSignIn, AuditSetup, AuditRegistered, AuditInviteAccepted, AuditPasswordReset, AuditEmailChanged}
 
 // SignUp is a sign-up waiting for its email to be verified: the account is made from it when the link is opened.
 type SignUp struct {

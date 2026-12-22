@@ -287,6 +287,7 @@
       "provision_refused": "Provisioning refused",
       "refresh_reused": "Copied refresh token used",
       "username_changed": "Username changed",
+      "email_changed": "Email changed",
       "group_created": "Group made",
       "group_deleted": "Group deleted"
     },
