@@ -216,8 +216,9 @@ func (s *Server[U]) resetPassword(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Token    string `json:"token"`
 		Password string `json:"password"`
+		Email    string `json:"email"`
 	}
 	s.limited(w, r, &b, func() (U, string, error) {
-		return s.svc.ResetPassword(r.Context(), b.Token, b.Password)
+		return s.svc.ResetPassword(r.Context(), b.Token, b.Password, b.Email)
 	})
 }

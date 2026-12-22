@@ -6,6 +6,7 @@ import { CardContent } from "@kipit-labs/kipitidy/card";
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 
 import { useGo, usePaths } from "../context.js";
+import { codeOf } from "../errors.js";
 import { usePasskeyError } from "../passkeys.js";
 import { useApi, useAuthState, useLinkToken, useSignIn } from "../state.js";
 import { useT } from "../t.js";
@@ -66,15 +67,18 @@ export function ResetPassword() {
   const passkeyError = usePasskeyError();
   const [token, forget] = useLinkToken();
   const [password, setPassword] = useState("");
+  const [email, setEmail] = useState("");
+  // Someone the app knew only through its home provider has no email here: the server asks for one.
+  const [needsEmail, setNeedsEmail] = useState(false);
   const reset = useSignIn(api.resetPassword);
   const { passkeys: on, passwordsOff } = useAuthState().data ?? {};
   const passkeys = on && passkeysSupported();
-  const [needsCode, setNeedsCode] = useState<boolean>();
-  const begin = useMutation({ meta: { error: false }, mutationFn: () => api.recoverOptions(token), onSuccess: (st) => setNeedsCode(st.code) });
+  const [start, setStart] = useState<{ code: boolean; email?: boolean }>();
+  const begin = useMutation({ meta: { error: false }, mutationFn: () => api.recoverOptions(token), onSuccess: setStart });
   const done = () => (forget(), go(paths.home, { replace: true }));
   const off = useOff((s) => s.localOff);
   if (off) return off;
-  if (needsCode !== undefined) return <RecoverWithPasskey token={token} needsCode={needsCode} onDone={done} />;
+  if (start) return <RecoverWithPasskey token={token} needsCode={start.code} needsEmail={!!start.email} onDone={done} />;
   return (
     <Shell
       title={passwordsOff ? t("auth.recoverTitle") : t("auth.resetTitle")}
@@ -82,7 +86,18 @@ export function ResetPassword() {
       footer={<Switch to={paths.signIn} link={t("auth.backToLogin")} />}
     >
       {!passwordsOff && (
-        <Form onSubmit={() => reset.mutate({ token, password }, { onSuccess: done })} pending={reset.isPending} error={reset.error} submit={t("auth.resetSubmit")}>
+        <Form
+          onSubmit={() =>
+            reset.mutate(
+              { token, password, ...(needsEmail && { email }) },
+              { onSuccess: done, onError: (err) => codeOf(err) === "email_required" && setNeedsEmail(true) },
+            )
+          }
+          pending={reset.isPending}
+          error={reset.error}
+          submit={t("auth.resetSubmit")}
+        >
+          {needsEmail && <EmailInput value={email} onChange={setEmail} />}
           <PasswordInput isNew label={t("auth.newPassword")} value={password} onChange={setPassword} />
         </Form>
       )}
@@ -106,18 +121,25 @@ export function ResetPassword() {
   );
 }
 
+/** The email of someone whose account has none yet. */
+function EmailInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { t } = useT();
+  return <FloatingInput label={t("auth.email")} description={t("auth.emailHint")} type="email" required autoFocus autoComplete="email" value={value} onChange={(e) => onChange(e.target.value)} />;
+}
+
 /** Adds a passkey with the reset link, once the account's second factor passes with a code when it has one, and signs
  * in with it (the recovery codes it brought are shown first, by NewRecoveryCodes). */
-function RecoverWithPasskey({ token, needsCode, onDone }: { token: string; needsCode: boolean; onDone: () => void }) {
+function RecoverWithPasskey({ token, needsCode, needsEmail, onDone }: { token: string; needsCode: boolean; needsEmail: boolean; onDone: () => void }) {
   const { t } = useT();
   const api = useApi();
   const paths = usePaths();
   const passkeyError = usePasskeyError();
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
+  const [email, setEmail] = useState("");
   const recover = useSignIn(async () => {
     const c = await api.recoverOptions(token);
-    return api.recover({ token, code, name, ceremony: c.ceremony, credential: await createPasskey(c.options) });
+    return api.recover({ token, code, ...(needsEmail && { email }), name, ceremony: c.ceremony, credential: await createPasskey(c.options) });
   });
   const message = passkeyError(recover.error);
   return (
@@ -127,11 +149,12 @@ function RecoverWithPasskey({ token, needsCode, onDone }: { token: string; needs
       footer={<Switch to={paths.signIn} link={t("auth.backToLogin")} />}
     >
       <Form onSubmit={() => recover.mutate(undefined, { onSuccess: onDone })} pending={recover.isPending} error={null} submit={t("auth.recoverSubmit")}>
+        {needsEmail && <EmailInput value={email} onChange={setEmail} />}
         <FloatingInput
           label={t("passkeys.name")}
           description={t("passkeys.nameHint")}
           required
-          autoFocus
+          autoFocus={!needsEmail}
           maxLength={MaxPasskeyName}
           value={name}
           onChange={(e) => setName(e.target.value)}

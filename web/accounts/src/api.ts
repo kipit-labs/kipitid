@@ -113,10 +113,11 @@ export function accountsApi(fetch: Fetcher) {
     linkHomeWithPasskey: (p: Proof) => send<SignedIn>("POST", "/auth/oidc/link/passkey", p),
     dropLink: () => send<void>("DELETE", "/auth/oidc/link"),
     forgotPassword: (email: string) => send<void>("POST", "/auth/password/forgot", { email }),
-    resetPassword: (b: { token: string; password: string }) => send<SignedIn>("POST", "/auth/password/reset", b),
-    /** A reset link adds a passkey instead; `code` says the account's second factor must pass too. */
-    recoverOptions: (token: string) => send<Ceremony & { options: CreationOptions; code: boolean }>("POST", "/auth/recover/options", { token }),
-    recover: (b: { token: string; code: string; ceremony: string; name: string; credential: unknown }) => send<SignedIn>("POST", "/auth/recover", b),
+    resetPassword: (b: { token: string; password: string; email?: string }) => send<SignedIn>("POST", "/auth/password/reset", b),
+    /** A reset link adds a passkey instead; `code` says the account's second factor must pass too,
+     * `email` that it has none yet: the person gives one, as resetPassword asks for with email_required. */
+    recoverOptions: (token: string) => send<Ceremony & { options: CreationOptions; code: boolean; email?: boolean }>("POST", "/auth/recover/options", { token }),
+    recover: (b: { token: string; code: string; email?: string; ceremony: string; name: string; credential: unknown }) => send<SignedIn>("POST", "/auth/recover", b),
     updateMe: <U = Account>(b: Profile) => send<U>("PATCH", "/me", b),
     deleteMe: (password: string) => send<void>("DELETE", "/me", { password }),
     changePassword: (b: { currentPassword: string; password: string }) => send<void>("PUT", "/me/password", b),

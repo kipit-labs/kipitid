@@ -53,7 +53,7 @@ export function PeopleTable({ users, meID, onOpen, onAction }: ListProps) {
               </button>
             </TableCell>
             <TableCell className="hidden max-w-64 truncate text-muted-foreground lg:table-cell" title={u.email}>
-              {u.email}
+              {u.email || t("admin.noEmail")}
             </TableCell>
             <TableCell>{isAdmin(u) ? <Badge>{t("admin.admin")}</Badge> : <span className="text-muted-foreground">{t("admin.member")}</span>}</TableCell>
             <TableCell>
@@ -86,10 +86,11 @@ export function PeopleRows({ users, meID, onOpen, onAction }: ListProps) {
               person={u}
               meta={
                 <span className="flex flex-col gap-1">
-                  <span className="truncate">{u.email}</span>
+                  <span className="truncate">{u.email || t("admin.noEmail")}</span>
                   <span className="flex flex-wrap gap-1">
                     {isAdmin(u) && <Badge>{t("admin.admin")}</Badge>}
                     <MFABadge user={u} quiet />
+                    {u.pending && !u.bannedAt && <Badge variant="warning">{t("admin.pending")}</Badge>}
                     {u.bannedAt && <Badge variant="destructive">{t("admin.banned")}</Badge>}
                   </span>
                   {u.bannedAt && u.banReason && <span className="truncate">{t("admin.banReasonShown", { reason: u.banReason })}</span>}
@@ -118,6 +119,7 @@ export function MFABadge({ user, quiet }: { user: Account; quiet?: boolean }) {
 
 export function Status({ user }: { user: Account }) {
   const { t } = useT();
+  if (user.pending && !user.bannedAt) return <Badge variant="warning">{t("admin.pending")}</Badge>;
   if (!user.bannedAt) return <span className="text-muted-foreground">{t("admin.active")}</span>;
   return (
     <span className="flex flex-col items-start gap-0.5">
@@ -149,13 +151,14 @@ function PersonActions({ user: u, meID, onAction }: { user: Account; meID: strin
         {!u.bannedAt && !isAdmin(u) && !localOff && (
           <DropdownMenuItem onSelect={pick("link")}>{passwordsOff ? t("admin.passkeyLink") : t("admin.passwordLink")}</DropdownMenuItem>
         )}
-        {!u.bannedAt && !localOff && <DropdownMenuItem onSelect={pick("recover")}>{t("admin.recoveryLink")}</DropdownMenuItem>}
+        {/* Someone who never signed in has no email, session or group yet: the server refuses them. */}
+        {!u.bannedAt && !localOff && u.email && <DropdownMenuItem onSelect={pick("recover")}>{t("admin.recoveryLink")}</DropdownMenuItem>}
         {isAdmin(u) ? (
           <DropdownMenuItem onSelect={pick("revoke")}>{t("admin.revoke")}</DropdownMenuItem>
         ) : (
-          !u.bannedAt && <DropdownMenuItem onSelect={pick("grant")}>{t("admin.grant")}</DropdownMenuItem>
+          !u.bannedAt && u.email && <DropdownMenuItem onSelect={pick("grant")}>{t("admin.grant")}</DropdownMenuItem>
         )}
-        <DropdownMenuItem onSelect={pick("sessions")}>{t("admin.sessions")}</DropdownMenuItem>
+        {u.email && <DropdownMenuItem onSelect={pick("sessions")}>{t("admin.sessions")}</DropdownMenuItem>}
         {u.bannedAt ? (
           <DropdownMenuItem onSelect={pick("unban")}>{t("admin.unban")}</DropdownMenuItem>
         ) : (

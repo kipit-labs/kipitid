@@ -28,6 +28,25 @@ type Kipitid[U any] interface {
 	// OwedLinks are the accounts owing kipitid a link (Account.LinkOwed); SettleLink records one paid, clearing it.
 	OwedLinks(ctx context.Context) ([]string, error)
 	SettleLink(ctx context.Context, userID string) error
+	// Leave takes the app off kipitid (issuer) in one transaction, keeping every account and what it has here:
+	//   - each identity at issuer moves to LeftIssuer(issuer), in place of what an earlier Leave kept for its account
+	//     or its subject; but a person who never signed in, whose subject is kept for an account, goes, what the app
+	//     keeps of them moving onto the account (as HandOver);
+	//   - the sessions of those accounts end, their agents with them (as DeleteUserSessions), their reset links go, and
+	//     they owe no link;
+	//   - admins kipitid made (SetProviderAdmin) are members; adminID is an admin of the app's own, as those it had;
+	//   - who kipitid banned is banned here (Account.BannedAt, no reason) and no admin;
+	//   - the sync's cursor goes, so the app starts without kipitid, and the sync writes nothing (ErrLeftKipitid) until
+	//     Rejoin.
+	// The people who never signed in stay too, listed by ListUsers from now on. ErrNotFound without an account of
+	// adminID with an email, ErrConflict when it is banned, here or there: nothing changes. Run twice, it is the same.
+	Leave(ctx context.Context, issuer, adminID string) error
+	// Left is whether the app left kipitid and didn't connect again since.
+	Left(ctx context.Context) (bool, error)
+	// Rejoin undoes Leave's hold on the sync, in one transaction: each identity kept under LeftIssuer(issuer) whose
+	// account has no password and no passkey is at issuer again, the account owing kipitid a link when it has an email;
+	// the others keep theirs, for the person to link.
+	Rejoin(ctx context.Context, issuer string) error
 }
 
 // SignInHome signs in whom the home provider vouched for (id, from the ID token the app verified), making their
@@ -76,13 +95,14 @@ func revokedBefore(at time.Time, revoked *time.Time) bool {
 	return revoked != nil && at.Before(revoked.Truncate(time.Second))
 }
 
-// homeEmail is id's email for a first sign-in here: ErrLinkRequired when an account made here has it.
+// homeEmail is id's email for a first sign-in here: ErrLinkRequired when an account made here has it, or was the
+// person's before the app left the provider.
 func (s *Service[U]) homeEmail(ctx context.Context, id Identity) (string, error) {
 	email, err := NormalizeEmail(id.Email)
 	if err != nil {
 		return "", ErrHomeEmailMissing
 	}
-	other, err := s.repo.GetUserByEmail(ctx, email)
+	other, err := s.madeHere(ctx, id, email)
 	if errors.Is(err, ErrNotFound) {
 		return email, nil
 	}

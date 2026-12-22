@@ -192,12 +192,13 @@ func (s *Server[U]) recoverWithPasskey(w http.ResponseWriter, r *http.Request) {
 		passkeyAnswer
 		Token string `json:"token"`
 		Code  string `json:"code"`
+		Email string `json:"email"`
 		Name  string `json:"name"`
 	}
 	if !s.decode(w, r, &b) {
 		return
 	}
-	u, token, added, err := s.svc.RecoverWithPasskey(r.Context(), b.Token, b.Code, b.Ceremony, b.Name, b.Credential)
+	u, token, added, err := s.svc.RecoverWithPasskey(r.Context(), b.Token, b.Code, b.Email, b.Ceremony, b.Name, b.Credential)
 	if err != nil {
 		s.limiter.fail(r.Context(), ip)
 		s.fail(w, r, err)

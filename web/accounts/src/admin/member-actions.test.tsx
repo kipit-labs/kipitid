@@ -94,3 +94,23 @@ describe("Members, deleting an account", () => {
     expect(await screen.findByText("Couldn't delete the account")).toBeInTheDocument();
   });
 });
+
+describe("Members, someone with no way in yet", () => {
+  const eve: Account = { ...ana, id: "eve", email: "", name: "Eve", pending: true };
+
+  it("is pending, with a link to hand out even on a server sending email", async () => {
+    mockApi({
+      "GET /api/admin/users": { json: [me, { ...ana, pending: true }, eve] },
+      "POST /api/admin/users/eve/password-link": { json: { link: "https://app.example/reset-password#token=t", emailSent: false } },
+    });
+    renderAccounts(<Members />);
+    // The table and the phone's rows are both in the page.
+    expect(await screen.findAllByText("Pending")).toHaveLength(4);
+    expect(screen.getAllByText("No email yet")).toHaveLength(2);
+    await userEvent.click(screen.getAllByRole("button", { name: "Actions for Eve" })[0]);
+    expect((await screen.findAllByRole("menuitem")).map((i) => i.textContent)).toEqual(["Password link", "Ban", "Delete account"]);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Password link" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Make the link" }));
+    expect(await screen.findByText("https://app.example/reset-password#token=t")).toBeInTheDocument();
+  });
+});

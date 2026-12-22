@@ -334,7 +334,7 @@ kipitfit, kipitrek and kipitchat move onto it. The rules shared, the storage in 
     kipitid and keeps other providers from passing for fresh.
   - Storage: `ProviderRepo`, `IdentityRepo[U]` (with `LinkFirstIdentity`, one identity per provider in the write
     itself, `LinkOwedIdentity` marking the account owing in the same write, `JoinUser`, so a synced person joins with kipitid disconnected too, and `SetProviderAdmin`) and the session's `id_token`, `sid`, `admin`; `accountstest.Run` checks them (`Fixture.Issuer` names a
-    provider the store has), `RunKipitid` an app's `Kipitid[U]` storage.
+    provider the store has), `RunKipitid` an app's `Kipitid[U]` storage, leaving kipitid and coming back included.
 - **AI agents connect by signing in** (`accounts/agents.go`, `accountshttp/agents.go`, #107), for an app with an MCP
   server: the app, not kipitid, is the OAuth authorization server, so it works the same with local accounts and with
   kipitid as home provider. Per the MCP authorization spec of 2026-07-28:
@@ -644,8 +644,19 @@ Decided (the avatar, language and registration points stay open):
   the same: the app's data goes, and an account kipitid signs in only leaves the app. It stays at kipitid and comes
   back by signing in again; to keep someone out of one app, ban them there. The account page's deletion says "Leave
   <app>" for those accounts (`account.leave*`).
-- **Disconnecting an app.** Its users have no password: disconnecting turns them into pending invites, with password
-  links the admin hands out, as kipitrek's invites.
+- **Disconnecting an app** (decided, #94: `Service.LeaveKipitid`, how to in the README's "Leaving kipitid"). Its users
+  have no password: disconnecting leaves them pending, with password links the admin hands out.
+  - Started by a command in the app's container only, never a page: it works with kipitid gone, and nobody ends
+    everyone's sessions from a stolen admin session. One transaction in the app's storage (`Kipitid.Leave`), run again
+    without harm; the link is made after it, so a failure there costs a second run, never an account.
+  - It names one admin, who signed in to the app before: kipitid's admins are admins by its groups, which are gone. Its
+    other admins become members, so nobody holds admin without a way in; the app's own admins stay.
+  - Kipitid's bans become the app's: leaving must not let anyone back in.
+  - Identities aren't deleted but kept under `left:<issuer>`, no provider's, so they sign no one in and a return finds
+    each person by subject. Coming back is starting with kipitid configured again: those with no way in of their own go
+    back to kipitid; the others link, as any local account does, since kipitid may not hold the same people any more.
+  - Someone who never signed in has no email, and gives one with their link. It is unverified: the link came from the
+    admin's hands, not to that address.
 - **Who administers people.** Connected, the app's admin panel shows users, invites and bans read-only, with a link to
   kipitid; `REGISTRATION_ENABLED` is ignored. Is there a ban from one app only?
 - **Who emails and notifies.** Social events (friend request, accepted) are notified by kipitid only, or each app

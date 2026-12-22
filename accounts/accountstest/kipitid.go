@@ -2,6 +2,7 @@ package accountstest
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -20,6 +21,8 @@ type Kipitid[U any] struct {
 	km      sync.Mutex
 	revoked map[string]time.Time
 	banned  map[string]bool
+	// cursor is whether the sync wrote this store, left whether the app left kipitid since.
+	cursor, left bool
 }
 
 // NewKipitid is f's kipitid world.
@@ -32,15 +35,34 @@ var _ accounts.Kipitid[struct{ accounts.Account }] = (*Kipitid[struct{ accounts.
 // Sync makes the person kipitid's sync brings who never signed in: an account with no email, linked to (issuer,
 // subject).
 func (k *Kipitid[U]) Sync(issuer, subject, name string) U {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	var u U
-	k.acct(&u).Name = name
-	created, err := k.createLinked(u, accounts.ExternalIdentity{Issuer: issuer, Subject: subject}, func() {})
+	u, err := k.Pull(issuer, subject, name)
 	if err != nil {
 		panic(err)
 	}
-	return created
+	return u
+}
+
+// Pull is Sync giving its error, and the person already here: accounts.ErrLeftKipitid once the app left.
+func (k *Kipitid[U]) Pull(issuer, subject, name string) (U, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	var u U
+	if k.left {
+		return u, accounts.ErrLeftKipitid
+	}
+	k.cursor = true
+	if i, ok := k.identity(issuer, subject); ok {
+		return k.users[i.UserID], nil
+	}
+	k.acct(&u).Name = name
+	return k.createLinked(u, accounts.ExternalIdentity{Issuer: issuer, Subject: subject}, func() {})
+}
+
+// Connected is whether the store holds the sync's cursor: the app starts with kipitid only.
+func (k *Kipitid[U]) Connected() bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.cursor
 }
 
 // SignOutEverywhere records kipitid signing account id out everywhere at at.
@@ -171,4 +193,87 @@ func (k *Kipitid[U]) SettleLink(_ context.Context, userID string) error {
 		return err
 	}
 	return k.update(userID, func(a *accounts.Account) { a.LinkOwed = false })
+}
+
+func (k *Kipitid[U]) Leave(_ context.Context, issuer, adminID string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.km.Lock()
+	defer k.km.Unlock()
+	if err := k.err("Leave"); err != nil {
+		return err
+	}
+	u, ok := k.users[adminID]
+	if !ok || k.acct(&u).Email == "" {
+		return accounts.ErrNotFound
+	}
+	if k.acct(&u).BannedAt != nil || k.banned[adminID] {
+		return accounts.ErrConflict
+	}
+	kept, now := accounts.LeftIssuer(issuer), k.now()
+	for id, i := range k.identities {
+		if i.Issuer != issuer {
+			continue
+		}
+		u := k.users[i.UserID]
+		if o, ok := k.identity(kept, i.Subject); ok && o.UserID != i.UserID && k.acct(&u).Email == "" {
+			k.forget(i.UserID) // what the app keeps of the person moves onto the account
+			continue
+		}
+		maps.DeleteFunc(k.identities, func(_ string, o accounts.ExternalIdentity) bool {
+			return o.Issuer == kept && (o.UserID == i.UserID || o.Subject == i.Subject)
+		})
+		i.Issuer = kept
+		k.identities[id] = i
+		maps.DeleteFunc(k.sessions, func(_ string, s accounts.Session) bool { return s.UserID == i.UserID })
+		k.dropAgents(func(a accounts.Agent) bool { return a.UserID == i.UserID })
+		k.deleteResets(i.UserID)
+		banned := k.banned[i.UserID]
+		if err := k.update(i.UserID, func(a *accounts.Account) {
+			a.LinkOwed = false
+			if banned && a.BannedAt == nil {
+				a.BannedAt, a.BanReason = &now, ""
+			}
+			if banned || k.byProvider[i.UserID] {
+				a.Groups = slices.DeleteFunc(slices.Clone(a.Groups), func(g string) bool { return g == accounts.GroupAdmin })
+			}
+		}); err != nil {
+			return err
+		}
+		delete(k.byProvider, i.UserID)
+	}
+	k.cursor, k.left = false, true
+	return k.update(adminID, func(a *accounts.Account) {
+		if !a.IsAdmin() {
+			a.Groups = append(slices.Clone(a.Groups), accounts.GroupAdmin)
+			slices.Sort(a.Groups)
+		}
+	})
+}
+
+func (k *Kipitid[U]) Left(context.Context) (bool, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.left, k.err("Left")
+}
+
+func (k *Kipitid[U]) Rejoin(_ context.Context, issuer string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if err := k.err("Rejoin"); err != nil {
+		return err
+	}
+	for id, i := range k.identities {
+		u := k.users[i.UserID]
+		if i.Issuer != accounts.LeftIssuer(issuer) || k.acct(&u).PasswordHash != "" || k.hasPasskey(i.UserID) {
+			continue
+		}
+		i.Issuer = issuer
+		k.identities[id] = i
+		if err := k.update(i.UserID, func(a *accounts.Account) { a.LinkOwed = a.Email != "" }); err != nil {
+			return err
+		}
+	}
+	k.left = false
+	return nil
 }

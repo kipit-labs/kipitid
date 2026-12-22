@@ -14,6 +14,11 @@ type KipitidFixture[U any] struct {
 	Fixture[U]
 	Kipitid accounts.Kipitid[U]
 	Sync    func(t *testing.T, subject, name string) U
+	// Pull is the app's sync writing the person of subject, new or not, and its error; Connected whether the store holds
+	// the sync's cursor, so the app starts with kipitid only; Ban writes kipitid's ban of account id, as the sync does.
+	Pull      func(t *testing.T, subject, name string) error
+	Connected func(t *testing.T) bool
+	Ban       func(t *testing.T, id string)
 }
 
 // RunKipitid checks what the storage methods of every accounts.Kipitid must do, with the Repo they share a store with:
@@ -21,6 +26,8 @@ type KipitidFixture[U any] struct {
 func RunKipitid[U any](t *testing.T, newRepo func(t *testing.T) KipitidFixture[U]) {
 	t.Run("join", func(t *testing.T) { runJoin(t, newRepo(t)) })
 	t.Run("hand over", func(t *testing.T) { runHandOver(t, newRepo(t)) })
+	t.Run("leave kipitid", func(t *testing.T) { runLeaveKipitid(t, newRepo(t)) })
+	t.Run("connect again", func(t *testing.T) { runRejoin(t, newRepo(t)) })
 	t.Run("leaving keeps the last admin", func(t *testing.T) { runLeaveLastAdmin(t, newRepo(t)) })
 }
 

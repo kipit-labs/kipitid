@@ -61,7 +61,7 @@ func TestChangeEmail(t *testing.T) {
 	}
 	_, err = e.svc.ConfirmEmail(ctx, u, link)
 	is(t, "the link twice", err, accounts.ErrInvalidEmailChange)
-	_, _, err = e.svc.ResetPassword(ctx, reset, "a new password")
+	_, _, err = e.svc.ResetPassword(ctx, reset, "a new password", "")
 	is(t, "the old address's reset link", err, accounts.ErrInvalidReset)
 	_, _, err = e.svc.Login(ctx, "ana@b.c", pw, "")
 	is(t, "sign-in with the old one", err, accounts.ErrWrongCredentials)

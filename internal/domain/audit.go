@@ -43,6 +43,7 @@ const (
 	AuditInviteOpened         = accounts.AuditInviteOpened
 	AuditUsernameChanged      = accounts.AuditUsernameChanged
 	AuditEmailChanged         = accounts.AuditEmailChanged
+	AuditLeftKipitid          = accounts.AuditLeftKipitid
 	AuditPasskeyRecovered     = accounts.AuditPasskeyRecovered
 	AuditRecoveryLink         = accounts.AuditRecoveryLink
 	AuditSecondFactorsRemoved = accounts.AuditSecondFactorsRemoved
@@ -92,7 +93,7 @@ var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPa
 	AuditStepUp, AuditPasskeyCloned, AuditSignInPending, AuditPasskeyRenamed, AuditProviderAdded, AuditProviderRemoved,
 	AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused, AuditProviderSignInOff, AuditProviderSignInOn,
 	AuditConsentGranted, AuditConsentRevoked, AuditInviteOpened, AuditAppRefused,
-	AuditClientCreated, AuditClientUpdated, AuditClientSecretRotated, AuditClientDeleted, AuditGroupCreated, AuditGroupDeleted, AuditProvisionRefused, AuditRefreshReused, AuditUsernameChanged, AuditEmailChanged,
+	AuditClientCreated, AuditClientUpdated, AuditClientSecretRotated, AuditClientDeleted, AuditGroupCreated, AuditGroupDeleted, AuditProvisionRefused, AuditRefreshReused, AuditUsernameChanged, AuditEmailChanged, AuditLeftKipitid,
 	AuditPasskeyRecovered, AuditRecoveryLink, AuditSecondFactorsRemoved, AuditBrandingChanged}
 
 // AuditRepository keeps the security events.

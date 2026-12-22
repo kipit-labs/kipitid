@@ -288,6 +288,7 @@
       "refresh_reused": "Copied refresh token used",
       "username_changed": "Username changed",
       "email_changed": "Email changed",
+      "left_kipitid": "Left kipitid",
       "group_created": "Group made",
       "group_deleted": "Group deleted"
     },

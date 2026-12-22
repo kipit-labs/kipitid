@@ -35,7 +35,7 @@ export function PersonSheet({ user, onClose }: { user: Account | null; onClose: 
               <PersonAvatar person={user} className="size-10" />
               <div className="min-w-0">
                 <ResponsiveSheetTitle className="truncate">{user.name}</ResponsiveSheetTitle>
-                <ResponsiveSheetDescription className="truncate">{user.email}</ResponsiveSheetDescription>
+                <ResponsiveSheetDescription className="truncate">{user.email || t("admin.noEmail")}</ResponsiveSheetDescription>
               </div>
             </ResponsiveSheetHeader>
             <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 px-4 text-sm">
@@ -51,14 +51,14 @@ export function PersonSheet({ user, onClose }: { user: Account | null; onClose: 
                 {user.lastSignInAt ? <span title={format.dateTime(user.lastSignInAt)}>{format.relative(user.lastSignInAt)}</span> : t("admin.never")}
               </Detail>
             </dl>
-            <Groups key={user.id} user={user} />
+            {user.email && <Groups key={user.id} user={user} />}
             <ResponsiveSheetFooter>
               <ResponsiveSheetClose asChild>
                 <Button variant="outline" className="max-md:order-last">
                   {t("common.close")}
                 </Button>
               </ResponsiveSheetClose>
-              {audit && <AuditLink href={audit(user.email)} />}
+              {audit && user.email && <AuditLink href={audit(user.email)} />}
             </ResponsiveSheetFooter>
           </>
         )}

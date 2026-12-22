@@ -90,12 +90,12 @@ func TestRecoveryLinkNewPassword(t *testing.T) {
 		t.Errorf("event %+v", ev)
 	}
 	e.repos.Fail["RemoveSecondFactors"] = true
-	_, _, err = e.svc.ResetPassword(ctx, tokenOf(t, link), "a new password")
+	_, _, err = e.svc.ResetPassword(ctx, tokenOf(t, link), "a new password", "")
 	is(t, "storage", err, accountstest.ErrStorage)
 	e.repos.Fail["RemoveSecondFactors"] = false
 
 	link, _ = e.svc.CommandRecoveryLink(ctx, "ana@b.c")
-	u, session, err := e.svc.ResetPassword(ctx, tokenOf(t, link), "a new password")
+	u, session, err := e.svc.ResetPassword(ctx, tokenOf(t, link), "a new password", "")
 	if err != nil || session == "" || u.MFA {
 		t.Fatalf("reset %+v, %q, %v", u, session, err)
 	}

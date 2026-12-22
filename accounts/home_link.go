@@ -74,14 +74,14 @@ func (s *Service[U]) LinkHomeWithPasskey(ctx context.Context, id Identity, cerem
 	return s.handOver(ctx, p, u, id, pk.AMR(), true)
 }
 
-// linkable is the account made here with id's email, not the home provider's yet, and that email.
+// linkable is the account made here id may link (madeHere), not the home provider's yet, and its email.
 func (s *Service[U]) linkable(ctx context.Context, p Provider, id Identity) (U, string, error) {
 	var none U
 	email, err := NormalizeEmail(id.Email)
 	if id.Subject == "" || id.Issuer != "" && id.Issuer != p.Issuer || err != nil {
 		return none, "", ErrHomeEmailMissing
 	}
-	u, err := s.repo.GetUserByEmail(ctx, email)
+	u, err := s.madeHere(ctx, id, email)
 	if errors.Is(err, ErrNotFound) {
 		return none, "", ErrLinkExpired
 	}
@@ -110,7 +110,7 @@ func (s *Service[U]) linkable(ctx context.Context, p Provider, id Identity) (U, 
 	} else if !errors.Is(err, ErrNotFound) {
 		return none, "", err
 	}
-	return u, email, nil
+	return u, s.acct(&u).Email, nil
 }
 
 // handOver links u to the home provider's id once its first factor (first, its amr) passed: after its second factor
@@ -132,7 +132,10 @@ func (s *Service[U]) handOver(ctx context.Context, p Provider, u U, id Identity,
 // provider's.
 func (s *Service[U]) linkHeld(ctx context.Context, p Provider, u U, id Identity, ext ExternalIdentity) (U, string, error) {
 	var none U
-	var err error
+	err := s.notLeft(ctx)
+	if err != nil {
+		return none, "", err
+	}
 	if s.opts.Kipitid != nil {
 		err = s.opts.Kipitid.HandOver(ctx, ext)
 	} else {

@@ -20,6 +20,7 @@
     "registration_closed": "Sign-up is by invite only.",
     "invalid_invite": "This invite link is invalid, used or expired.",
     "invalid_reset": "This link is invalid, used or expired: ask for a new one.",
+    "email_required": "Give the email you will sign in with.",
     "invalid_email_change": "This link is invalid, used, expired or for another account: change your email again.",
     "passwords_off": "Passwords are off here: use a passkey.",
     "recovery_needs_email": "This server sends no email: run kipitid recovery-link <email> on the server.",

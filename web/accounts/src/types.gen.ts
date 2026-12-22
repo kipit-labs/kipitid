@@ -45,6 +45,11 @@ export interface Account {
    */
   atProvider?: boolean;
   /**
+   * Pending is whether the account has no way in yet: an admin hands its owner a link (PasswordLink), after the app
+   * left kipitid. Read only, set by Service.Users alone.
+   */
+  pending?: boolean;
+  /**
    * LastSignInAt is when the account last signed in (SignInKinds in the audit log), nil if never. Read only, set by
    * ListUsers alone.
    */
@@ -158,6 +163,10 @@ export const AuditUsernameChanged: AuditKind = "username_changed";
  * The account's email changed (Email is the new one); detail: the old one → the new one.
  */
 export const AuditEmailChanged: AuditKind = "email_changed";
+/**
+ * The app left its home provider, kipitid (Detail), keeping its people; Email is the admin named.
+ */
+export const AuditLeftKipitid: AuditKind = "left_kipitid";
 /**
  * AuditPasskeyRecovered is a passkey added with a reset link, by whoever lost theirs; detail: its name.
  */
@@ -280,6 +289,10 @@ export interface PasskeyAnswer {
  */
 export interface RecoveryStart extends Ceremony {
   code: boolean;
+  /**
+   * Email is whether the account has none yet: the person gives one with the passkey.
+   */
+  email?: boolean;
 }
 /**
  * SessionView is a session as its owner sees it.
@@ -420,6 +433,7 @@ export const CodeInvalidInvite = "invalid_invite";
 export const CodeInvalidSignup = "invalid_signup";
 export const CodeInvalidReset = "invalid_reset";
 export const CodeInvalidEmailChange = "invalid_email_change";
+export const CodeEmailRequired = "email_required";
 export const CodeEmailDisabled = "email_disabled";
 export const CodeWrongPassword = "wrong_password";
 export const CodeCurrentSession = "current_session";
@@ -484,4 +498,4 @@ export const CodeAgentClient = "agent_client";
 /**
  * Codes of the errors the UI translates: each is an Error in Codes.
  */
-export type Code = typeof CodeSignedOut | typeof CodeInvalidCredentials | typeof CodeAccountLocked | typeof CodeBanned | typeof CodeWrongSetupToken | typeof CodeSetupDone | typeof CodeAdminOnly | typeof CodeInvalidEmail | typeof CodeEmailTaken | typeof CodeRegistrationClosed | typeof CodeInvalidInvite | typeof CodeInvalidSignup | typeof CodeInvalidReset | typeof CodeInvalidEmailChange | typeof CodeEmailDisabled | typeof CodeWrongPassword | typeof CodeCurrentSession | typeof CodeLastAdmin | typeof CodeNameTooLong | typeof CodePasswordTooShort | typeof CodePasswordTooLong | typeof CodeBannedUser | typeof CodeSelf | typeof CodeAdminUser | typeof CodeReasonRequired | typeof CodeReasonTooLong | typeof CodeUsernameTaken | typeof CodeUsernamesOff | typeof CodeUnknownGroup | typeof CodeInvalidUsername | typeof CodeUsernameReserved | typeof CodeInvalidFilter | typeof CodePasswordsOff | typeof CodeConfirmRequired | typeof CodeMfaSetupRequired | typeof CodeStepUpRequired | typeof CodeWrongCode | typeof CodeCodeUsed | typeof CodeMfaLocked | typeof CodeTotpOn | typeof CodeTotpOff | typeof CodeTotpSetupExpired | typeof CodeTotpNeedsKey | typeof CodeSignInExpired | typeof CodeMfaUnavailable | typeof CodePasskeysOff | typeof CodePasskeyRefused | typeof CodePasskeyExists | typeof CodeNoPasskey | typeof CodePasskeyName | typeof CodeRecoveryNeedsAdmin | typeof CodeRecoveryNeedsEmail | typeof CodeExternalExpired | typeof CodeProviderRefused | typeof CodeProviderUnavailable | typeof CodeProviderSignInOff | typeof CodeExternalNotLinked | typeof CodeExternalUnverified | typeof CodeExternalDomain | typeof CodeExternalEmailTaken | typeof CodeExternalLinkedElsewhere | typeof CodeExternalNotFresh | typeof CodeExternalNotYours | typeof CodeLastSignIn | typeof CodeLocalLoginOff | typeof CodeOidcEmailMissing | typeof CodeOidcEmailTaken | typeof CodeLinkRequired | typeof CodeLinkExpired | typeof CodeSignInRevoked | typeof CodeAtProvider | typeof CodeReauthRequired | typeof CodeProviderMfaRequired | typeof CodeAgentRequest | typeof CodeAgentClient;
+export type Code = typeof CodeSignedOut | typeof CodeInvalidCredentials | typeof CodeAccountLocked | typeof CodeBanned | typeof CodeWrongSetupToken | typeof CodeSetupDone | typeof CodeAdminOnly | typeof CodeInvalidEmail | typeof CodeEmailTaken | typeof CodeRegistrationClosed | typeof CodeInvalidInvite | typeof CodeInvalidSignup | typeof CodeInvalidReset | typeof CodeInvalidEmailChange | typeof CodeEmailRequired | typeof CodeEmailDisabled | typeof CodeWrongPassword | typeof CodeCurrentSession | typeof CodeLastAdmin | typeof CodeNameTooLong | typeof CodePasswordTooShort | typeof CodePasswordTooLong | typeof CodeBannedUser | typeof CodeSelf | typeof CodeAdminUser | typeof CodeReasonRequired | typeof CodeReasonTooLong | typeof CodeUsernameTaken | typeof CodeUsernamesOff | typeof CodeUnknownGroup | typeof CodeInvalidUsername | typeof CodeUsernameReserved | typeof CodeInvalidFilter | typeof CodePasswordsOff | typeof CodeConfirmRequired | typeof CodeMfaSetupRequired | typeof CodeStepUpRequired | typeof CodeWrongCode | typeof CodeCodeUsed | typeof CodeMfaLocked | typeof CodeTotpOn | typeof CodeTotpOff | typeof CodeTotpSetupExpired | typeof CodeTotpNeedsKey | typeof CodeSignInExpired | typeof CodeMfaUnavailable | typeof CodePasskeysOff | typeof CodePasskeyRefused | typeof CodePasskeyExists | typeof CodeNoPasskey | typeof CodePasskeyName | typeof CodeRecoveryNeedsAdmin | typeof CodeRecoveryNeedsEmail | typeof CodeExternalExpired | typeof CodeProviderRefused | typeof CodeProviderUnavailable | typeof CodeProviderSignInOff | typeof CodeExternalNotLinked | typeof CodeExternalUnverified | typeof CodeExternalDomain | typeof CodeExternalEmailTaken | typeof CodeExternalLinkedElsewhere | typeof CodeExternalNotFresh | typeof CodeExternalNotYours | typeof CodeLastSignIn | typeof CodeLocalLoginOff | typeof CodeOidcEmailMissing | typeof CodeOidcEmailTaken | typeof CodeLinkRequired | typeof CodeLinkExpired | typeof CodeSignInRevoked | typeof CodeAtProvider | typeof CodeReauthRequired | typeof CodeProviderMfaRequired | typeof CodeAgentRequest | typeof CodeAgentClient;

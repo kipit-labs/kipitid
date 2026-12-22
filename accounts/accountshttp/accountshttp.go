@@ -38,9 +38,9 @@ type Service[U any] interface {
 	AcceptInvite(ctx context.Context, token, name, username, password string) (U, string, error)
 	AcceptInviteWithPasskey(ctx context.Context, token, name, username string, p accounts.PasskeyAnswer) (U, string, []string, error)
 	RequestPasswordReset(ctx context.Context, email string) error
-	ResetPassword(ctx context.Context, token, password string) (U, string, error)
+	ResetPassword(ctx context.Context, token, password, email string) (U, string, error)
 	RecoverOptions(ctx context.Context, token string) (accounts.RecoveryStart, error)
-	RecoverWithPasskey(ctx context.Context, token, code, ceremonyID, name string, response []byte) (U, string, accounts.NewPasskey, error)
+	RecoverWithPasskey(ctx context.Context, token, code, email, ceremonyID, name string, response []byte) (U, string, accounts.NewPasskey, error)
 
 	PendingMethods(ctx context.Context, token string) []string
 	ForgetSignIn(token string)

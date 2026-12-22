@@ -61,15 +61,15 @@ func TestRequestPasswordReset(t *testing.T) {
 	if e.svc.Wait(); len(e.mailer.Sent) != 1 {
 		t.Errorf("sent again within the cooldown")
 	}
-	_, _, err := e.svc.ResetPassword(ctx, tokenOf(t, link), "short")
+	_, _, err := e.svc.ResetPassword(ctx, tokenOf(t, link), "short", "")
 	is(t, "short", err, accounts.ErrPasswordShort)
-	u, token, err := e.svc.ResetPassword(ctx, tokenOf(t, link), "new password!")
+	u, token, err := e.svc.ResetPassword(ctx, tokenOf(t, link), "new password!", "")
 	if err != nil || u.ID != admin.ID || token == "" {
 		t.Fatalf("reset = %+v, %v", u, err)
 	}
 	_, _, err = e.svc.Authenticate(ctx, other)
 	is(t, "old sessions", err, accounts.ErrSignedOut)
-	_, _, err = e.svc.ResetPassword(ctx, tokenOf(t, link), "another password")
+	_, _, err = e.svc.ResetPassword(ctx, tokenOf(t, link), "another password", "")
 	is(t, "used twice", err, accounts.ErrInvalidReset)
 
 	e.clock.Advance(time.Minute)
@@ -79,7 +79,7 @@ func TestRequestPasswordReset(t *testing.T) {
 	}
 	link = linkIn(e.mailer.Sent[1].Body)
 	e.clock.Advance(accounts.ResetTTL)
-	_, _, err = e.svc.ResetPassword(ctx, tokenOf(t, link), "another password")
+	_, _, err = e.svc.ResetPassword(ctx, tokenOf(t, link), "another password", "")
 	is(t, "expired", err, accounts.ErrInvalidReset)
 
 	// An undelivered email answers the same, and doesn't hold the cooldown.
@@ -124,7 +124,7 @@ func TestResetUnlocks(t *testing.T) {
 	if err != nil || emailed {
 		t.Fatalf("link = %v, %v", emailed, err)
 	}
-	if _, _, err := e.svc.ResetPassword(ctx, tokenOf(t, link), "new password!"); err != nil {
+	if _, _, err := e.svc.ResetPassword(ctx, tokenOf(t, link), "new password!", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := e.svc.Login(ctx, "ana@b.c", "new password!", ""); err != nil {
@@ -148,10 +148,10 @@ func TestPasswordLink(t *testing.T) {
 	first := linkIn(e.mailer.Sent[0].Body)
 	_, _, _ = e.svc.PasswordLink(ctx, admin, ana.ID)
 	second := linkIn(e.mailer.Sent[1].Body)
-	_, _, err = e.svc.ResetPassword(ctx, tokenOf(t, first), "new password!")
+	_, _, err = e.svc.ResetPassword(ctx, tokenOf(t, first), "new password!", "")
 	is(t, "replaced link", err, accounts.ErrInvalidReset)
 	e.clock.Advance(accounts.AdminResetTTL - time.Minute)
-	if _, _, err := e.svc.ResetPassword(ctx, tokenOf(t, second), "new password!"); err != nil {
+	if _, _, err := e.svc.ResetPassword(ctx, tokenOf(t, second), "new password!", ""); err != nil {
 		t.Fatal(err)
 	}
 	evs := e.repos.Events()
@@ -182,7 +182,7 @@ func TestPasswordLink(t *testing.T) {
 	}
 	_, _, err = e.svc.PasswordLink(ctx, admin, ana.ID)
 	is(t, "banned", err, accounts.ErrBannedUser)
-	_, _, err = e.svc.ResetPassword(ctx, tokenOf(t, link), "another password")
+	_, _, err = e.svc.ResetPassword(ctx, tokenOf(t, link), "another password", "")
 	is(t, "banned reset", err, accounts.ErrBanned)
 }
 
@@ -196,7 +196,7 @@ func TestPasswordLinkWithoutEmail(t *testing.T) {
 		t.Fatalf("link = %q %v %v", link, emailed, err)
 	}
 	e.repos.Forget(bo.ID)
-	_, _, err = e.svc.ResetPassword(ctx, tokenOf(t, link), "another password")
+	_, _, err = e.svc.ResetPassword(ctx, tokenOf(t, link), "another password", "")
 	is(t, "deleted", err, accounts.ErrInvalidReset)
 }
 

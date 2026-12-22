@@ -49,7 +49,7 @@ func TestPasswordsOff(t *testing.T) {
 
 	_, _, err = e.svc.Login(ctx, "ana@b.c", pw, "")
 	is(t, "password sign-in", err, accounts.ErrPasswordsOff)
-	_, _, err = e.svc.ResetPassword(ctx, "token", pw)
+	_, _, err = e.svc.ResetPassword(ctx, "token", pw, "")
 	is(t, "password reset", err, accounts.ErrPasswordsOff)
 	is(t, "password change", e.svc.ChangePassword(ctx, ana, accounts.Session{}, pw, "a new password"), accounts.ErrPasswordsOff)
 	c, _ := e.svc.SignInOptions()

@@ -195,7 +195,7 @@ func TestLocalLoginOff(t *testing.T) {
 			return err
 		},
 		"forgot":  func() error { return e.svc.RequestPasswordReset(ctx, "admin@example.com") },
-		"reset":   func() error { _, _, err := e.svc.ResetPassword(ctx, "token", pw); return err },
+		"reset":   func() error { _, _, err := e.svc.ResetPassword(ctx, "token", pw, ""); return err },
 		"recover": func() error { _, err := e.svc.RecoverOptions(ctx, "token"); return err },
 		"passkey": func() error { _, err := e.svc.SignInOptions(); return err },
 		"passkey answer": func() error {
@@ -272,7 +272,7 @@ func TestHomeAccountNoLocalLogin(t *testing.T) {
 	}
 	_, err := e.svc.RecoverOptions(ctx, "old")
 	is(t, "recover", err, accounts.ErrInvalidReset)
-	_, _, err = e.svc.ResetPassword(ctx, "old", "a long new password")
+	_, _, err = e.svc.ResetPassword(ctx, "old", "a long new password", "")
 	is(t, "reset", err, accounts.ErrInvalidReset)
 	if e.get(t, me.ID).PasswordHash != "" {
 		t.Error("the reset set a password")
