@@ -15,6 +15,11 @@ func (s *Service[U]) signInWith(ctx context.Context, p Provider, id Identity) (U
 	if id.Subject == "" || id.Issuer != "" && id.Issuer != p.Issuer {
 		return none, "", s.noSubject(p)
 	}
+	if p.Policy == ProviderHome {
+		if err := s.notLeft(ctx); err != nil {
+			return none, "", err
+		}
+	}
 	i, err := s.repo.GetIdentity(ctx, p.Issuer, id.Subject)
 	if errors.Is(err, ErrNotFound) {
 		return s.createWith(ctx, p, id)

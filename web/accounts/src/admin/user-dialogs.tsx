@@ -92,7 +92,10 @@ export function PasswordLinkDialog({ user, onClose }: { user: Account; onClose: 
   const { t } = useT();
   const api = useApi();
   const toastError = useErrorToast();
-  const { emailEnabled, passwordsOff } = useAuthState().data ?? {};
+  const state = useAuthState().data;
+  const passwordsOff = state?.passwordsOff;
+  // Someone with no email yet gives one with the link, which the admin hands them.
+  const emailEnabled = state?.emailEnabled && !!user.email;
   const link = useMutation({ meta: { error: false }, mutationFn: () => api.passwordLink(user.id), onError: toastError(t("admin.linkFailed")) });
   // On a passkey-only server, the same link adds a passkey.
   const description = emailEnabled

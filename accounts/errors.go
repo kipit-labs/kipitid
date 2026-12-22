@@ -59,13 +59,15 @@ var (
 	ErrInvalidReset       = Coded(ErrInvalid, CodeInvalidReset, "this link is invalid, used or expired: ask for a new one")
 	// ErrInvalidEmailChange is the link of a change of address used, replaced, expired, or another account's.
 	ErrInvalidEmailChange = Coded(ErrInvalid, CodeInvalidEmailChange, "this link is invalid, used or expired, or for another account: ask for the change again")
-	ErrEmailDisabled      = Coded(ErrInvalid, CodeEmailDisabled, "this server sends no email: ask an admin for a link")
-	ErrWrongPassword      = Coded(ErrInvalid, CodeWrongPassword, "wrong password")
-	ErrCurrentSession     = Coded(ErrInvalid, CodeCurrentSession, "this is your current session: sign out instead")
-	ErrLastAdmin          = Coded(ErrConflict, CodeLastAdmin, "make someone else admin first: the others need one")
-	ErrNameTooLong        = Coded(ErrInvalid, CodeNameTooLong, fmt.Sprintf("name must be at most %d characters", MaxName))
-	errPasswordShort      = Coded(ErrInvalid, CodePasswordTooShort, fmt.Sprintf("password must be at least %d characters", MinPassword))
-	errPasswordLong       = Coded(ErrInvalid, CodePasswordTooLong, fmt.Sprintf("password must be at most %d bytes", MaxPasswordBytes))
+	// ErrEmailRequired is a link used for an account with no email: the person gives one with it.
+	ErrEmailRequired  = Coded(ErrInvalid, CodeEmailRequired, "give the email you will sign in with")
+	ErrEmailDisabled  = Coded(ErrInvalid, CodeEmailDisabled, "this server sends no email: ask an admin for a link")
+	ErrWrongPassword  = Coded(ErrInvalid, CodeWrongPassword, "wrong password")
+	ErrCurrentSession = Coded(ErrInvalid, CodeCurrentSession, "this is your current session: sign out instead")
+	ErrLastAdmin      = Coded(ErrConflict, CodeLastAdmin, "make someone else admin first: the others need one")
+	ErrNameTooLong    = Coded(ErrInvalid, CodeNameTooLong, fmt.Sprintf("name must be at most %d characters", MaxName))
+	errPasswordShort  = Coded(ErrInvalid, CodePasswordTooShort, fmt.Sprintf("password must be at least %d characters", MinPassword))
+	errPasswordLong   = Coded(ErrInvalid, CodePasswordTooLong, fmt.Sprintf("password must be at most %d bytes", MaxPasswordBytes))
 	// ErrBannedUser refuses an admin action on a banned account.
 	ErrBannedUser     = Coded(ErrConflict, CodeBannedUser, "lift their ban first")
 	ErrSelf           = Coded(ErrInvalid, CodeSelf, "not on your own account")

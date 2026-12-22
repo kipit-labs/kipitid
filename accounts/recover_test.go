@@ -29,7 +29,7 @@ func (e *env) recover(t *testing.T, token, code, id string) (user, string, accou
 	if r, err := e.repos.FindReset(ctx, accounts.HashToken(token)); err == nil {
 		userID = r.UserID
 	}
-	return e.svc.RecoverWithPasskey(ctx, token, code, st.ID, "New phone", accountstest.Answer(st.Options, id, userID))
+	return e.svc.RecoverWithPasskey(ctx, token, code, "", st.ID, "New phone", accountstest.Answer(st.Options, id, userID))
 }
 
 // An account without a second factor gets a passkey with the link alone, as it would a new password: every other
@@ -51,10 +51,10 @@ func TestRecoverWithoutSecondFactor(t *testing.T) {
 		"an unknown link":  {"nope", st.ID, "Phone", accounts.ErrInvalidReset},
 		"another ceremony": {token, "nope", "Phone", accounts.ErrPasskeyRefused},
 	} {
-		_, _, _, err := e.svc.RecoverWithPasskey(ctx, bad.token, "", bad.ceremony, bad.name, accountstest.Answer(st.Options, "k1", ana.ID))
+		_, _, _, err := e.svc.RecoverWithPasskey(ctx, bad.token, "", "", bad.ceremony, bad.name, accountstest.Answer(st.Options, "k1", ana.ID))
 		is(t, name, err, bad.want)
 	}
-	_, _, _, err = e.svc.RecoverWithPasskey(ctx, token, "", st.ID, "Phone", []byte(`{"challenge":"stolen"}`))
+	_, _, _, err = e.svc.RecoverWithPasskey(ctx, token, "", "", st.ID, "Phone", []byte(`{"challenge":"stolen"}`))
 	is(t, "a wrong answer", err, accounts.ErrPasskeyRefused)
 
 	u, session, added, err := e.recover(t, token, "", "k1")
@@ -130,7 +130,7 @@ func TestRecoverStorage(t *testing.T) {
 			token := e.resetToken(t, admin, ana.ID)
 			st, _ := e.svc.RecoverOptions(ctx, token)
 			e.repos.Fail[fail] = true
-			_, _, _, err := e.svc.RecoverWithPasskey(ctx, token, "", st.ID, "Phone", accountstest.Answer(st.Options, "k1", ana.ID))
+			_, _, _, err := e.svc.RecoverWithPasskey(ctx, token, "", "", st.ID, "Phone", accountstest.Answer(st.Options, "k1", ana.ID))
 			is(t, "recover", err, accountstest.ErrStorage)
 			if fail == "FindReset" || fail == "GetUser" || fail == "ListPasskeys" {
 				_, err = e.svc.RecoverOptions(ctx, token)

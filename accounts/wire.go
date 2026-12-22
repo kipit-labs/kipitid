@@ -36,6 +36,9 @@ type Account struct {
 	// AtProvider is whether the account signs in at the home provider alone: its second factor is there, whatever MFA
 	// says. Read only, set by Service.Users alone.
 	AtProvider bool `json:"atProvider,omitempty"`
+	// Pending is whether the account has no way in yet: an admin hands its owner a link (PasswordLink), after the app
+	// left kipitid. Read only, set by Service.Users alone.
+	Pending bool `json:"pending,omitempty"`
 	// LastSignInAt is when the account last signed in (SignInKinds in the audit log), nil if never. Read only, set by
 	// ListUsers alone.
 	LastSignInAt *time.Time `json:"lastSignInAt,omitempty"`
@@ -147,6 +150,8 @@ const (
 	AuditUsernameChanged AuditKind = "username_changed"
 	// The account's email changed (Email is the new one); detail: the old one → the new one.
 	AuditEmailChanged AuditKind = "email_changed"
+	// The app left its home provider, kipitid (Detail), keeping its people; Email is the admin named.
+	AuditLeftKipitid AuditKind = "left_kipitid"
 	// AuditPasskeyRecovered is a passkey added with a reset link, by whoever lost theirs; detail: its name.
 	AuditPasskeyRecovered AuditKind = "passkey_recovered"
 	// AuditRecoveryLink is a recovery link sent by an admin (Actor) or printed on the server (detail: the command);
@@ -257,6 +262,8 @@ type PasskeyAnswer struct {
 type RecoveryStart struct {
 	Ceremony `tstype:",extends"`
 	Code     bool `json:"code"`
+	// Email is whether the account has none yet: the person gives one with the passkey.
+	Email bool `json:"email,omitempty"`
 }
 
 // SessionView is a session as its owner sees it.
@@ -375,6 +382,7 @@ const (
 	CodeInvalidSignup           = "invalid_signup"
 	CodeInvalidReset            = "invalid_reset"
 	CodeInvalidEmailChange      = "invalid_email_change"
+	CodeEmailRequired           = "email_required"
 	CodeEmailDisabled           = "email_disabled"
 	CodeWrongPassword           = "wrong_password"
 	CodeCurrentSession          = "current_session"

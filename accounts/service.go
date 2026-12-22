@@ -256,8 +256,12 @@ func (s *Service[U]) State(ctx context.Context, sessionToken string) (State[U], 
 }
 
 // InitAuth creates the one-time token required to create the first admin, so whoever reaches a fresh app first
-// can't claim it without access to the server logs.
+// can't claim it without access to the server logs. An app that left kipitid and is set up with it again connects here:
+// call it before the first sync, and not from a command.
 func (s *Service[U]) InitAuth(ctx context.Context) error {
+	if err := s.rejoin(ctx); err != nil {
+		return err
+	}
 	if s.opts.LocalOff { // admins come from the home provider's groups
 		return nil
 	}

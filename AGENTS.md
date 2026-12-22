@@ -165,7 +165,7 @@ Accounts module:
 |---|---|---|
 | Unit | `accounts/*_test.go`, on `accountstest.Fake` with an app-like user type, a hand-moved clock | the rules, edge cases, storage failures |
 | Adapter contract | `accountstest.Run` (run here on the fake, in each app on its store) | what every `Repo` must do |
-| Kipitid contract | `accountstest.RunKipitid` (here on the fake, in each app on its `Kipitid[U]` storage) | joining synced people, handing an account over |
+| Kipitid contract | `accountstest.RunKipitid` (here on the fake, in each app on its `Kipitid[U]` storage) | joining synced people, handing an account over, leaving kipitid and coming back |
 | HTTP contract | `accounts/accountshttp/*_test.go` (`httptest` on `accountstest.Fake`, an app-like user type and app routes) | status and error codes, cookies, CSRF, headers, signed-out and member access to every route, limiters, client IP, routes Options turn off, hooks |
 
 - A new route goes into `routeAccess`; a new user-facing flow adds or extends a journey in both end-to-end suites

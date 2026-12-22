@@ -89,7 +89,7 @@ func (s *Service[U]) sendReset(ctx context.Context, email string) error {
 
 // PasswordLink is, for an admin, a link where account id chooses a new password, which is how people who forgot
 // theirs get back in. With email on it goes to them alone and link is "": an admin never holds a way into someone's
-// account. Without email the admin copies it to them. Not for admins: another admin would take their account.
+// account. Without email, the server's or theirs, the admin copies it to them. Not for admins: another admin would take their account.
 func (s *Service[U]) PasswordLink(ctx context.Context, me U, id string) (link string, emailed bool, err error) {
 	if err := s.localOff(); err != nil {
 		return "", false, err
@@ -107,7 +107,10 @@ func (s *Service[U]) PasswordLink(ctx context.Context, me U, id string) (link st
 	if link, err = s.issueReset(ctx, a.ID, AdminResetTTL, false); err != nil {
 		return "", false, err
 	}
-	if s.opts.Mailer != nil {
+	event := AuditEvent{Kind: AuditPasswordLink, Email: a.Email, Actor: s.acct(&me).Email}
+	if a.Email == "" {
+		event.Detail = a.Name
+	} else if s.opts.Mailer != nil {
 		set := emailsIn(a.Language)
 		subject, body := set.adminReset.render(s.brand(ctx), "", link)
 		if s.opts.PasswordsOff {
@@ -121,7 +124,7 @@ func (s *Service[U]) PasswordLink(ctx context.Context, me U, id string) (link st
 		}
 		link, emailed = "", true
 	}
-	s.Record(ctx, AuditEvent{Kind: AuditPasswordLink, Email: a.Email, Actor: s.acct(&me).Email})
+	s.Record(ctx, event)
 	return link, emailed, nil
 }
 
@@ -139,7 +142,8 @@ func (s *Service[U]) issueReset(ctx context.Context, userID string, ttl time.Dur
 
 // ResetPassword consumes a reset link, sets the new password, signs out every session and signs the account in. With
 // a second factor, all of that waits for it to pass (FinishSignIn): the link proves the email, not the second factor.
-func (s *Service[U]) ResetPassword(ctx context.Context, token, password string) (U, string, error) {
+// email is for an account with none yet (ErrEmailRequired without), and ignored for any other.
+func (s *Service[U]) ResetPassword(ctx context.Context, token, password, email string) (U, string, error) {
 	if err := s.wayIn(ctx); err != nil {
 		var none U
 		return none, "", err
@@ -152,6 +156,14 @@ func (s *Service[U]) ResetPassword(ctx context.Context, token, password string) 
 	if err := checkPassword(password); err != nil {
 		return none, "", err
 	}
+	// Nor does an email refused.
+	_, u, err := s.resetUser(ctx, token)
+	if err != nil {
+		return none, "", err
+	}
+	if err := s.giveEmail(ctx, &u, email); err != nil {
+		return none, "", err
+	}
 	r, err := s.repo.ConsumeReset(ctx, HashToken(token))
 	if errors.Is(err, ErrNotFound) {
 		return none, "", ErrInvalidReset
@@ -159,22 +171,7 @@ func (s *Service[U]) ResetPassword(ctx context.Context, token, password string) 
 	if err != nil {
 		return none, "", err
 	}
-	u, err := s.repo.GetUser(ctx, r.UserID)
-	if errors.Is(err, ErrNotFound) {
-		return none, "", ErrInvalidReset
-	}
-	if err != nil {
-		return none, "", err
-	}
 	a := s.acct(&u)
-	if a.BannedAt != nil {
-		return none, "", Banned(a.BanReason)
-	}
-	if home, err := s.homeOnly(ctx, a.ID); err != nil {
-		return none, "", err
-	} else if home {
-		return none, "", ErrInvalidReset
-	}
 	hash, err := s.hash(password)
 	if err != nil {
 		return none, "", err

@@ -281,9 +281,9 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/auth/register/verify` | anyone with a link | `{token}` (and a [new account's passkey](#new-accounts-passkey) when passwords are off) → the user, signed in, its email verified; `invalid_signup` for a link used, replaced or expired |
 | `POST /api/auth/logout` | anyone | 204; drops a sign-in waiting for its second step too |
 | `POST /api/auth/password/forgot` | anyone, when email is on | `{email}` → 204, the same whether the account exists or not |
-| `POST /api/auth/recover/options` | anyone with a reset link | `{token}` → `{ceremony, options, code}`: a ceremony to add a passkey with the link; `code` says the account's second factor must pass too |
-| `POST /api/auth/recover` | anyone with a reset link | `{token, code, ceremony, name, credential}` → the user (with `recoveryCodes`, shown once, when the account had none), signed in with the new passkey, every other session signed out; the recovery codes come when the account had none |
-| `POST /api/auth/password/reset` | anyone with a link | `{token, password}` → the user, signed in, every other session signed out; with a second factor `202 {mfa}`, and the new password is set (and the sessions signed out) once it passes |
+| `POST /api/auth/recover/options` | anyone with a reset link | `{token}` → `{ceremony, options, code, email?}`: a ceremony to add a passkey with the link; `code` says the account's second factor must pass too, `email` that it has no address yet, so `/recover` needs one |
+| `POST /api/auth/recover` | anyone with a reset link | `{token, code, email?, ceremony, name, credential}` → the user (with `recoveryCodes`, shown once, when the account had none), signed in with the new passkey, every other session signed out; the recovery codes come when the account had none |
+| `POST /api/auth/password/reset` | anyone with a link | `{token, password, email?}` → the user, signed in, every other session signed out; with a second factor `202 {mfa}`, and the new password is set (and the sessions signed out) once it passes. An account with no address (an app's, [after leaving kipitid](#leaving-kipitid)) gives one in `email`: `email_required` without, and the link stays good |
 | `POST /api/invites/preview` | anyone with a link | `{token}` → `{email}`: whom the invite is for, shown before the account is made; `invalid_invite` for any invite it can't accept (unknown, used, expired, revoked), `email_taken` once the email has an account. A wrong token counts as a failed sign-in for the network ([sign-in protection](#sign-in-protection)); each opening is audited (`invite_opened`) |
 | `POST /api/invites/accept` | anyone with a link | `{token, name, username, password}` (or a [new account's passkey](#new-accounts-passkey)) → the user, signed in; `username_taken` leaves the invite to try another |
 | `POST /api/auth/external/{id}/start` | anyone | `{page}` → `{url}`: the provider's page to send the browser to; back on `page` (a path, `/` by default) once done. When `page` resumes an app's request (`?authRequest=`) wanting a more recent sign-in than the browser's session, the provider is asked again |
@@ -315,9 +315,9 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/me/identities` | signed in | `{provider, password}` → `{url}`: links the identity the browser signs in with there, back on `/` |
 | `POST /api/me/confirm` | signed in | `{provider}` → `{url}`: a [confirm](#confirming-without-a-password) at the provider, which sends the browser back to `/` |
 | `DELETE /api/me/identities/{id}` | signed in | `{password}` → 204; never the last way to sign in |
-| `GET /api/admin/users` | admin | every user, with groups, ban, `mfa` (has a second factor), `atProvider` (an app's account signed in by its home provider: its second factor is there) and `lastSignInAt` (from the audit log; absent if never) |
+| `GET /api/admin/users` | admin | every user, with groups, ban, `mfa` (has a second factor), `atProvider` (an app's account signed in by its home provider: its second factor is there), `pending` (no password, passkey or provider yet: it needs a link from an admin) and `lastSignInAt` (from the audit log; absent if never) |
 | `POST /api/admin/users/{id}/recovery-link` | admin | `{}` → 204: a recovery link, valid 24 h, emailed to the user alone (admins too, not banned users); without email `400 recovery_needs_email` |
-| `POST /api/admin/users/{id}/password-link` | admin | `{}` → `{link?, emailSent}`: a link valid 24 h, emailed to the user when email is on (and then not returned); not for admins or banned users |
+| `POST /api/admin/users/{id}/password-link` | admin | `{}` → `{link?, emailSent}`: a link valid 24 h, emailed to the user when email is on and they have an address (and then not returned); not for admins or banned users |
 | `PUT` / `DELETE /api/admin/users/{id}/ban` | admin | `{reason}` → 204: bans and signs out everywhere / lifts it |
 | `DELETE /api/admin/users/{id}` | admin | 204: deletes the account through the app's `Repo.DeleteUser`, as `DELETE /api/me` does (`account_deleted`, the admin as actor); `self` for the admin's own, `last_admin` for the last admin. In an app connected to kipitid, an account kipitid signs in leaves the app only, as on its own: it stays at kipitid, and may come back by signing in (ban it to keep it out) |
 | `GET /api/admin/users/{id}/sessions` | admin | where the user is signed in, as `GET /api/me/sessions` (`current` always false); `self` for the admin's own |
@@ -1033,6 +1033,43 @@ u, token, err := svc.SignInHome(ctx, id) // after the client module verified the
   `FinishExternal`, with `Options.Providers`, `Federation`, `ProviderCallback` and the `NeedsFresh` hook;
   `Identities` and `Unlink` for the account page.
 
+### Leaving kipitid
+
+An app takes itself off kipitid and keeps its people with one explicit step, `LeaveKipitid`. It asks kipitid nothing,
+so it works once kipitid is gone. The app gives it a command, run in its container:
+
+```go
+link, err := svc.LeaveKipitid(ctx, email) // `myapp leave-kipitid ana@example.com`, the app still configured for kipitid
+```
+
+1. Back up the app's database, and stop the app if you can: a server still running refuses kipitid's sign-ins and syncs nobody.
+2. Run the command with the email of the person who will be admin. They must have signed in to this app before.
+3. Take kipitid out of the app's settings and restart it.
+4. Open the link (valid 24 h) and choose a password. Running the command again gives a new link.
+5. On the people page, everyone marked *Pending* has no way in yet: *Password link* makes theirs. Someone who never
+   signed in here has no address, so the admin copies them the link, and they type their email with it (unverified). With email on, the others can also use
+   *Forgot your password?* themselves.
+
+What it does, in one transaction:
+
+- Everyone keeps their account, id and data. Whoever kipitid signed in is signed out, their agents disconnected.
+- The person named is an admin of the app's own. Kipitid's other admins become members; the app's own admins stay.
+- People banned at kipitid are banned in the app. An admin can lift it.
+- Who each person was at kipitid is kept, under `accounts.LeftIssuer(issuer)`, which signs no one in.
+
+**Coming back:** configure the same kipitid (same address) again and restart. `InitAuth` reconnects the app before its first sync: people who
+set no password or passkey since sign in as before; the others are asked to link their account, with that password or
+passkey, even if they changed their email here. Nobody gets a second account they can't link.
+
+What an app wires:
+
+- `Kipitid[U]`'s `Leave`, `Left` and `Rejoin` on its storage, checked by `accountstest.RunKipitid` (`KipitidFixture.Pull`,
+  `Connected` and `Ban`). After `Leave` the sync's cursor is gone, so the app starts without kipitid.
+- Its sync returns `accounts.ErrLeftKipitid`, writing nothing, while `Left`: checked in the sync's own transaction.
+- `ListUsers` lists people who never signed in while the app runs without kipitid.
+- `InitAuth` runs before the first sync, and never from the command, which would reconnect the app.
+- What it copied from kipitid (friends) becomes its own data.
+
 ## The `@kipit-labs/social` package
 
 The friends, kudos and comments UI on those routes, in `web/social/`: React components, TanStack Query hooks and an
@@ -1153,7 +1190,7 @@ the server's `accountshttp` routes under `/api`. `paths` defaults to `/` (sign-i
 
 | Export | What |
 |---|---|
-| `SignIn`, `SecondStep` `{methods}`, `Setup`, `Register`, `VerifyEmail`, `AcceptInvite`, `ForgotPassword`, `ResetPassword` | the signed-out pages, one per route of the app's; `ResetPassword` also adds a passkey from a recovery link |
+| `SignIn`, `SecondStep` `{methods}`, `Setup`, `Register`, `VerifyEmail`, `AcceptInvite`, `ForgotPassword`, `ResetPassword` | the signed-out pages, one per route of the app's; `ResetPassword` also adds a passkey from a recovery link, and asks an account with no email for one |
 | `ConfirmEmail` | the page of the link mailed to an account's new address, at `/confirm-email`, for the signed in and the signed out alike: it shows the sign-in first when there is none |
 | `LinkAccount` | the link step: the home provider signed in someone with the email of an account made here (`link_required`); they link it with its password or one of its passkeys (`GET /api/auth/oidc/link` says whether it has one), or cancel. The page the app's callback sends a held sign-in to (the client module's `HoldLink`) |
 | `Unavailable` | the signed-out pages' "not available here", for the app's own |
@@ -1162,7 +1199,7 @@ the server's `accountshttp` routes under `/api`. `paths` defaults to `/` (sign-i
 | `ProfileSection`, `UsernameSection`, `EmailSection`, `PasswordSection`, `SecondFactors`, `Passkeys`, `AuthenticatorApp`, `RecoveryCodes`, `LinkedProviders`, `Sessions`, `Agents`, `DeleteAccount`, `AtProvider`, `StepUp`, `HomeSignInAgain` | its sections, for a page of the app's own |
 | `ConnectAgent` | the page at `/connect-agent`, signed in, where an AI agent asks to connect (an app with an MCP server): signed out, show the sign-in there, which comes back |
 | `AdminGate` | the admin pages' gate, as the state's `adminAccess` says, or as an admin request refused |
-| `Members`, `Invites` | the admin's people (search, filters, ban, admin and groups, password and recovery links, details) and invites |
+| `Members`, `Invites` | the admin's people (search, filters, who is pending, ban, admin and groups, password and recovery links, details) and invites |
 | `Shell`, `Form`, `ProofForm`, `ProviderButtons`, `OrDivider`, `Switch`, `PasswordInput`, `UsernameInput`, `Setting`, `ListState` | the pieces, for the app's own signed-out pages and settings |
 | `useAuthState`, `useAtProvider`, `useMe`, `useSetMe`, `useUpdateMe`, `useSignOut` (on to the home provider's sign-out when the server answers a `redirect`), `useMFA`, `useIdentities`, `useStepUp`, `useApi`, `useFormat`, `useErrorMessage`, `useErrorToast` | the hooks behind them; `accountsKeys` for invalidating |
 | `ApiError`, `isHttpError`, `codeOf`, `noteStepUp`, `noteSignedOut`, `describeUserAgent`, `isAdmin` | helpers for the app's global error handler, so its own requests do what the package's do |

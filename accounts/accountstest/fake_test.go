@@ -98,7 +98,12 @@ func TestFakeKipitid(t *testing.T) {
 		f := newFake()
 		k := accountstest.NewKipitid(f)
 		return accountstest.KipitidFixture[user]{Fixture: accountstest.Fixture[user]{Repo: k, Account: account, Issuer: issuer},
-			Kipitid: k, Sync: func(_ *testing.T, subject, name string) user { return k.Sync(issuer, subject, name) }}
+			Kipitid: k, Sync: func(_ *testing.T, subject, name string) user { return k.Sync(issuer, subject, name) },
+			Pull: func(_ *testing.T, subject, name string) error {
+				_, err := k.Pull(issuer, subject, name)
+				return err
+			},
+			Connected: func(*testing.T) bool { return k.Connected() }, Ban: func(_ *testing.T, id string) { k.Ban(id, true) }}
 	})
 }
 

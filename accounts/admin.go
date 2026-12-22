@@ -17,11 +17,14 @@ func (s *Service[U]) Users(ctx context.Context, me U) ([]U, error) {
 	if err != nil {
 		return nil, err
 	}
-	// shortcut: one read per account, for an admin's page; a Repo listing the home provider's accounts when a list is
+	// shortcut: a read or two per account, for an admin's page; a Repo listing the home provider's accounts when a list is
 	// thousands long.
 	for i := range us {
 		a := s.acct(&us[i])
 		if a.AtProvider, err = s.homeOnly(ctx, a.ID); err != nil {
+			return nil, err
+		}
+		if a.Pending, err = s.noWayIn(ctx, a); err != nil {
 			return nil, err
 		}
 	}

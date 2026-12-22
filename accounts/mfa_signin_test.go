@@ -65,7 +65,7 @@ func TestResetPasswordAsksTheSecondFactor(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.clock.Advance(30 * time.Second)
-	_, session, err := e.svc.ResetPassword(ctx, tokenOf(t, link), "a new password")
+	_, session, err := e.svc.ResetPassword(ctx, tokenOf(t, link), "a new password", "")
 	var step *accounts.SecondStep
 	if !errors.As(err, &step) || session != "" {
 		t.Fatalf("reset: %q, %v", session, err)

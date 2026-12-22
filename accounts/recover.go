@@ -36,15 +36,20 @@ func (s *Service[U]) RecoverOptions(ctx context.Context, token string) (Recovery
 	if err != nil {
 		return RecoveryStart{}, err
 	}
-	options, state, err := s.opts.Passkeys.BeginRegistration(*a, existing)
+	named := *a
+	if a.Email == "" {
+		named.Email = a.Name // what the device lists the passkey under
+	}
+	options, state, err := s.opts.Passkeys.BeginRegistration(named, existing)
 	c, err := s.begin(purposeRecover, a.ID, options, state, err)
-	return RecoveryStart{Ceremony: c, Code: code}, err
+	return RecoveryStart{Ceremony: c, Code: code, Email: a.Email == ""}, err
 }
 
 // RecoverWithPasskey consumes a reset link (token) by adding the passkey the browser made for the ceremony, once the
 // account's second factor passed with code when it has one. Every other session is signed out, pending links and
-// sign-ins die, and the account is signed in with the new passkey.
-func (s *Service[U]) RecoverWithPasskey(ctx context.Context, token, code, ceremonyID, name string, response []byte) (U, string, NewPasskey, error) {
+// sign-ins die, and the account is signed in with the new passkey. email is for an account with none yet, as
+// ResetPassword's.
+func (s *Service[U]) RecoverWithPasskey(ctx context.Context, token, code, email, ceremonyID, name string, response []byte) (U, string, NewPasskey, error) {
 	if err := s.wayIn(ctx); err != nil {
 		var none U
 		return none, "", NewPasskey{}, err
@@ -76,6 +81,9 @@ func (s *Service[U]) RecoverWithPasskey(ctx context.Context, token, code, ceremo
 		if _, err := s.verify(ctx, a, Proof{Code: code}); err != nil {
 			return none, "", NewPasskey{}, err
 		}
+	}
+	if err := s.giveEmail(ctx, &u, email); err != nil {
+		return none, "", NewPasskey{}, err
 	}
 	if r, err = s.repo.ConsumeReset(ctx, HashToken(token)); errors.Is(err, ErrNotFound) {
 		return none, "", NewPasskey{}, ErrInvalidReset
