@@ -434,7 +434,8 @@ detail `<id>: provisioned for <host>`); a kipit app is poked at once and turns t
 deleting the last one turns them off. The panel lists provisioned apps with a *Provisioned* badge; an admin may change
 or delete them there too.
 
-- **Flow:** `response_type=code` only, with PKCE `S256` (required), `state` and `nonce`; the secret goes as HTTP Basic or
+- **Flow:** `response_type=code` only, with PKCE `S256` (required of every client, one with a secret too: an app that
+  can't do PKCE can't sign in with kipitid), `state` and `nonce`; the secret goes as HTTP Basic or
   in the form, a `public` app sends its `client_id` alone. No implicit or hybrid flow, no `response_mode` but `query`. The authorization response carries `iss`
   (RFC 9207). Codes work once, for a minute; a code tried with a wrong secret or verifier is spent. `prompt=login` and
   `max_age` are honoured (a signed-in user signs in again, through the second step when the account has one), and `prompt=none` answers `login_required` (or
@@ -1269,6 +1270,7 @@ for the app), `make e2e` (Playwright in Docker), each for the server and the `so
 image. `make e2e` serves kipitid on port 8093 and its test app on 8094; `E2E_PORT=8193 make e2e` moves both (8193,
 8194), for runs side by side. `conformance/run.sh` runs the OpenID Foundation's Config OP tests against this
 checkout in Docker (ports 8443 and 8444), as `.github/workflows/conformance.yml` does weekly.
+Basic OP isn't run: its tests send no PKCE, which kipitid requires ([design](docs/design.md), Gaps).
 
 ### Releases
 
