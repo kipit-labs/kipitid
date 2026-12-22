@@ -47,8 +47,9 @@ function People({ title, people, relation, empty }: { title: string; people: Per
       ) : (
         <ul aria-label={title} className="divide-y">
           {people.map((p) => (
-            <li key={p.id} className="flex items-center gap-3 py-1.5">
-              <PersonLink person={p} className="min-w-0 flex-1 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+            <li key={p.id} className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5 py-1.5">
+              {/* The width "Not on <app> yet" needs: with less beside them, the buttons go below. */}
+              <PersonLink person={p} className="min-w-0 flex-[1_1_12rem] rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
                 <PersonRow person={named(p)} meta={notJoined(p)} />
               </PersonLink>
               <FriendButton person={p} relation={relation} />
