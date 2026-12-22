@@ -18,21 +18,23 @@ export type Action = "ban" | "unban" | "grant" | "revoke" | "link" | "recover" |
 
 type ListProps = { users: Account[]; meID: string; onOpen: (u: Account) => void; onAction: (u: Account, a: Action) => void };
 
-/** The people as a table, from md. A name opens the person's details. */
+/** The people as a table, when its container (Members) has the room: an app's sidebar takes some of the screen. The name
+ * and email give way first, then whole columns go, so the row's menu stays in view. A name opens the person's details,
+ * which hold everything. */
 export function PeopleTable({ users, meID, onOpen, onAction }: ListProps) {
   const { t } = useT();
   const format = useFormat();
   return (
-    <Table aria-label={t("admin.users")} className="hidden md:table">
+    <Table aria-label={t("admin.users")} className="hidden @[38rem]:table">
       <TableHeader>
         <TableRow>
-          <TableHead>{t("auth.name")}</TableHead>
-          <TableHead className="hidden lg:table-cell">{t("auth.email")}</TableHead>
+          <TableHead className="w-3/10">{t("auth.name")}</TableHead>
+          <TableHead className="hidden w-1/4 @[50rem]:table-cell">{t("auth.email")}</TableHead>
           <TableHead>{t("admin.role")}</TableHead>
           <TableHead>{t("admin.mfa")}</TableHead>
           <TableHead>{t("admin.status")}</TableHead>
-          <TableHead className="hidden 2xl:table-cell">{t("admin.joined")}</TableHead>
-          <TableHead>{t("admin.lastSignIn")}</TableHead>
+          <TableHead className="hidden @6xl:table-cell">{t("admin.joined")}</TableHead>
+          <TableHead className="hidden @[50rem]:table-cell">{t("admin.lastSignIn")}</TableHead>
           <TableHead>
             <span className="sr-only">{t("admin.actionsColumn")}</span>
           </TableHead>
@@ -41,18 +43,18 @@ export function PeopleTable({ users, meID, onOpen, onAction }: ListProps) {
       <TableBody>
         {users.map((u) => (
           <TableRow key={u.id}>
-            <TableCell>
+            <TableCell className="max-w-0">
               <button
                 type="button"
                 title={u.name}
-                className="flex max-w-56 items-center gap-2.5 rounded-md text-left font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="flex max-w-full items-center gap-2.5 rounded-md text-left font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
                 onClick={() => onOpen(u)}
               >
                 <PersonAvatar person={u} aria-hidden className="size-7 shrink-0" />
                 <span className="truncate">{u.name}</span>
               </button>
             </TableCell>
-            <TableCell className="hidden max-w-64 truncate text-muted-foreground lg:table-cell" title={u.email}>
+            <TableCell className="hidden max-w-0 truncate text-muted-foreground @[50rem]:table-cell" title={u.email}>
               {u.email || t("admin.noEmail")}
             </TableCell>
             <TableCell>{isAdmin(u) ? <Badge>{t("admin.admin")}</Badge> : <span className="text-muted-foreground">{t("admin.member")}</span>}</TableCell>
@@ -62,8 +64,8 @@ export function PeopleTable({ users, meID, onOpen, onAction }: ListProps) {
             <TableCell>
               <Status user={u} />
             </TableCell>
-            <TableCell className="hidden text-muted-foreground 2xl:table-cell">{format.date(u.createdAt)}</TableCell>
-            <TableCell className="text-muted-foreground">{u.lastSignInAt ? format.relative(u.lastSignInAt) : t("admin.never")}</TableCell>
+            <TableCell className="hidden text-muted-foreground @6xl:table-cell">{format.date(u.createdAt)}</TableCell>
+            <TableCell className="hidden text-muted-foreground @[50rem]:table-cell">{u.lastSignInAt ? format.relative(u.lastSignInAt) : t("admin.never")}</TableCell>
             <TableCell className="text-right">
               <PersonActions user={u} meID={meID} onAction={onAction} />
             </TableCell>
@@ -74,11 +76,11 @@ export function PeopleTable({ users, meID, onOpen, onAction }: ListProps) {
   );
 }
 
-/** The people as rows, below md: the row opens the details, the menu the actions. */
+/** The people as rows, where the table has no room: the row opens the details, the menu the actions. */
 export function PeopleRows({ users, meID, onOpen, onAction }: ListProps) {
   const { t } = useT();
   return (
-    <ul aria-label={t("admin.users")} className="divide-y md:hidden">
+    <ul aria-label={t("admin.users")} className="divide-y @[38rem]:hidden">
       {users.map((u) => (
         <li key={u.id} className="flex items-center gap-2 py-2.5 first:pt-0 last:pb-0">
           <button type="button" aria-label={u.name} className="min-w-0 flex-1 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50" onClick={() => onOpen(u)}>
@@ -108,24 +110,34 @@ export function PeopleRows({ users, meID, onOpen, onAction }: ListProps) {
 
 /** Where a home account's second factor is: at the provider. Else green with one; amber for an admin without one, who
  * can't open the admin pages. quiet: only what matters on a phone, so nothing for a home account or a member without
- * one. */
-export function MFABadge({ user, quiet }: { user: Account; quiet?: boolean }) {
+ * one. full: the provider's whole name. */
+export function MFABadge({ user, quiet, full }: { user: Account; quiet?: boolean; full?: boolean }) {
   const { t } = useT();
   const { home } = useAccounts();
-  if (user.atProvider) return quiet ? null : <Badge variant="secondary">{t("admin.mfaAtProvider", { name: home?.name ?? t("admin.mfaProvider") })}</Badge>;
+  if (user.atProvider) return quiet ? null : <ProviderBadge variant="secondary" full={full} text={t("admin.mfaAtProvider", { name: home?.name ?? t("admin.mfaProvider") })} />;
   if (user.mfa) return <Badge variant="success">{t("admin.mfaOn")}</Badge>;
   if (isAdmin(user)) return <Badge variant="warning">{t("admin.mfaMissing")}</Badge>;
   return quiet ? null : <span className="text-muted-foreground">{t("admin.mfaOff")}</span>;
 }
 
 /** The home provider's ban, which only it lifts: apart from this app's own. */
-function ProviderBan({ user }: { user: Account }) {
+function ProviderBan({ user, full }: { user: Account; full?: boolean }) {
   const { t } = useT();
   const { home } = useAccounts();
-  return user.bannedAtProvider ? <Badge variant="destructive">{t("admin.bannedAtProvider", { name: home?.name ?? t("admin.mfaProvider") })}</Badge> : null;
+  return user.bannedAtProvider ? <ProviderBadge variant="destructive" full={full} text={t("admin.bannedAtProvider", { name: home?.name ?? t("admin.mfaProvider") })} /> : null;
 }
 
-export function Status({ user }: { user: Account }) {
+/** A badge naming the provider, which may be a long host: cut in the list, whole over several lines when full. */
+function ProviderBadge({ variant, text, full }: { variant: "secondary" | "destructive"; text: string; full?: boolean }) {
+  if (full) return <Badge variant={variant} className="h-auto max-w-full shrink whitespace-normal wrap-anywhere">{text}</Badge>;
+  return (
+    <Badge variant={variant} className="max-w-32" title={text}>
+      <span className="truncate">{text}</span>
+    </Badge>
+  );
+}
+
+export function Status({ user, full }: { user: Account; full?: boolean }) {
   const { t } = useT();
   if (user.pending && !isBanned(user)) return <Badge variant="warning">{t("admin.pending")}</Badge>;
   if (!isBanned(user)) return <span className="text-muted-foreground">{t("admin.active")}</span>;
@@ -133,11 +145,11 @@ export function Status({ user }: { user: Account }) {
     <span className="flex flex-col items-start gap-0.5">
       {user.bannedAt && <Badge variant="destructive">{t("admin.banned")}</Badge>}
       {user.bannedAt && user.banReason && (
-        <span className="max-w-40 truncate text-xs text-muted-foreground" title={user.banReason}>
+        <span className={`text-xs text-muted-foreground ${full ? "wrap-anywhere" : "max-w-32 truncate"}`} title={full ? undefined : user.banReason}>
           {t("admin.banReasonShown", { reason: user.banReason })}
         </span>
       )}
-      <ProviderBan user={user} />
+      <ProviderBan user={user} full={full} />
     </span>
   );
 }

@@ -113,10 +113,10 @@ export function Members() {
         <ListState query={users} />
         {users.data &&
           (list.length ? (
-            <>
+            <div className="@container">
               <PeopleTable {...props} />
               <PeopleRows {...props} />
-            </>
+            </div>
           ) : (
             <p className="py-6 text-center text-sm text-muted-foreground">{t("admin.noMatch")}</p>
           ))}

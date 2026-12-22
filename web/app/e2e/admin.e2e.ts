@@ -72,6 +72,22 @@ test("finds someone, opens their details and their audit log", async ({ admin, m
   await expect(auditEntries(admin, isMobile).filter({ hasText: "Invite opened" })).toBeVisible();
 });
 
+test("keeps each person's menu in view beside the sidebar, however long the row", async ({ admin, member, isMobile }) => {
+  test.skip(isMobile, "desktop widths");
+  // Every column at its longest: what an app shows of someone banned at both.
+  await admin.route("**/api/admin/users", async (route) => {
+    const users = (await (await route.fetch()).json()) as { email: string }[];
+    const long = { name: "A very long name that goes on and on", atProvider: true, bannedAtProvider: true, bannedAt: "2026-12-01T00:00:00Z", banReason: "Spam in every one of the comments" };
+    await route.fulfill({ json: users.map((u) => (u.email === member.account.email ? { ...u, ...long } : u)) });
+  });
+  await navLink(admin, "People").click();
+  for (const width of [768, 1024, 1280]) {
+    await admin.setViewportSize({ width, height: 800 });
+    await expect(admin.getByRole("button", { name: "Actions for A very long name" })).toBeInViewport({ ratio: 1 });
+    expect(await admin.getByRole("table").or(admin.getByRole("list", { name: "People" })).first().evaluate((e) => e.parentElement!.scrollWidth - e.parentElement!.clientWidth)).toBeLessThanOrEqual(0);
+  }
+});
+
 test("bans someone with a reason, then lifts it; both are in the audit log", async ({ admin, member, isMobile }) => {
   await navLink(admin, "People").click();
   await act(admin, member.account, "Ban");

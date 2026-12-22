@@ -162,6 +162,19 @@ describe("Members, someone kipitid banned", () => {
     expect(within(details).queryByText("Active")).not.toBeInTheDocument();
   });
 
+  it("cuts a long host in the list, whole on hover and in the details", async () => {
+    mockApi({ "GET /api/admin/users": { json: [me, both] }, "GET /api/admin/groups": { json: [] } });
+    renderAccounts(<Members />, { auth: state({ user: me }), config: { home: { ...home, name: "accounts.mountain-club.example" } } });
+    const text = "Banned at accounts.mountain-club.example";
+    for (const badge of await screen.findAllByText(text)) {
+      expect(badge).toHaveClass("truncate");
+      expect(screen.getAllByTitle(text)).toContain(badge.parentElement);
+    }
+    await userEvent.click(screen.getAllByRole("button", { name: "Ana" })[0]);
+    const details = await screen.findByRole("dialog", { name: "Ana" });
+    for (const whole of [text, "At accounts.mountain-club.example", "Reason: Spam"]) expect(within(details).getByText(whole)).not.toHaveClass("truncate");
+  });
+
   it("shows this app's ban apart, and says lifting it leaves kipitid's", async () => {
     const calls = show(both);
     expect(await screen.findAllByText("Banned at kipitid")).toHaveLength(2);

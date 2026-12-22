@@ -42,10 +42,10 @@ export function PersonSheet({ user, onClose }: { user: Account | null; onClose: 
             <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 px-4 text-sm">
               <Detail term={t("admin.role")}>{isAdmin(user) ? <Badge>{t("admin.admin")}</Badge> : t("admin.member")}</Detail>
               <Detail term={t("admin.mfa")}>
-                <MFABadge user={user} />
+                <MFABadge user={user} full />
               </Detail>
               <Detail term={t("admin.status")}>
-                <Status user={user} />
+                <Status user={user} full />
               </Detail>
               <Detail term={t("admin.joined")}>{format.dateTime(user.createdAt)}</Detail>
               <Detail term={t("admin.lastSignIn")}>
