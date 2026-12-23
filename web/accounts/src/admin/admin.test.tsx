@@ -86,6 +86,13 @@ describe("Members", () => {
     expect(calls).toContainEqual({ method: "PUT", url: "/api/admin/users/ana/ban", body: { reason: "spam" } });
   });
 
+  it("doesn't warn of admins without a second factor where they need none", async () => {
+    mockApi({ "GET /api/admin/users": { json: [me, ana, bob] } });
+    renderAccounts(<Members />, { auth: state({ user: me, adminMfaOptional: true }) });
+    expect((await screen.findAllByText("No 2FA")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("without a second factor", { exact: false })).not.toBeInTheDocument();
+  });
+
   it("says a home account's second factor is at the provider", async () => {
     mockApi({ "GET /api/admin/users": { json: [{ ...bob, atProvider: true }] } });
     renderAccounts(<Members />, { config: { home: { name: "kipitid", start: "/auth/kipitid" } } });

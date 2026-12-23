@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
+
+	"github.com/kipit-labs/kipitid/internal/config"
 )
 
 type auditEvent struct{ ID, Kind, Email, Actor, IP, Detail string }
@@ -103,6 +106,18 @@ func TestJourneyAdminsAndLockout(t *testing.T) {
 		evs[1].Kind != "sign_in_failed" || evs[1].IP != "127.0.0.1" {
 		t.Errorf("audit = %+v", evs)
 	}
+}
+
+// With KIPITID_ADMIN_MFA=false the first admin goes on without a second factor; once they add one it is asked for.
+func TestJourneyAdminMFAOptional(t *testing.T) {
+	app := newTestApp(t, func(c *config.Config) { c.AdminMFAOptional = true })
+	admin := app.client(t)
+	want(t, "setup", admin.do("POST", "/api/auth/setup", map[string]string{"setupToken": setupToken, "email": "admin@kipitid.test", "name": "Admin",
+		"username": "admin1", "password": password}, nil), http.StatusCreated)
+	want(t, "admin without a second factor", admin.do("GET", "/api/admin/users", nil, nil), http.StatusOK)
+	app.enroll(t, admin)
+	app.clock.advance(time.Hour)
+	want(t, "with one, past the window", admin.do("GET", "/api/admin/users", nil, nil), http.StatusForbidden, "step_up_required")
 }
 
 // Bo deletes his account: he is signed out, can't sign back in, and his email can be invited again. The only admin

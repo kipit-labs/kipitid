@@ -31,6 +31,16 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+// Only a plain false drops the admins' second factor: a typo keeps it.
+func TestAdminMFA(t *testing.T) {
+	for v, optional := range map[string]bool{"": false, "true": false, "no": false, "False": false, "false": true} {
+		t.Setenv("KIPITID_ADMIN_MFA", v)
+		if c, err := Load(); err != nil || c.AdminMFAOptional != optional {
+			t.Errorf("%q: optional %v, %v", v, c.AdminMFAOptional, err)
+		}
+	}
+}
+
 // Served over HTTPS, the cookies are Secure (and HSTS on) unless turned off on purpose.
 func TestCookieSecureFollowsAppURL(t *testing.T) {
 	for _, c := range []struct {

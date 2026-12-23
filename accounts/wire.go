@@ -352,6 +352,8 @@ type State[U any] struct {
 	// AdminAccess is why this session may not act as admin yet (AdminAccess's code: mfa_setup_required,
 	// step_up_required, provider_mfa_required, reauth_required), for an admin; "" when it may, or for a member.
 	AdminAccess string `json:"adminAccess,omitempty"`
+	// AdminMFAOptional is whether admins need no second factor here (Options.AdminMFAOptional), told to admins only.
+	AdminMFAOptional bool `json:"adminMfaOptional,omitempty"`
 	// MFA lists how the sign-in waiting for its second step can finish (PendingMethods), when one is: the app fills
 	// it in from the browser's cookie.
 	MFA []string `json:"mfa,omitempty"`

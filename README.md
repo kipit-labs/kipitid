@@ -87,6 +87,7 @@ The image is `ghcr.io/kipit-labs/kipitid`, distroless, running as a non-root use
 | `KIPITID_SETUP_TOKEN` | random, logged | the token that creates the first admin; one set here is never logged |
 | `KIPITID_REGISTRATION_ENABLED` | `false` | `true` lets anyone sign up; off, only invites let people in. With email on, a sign-up gets a link by email and the account exists once it is opened, its email verified |
 | `KIPITID_PASSWORDS` | `true` | `false` makes kipitid passkey-only: accounts are made with a passkey (which brings recovery codes), sign in with one, and a lost one comes back with the reset link (*Lost your passkey?*); password sign-in, change and reset answer `passwords_off`. Passwords already set are kept, unused. Needs passkeys (`KIPITID_APP_URL` on a host name): kipitid refuses to start without them. Changes confirmed by a password take a second factor passed in the last 15 minutes |
+| `KIPITID_ADMIN_MFA` | `true` | `false` lets admins without a second factor use the admin pages, and be admins in the apps; admins with one still pass it ([second factors](#second-factors)). Logged at start. Weaker: the password of an admin without one is then all an attacker needs |
 | `KIPITID_COOKIE_SECURE` | `true` when `KIPITID_APP_URL` is `https://` | Secure `__Host-` cookies and HSTS |
 | `KIPITID_REAL_IP_HEADER` | | the header a reverse proxy puts the client IP in; `X-Forwarded-For` recommended (see below) |
 | `KIPITID_TRUSTED_PROXIES` | | IPs or CIDRs allowed to set that header, comma separated; required with it |
@@ -168,6 +169,10 @@ about at start.
 - **Admins:** the `/api/admin/*` routes answer `403 mfa_setup_required` to an admin without a second factor, and
   `403 step_up_required` when theirs last passed more than 15 minutes ago: `POST /api/me/mfa` passes it again. The app
   asks for both on the admin pages; the setup ends there, so the first admin adds a second factor first.
+  `KIPITID_ADMIN_MFA=false` lets in admins without a second factor; those with one still pass it, within the same 15
+  minutes. It is a setting of the server's only, so a stolen admin session can't turn it off. In the apps, **both
+  settings count, the stricter wins**: kipitid's says whether an admin without a second factor is an admin for the
+  apps at all, the app's own (`accounts.Options.AdminMFAOptional`) whether its admin pages take one.
 
 #### New account's passkey
 
@@ -493,7 +498,7 @@ or delete them there too.
 | `sub` | `openid` | the user id: stable, never reused; key local users on it |
 | `email`, `email_verified` | `email` | `email_verified` is `true` once kipitid knows the email reaches its owner: an invite sent by email and accepted, a sign-up's emailed link opened, or a provider's verified email making the account. A copied invite link and the first admin's setup verify nothing. Link accounts by email only when it is `true` |
 | `name`, `preferred_username`, `locale` | `profile` | `preferred_username` is the person's username (lower case, theirs for good, but it changes when they rename themselves: key on `sub`), `locale` `en` or `fr`; each absent until picked |
-| `groups` | `groups` | `admin` (admin everywhere) and the app's own `<client>:…` groups, never another app's. `admin` and `<client>:admin` only when the sign-in passed a second factor (`amr` holds `mfa`): an admin who signs in without one is a member in the apps |
+| `groups` | `groups` | `admin` (admin everywhere) and the app's own `<client>:…` groups, never another app's. `admin` and `<client>:admin` only when the sign-in passed a second factor (`amr` holds `mfa`): an admin who signs in without one is a member in the apps. With `KIPITID_ADMIN_MFA=false`, an admin who has no second factor is an admin there too |
 | `kipitid_unit` | `kipit` | `kg` or `lb` |
 | `amr`, `auth_time` | | how and when the user signed in, RFC 8176: `pwd`, `otp` (authenticator app or recovery code), `hwk` / `swk` (a passkey on one device / synced), `mfa` once a second factor passed, `ext` for a [sign-in provider](#sign-in-providers) (not registered in RFC 8176); e.g. `["pwd","otp","mfa"]`, `["hwk","mfa"]`, `["ext"]` |
 | `acr` | | `kipitid:mfa` when `amr` holds `mfa`, `kipitid:external` for a provider's sign-in without it, else `kipitid:password`; `acr_values` in the request is ignored, so an app wanting a second factor checks `acr` (or `amr`) and refuses |
@@ -650,7 +655,7 @@ mux.HandleFunc("GET "+client.CallbackPath, c.Callback)
   are, so an app without passwords can require a recent one (kipitfit's account deletion).
 - An admin's groups reach the app only from a sign-in with a second factor (kipitid's rule): `Identity.Admin` is
   false for an admin signed in with a password alone. `Identity.MFA` says a second factor passed (the `amr` claim
-  holds `mfa`); the `accounts` module's admin check takes it (`accounts.Identity.MFA`).
+  holds `mfa`; `KIPITID_ADMIN_MFA=false` drops the rule for admins without one); the `accounts` module's admin check takes it (`accounts.Identity.MFA`).
 - **Linking an existing account:** a first sign-in whose email is an account the app made before kipitid must not
   be linked by that email unless `Identity.EmailVerified`. The app holds the sign-in instead, `HoldLink(w, r, id)`, and shows its
   link step on `LinkPath` (`/api/auth/oidc/link`), which asks for that account's password. The held sign-in lives in
@@ -1025,7 +1030,8 @@ u, token, err := svc.SignInHome(ctx, id) // after the client module verified the
 - Its admin rights come through the provider's second factor: `Identity.MFA` (the ID token's `amr` holds `mfa`)
   makes the session pass `AdminAccess` for `AdminMFAWindow` (15 minutes) after `AuthTime`, then
   `reauth_required` (sign in at the provider again); without it, `provider_mfa_required` (the provider must ask for
-  a second factor). It adds no second factor here (TOTP, passkeys: `at_provider`) and can't step up here; a local
+  a second factor). With `Options.AdminMFAOptional`, a session without it is admin too: kipitid asks for the second
+  factor of whoever has one, and says no one without is an admin unless its own `KIPITID_ADMIN_MFA` is `false`. It adds no second factor here (TOTP, passkeys: `at_provider`) and can't step up here; a local
   admin who links is admin the same way from then on.
 - Storage: `IdentityRepo[U]` (`LinkFirstIdentity` links one identity per provider in the write itself, `LinkOwedIdentity` also
   marks the account owing kipitid a link, `JoinUser`,

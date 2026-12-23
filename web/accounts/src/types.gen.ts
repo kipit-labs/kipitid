@@ -404,6 +404,10 @@ export interface State<U extends any> {
    */
   adminAccess?: string;
   /**
+   * AdminMFAOptional is whether admins need no second factor here (Options.AdminMFAOptional), told to admins only.
+   */
+  adminMfaOptional?: boolean;
+  /**
    * MFA lists how the sign-in waiting for its second step can finish (PendingMethods), when one is: the app fills
    * it in from the browser's cookie.
    */

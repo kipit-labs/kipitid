@@ -294,6 +294,17 @@ func TestClaims(t *testing.T) {
 			t.Errorf("amr %v: groups = %#v, %v", amr, got.Groups, err)
 		}
 	}
+	// KIPITID_ADMIN_MFA=false: an admin is one in the apps too, unless they have a second factor this sign-in skipped.
+	s.AdminMFAOptional()
+	withMFA := repos.users["u1"]
+	withMFA.MFA = true
+	repos.users["with"] = withMFA
+	if got, _ := s.Claims(ctx, "trek", "u1", []string{"openid", "groups"}, []string{"pwd"}); !slices.Contains(got.Groups, "admin") {
+		t.Errorf("optional: groups = %v", got.Groups)
+	}
+	if got, _ := s.Claims(ctx, "trek", "with", []string{"openid", "groups"}, []string{"pwd"}); len(got.Groups) != 0 {
+		t.Errorf("optional, has one: groups = %v", got.Groups)
+	}
 	_, err := s.Claims(ctx, "trek", "nobody", []string{"openid"}, nil)
 	isErr(t, "deleted", err, ErrUserGone)
 	banned := time.Now()

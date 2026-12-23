@@ -133,7 +133,11 @@ func newProvider(cfg config.Config, st *sqlite.Store, log *slog.Logger) (*provid
 	if err != nil {
 		return nil, err
 	}
-	return provider.NewService(st, crypt, cfg.Clients, log), nil
+	svc := provider.NewService(st, crypt, cfg.Clients, log)
+	if cfg.AdminMFAOptional {
+		svc.AdminMFAOptional()
+	}
+	return svc, nil
 }
 
 // openMailer connects to the mail server, or returns nil when none is set.
@@ -241,7 +245,8 @@ func deviceKey(path string) ([]byte, error) {
 func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domain.Mailer, deviceKey []byte, now func() time.Time,
 	log *slog.Logger) (http.Handler, *auth.Service, error) {
 	opts := auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled, PasswordsOff: cfg.PasswordsOff,
-		DeviceKey: deviceKey, Now: now,
+		AdminMFAOptional: cfg.AdminMFAOptional,
+		DeviceKey:        deviceKey, Now: now,
 		Federation: federation.New(nil)}
 	// OpenID Connect needs the key its signing keys are sealed with; with it, admins can add apps in the panel.
 	var svc *provider.Service
