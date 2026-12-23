@@ -13,7 +13,7 @@ import { MinPassword } from "../types.gen.js";
 export function Shell({ title, subtitle, footer, children }: { title: string; subtitle?: ReactNode; footer?: ReactNode; children: ReactNode }) {
   const { logo, appName } = useAccounts();
   return (
-    <div className="flex min-h-svh justify-center bg-muted/40 px-4 pt-[max(2rem,10svh)] pb-8">
+    <div className="flex min-h-svh justify-center bg-muted/40 wrap-anywhere px-4 pt-[max(2rem,10svh)] pb-8">
       <div className="w-full max-w-sm space-y-6">
         {logo ?? <p className="text-center font-heading text-lg font-semibold">{appName}</p>}
         <Card>

@@ -27,7 +27,7 @@ export function ProfileSection({ children }: { children?: ReactNode }) {
           {t("account.profile")}
         </span>
       }
-      description={me.email}
+      description={<span className="wrap-anywhere">{me.email}</span>}
     >
       {atKipitid ? <KipitidProfile /> : <ProfileFields />}
       {children}

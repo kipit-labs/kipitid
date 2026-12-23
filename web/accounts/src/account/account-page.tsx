@@ -53,13 +53,13 @@ export function AccountPage({ before, profile, aside, children, usernameWarning 
       }
     >
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <ProfileSection>{profile}</ProfileSection>
           {usernames !== false && <UsernameSection warning={usernameWarning} />}
           {!localOff && !atProvider && <EmailSection />}
           {!passwordsOff && !localOff && !atProvider && <PasswordSection />}
         </div>
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           {atProvider ? <AtProvider /> : <SecondFactors />}
           {providers !== false && !atProvider && <LinkedProviders />}
           {aside}
