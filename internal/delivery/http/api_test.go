@@ -21,13 +21,13 @@ import (
 
 	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/accounts/accountshttp"
+	"github.com/kipit-labs/kipitid/accounts/passkeys"
+	"github.com/kipit-labs/kipitid/accounts/security"
 	"github.com/kipit-labs/kipitid/internal/config"
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/age"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/federation"
-	"github.com/kipit-labs/kipitid/internal/infrastructure/security"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/sqlite"
-	"github.com/kipit-labs/kipitid/internal/infrastructure/webauthn"
 	"github.com/kipit-labs/kipitid/internal/usecase/auth"
 )
 
@@ -80,7 +80,7 @@ func newAPI(t *testing.T, cfg config.Config, m *mails) *API {
 	if m != nil {
 		mailer = m
 	}
-	pk, err := webauthn.New(cfg.AppURL)
+	pk, err := passkeys.New(cfg.AppURL, "kipitid")
 	if err != nil {
 		t.Fatal(err)
 	}

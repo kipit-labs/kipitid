@@ -10,7 +10,7 @@ import (
 
 	"github.com/kipit-labs/kipitid/internal/config"
 
-	"github.com/kipit-labs/kipitid/internal/infrastructure/webauthn/webauthntest"
+	"github.com/kipit-labs/kipitid/accounts/passkeys/passkeystest"
 )
 
 // Bo lost the phone holding his passkey. *Forgot your password?* emails him the reset link, which adds a passkey
@@ -19,7 +19,7 @@ func TestJourneyLostPasskey(t *testing.T) {
 	app := newTestApp(t, withMail)
 	admin := app.setUp(t)
 	bo := app.join(t, admin, "bo@kipitid.test", "Bo")
-	lost := &webauthntest.Authenticator{Origin: "http://kipitid.test"}
+	lost := &passkeystest.Authenticator{Origin: "http://kipitid.test"}
 	id, cred := ceremony(t, bo, "/api/me/passkeys/options", map[string]string{"password": password}, lost.Create)
 	var pk struct{ RecoveryCodes []string }
 	want(t, "add", bo.do("POST", "/api/me/passkeys", map[string]any{"ceremony": id, "name": "Phone", "credential": cred}, &pk), http.StatusCreated)
@@ -28,17 +28,17 @@ func TestJourneyLostPasskey(t *testing.T) {
 	want(t, "forgot", anon.do("POST", "/api/auth/password/forgot", map[string]string{"email": "bo@kipitid.test"}, nil), http.StatusNoContent)
 	app.wait()
 	token := tokenIn(t, app.lastLink(t, "bo@kipitid.test"))
-	key := &webauthntest.Authenticator{Origin: "http://kipitid.test"}
+	key := &passkeystest.Authenticator{Origin: "http://kipitid.test"}
 	var start struct{ Code bool }
 	want(t, "options", anon.do("POST", "/api/auth/recover/options", map[string]string{"token": token}, &start), http.StatusOK)
 	if !start.Code {
 		t.Fatal("no code asked of an account with a second factor")
 	}
-	addKey := func(key *webauthntest.Authenticator, code string) response {
+	addKey := func(key *passkeystest.Authenticator, code string) response {
 		id, cred := ceremony(t, anon, "/api/auth/recover/options", map[string]string{"token": token}, key.Create)
 		return anon.do("POST", "/api/auth/recover", map[string]any{"token": token, "code": code, "ceremony": id, "name": "New phone", "credential": cred}, nil)
 	}
-	want(t, "without the code", addKey(&webauthntest.Authenticator{Origin: "http://kipitid.test"}, ""), http.StatusBadRequest, "wrong_code")
+	want(t, "without the code", addKey(&passkeystest.Authenticator{Origin: "http://kipitid.test"}, ""), http.StatusBadRequest, "wrong_code")
 	want(t, "with a recovery code", addKey(key, pk.RecoveryCodes[0]), http.StatusOK)
 	if me := anon.me(); me.Email != "bo@kipitid.test" {
 		t.Fatalf("signed in as %+v", me)
@@ -62,7 +62,7 @@ func TestJourneyRecoveryLink(t *testing.T) {
 	app := newTestApp(t, withMail)
 	admin := app.setUp(t)
 	bo := app.join(t, admin, "bo@kipitid.test", "Bo")
-	lost := &webauthntest.Authenticator{Origin: "http://kipitid.test"}
+	lost := &passkeystest.Authenticator{Origin: "http://kipitid.test"}
 	id, cred := ceremony(t, bo, "/api/me/passkeys/options", map[string]string{"password": password}, lost.Create)
 	want(t, "add", bo.do("POST", "/api/me/passkeys", map[string]any{"ceremony": id, "name": "Phone", "credential": cred}, nil), http.StatusCreated)
 	boID := bo.me().ID
@@ -71,7 +71,7 @@ func TestJourneyRecoveryLink(t *testing.T) {
 	want(t, "the admin sends it", admin.do("POST", "/api/admin/users/"+boID+"/recovery-link", map[string]bool{}, nil), http.StatusNoContent)
 	token := tokenIn(t, app.lastLink(t, "bo@kipitid.test"))
 	anon := app.client(t)
-	key := &webauthntest.Authenticator{Origin: "http://kipitid.test"}
+	key := &passkeystest.Authenticator{Origin: "http://kipitid.test"}
 	var start struct{ Code bool }
 	want(t, "options", anon.do("POST", "/api/auth/recover/options", map[string]string{"token": token}, &start), http.StatusOK)
 	if start.Code {

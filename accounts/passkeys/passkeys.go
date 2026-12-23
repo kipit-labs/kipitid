@@ -1,5 +1,6 @@
-// Package webauthn runs passkey ceremonies with go-webauthn.
-package webauthn
+// Package passkeys runs the passkey ceremonies with go-webauthn: an accounts.WebAuthn for the app to pass as
+// accounts.Options.Passkeys. Only an app importing it builds go-webauthn.
+package passkeys
 
 import (
 	"encoding/base64"
@@ -8,34 +9,32 @@ import (
 	"fmt"
 	"net/url"
 
-	"github.com/kipit-labs/kipitid/accounts"
-
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 
-	"github.com/kipit-labs/kipitid/internal/domain"
+	"github.com/kipit-labs/kipitid/accounts"
 )
 
-// Passkeys is the relying party: kipitid at its public URL. Passkeys are bound to its host name, so one made at
+// Passkeys is the relying party: the app at its public URL. Passkeys are bound to its host name, so one made at
 // id.example.com only signs in there.
 type Passkeys struct {
 	w *webauthn.WebAuthn
 }
 
-var _ domain.WebAuthn = (*Passkeys)(nil)
+var _ accounts.WebAuthn = (*Passkeys)(nil)
 
-// New is the relying party of appURL (KIPITID_APP_URL). It fails for a host passkeys can't be bound to, such as an
-// IP address.
-func New(appURL string) (*Passkeys, error) {
+// New is the relying party of the app name at appURL, its public URL. It fails for a host passkeys can't be bound to,
+// such as an IP address.
+func New(appURL, name string) (*Passkeys, error) {
 	u, err := url.Parse(appURL)
 	if err != nil {
 		return nil, err
 	}
 	w, err := webauthn.New(&webauthn.Config{
-		RPID: u.Hostname(), RPDisplayName: "kipitid", RPOrigins: []string{u.Scheme + "://" + u.Host},
+		RPID: u.Hostname(), RPDisplayName: name, RPOrigins: []string{u.Scheme + "://" + u.Host},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("passkeys need KIPITID_APP_URL at a domain name (or localhost): %w", err)
+		return nil, fmt.Errorf("passkeys need the app's public URL, %q, at a domain name (or localhost): %w", appURL, err)
 	}
 	return &Passkeys{w: w}, nil
 }
@@ -51,7 +50,7 @@ func (u user) WebAuthnName() string                       { return u.name }
 func (u user) WebAuthnDisplayName() string                { return u.display }
 func (u user) WebAuthnCredentials() []webauthn.Credential { return u.creds }
 
-func newUser(id string, ps []domain.Passkey) (user, error) {
+func newUser(id string, ps []accounts.Passkey) (user, error) {
 	u := user{id: id}
 	for _, p := range ps {
 		var c webauthn.Credential
@@ -68,7 +67,7 @@ func credentialID(id []byte) string { return base64.RawURLEncoding.EncodeToStrin
 // The device must check who holds it (PIN, fingerprint, face): a passkey is then a second factor on its own.
 var verified = protocol.VerificationRequired
 
-func (p *Passkeys) BeginRegistration(du accounts.Account, existing []domain.Passkey) (json.RawMessage, []byte, error) {
+func (p *Passkeys) BeginRegistration(du accounts.Account, existing []accounts.Passkey) (json.RawMessage, []byte, error) {
 	u, err := newUser(du.ID, existing)
 	if err != nil {
 		return nil, nil, err
@@ -88,28 +87,28 @@ func (p *Passkeys) BeginRegistration(du accounts.Account, existing []domain.Pass
 	return ceremony(options, session, err)
 }
 
-func (p *Passkeys) FinishRegistration(du accounts.Account, existing []domain.Passkey, state, response []byte) (domain.Passkey, error) {
+func (p *Passkeys) FinishRegistration(du accounts.Account, existing []accounts.Passkey, state, response []byte) (accounts.Passkey, error) {
 	var session webauthn.SessionData
 	if err := json.Unmarshal(state, &session); err != nil {
-		return domain.Passkey{}, err
+		return accounts.Passkey{}, err
 	}
 	parsed, err := protocol.ParseCredentialCreationResponseBytes(response)
 	if err != nil {
-		return domain.Passkey{}, fmt.Errorf("%w: %w", domain.ErrInvalid, err)
+		return accounts.Passkey{}, fmt.Errorf("%w: %w", accounts.ErrInvalid, err)
 	}
 	u, err := newUser(du.ID, existing)
 	if err != nil {
-		return domain.Passkey{}, err
+		return accounts.Passkey{}, err
 	}
 	cred, err := p.w.CreateCredential(u, session, parsed)
 	if err != nil {
-		return domain.Passkey{}, fmt.Errorf("%w: %w", domain.ErrInvalid, err)
+		return accounts.Passkey{}, fmt.Errorf("%w: %w", accounts.ErrInvalid, err)
 	}
 	record, err := json.Marshal(cred)
-	return domain.Passkey{UserID: du.ID, CredentialID: credentialID(cred.ID), Credential: record, Synced: cred.Flags.BackupEligible}, err
+	return accounts.Passkey{UserID: du.ID, CredentialID: credentialID(cred.ID), Credential: record, Synced: cred.Flags.BackupEligible}, err
 }
 
-func (p *Passkeys) BeginLogin(userID string, passkeys []domain.Passkey) (json.RawMessage, []byte, error) {
+func (p *Passkeys) BeginLogin(userID string, passkeys []accounts.Passkey) (json.RawMessage, []byte, error) {
 	if userID == "" {
 		return ceremony(p.w.BeginDiscoverableLogin(webauthn.WithUserVerification(verified)))
 	}
@@ -120,16 +119,16 @@ func (p *Passkeys) BeginLogin(userID string, passkeys []domain.Passkey) (json.Ra
 	return ceremony(p.w.BeginLogin(u, webauthn.WithUserVerification(verified)))
 }
 
-func (p *Passkeys) FinishLogin(state, response []byte, find func(credentialID, userID string) ([]domain.Passkey, error)) (domain.Passkey, error) {
+func (p *Passkeys) FinishLogin(state, response []byte, find func(credentialID, userID string) ([]accounts.Passkey, error)) (accounts.Passkey, error) {
 	var session webauthn.SessionData
 	if err := json.Unmarshal(state, &session); err != nil {
-		return domain.Passkey{}, err
+		return accounts.Passkey{}, err
 	}
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(response)
 	if err != nil {
-		return domain.Passkey{}, fmt.Errorf("%w: %w", domain.ErrInvalid, err)
+		return accounts.Passkey{}, fmt.Errorf("%w: %w", accounts.ErrInvalid, err)
 	}
-	var stored []domain.Passkey
+	var stored []accounts.Passkey
 	lookup := func(rawID, userHandle []byte) (webauthn.User, error) {
 		if stored, err = find(credentialID(rawID), string(userHandle)); err != nil {
 			return nil, err
@@ -146,7 +145,7 @@ func (p *Passkeys) FinishLogin(state, response []byte, find func(credentialID, u
 		}
 	}
 	if err != nil {
-		return domain.Passkey{}, fmt.Errorf("%w: %w", domain.ErrInvalid, err)
+		return accounts.Passkey{}, fmt.Errorf("%w: %w", accounts.ErrInvalid, err)
 	}
 	for _, s := range stored {
 		if s.CredentialID != credentialID(cred.ID) {
@@ -154,12 +153,12 @@ func (p *Passkeys) FinishLogin(state, response []byte, find func(credentialID, u
 		}
 		// The library flags it without failing.
 		if cred.Authenticator.CloneWarning {
-			return s, domain.ErrPasskeyCloned
+			return s, accounts.ErrPasskeyCloned
 		}
 		s.Credential, err = json.Marshal(cred)
 		return s, err
 	}
-	return domain.Passkey{}, errors.New("the passkey that signed is not the account's")
+	return accounts.Passkey{}, errors.New("the passkey that signed is not the account's")
 }
 
 // ceremony is what a Begin returns: the browser's options and the session to keep, as JSON.

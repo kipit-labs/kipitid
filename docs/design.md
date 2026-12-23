@@ -237,10 +237,16 @@ kipitchat next), and kipitid's own accounts are the fullest of them. So the modu
 moved out of `internal/usecase/auth` and made generic over each app's user type: kipitid runs on it first, then
 kipitfit, kipitrek and kipitchat move onto it. The rules shared, the storage in each app, as with the friend rules.
 
-- **Standard library only, Go 1.22**, as `social`. Password hashing (`Hasher`), mail (`Mailer`), WebAuthn
-  (`WebAuthn`), sealing the TOTP secrets (`Secrets`, age in kipitid), the audit log (`AuditRepo`, part of `Repo`) and
-  the clock (`Options.Now`) are ports or options the app fills: bcrypt, go-webauthn and age stay in its
-  infrastructure.
+- **The rules are standard library only**, as `social`. Password hashing (`Hasher`), mail (`Mailer`), WebAuthn
+  (`WebAuthn`), sealing the TOTP secrets (`Secrets`), the audit log (`AuditRepo`, part of `Repo`) and the clock
+  (`Options.Now`) are ports or options the app fills.
+- **The adapters come with it, each in its own package** (`accounts/security`, `accounts/passkeys`, `accounts/smtp`;
+  #82): the five apps had a copy each, and the copies had begun to differ in what they refused. An app builds only
+  those it imports, so go-webauthn is in no binary without passkeys; depguard keeps the rules from importing them. In
+  the same module, not one each, as a module more is a release more; the price is their versions in every app's
+  `go.sum`, and go-webauthn's Go version (1.26) as the module's, which every app is past. The merged copies keep every
+  refusal any of them had, and tests open what each app's old code sealed. Kipitid takes the hasher, the passkeys and
+  the mailer; its TOTP secrets stay sealed with age, as its signing keys are.
 - **The app's user type stays the app's.** It embeds `accounts.Account` (id, email and when verified, name, username,
   password hash, groups, language, ban and reason, created, TOTP secret, MFA, last sign-in) and the service is
   generic over it: `accounts.New[domain.User](repo, opts)` with `opts.Account func(*U) *Account`. `Authenticate`
@@ -379,7 +385,7 @@ kipitfit, kipitrek and kipitchat move onto them, their HTTP, journey and end-to-
 
 The account routes kipitid served from `internal/delivery/http` move into the module as `accountshttp`, so each app
 serves the same routes, with the same cookies, CSRF check, limiters and error statuses, on its own user type.
-Standard library only and Go 1.22, as `accounts`; it never imports `accountstest` outside its tests (depguard).
+Standard library only, as the rules; it never imports `accountstest` outside its tests (depguard).
 
 - **`Mount(mux, svc, Options[U]) *Server[U]`**, as `socialhttp.Mount`. `svc` is the `Service[U]` interface, not
   `*accounts.Service[U]`: kipitid's `auth.Service` embeds the module's and overrides `SetGroup` (undeclared app
@@ -486,7 +492,7 @@ built on it and behaves as before: its e2e tests are unchanged.
   `accounts/accountshttp/wire.go`, the role `social/wire.go` plays for social: the JSON types (moved there from the
   files of each concern), their consts, the limits the UI shows (`MinPassword`, `MaxBanReason`…) and every `Code*`
   const, the `Codes` lists built from them. `TestWireCodesAreCodes` parses both files so a code can't be added
-  elsewhere; the module stays standard library only and on Go 1.22. CI fails on stale files (`pnpm types:check`).
+  elsewhere. CI fails on stale files (`pnpm types:check`).
 - **No router.** The app passes `navigate` and its `paths` (sign-in, sign-up, forgotten password, home, admin,
   invites, a person's audit); links are `<a href>` that go through `navigate` on a plain click. kipitid's routes are
   the defaults.
@@ -639,7 +645,7 @@ Spike first:
   user absent and not tombstoned only has their app sessions ended, and the app logs it. Friendships, which carry no
   data of their own, are replaced by the snapshot's.
 
-Decided (the avatar, language and registration points stay open):
+Decided:
 
 - **Leaving an app vs deleting the account.** Connected, an app's "delete account" only deletes that app's data
   ("leave kipitrek"); deleting the account is on kipitid and reaches every app.
@@ -682,10 +688,14 @@ Decided (the avatar, language and registration points stay open):
   The standard way to do this is OpenID Connect Back-Channel Logout 1.0 (kipitid POSTs a signed logout token naming
   `sub` and `sid` to each client's `backchannel_logout_uri`). It isn't built: kipit apps already pull the event log.
   It is the route for generic clients (#7), which don't.
-- **Avatar storage:** kipitid's SQLite (small, resized) or S3 like kipitfit's pictures.
-- **Language and visibility:** a default on kipitid with a per-app override, or kipitid only.
-- **Registration:** may a world be open, or is it always invite-only?
-- **Blocks:** before a world has strangers in it (open registration), `social` needs blocking, hidden in every app.
+- **Avatars** (decided, #31; not built, #139). Pictures in S3, as kipitfit's, and optional: without it everyone has a
+  generated one.
+- **Language is kipitid's for every app** (decided, #31): an app shows it and links to kipitid to change it.
+- **Visibility can be an app's own** (decided, #31; not built, #142): kipitid's is the default, an app may let its
+  people set another there.
+- **Registration** (decided, #31). A world may be open (`KIPITID_REGISTRATION_ENABLED`), invite-only by default.
+- **An app's own ban** (decided, #31). An app's admin may ban someone from that app alone, as today.
+- **Blocks** (decided, #31; not built, #141): before a world is opened to strangers, hold in every app.
 
 Plan for:
 

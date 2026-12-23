@@ -17,6 +17,9 @@ import (
 	"time"
 
 	"github.com/kipit-labs/kipitid/accounts/accountshttp"
+	"github.com/kipit-labs/kipitid/accounts/passkeys"
+	"github.com/kipit-labs/kipitid/accounts/security"
+	"github.com/kipit-labs/kipitid/accounts/smtp"
 	"github.com/kipit-labs/kipitid/internal/config"
 	httpdelivery "github.com/kipit-labs/kipitid/internal/delivery/http"
 	oidcdelivery "github.com/kipit-labs/kipitid/internal/delivery/oidc"
@@ -24,10 +27,7 @@ import (
 	"github.com/kipit-labs/kipitid/internal/infrastructure/age"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/federation"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/poke"
-	"github.com/kipit-labs/kipitid/internal/infrastructure/security"
-	"github.com/kipit-labs/kipitid/internal/infrastructure/smtp"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/sqlite"
-	"github.com/kipit-labs/kipitid/internal/infrastructure/webauthn"
 	"github.com/kipit-labs/kipitid/internal/usecase/auth"
 	"github.com/kipit-labs/kipitid/internal/usecase/people"
 	"github.com/kipit-labs/kipitid/internal/usecase/provider"
@@ -145,8 +145,8 @@ func openMailer(cfg config.Config) (domain.Mailer, error) {
 	if cfg.SMTP == nil {
 		return nil, nil
 	}
-	return smtp.NewMailer(smtp.Config{Host: cfg.SMTP.Host, Port: cfg.SMTP.Port, Username: cfg.SMTP.Username,
-		Password: cfg.SMTP.Password, From: cfg.SMTP.From, Insecure: cfg.SMTP.Insecure})
+	return smtp.New(smtp.Config{Host: cfg.SMTP.Host, Port: cfg.SMTP.Port, Username: cfg.SMTP.Username,
+		Password: cfg.SMTP.Password, From: cfg.SMTP.From, Insecure: cfg.SMTP.Insecure, Security: smtp.Auto})
 }
 
 func serve() error {
@@ -269,7 +269,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 		}
 		opts.Secrets = secrets
 	}
-	if pk, err := webauthn.New(cfg.AppURL); err != nil && cfg.PasswordsOff {
+	if pk, err := passkeys.New(cfg.AppURL, "kipitid"); err != nil && cfg.PasswordsOff {
 		return nil, nil, fmt.Errorf("KIPITID_PASSWORDS=false needs passkeys, which need KIPITID_APP_URL at a host name: %w", err)
 	} else if err != nil {
 		log.Warn("passkeys off", "err", err)

@@ -1,6 +1,6 @@
-// Package webauthntest is a software authenticator for tests: it answers the passkey options kipitid hands the
+// Package passkeystest is a software authenticator for tests: it answers the passkey options the app hands the
 // browser the way navigator.credentials would, with "none" attestation and a P-256 key per passkey.
-package webauthntest
+package passkeystest
 
 import (
 	"crypto/ecdsa"

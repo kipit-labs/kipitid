@@ -60,7 +60,7 @@ friends are. Each app keeps its own data.
 One Go binary with the React app embedded, on SQLite. Clean architecture: `internal/domain` (entities, ports, errors),
 `accounts` (every rule of accounts and admin, a module of its own) with `internal/usecase/auth` (providers,
 branding, app groups), `internal/usecase/provider` (the OpenID Connect rules),
-`internal/infrastructure` (SQLite with bun and goose migrations, bcrypt, SMTP, age), `internal/delivery/http` (routes,
+`internal/infrastructure` (SQLite with bun and goose migrations, age), `internal/delivery/http` (routes,
 cookies, CSRF, rate limits), `internal/delivery/oidc` (the protocol, zitadel's `op`), wired in `cmd/kipitid`; the app
 is `web/app/`. The website is `web/app/site/`: `pnpm pages` builds it, and main publishes it.
 
@@ -759,7 +759,7 @@ pulls; `Now` sets the events' clock (`time.Now` by default, which the app compar
 
 `accountshttp.Mount` serves the account routes kipitid serves (bodies and answers in [API](#api)) on the app's
 `Service[U]`, with the session cookie, the CSRF check, the per-network limiters and the error statuses; `Protect`
-puts the app's own routes behind the same session check. Standard library only, Go 1.22 or later.
+puts the app's own routes behind the same session check. Standard library only.
 
 ```go
 mux := http.NewServeMux()
@@ -937,14 +937,29 @@ The account rules kipitid itself runs on, for an app's own accounts too (#74): t
 sign-up (invites, open registration, email verification), password sign-in, sessions and the sessions list, password
 reset and change, [changing the email](#changing-the-email), bans, admins, deleting an account with the last-admin rule, passkeys, authenticator apps and
 recovery codes, passwordless instances, recovery links, the audit log, and signing in at a provider (kipitid's outside
-providers, an app's home provider). Standard library only, Go 1.22 or later. Its UI is
+providers, an app's home provider). Go 1.26 or later; the rules and routes use the standard library only. Its UI is
 [`@kipit-labs/accounts`](#the-kipit-labsaccounts-package).
 
 | Package | What |
 |---|---|
-| `accounts` | `Service[U]` over the app's `Repo[U]`, where `U` is the app's user type, which embeds `Account`; the ports the app fills: `Hasher` (bcrypt), `Mailer`, `WebAuthn`, `Secrets` (sealing TOTP secrets) |
+| `accounts` | `Service[U]` over the app's `Repo[U]`, where `U` is the app's user type, which embeds `Account`; the ports the app fills: `Hasher`, `Mailer`, `WebAuthn`, `Secrets` (sealing TOTP secrets), with the packages below or its own |
 | `accountshttp` | `Mount`: the account routes and the session check for the app's own (`Protect`), on the module's `Service[U]` ([below](#serving-the-routes-accountshttp)) |
 | `accountstest` | `Run`, the contract every adapter passes, and `RunKipitid` for an app's `Kipitid[U]` storage; `Fake`, an in-memory store; `Kipitid`, a fake kipitid world; fakes of the ports and a clock |
+| `security` | `NewBcryptHasher()`, a `Hasher`; `NewSecrets(key)`, a `Secrets` (AES-256-GCM); `DeviceKey(secret, app)`, a `DeviceKey` for an app that stores none. Built with `golang.org/x/crypto/bcrypt` |
+| `passkeys` | `New(appURL, name)`, a `WebAuthn`; `passkeystest.Authenticator`, a software passkey for tests. Built with go-webauthn |
+| `smtp` | `New(Config)`, a `Mailer`; `smtptest`, a server for tests. Standard library only |
+
+The last three are the adapters every kipit app needs. An app builds, and ships, only those it imports: one without
+passkeys has no go-webauthn in its binary.
+
+- **What is sealed or stored stays readable:** `security` opens the TOTP secrets, checks the passwords and `passkeys`
+  reads the credentials that kipitfit, kipitrek, kipitchat, kipitshare and kipitspend stored with their own copies of
+  these packages; tests hold values made by them. Losing or changing `NewSecrets`' key makes every authenticator app
+  unusable (recovery codes and passkeys still work).
+- **`smtp.Config.Security`** is `StartTLS` (587; refused when the server doesn't offer it), `TLS` (465), `None` (clear
+  text, no password) or `Auto`: TLS on port 465, else STARTTLS, and a server that offers none gets nothing unless it is
+  on this machine or `Insecure` is set. The password never travels in clear text, but to this machine. An email takes
+  30 seconds at most.
 
 ```go
 type User struct {
@@ -954,7 +969,7 @@ type User struct {
 
 svc := accounts.New[User](store, accounts.Options[User]{
 	Account: func(u *User) *accounts.Account { return &u.Account },
-	Hasher:  bcryptHasher{}, Mailer: mailer, Name: "kipitfit", AppURL: cfg.AppURL, Registration: cfg.Registration,
+	Hasher:  security.NewBcryptHasher(), Mailer: mailer, Name: "kipitfit", AppURL: cfg.AppURL, Registration: cfg.Registration,
 	Log: log,
 })
 ```

@@ -10,7 +10,7 @@ import (
 	"github.com/zitadel/oidc/v3/pkg/client/rp"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 
-	"github.com/kipit-labs/kipitid/internal/infrastructure/webauthn/webauthntest"
+	"github.com/kipit-labs/kipitid/accounts/passkeys/passkeystest"
 	"github.com/kipit-labs/kipitid/internal/usecase/provider"
 )
 
@@ -61,7 +61,7 @@ func TestJourneyOIDCSecondFactor(t *testing.T) {
 
 	// A passkey alone.
 	bo := app.join(t, admin, "bo@kipitid.test", "Bo")
-	key := &webauthntest.Authenticator{Origin: issuer}
+	key := &passkeystest.Authenticator{Origin: issuer}
 	cid, cred := ceremony(t, bo, "/api/me/passkeys/options", map[string]string{"password": password}, key.Create)
 	want(t, "add a passkey", bo.do("POST", "/api/me/passkeys", map[string]any{"ceremony": cid, "name": "Key", "credential": cred}, nil), http.StatusCreated)
 	b2 := app.browser(t)

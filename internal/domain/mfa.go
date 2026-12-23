@@ -2,7 +2,7 @@ package domain
 
 import "github.com/kipit-labs/kipitid/accounts"
 
-// Second factors are the accounts module's; the WebAuthn library stays in infrastructure/webauthn behind WebAuthn.
+// Second factors are the accounts module's; so is the WebAuthn library, in accounts/passkeys behind WebAuthn.
 type (
 	Passkey       = accounts.Passkey
 	MFARepository = accounts.MFARepo

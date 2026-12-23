@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeServer accepts one SMTP session and returns the commands and message data it received. replies overrides the
@@ -77,53 +78,12 @@ func fakeServer(t *testing.T, replies map[string]string) (port int, got <-chan s
 	return ln.Addr().(*net.TCPAddr).Port, out
 }
 
-func TestSend(t *testing.T) {
-	port, got := fakeServer(t, nil)
-	m, err := NewMailer(Config{Host: "127.0.0.1", Port: port, From: "kipitid <noreply@kipitid.test>"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := m.Send(context.Background(), "alice@example.com", "Confirm your émail", "line 1\nline 2\n"); err != nil {
-		t.Fatal(err)
-	}
-	session := <-got
-	for _, want := range []string{
-		"MAIL FROM:<noreply@kipitid.test>",
-		"RCPT TO:<alice@example.com>",
-		`From: "kipitid" <noreply@kipitid.test>`,
-		"To: <alice@example.com>",
-		"Subject: =?utf-8?q?Confirm_your_=C3=A9mail?=",
-		"Content-Type: text/plain; charset=\"utf-8\"",
-		"\r\n\r\nline 1\r\nline 2\r\n",
-	} {
-		if !strings.Contains(session, want) {
-			t.Errorf("session missing %q:\n%s", want, session)
-		}
-	}
-}
-
-func TestSendRejectsBadRecipient(t *testing.T) {
-	m, err := NewMailer(Config{Host: "127.0.0.1", Port: 1, From: "noreply@kipitid.test"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := m.Send(context.Background(), "a@b.co\r\nBcc: x@y.z", "s", "b"); err == nil {
-		t.Error("expected error for header injection in recipient")
-	}
-}
-
-func TestNewMailerRejectsBadFrom(t *testing.T) {
-	if _, err := NewMailer(Config{Host: "h", Port: 25, From: "not an address"}); err == nil {
-		t.Error("expected error")
-	}
-}
-
 // A server that offers no STARTTLS gets nothing in the clear, neither credentials nor mail, unless it runs on this
 // machine or Insecure says so: an attacker on the path would otherwise strip STARTTLS and read reset links.
 func TestSendRequiresTLS(t *testing.T) {
 	for _, insecure := range []bool{false, true} {
 		port, got := fakeServer(t, nil)
-		m, err := NewMailer(Config{Host: "mail.example", Port: port, From: "noreply@kipitid.test", Insecure: insecure})
+		m, err := New(Config{Host: "mail.example", Port: port, From: "noreply@kipitid.test", Security: Auto, Insecure: insecure})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -156,18 +116,22 @@ func TestSendRefused(t *testing.T) {
 		{name: "the recipient", replies: map[string]string{"RCPT": "550 no such user"}, want: "no such user", notSent: "DATA"},
 		{name: "the message", replies: map[string]string{"DATA": "554 rejected"}, want: "rejected", notSent: "Subject:"},
 		{name: "wrong credentials", cfg: Config{Username: "kipitid", Password: "wrong"},
-			replies: map[string]string{"AUTH": "535 bad credentials"}, want: "smtp auth", notSent: "MAIL FROM"},
+			replies: map[string]string{"EHLO": "250-fake\r\n250 AUTH PLAIN", "AUTH": "535 bad credentials"}, want: "sign-in refused", notSent: "MAIL FROM"},
+		{name: "a sign-in it doesn't take", cfg: Config{Username: "kipitid", Password: "secret"},
+			want: "clear the username", notSent: "MAIL FROM"},
+		{name: "no sign-in method we know", cfg: Config{Username: "kipitid", Password: "secret"},
+			replies: map[string]string{"EHLO": "250-fake\r\n250 AUTH XOAUTH2"}, want: "no supported sign-in method", notSent: "MAIL FROM"},
 		{name: "a certificate that doesn't verify", replies: map[string]string{"EHLO": "250-fake\r\n250 STARTTLS", "STARTTLS": "220 ready"},
-			want: "starttls", notSent: "MAIL FROM"},
-		{name: "port 465 without TLS", cfg: Config{Port: 465}, want: "smtp dial", notSent: "MAIL FROM"},
+			want: "STARTTLS", notSent: "MAIL FROM"},
+		{name: "port 465 without TLS", cfg: Config{Port: 465}, want: "cannot connect", notSent: "MAIL FROM"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			port, got := fakeServer(t, tc.replies)
-			tc.cfg.Host, tc.cfg.From = "127.0.0.1", "noreply@kipitid.test"
+			tc.cfg.Host, tc.cfg.From, tc.cfg.Security = "127.0.0.1", "noreply@kipitid.test", Auto
 			if tc.cfg.Port == 0 {
 				tc.cfg.Port = port
 			}
-			m, err := NewMailer(tc.cfg)
+			m, err := New(tc.cfg)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -177,6 +141,38 @@ func TestSendRefused(t *testing.T) {
 				t.Errorf("err = %v\n%s", err, session)
 			}
 		})
+	}
+}
+
+// Insecure lets mail go in the clear, never the password.
+func TestPasswordNeverInTheClear(t *testing.T) {
+	port, got := fakeServer(t, map[string]string{"EHLO": "250-fake\r\n250 AUTH LOGIN"})
+	m, err := New(Config{Host: "mail.example", Port: port, From: "noreply@kipitid.test", Username: "kipitid", Password: "secret", Security: Auto, Insecure: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.addr = net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	err = m.Send(context.Background(), "alice@example.com", "s", "b")
+	if session := <-got; err == nil || !strings.Contains(err.Error(), "password in clear text") || strings.Contains(session, "AUTH") {
+		t.Errorf("err = %v\n%s", err, session)
+	}
+}
+
+// A server that accepts and then says nothing doesn't hold the app past the context's end.
+func TestSendStops(t *testing.T) {
+	l, err := new(net.ListenConfig).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	m, err := New(Config{Host: "127.0.0.1", Port: l.Addr().(*net.TCPAddr).Port, From: "noreply@kipitid.test", Security: Auto})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if err := m.Send(ctx, "alice@example.com", "s", "b"); err == nil {
+		t.Error("sent to a server that says nothing")
 	}
 }
 

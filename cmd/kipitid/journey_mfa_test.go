@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kipit-labs/kipitid/internal/infrastructure/webauthn/webauthntest"
+	"github.com/kipit-labs/kipitid/accounts/passkeys/passkeystest"
 )
 
 const step = 30 * time.Second // a TOTP code works once: the next one is a step later
@@ -148,7 +148,7 @@ func TestJourneyPasskeys(t *testing.T) {
 	app := newTestApp(t, nil)
 	admin := app.setUp(t)
 	bo := app.join(t, admin, "bo@kipitid.test", "Bo")
-	key := &webauthntest.Authenticator{Origin: "http://kipitid.test", Synced: true}
+	key := &passkeystest.Authenticator{Origin: "http://kipitid.test", Synced: true}
 	id, cred := ceremony(t, bo, "/api/me/passkeys/options", map[string]string{"password": password}, key.Create)
 	var pk struct {
 		ID, Name      string
