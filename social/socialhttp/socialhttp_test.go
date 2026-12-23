@@ -185,7 +185,7 @@ func TestItems(t *testing.T) {
 func TestRoutes(t *testing.T) {
 	w := newWorld(t)
 	routes := slices.Concat(socialhttp.Routes, socialhttp.ItemRoutes("/api/hikes/{id}"))
-	if len(routes) != 9 {
+	if len(routes) != 12 {
 		t.Fatalf("%d routes: %v", len(routes), routes)
 	}
 	for _, route := range routes {

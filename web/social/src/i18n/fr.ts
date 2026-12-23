@@ -17,6 +17,18 @@ export const fr = {
     failed: "Impossible de mettre à jour l'amitié.",
     signIn: "Connectez-vous à {{app}} pour ajouter des amis",
   },
+  blocks: {
+    block: "Bloquer",
+    unblock: "Débloquer",
+    title: "Bloquer {{name}} ?",
+    description:
+      "Vous ne voyez plus les publications, commentaires et kudos l'un de l'autre, et ne pouvez plus vous écrire. Si vous êtes amis, cela prend fin. Cette personne n'est pas prévenue. Ce que vous partagez avec tout le monde reste public : elle peut encore le voir sans être connectée.",
+    cancel: "Annuler",
+    done: "{{name}} : personne bloquée",
+    unblocked: "{{name}} : personne débloquée",
+    failed: "Impossible de modifier ce blocage.",
+    list: "Personnes bloquées",
+  },
   connections: {
     requests: "Demandes d'ami",
     count_one: "{{count}} ami",
@@ -27,12 +39,15 @@ export const fr = {
   },
   profile: {
     you: "C'est vous.",
+    blocked: "Vous avez bloqué {{name}}.",
     hidden_private: "{{name}} garde ses publications privées.",
     hidden_friends: "{{name}} ne partage ses publications qu'avec ses amis.",
     requestWaiting: "Votre demande d'ami attend que {{name}} l'accepte.",
   },
   visibility: {
     legend: "Qui peut la voir",
+    follow: "Comme sur kipitid ({{value}})",
+    own: "{{app}} a son propre réglage. Un changement sur kipitid ne le modifie pas.",
     private: "Moi seul",
     friends: "Amis",
     public: "Tout le monde",
@@ -63,6 +78,8 @@ export const fr = {
   errors: {
     generic: "Une erreur s'est produite.",
     self_friend: "Vous ne pouvez pas être votre propre ami.",
+    self_block: "Vous ne pouvez pas vous bloquer vous-même.",
+    unblock_first: "Vous avez bloqué cette personne : débloquez-la d'abord.",
     comment_empty: "Écrivez d'abord un commentaire.",
     comment_too_long: "Un commentaire fait au plus {{max}} caractères.",
     invalid_body: "La requête n'a pas été comprise.",

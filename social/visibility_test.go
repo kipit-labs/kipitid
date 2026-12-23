@@ -11,7 +11,7 @@ import (
 
 // CanView agrees with the hand-written table the apps' feed SQL runs too.
 func TestVisibilityCases(t *testing.T) {
-	if len(socialtest.VisibilityCases) != 3*4*5 {
+	if len(socialtest.VisibilityCases) != 3*4*7 {
 		t.Fatalf("%d cases, want every owner × item × relation", len(socialtest.VisibilityCases))
 	}
 	for _, c := range socialtest.VisibilityCases {

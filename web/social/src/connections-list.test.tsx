@@ -70,7 +70,7 @@ describe("ConnectionsList", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Accept" }));
     expect(await screen.findByRole("list", { name: "1 friend" })).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Friend requests" })).not.toBeInTheDocument();
-    expect(calls.filter((c) => c.method === "GET")).toHaveLength(2);
+    expect(calls.filter((c) => c.url === "/api/social/connections")).toHaveLength(2);
   });
 
   it("shows a failed load: the app's translation of its own code, else the API's message", async () => {

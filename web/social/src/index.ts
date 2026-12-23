@@ -5,6 +5,8 @@ export { useErrorMessage } from "./errors.js";
 export {
   socialKeys,
   useAddFriend,
+  useBlock,
+  useBlocks,
   useComments,
   useConnections,
   useDeleteComment,
@@ -12,11 +14,15 @@ export {
   usePostComment,
   useProfile,
   useRemoveFriend,
+  useUnblock,
 } from "./hooks.js";
 export { FriendButton, type FriendButtonProps } from "./friend-button.js";
+export { BlockButton, type BlockButtonProps } from "./block-button.js";
+export { BlockedList } from "./blocked-list.js";
 export { ConnectionsList } from "./connections-list.js";
 export { ProfileHeader, type ProfileHeaderProps } from "./profile-header.js";
 export { VisibilityPicker, type VisibilityPickerProps } from "./visibility-picker.js";
+export { AppVisibility, type AppVisibilityProps } from "./app-visibility.js";
 export { KudosButton, type KudosButtonProps } from "./kudos-button.js";
 export { CommentsPanel, type CommentsPanelProps } from "./comments-panel.js";
 export { PersonLink } from "./person-link.js";

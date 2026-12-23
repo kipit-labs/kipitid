@@ -540,7 +540,7 @@ built on it and behaves as before: its e2e tests are unchanged.
   kipitrek's own pages, with their accessible names, so the three apps share one.
 - **Peer ranges.** accounts takes every kipitidy from 0.9 on (`>=0.9.0 <1.0.0`): it is checked with 0.9 and, through
   kipitid's own app, the current one; listing each minor only made apps warn once they were past the list. social
-  lists its minors still (`PersonAvatar` and `PersonRow` came in 0.4).
+  takes 0.5 on (`>=0.5.0 <1.0.0`), the same way.
 - **Kit candidates**, left in the package as the PR may not change kipitidy: `ListState` (a list's skeleton or its
   error with a retry), `Setting` (a labelled control on one line), `OrDivider` and the signed-out `Shell` (logo over a
   card). Each is generic; kipitidy should take them in its next release, and the package import them from there.
@@ -637,7 +637,7 @@ type BlockRepo interface {
 	// BlocksBetween says who of a and b blocked the other.
 	BlocksBetween(ctx context.Context, a, b string) (aBlocked, bBlocked bool, err error)
 	// ListBlocks returns the people blocker blocked, newest first.
-	ListBlocks(ctx context.Context, blocker string) ([]BlockedPerson, error)
+	ListBlocks(ctx context.Context, blocker string) ([]Person, error)
 }
 ```
 

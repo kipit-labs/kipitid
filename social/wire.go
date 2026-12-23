@@ -23,11 +23,14 @@ const (
 	RelationFriends  Relation = "friends"
 	RelationOutgoing Relation = "outgoing" // the viewer sent a pending request
 	RelationIncoming Relation = "incoming" // the viewer received a pending request
+	RelationBlocked  Relation = "blocked"  // the viewer blocked them
 )
 
 // Codes of the errors the UI translates.
 const (
 	CodeSelfFriend     = "self_friend"
+	CodeSelfBlock      = "self_block"
+	CodeUnblockFirst   = "unblock_first"
 	CodeCommentEmpty   = "comment_empty"
 	CodeCommentTooLong = "comment_too_long" // params: max
 	CodeInvalidBody    = "invalid_body"
@@ -43,6 +46,8 @@ type Person struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Joined *bool  `json:"joined,omitempty"`
+	// Picture names the version of their picture, which its address carries; "" without one.
+	Picture string `json:"picture,omitempty"`
 }
 
 // Connections are the viewer's friends and pending requests.

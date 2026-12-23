@@ -26,12 +26,14 @@ var seen = map[social.Visibility][]social.Relation{
 }
 
 // VisibilityCases is every (owner visibility, item visibility, relation)
-// with whether the item shows. A signed-out viewer is RelationNone.
+// with whether the item shows. A signed-out viewer is RelationNone. With
+// RelationBlocked the viewer blocked the owner, with RelationHidden the owner
+// blocked them: nothing shows.
 var VisibilityCases = visibilityCases()
 
 func visibilityCases() []VisibilityCase {
 	relations := []social.Relation{social.RelationSelf, social.RelationFriends, social.RelationOutgoing,
-		social.RelationIncoming, social.RelationNone}
+		social.RelationIncoming, social.RelationNone, social.RelationBlocked, social.RelationHidden}
 	var out []VisibilityCase
 	for _, owner := range social.Visibilities {
 		for _, item := range append([]social.Visibility{""}, social.Visibilities...) {

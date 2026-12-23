@@ -18,15 +18,18 @@ export const RelationSelf = "self";
 export const RelationFriends = "friends";
 export const RelationOutgoing = "outgoing";
 export const RelationIncoming = "incoming";
-export type Relation = typeof RelationNone | typeof RelationSelf | typeof RelationFriends | typeof RelationOutgoing | typeof RelationIncoming;
+export const RelationBlocked = "blocked";
+export type Relation = typeof RelationNone | typeof RelationSelf | typeof RelationFriends | typeof RelationOutgoing | typeof RelationIncoming | typeof RelationBlocked;
 export const CodeSelfFriend = "self_friend";
+export const CodeSelfBlock = "self_block";
+export const CodeUnblockFirst = "unblock_first";
 export const CodeCommentEmpty = "comment_empty";
 export const CodeCommentTooLong = "comment_too_long";
 export const CodeInvalidBody = "invalid_body";
 /**
  * Codes of the errors the UI translates.
  */
-export type Code = typeof CodeSelfFriend | typeof CodeCommentEmpty | typeof CodeCommentTooLong | typeof CodeInvalidBody;
+export type Code = typeof CodeSelfFriend | typeof CodeSelfBlock | typeof CodeUnblockFirst | typeof CodeCommentEmpty | typeof CodeCommentTooLong | typeof CodeInvalidBody;
 /**
  * MaxComment bounds a comment, in characters.
  */
@@ -40,6 +43,10 @@ export interface Person {
   id: string;
   name: string;
   joined?: boolean;
+  /**
+   * Picture names the version of their picture, which its address carries; "" without one.
+   */
+  picture?: string;
 }
 /**
  * Connections are the viewer's friends and pending requests.

@@ -17,6 +17,18 @@ export const en = {
     failed: "Couldn't update the friendship.",
     signIn: "Sign in to {{app}} to add friends",
   },
+  blocks: {
+    block: "Block",
+    unblock: "Unblock",
+    title: "Block {{name}}?",
+    description:
+      "You no longer see each other's posts, comments and kudos, and can't write to each other. If you are friends, that ends. They aren't told. What you share with everyone stays public: they can still see it when signed out.",
+    cancel: "Cancel",
+    done: "{{name}} is blocked",
+    unblocked: "{{name}} is unblocked",
+    failed: "Couldn't change this block.",
+    list: "Blocked people",
+  },
   connections: {
     requests: "Friend requests",
     count_one: "{{count}} friend",
@@ -26,12 +38,15 @@ export const en = {
   },
   profile: {
     you: "This is you.",
+    blocked: "You blocked {{name}}.",
     hidden_private: "{{name}} keeps their posts private.",
     hidden_friends: "{{name}} shares posts with friends only.",
     requestWaiting: "Your friend request is waiting for {{name}} to accept it.",
   },
   visibility: {
     legend: "Who can see it",
+    follow: "Same as kipitid ({{value}})",
+    own: "{{app}} has its own setting. A change at kipitid doesn't alter it.",
     private: "Only me",
     friends: "Friends",
     public: "Everyone",
@@ -61,6 +76,8 @@ export const en = {
   errors: {
     generic: "Something went wrong.",
     self_friend: "You can't befriend yourself.",
+    self_block: "You can't block yourself.",
+    unblock_first: "You blocked this person: unblock them first.",
     comment_empty: "Write a comment first.",
     comment_too_long: "A comment is at most {{max}} characters.",
     invalid_body: "The request was not understood.",

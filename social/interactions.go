@@ -56,7 +56,7 @@ func (in *Interactions) Comments(ctx context.Context, viewerID string, it Item) 
 	if err := in.visible(ctx, viewerID, it); err != nil {
 		return nil, err
 	}
-	return in.repo.ListComments(ctx, it.ID)
+	return in.repo.ListComments(ctx, viewerID, it.ID)
 }
 
 // Comment leaves viewer's comment, trimmed.
