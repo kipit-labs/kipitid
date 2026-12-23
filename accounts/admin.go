@@ -156,6 +156,7 @@ func (s *Service[U]) DeleteMe(ctx context.Context, me U, sess Session, password 
 	} else if err != nil {
 		return err
 	}
+	s.sessionsEnded(ctx, m.ID)
 	s.Record(ctx, AuditEvent{Kind: AuditAccountDeleted, Email: m.Email})
 	return nil
 }
@@ -179,6 +180,7 @@ func (s *Service[U]) RevokeUserSession(ctx context.Context, me U, id, sid string
 	if err := s.repo.DeleteSessionByID(ctx, a.ID, sid); err != nil {
 		return err
 	}
+	s.sessionsEnded(ctx, a.ID)
 	s.Record(ctx, AuditEvent{Kind: AuditSessionRevoked, Email: a.Email, Actor: s.acct(&me).Email})
 	return nil
 }
@@ -211,6 +213,7 @@ func (s *Service[U]) DeleteUser(ctx context.Context, me U, id string) error {
 	} else if err != nil {
 		return err
 	}
+	s.sessionsEnded(ctx, a.ID)
 	s.Record(ctx, AuditEvent{Kind: AuditAccountDeleted, Email: a.Email, Actor: s.acct(&me).Email})
 	return nil
 }

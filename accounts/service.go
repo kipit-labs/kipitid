@@ -91,6 +91,11 @@ type Options[U any] struct {
 	Agents        AgentRepo
 	AgentScopes   []string
 	AgentDocument func(ctx context.Context, url string) ([]byte, error)
+	// OnSessionsEnded is called once sessions of account userID ended here (signed out, by them or an admin, their
+	// password or ways in changed, banned, deleted), maybe not all of them: an app holding something open for a session,
+	// such as a WebSocket, asks CheckSession of each. It runs in the request, so it must not wait. A session that ran out
+	// isn't told, nor what kipitid ended, which the app's sync writes.
+	OnSessionsEnded func(ctx context.Context, userID string)
 }
 
 // Service signs people up and in: the first admin, invites, sessions, passwords, second factors. U is the app's user

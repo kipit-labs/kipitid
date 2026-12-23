@@ -125,5 +125,6 @@ func (s *Service[U]) endSessions(ctx context.Context, userID, keep string) error
 		return err
 	}
 	s.dropEmailChange(userID)
+	s.sessionsEnded(ctx, userID)
 	return nil
 }
