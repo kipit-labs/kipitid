@@ -545,6 +545,143 @@ built on it and behaves as before: its e2e tests are unchanged.
   error with a retry), `Setting` (a labelled control on one line), `OrDivider` and the signed-out `Shell` (logo over a
   card). Each is generic; kipitidy should take them in its next release, and the package import them from there.
 
+## Blocks, visibility per app and pictures (#141, #142, #139)
+
+Not built. The three change what apps store and receive, so their contracts are settled together and released once:
+one adoption per app (last part of this section).
+
+### Blocks: the rule
+
+A block goes one way (who blocked, who is blocked) and works both ways: neither finds the other, sees their profile,
+posts, comments or kudos, asks to be friends or writes to them, in any app. A friendship or request between them ends.
+Two people may block each other; one unblocking leaves the other's block.
+
+- **The person blocked gets the answer for someone who doesn't exist**, everywhere: the same status, code and body, and
+  the same absence from a list and its count. `social.Service` returns `ErrNotFound`, never an error of its own, and no
+  route says "blocked" to them. Blocking and unblocking notify no one.
+- **Who blocked sees that they did**: the profile answers with the name and the relation `blocked`, nothing else, so it
+  can offer to unblock; and `GET /api/social/blocks` lists the people they blocked. Someone who blocked a person who
+  blocked them too still gets this, and learns nothing of the other block.
+- **Unblocking brings nothing back**: the friendship is gone, and a store deletes any left when it deletes the block
+  (one made at the same moment as the block). Comments and kudos, only hidden, show again.
+- **Admins**: the admin pages list and manage accounts, not posts: blocks don't apply there. Blocks are the business of
+  whoever made them: not in the audit log, nor shown to admins.
+- **Known limits.** What is public is public: signed out, a public profile or a public link still opens, for the person
+  blocked too, and comparing the two tells them. Only a private or friends' profile avoids it. A friendship that ends
+  can be noticed, and looks like being removed.
+
+Where a read filters: an item (a hike, a workout) is hidden when there is a block between the viewer and its **owner**,
+unless the viewer is on it too (below); being tagged by someone else doesn't open a way round. A comment or kudos is
+hidden when there is a block between its author and the viewer, or its author and the item's owner; its own author
+always sees it, or its absence would tell them. Counts count what shows.
+
+### Places two blocked people share
+
+What both already belong to keeps working for both: leaving is their own choice, and money and history must stay right.
+Names show there as before. Nothing new starts between the two: neither can add the other to anything.
+
+| Place | Who blocked | The person blocked |
+|---|---|---|
+| kipitchat, a community both are in | the other's messages folded ("Message from someone you blocked", with Show), no notification, mention or unread mark from them; the member list keeps them | notices nothing: messages, names, presence and replies as before |
+| kipitchat, a voice channel | both may be in it and hear each other: kipitchat can't mute one person for oneself yet | the same |
+| kipitchat, their direct conversation | the history stays, writing and calling are off, as when a friendship ends | the same: what they see is what being unfriended shows |
+| kipitspend, a shared space | everything stays: entries, balances, settling up, recurring entries | the same |
+| kipitspend, picking someone to add to a space | the other isn't listed, and adding them by id is "not found" | the same |
+| kipitrek, a hike both are on (owner or tagged) | the hike, its track, and who was there stay; comments and kudos of the other are hidden | the same |
+| kipitrek and kipitfit, everything else (feed, profile, items, notifications past and new, cards, exports, similar items, MCP tools) | hidden | hidden |
+| kipitshare | no people in it: a link opens for whoever has it | the same |
+
+Folding is comfort, not protection: the message was written to a room both chose, and "Show" opens it. So kipitchat's
+page folds, by the reader's own list of blocks, while the server keeps back what reaches out to them: the notification,
+the mention and the unread mark.
+
+### Who holds blocks, and the sync
+
+- **An app alone** keeps them in its own store. **In a world, kipitid holds them** and first-party apps receive them, as
+  friendships. `client.Friends` sends `Block` and `Unblock` to kipitid (`PUT`/`DELETE /api/v1/blocks`, `{from, to}`) and
+  pulls before it answers, so the app where someone blocks hides at once; the others within seconds (the poke), five
+  minutes at worst. When kipitid can't be reached, blocking fails and says so: a block someone believes in must exist.
+- **Events**: `block.upserted` and `block.deleted` (subject: who blocked; other: who is blocked), written by the table's
+  triggers. The `friendship.deleted` of the pair comes in the same transaction. The snapshot has `blocks`. A restricted
+  app gets those between its own people.
+- **An app that doesn't know blocks yet** ignores the events. It still sees the friendship end and can't start another:
+  kipitid refuses the request as for someone unknown. But it goes on showing the two each other's public posts, so a
+  world is opened to strangers only once its apps are up to date. kipitid logs at start, and on the admin's apps page,
+  which first-party apps haven't said they know blocks.
+- **When such an app upgrades**, the blocks made before are behind its cursor. So the client says what it understands
+  (`GET /api/v1/changes?…&with=blocks`), and the epoch kipitid answers it depends on that, as it does on who may sign in
+  to a restricted app: a new epoch, so a snapshot, which has them all. Nothing more to store, and the same thing when
+  kipitid is the one upgraded last.
+- **Connecting an app** pushes its own blocks with its friendships (`ImportRequest.blocks`), before the snapshot that
+  replaces them. They add up: a block of any app wins over a friendship of any other. The client drops the app's blocks
+  only for a snapshot that has the `blocks` field, so an older kipitid never erases them. Leaving kipitid keeps them as
+  the app's own.
+- A deleted account takes its blocks with it. Two accounts merged into one by linking bring both their blocks.
+
+### Blocks: the storage contract
+
+```go
+// BlockRepo stores who blocked whom. Part of Repo, so an app can't upgrade and forget it.
+type BlockRepo interface {
+	// CreateBlock stores the block, a no-op when it is there, and deletes the friendship of the pair, in one transaction.
+	CreateBlock(ctx context.Context, b Block) error
+	// DeleteBlock deletes blocker's block of blocked, and any friendship of the pair; ErrNotFound without the block.
+	DeleteBlock(ctx context.Context, blocker, blocked string) error
+	// BlocksBetween says who of a and b blocked the other.
+	BlocksBetween(ctx context.Context, a, b string) (aBlocked, bBlocked bool, err error)
+	// ListBlocks returns the people blocker blocked, newest first.
+	ListBlocks(ctx context.Context, blocker string) ([]BlockedPerson, error)
+}
+```
+
+- `ListComments` takes the viewer, as `InteractionCounts` does already. `Relation` gains `blocked`, given to who blocked
+  only; `CanView` is false for it. `Service` checks blocks before anything else in `Profile`, `CanView`, `CanViewItem`,
+  `AddFriend` and the interactions.
+- `CreateFriendship` and `AcceptFriendship` are `ErrNotFound` when the pair has a block, checked in the same statement.
+- Apps filter their SQL with one condition, kept beside their visibility rule:
+  `NOT EXISTS (SELECT 1 FROM blocks WHERE (blocker_id = :a AND blocked_id = :b) OR (blocker_id = :b AND blocked_id = :a))`.
+- **Proof, in `socialtest`**: `Run` and `RunInteractions` cover the methods; `VisibilityCases` gains blocked pairs, which
+  see nothing whatever the visibility, so every feed test covers them. And `RunBlocked` takes the app's reads of other
+  people as functions (each list, page, count, notification and MCP tool), blocks a pair, and checks that each read says
+  the same about the other as about an id nobody has. An app's test lists its routes, so a new read missing from it
+  fails, as `routeAccess` does for sessions.
+- An app without friendships keeps blocks all the same if it lists people (kipitspend); kipitshare lists none and
+  stores none.
+
+### Visibility per app
+
+`users.visibility` stays the value every query of the app reads. Two columns beside it: `visibility_own` (false) and
+`kipitid_visibility`, the last one synced.
+
+- Following kipitid (the default), a sync sets both. With their own value, a sync only updates `kipitid_visibility`.
+  Choosing "Same as kipitid" copies it back at once.
+- **Never wider unasked.** Upgrading: everyone follows, as today. Linking an existing account whose visibility differs
+  from kipitid's: it keeps its own (`visibility_own`), so nothing it shows changes, and no hike needs pinning. Leaving
+  kipitid keeps the value in force. kipitrek's per-hike visibility is untouched.
+- Nothing changes in the sync: kipitid isn't told, and its account page says that an app may have its own.
+- `@kipit-labs/social`'s `VisibilityPicker` gets the choice, naming what kipitid's is ("Same as kipitid: friends").
+
+### Pictures
+
+kipitid stores them in S3, re-encoded small (never the file uploaded), under a random name in a private bucket.
+
+- **Seen by the world's people, through each app**: `client.User` gains `picture`, a version ("" for none), and
+  `social.Person` too. The app serves `GET /api/social/people/{id}/picture?v=<version>` to its signed-in people from
+  `client`'s handler, which fetches it from kipitid with the app's credentials. It costs an app one option of
+  `socialhttp.Mount` and a column, and in return: no page loads anything from another origin (the apps' CSP stays
+  `img-src 'self'`), no picture is public, the bucket is never seen, and a block hides the picture as the rest. A public
+  page seen signed out shows the generated avatar.
+- The standard `picture` claim is for `oidc` apps, which can only take a URL: a random one, given only to an app the
+  person signs in to with the `profile` scope, open to whoever has it.
+- Without S3, or once it is turned off, `picture` is empty everywhere and the generated avatar shows.
+
+### One adoption
+
+`social` v0.4.0, `client` v0.6.0, `@kipit-labs/social` 0.2.0, `@kipit-labs/accounts` if the account page needs it, then
+kipitid's server, released together once the three are built. Each app then takes one migration (the `blocks` table,
+`users.picture`, `users.visibility_own`, `users.kipitid_visibility`), the new `Repo` methods, its SQL and `RunBlocked`,
+in one release. Order for a world: kipitid first, then the apps, then opening it.
+
 ## Standards
 
 kipitid follows the kipitfit/kipitrek `CLAUDE.md` rules from the first commit, copied from kipitfit and adapted:
