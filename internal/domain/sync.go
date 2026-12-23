@@ -8,7 +8,7 @@ import (
 	"github.com/kipit-labs/kipitid/social"
 )
 
-// EventKind names a change the apps copy: to people, or to friendships.
+// EventKind names a change the apps copy: to people, friendships or blocks.
 type EventKind string
 
 const (
@@ -18,6 +18,8 @@ const (
 	EventSessionsRevoked    EventKind = "user.sessions_revoked"
 	EventFriendshipUpserted EventKind = "friendship.upserted"
 	EventFriendshipDeleted  EventKind = "friendship.deleted"
+	EventBlockUpserted      EventKind = "block.upserted"
+	EventBlockDeleted       EventKind = "block.deleted"
 )
 
 // Friendship is a friendship as kipitid keeps it: social's, with when it was accepted (nil while pending).
@@ -27,8 +29,8 @@ type Friendship struct {
 }
 
 // Event is one change of the event log, with the current row it is about: User for the user kinds (nil once the
-// user is gone), Friendship for the friendship ones (nil once it is gone). UserID is the user, or the friendship's
-// requester; OtherID its addressee.
+// user is gone), Friendship for the friendship ones and Block for the block ones (nil once it is gone). UserID is the
+// user, the friendship's requester or who blocked; OtherID its addressee, or who is blocked.
 type Event struct {
 	Seq int64
 	// At is when it happened: an app signs out what was signed in before a user.sessions_revoked.
@@ -38,6 +40,7 @@ type Event struct {
 	OtherID    string
 	User       *User
 	Friendship *Friendship
+	Block      *social.Block
 	// SessionID is the session a user.sessions_revoked ended, the sid of its ID tokens; "" when it ended them all.
 	SessionID string
 }
@@ -50,13 +53,14 @@ type Changes struct {
 	Events []Event
 }
 
-// Snapshot is every user and friendship, as of Cursor in Epoch, and the ids of every user ever deleted: an app deletes
+// Snapshot is every user, friendship and block, as of Cursor in Epoch, and the ids of every user ever deleted: an app deletes
 // those, never one only missing from Users (an empty or older kipitid would wipe it).
 type Snapshot struct {
 	Epoch       string
 	Cursor      int64
 	Users       []User
 	Friendships []Friendship
+	Blocks      []social.Block
 	Deleted     []string
 }
 

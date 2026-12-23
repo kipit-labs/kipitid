@@ -169,6 +169,24 @@ func TestJourneySync(t *testing.T) {
 		t.Errorf("Ana signed out: %s", me)
 	}
 
+	// The app never said it knows blocks: the admin sees it, until a version that does pulls.
+	noBlocks := func() bool {
+		var list []struct {
+			ID       string
+			NoBlocks bool
+		}
+		want(t, "apps", admin.do("GET", "/api/admin/clients", nil, &list), http.StatusOK)
+		return list[0].ID == "trek" && list[0].NoBlocks
+	}
+	if !noBlocks() {
+		t.Error("the admin isn't told trek doesn't know blocks")
+	}
+	want(t, "an updated app", trek.do("GET", "/api/v1/changes?after=0&with=blocks", nil, nil), http.StatusGone)
+	if noBlocks() {
+		t.Error("trek knows blocks now")
+	}
+	changes(t, trek, cursor)
+
 	// An app holding a cursor kipitid doesn't have (kipitid was restored from a backup, or the app makes one up) takes a
 	// snapshot; the others go on in the same epoch, which only the operator starts anew (kipitid epoch new).
 	want(t, "a cursor from the future", trek.do("GET", "/api/v1/changes?after="+strconv.FormatInt(cursor+1e9, 10), nil, nil), http.StatusGone, "cursor_gone")

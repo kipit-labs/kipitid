@@ -16,7 +16,7 @@ import (
 )
 
 // The apps' API, /api/v1: server to server, with the app's client credentials (HTTP Basic), no session or cookie.
-// An app acts as the user it names: a kipit app's secret can act as any user on friendships, nothing else; the
+// An app acts as the user it names: a kipit app's secret can act as any user on friendships and blocks, nothing else; the
 // profile is edited on kipitid's account page only. Only kipit apps, which only the operator makes, are let in: any other app is first_party_only.
 
 type apps struct {
@@ -35,12 +35,15 @@ type apps struct {
 
 // Apps serves /api/v1 for the clients check accepts. Wrong secrets count against the address, 10 in 15 minutes.
 func (a *API) Apps(svc *people.Service, check func(ctx context.Context, id, secret string) error, world func() bool) http.Handler {
+	a.people = svc
 	h := &apps{api: a, people: svc, check: check, world: world, limiter: accountshttp.NewLimiter(10, 15*time.Minute), mux: http.NewServeMux()}
 	h.mux.HandleFunc("GET /api/v1/changes", h.changes)
 	h.mux.HandleFunc("GET /api/v1/snapshot", h.snapshot)
 	h.mux.HandleFunc("POST /api/v1/friendships", h.addFriend)
 	h.mux.HandleFunc("POST /api/v1/friendships/accept", h.acceptFriend)
 	h.mux.HandleFunc("DELETE /api/v1/friendships", h.removeFriend)
+	h.mux.HandleFunc("PUT /api/v1/blocks", h.block)
+	h.mux.HandleFunc("DELETE /api/v1/blocks", h.unblock)
 	h.mux.HandleFunc("POST /api/v1/import/friendships", h.importFriendships)
 	h.mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such endpoint", nil)
@@ -96,7 +99,7 @@ func (h *apps) changes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	client, _, _ := r.BasicAuth() // checked by ServeHTTP
-	ch, err := h.people.Changes(r.Context(), client, after)
+	ch, err := h.people.Changes(r.Context(), client, after, knowsBlocks(r))
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -113,13 +116,20 @@ func (h *apps) changes(w http.ResponseWriter, r *http.Request) {
 			f := toFriendship(*e.Friendship)
 			out.Events[i].Friendship = &f
 		}
+		if e.Block != nil {
+			b := toBlock(*e.Block)
+			out.Events[i].Block = &b
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
+// knowsBlocks is whether the app says so: an older one doesn't, and gets no blocks.
+func knowsBlocks(r *http.Request) bool { return r.URL.Query().Get("with") == kipitid.WithBlocks }
+
 func (h *apps) snapshot(w http.ResponseWriter, r *http.Request) {
 	client, _, _ := r.BasicAuth() // checked by ServeHTTP
-	snap, err := h.people.Snapshot(r.Context(), client)
+	snap, err := h.people.Snapshot(r.Context(), client, knowsBlocks(r))
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -131,6 +141,12 @@ func (h *apps) snapshot(w http.ResponseWriter, r *http.Request) {
 	}
 	for i, f := range snap.Friendships {
 		out.Friendships[i] = toFriendship(f)
+	}
+	if snap.Blocks != nil { // null to an app that doesn't know them
+		out.Blocks = make([]kipitid.Block, len(snap.Blocks))
+	}
+	for i, b := range snap.Blocks {
+		out.Blocks[i] = toBlock(b)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -144,6 +160,10 @@ func toUser(u domain.User) kipitid.User {
 func toFriendship(f domain.Friendship) kipitid.Friendship {
 	return kipitid.Friendship{Requester: f.RequesterID, Addressee: f.AddresseeID, Accepted: f.Accepted, CreatedAt: f.CreatedAt,
 		AcceptedAt: f.AcceptedAt}
+}
+
+func toBlock(b social.Block) kipitid.Block {
+	return kipitid.Block{Blocker: b.BlockerID, Blocked: b.BlockedID, CreatedAt: b.CreatedAt}
 }
 
 func (h *apps) addFriend(w http.ResponseWriter, r *http.Request) {
@@ -173,6 +193,20 @@ func (h *apps) removeFriend(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (h *apps) block(w http.ResponseWriter, r *http.Request) {
+	var b kipitid.FriendshipRequest
+	if decode(w, r, &b) {
+		h.done(w, h.people.Block(r.Context(), b.From, b.To))
+	}
+}
+
+func (h *apps) unblock(w http.ResponseWriter, r *http.Request) {
+	var b kipitid.FriendshipRequest
+	if decode(w, r, &b) {
+		h.done(w, h.people.Unblock(r.Context(), b.From, b.To))
+	}
+}
+
 func (h *apps) done(w http.ResponseWriter, err error) {
 	if err != nil {
 		h.fail(w, err)
@@ -190,8 +224,12 @@ func (h *apps) importFriendships(w http.ResponseWriter, r *http.Request) {
 	for i, f := range b.Friendships {
 		fs[i] = social.Friendship{RequesterID: f.Requester, AddresseeID: f.Addressee, Accepted: f.Accepted}
 	}
+	bs := make([]social.Block, len(b.Blocks))
+	for i, x := range b.Blocks {
+		bs[i] = social.Block{BlockerID: x.Blocker, BlockedID: x.Blocked}
+	}
 	client, _, _ := r.BasicAuth() // checked by ServeHTTP
-	n, err := h.people.Import(r.Context(), client, fs, b.Done, b.Linked)
+	n, err := h.people.Import(r.Context(), client, fs, bs, b.Done, b.Linked)
 	if err != nil {
 		h.fail(w, err)
 		return

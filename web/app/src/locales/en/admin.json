@@ -184,6 +184,8 @@
     "appFromEnv": "KIPITID_CLIENTS",
     "appProvisioned": "Provisioned",
     "twoSecrets": "Two secrets",
+    "noBlocks": "Doesn't know blocks",
+    "noBlocksHint": "Update this app before opening registration to strangers: it still shows two people each other's public posts when one blocked the other.",
     "editApp": "Change",
     "editAppOf": "Change {{name}}",
     "newSecret": "New secret",

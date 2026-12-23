@@ -15,6 +15,7 @@ import (
 	"github.com/kipit-labs/kipitid/internal/config"
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/usecase/auth"
+	"github.com/kipit-labs/kipitid/internal/usecase/people"
 )
 
 // Codes the API itself answers with, next to domain.Codes; each needs a translation under errors.<code> in
@@ -31,6 +32,8 @@ type API struct {
 	grants     Grants
 	clients    Clients
 	provisions Provisions
+	// people is the apps' sync, nil without it.
+	people *people.Service
 	// provisionLimiter counts wrong provision secrets per address: 30 in 10 minutes, as the token endpoint's.
 	provisionLimiter accountshttp.Limiter
 	handler          http.Handler

@@ -612,8 +612,8 @@ the mention and the unread mark.
   app gets those between its own people.
 - **An app that doesn't know blocks yet** ignores the events. It still sees the friendship end, and no request reaches
   who blocked: kipitid keeps back from it the requests of people blocked, which it would show. But it goes on showing
-  the two each other's public posts, so a world is opened to strangers only once its apps are up to date. kipitid logs at start, and on the admin's apps page,
-  which first-party apps haven't said they know blocks.
+  the two each other's public posts, so a world is opened to strangers only once its apps are up to date. kipitid warns, in its log and on the admin's
+  Apps page, of each first-party app whose last pull didn't say it knows blocks.
 - **When such an app upgrades**, the blocks made before are behind its cursor. So the client says what it understands
   (`GET /api/v1/changes?…&with=blocks`), and the epoch kipitid answers it depends on that, as it does on who may sign in
   to a restricted app: a new epoch, so a snapshot, which has them all. Nothing more to store, and the same thing when

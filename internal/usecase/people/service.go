@@ -1,5 +1,5 @@
-// Package people holds what kipitid shares with the apps: their writes as one of their users (friendships, the
-// import of their friendships), the event log they copy it all from, and the pokes telling them to.
+// Package people holds what kipitid shares with the apps: their writes as one of their users (friendships and blocks,
+// the import of theirs), the event log they copy it all from, and the pokes telling them to.
 package people
 
 import (
@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
@@ -34,7 +35,7 @@ const (
 	PokeTimeout = 5 * time.Second
 	// PruneEvery is how often Run prunes the log of the events past Retention.
 	PruneEvery = time.Hour
-	// MaxImport is how many friendships an import takes at most: an app with more sends them in parts.
+	// MaxImport is how many friendships and blocks an import takes at most: an app with more sends them in parts.
 	MaxImport = 5000
 )
 
@@ -43,7 +44,7 @@ var (
 	ErrUnknownUser    = domain.Coded(domain.ErrNotFound, "unknown_user", "no such user")
 	ErrUserBanned     = domain.Coded(domain.ErrForbidden, "user_banned", "this user is banned")
 	ErrImportTooLarge = domain.Coded(domain.ErrInvalid, "import_too_large",
-		"an import takes 5000 friendships at most: send them in parts")
+		"an import takes 5000 friendships and blocks at most: send them in parts")
 )
 
 // Options are what the service needs besides storage.
@@ -65,6 +66,9 @@ type Service struct {
 	opts   Options
 	// kick wakes the poker up to look for new events; one pending wake-up is as good as many.
 	kick chan struct{}
+	// unaware are the apps that last pulled without knowing blocks.
+	mu      sync.Mutex
+	unaware map[string]bool
 }
 
 func NewService(repos Repos, opts Options) *Service {
@@ -74,7 +78,8 @@ func NewService(repos Repos, opts Options) *Service {
 	if opts.PruneEvery == 0 {
 		opts.PruneEvery = PruneEvery
 	}
-	return &Service{repos: repos, social: social.NewService(repos, opts.Now), opts: opts, kick: make(chan struct{}, 1)}
+	return &Service{repos: repos, social: social.NewService(repos, opts.Now), opts: opts, kick: make(chan struct{}, 1),
+		unaware: map[string]bool{}}
 }
 
 // acting checks that the user an app acts as exists and isn't banned.
@@ -122,27 +127,31 @@ func (s *Service) RemoveFriend(ctx context.Context, from, to string) error {
 	return s.social.RemoveFriend(ctx, from, to)
 }
 
-// Import merges the app clientID's friendships into kipitid's, all or none, and says how many it changed: accepted
-// wins over pending, and a pair pending both ways is accepted. Pairs with someone kipitid doesn't know (yet), or
+// Import merges the app clientID's friendships and blocks into kipitid's, all or none, and says how many it changed:
+// accepted wins over pending, and a pair pending both ways is accepted. Pairs with someone kipitid doesn't know (yet), or
 // banned, are skipped, and so are pairs both of whose users the app imported already: kipitid holds those since, and
 // the app's copy may be stale (a retried first sync, a lost cursor). Pairs with linked, the user the app just linked
 // to an account of its own, merge though: those friendships are new to kipitid. done are the users whose
 // friendships this completes, recorded in the same transaction. Another app's first import still merges its pairs:
-// one removed in an app can come back from another app's copy. More than MaxImport friendships is ErrImportTooLarge.
-func (s *Service) Import(ctx context.Context, clientID string, fs []social.Friendship, done []string, linked string) (int, error) {
-	if len(fs) > MaxImport {
+// one removed in an app can come back from another app's copy. More than MaxImport friendships and blocks is
+// ErrImportTooLarge.
+//
+// The blocks add to kipitid's and win over any friendship: a pair with a block isn't merged. They are added even for
+// users imported already, or banned: a stale block is one its owner can lift, a lost one goes unnoticed.
+func (s *Service) Import(ctx context.Context, clientID string, fs []social.Friendship, bs []social.Block, done []string, linked string) (int, error) {
+	if len(fs)+len(bs) > MaxImport {
 		return 0, ErrImportTooLarge
 	}
-	ok := map[string]bool{}
+	refused := map[string]error{} // why each may not act, nil when they may
 	may := func(id string) (bool, error) {
-		if _, seen := ok[id]; !seen {
+		if _, seen := refused[id]; !seen {
 			err := s.acting(ctx, id)
 			if err != nil && !errors.Is(err, ErrUnknownUser) && !errors.Is(err, ErrUserBanned) {
 				return false, err
 			}
-			ok[id] = err == nil
+			refused[id] = err
 		}
-		return ok[id], nil
+		return refused[id] == nil, nil
 	}
 	var merge []social.Friendship
 	for _, f := range fs {
@@ -161,6 +170,19 @@ func (s *Service) Import(ctx context.Context, clientID string, fs []social.Frien
 			merge = append(merge, f)
 		}
 	}
+	var blocks []social.Block
+	for _, b := range bs {
+		known := b.BlockerID != b.BlockedID
+		for _, id := range []string{b.BlockerID, b.BlockedID} {
+			if _, err := may(id); err != nil {
+				return 0, err
+			}
+			known = known && !errors.Is(refused[id], ErrUnknownUser)
+		}
+		if known {
+			blocks = append(blocks, b)
+		}
+	}
 	var mark []string
 	for _, id := range done {
 		yes, err := may(id)
@@ -177,16 +199,23 @@ func (s *Service) Import(ctx context.Context, clientID string, fs []social.Frien
 		if err != nil {
 			return err
 		}
+		count := func(changed bool, err error) error {
+			if changed {
+				merged++
+			}
+			return err
+		}
+		for _, b := range blocks { // first: they win over the friendships
+			if err := count(s.importBlock(ctx, b)); err != nil {
+				return err
+			}
+		}
 		for _, f := range merge {
 			if imported[f.RequesterID] && imported[f.AddresseeID] && linked != f.RequesterID && linked != f.AddresseeID {
 				continue
 			}
-			changed, err := s.merge(ctx, f)
-			if err != nil {
+			if err := count(s.merge(ctx, f)); err != nil {
 				return err
-			}
-			if changed {
-				merged++
 			}
 		}
 		return s.repos.MarkImported(ctx, clientID, mark)
@@ -197,8 +226,11 @@ func (s *Service) Import(ctx context.Context, clientID string, fs []social.Frien
 	return merged, nil
 }
 
-// merge writes f, both of whose people may act, over the friendship kipitid has.
+// merge writes f, both of whose people may act, over the friendship kipitid has; nothing when either blocked the other.
 func (s *Service) merge(ctx context.Context, f social.Friendship) (bool, error) {
+	if blocked, err := s.social.Blocked(ctx, f.RequesterID, f.AddresseeID); blocked || err != nil {
+		return false, err
+	}
 	now := s.opts.Now().UTC()
 	have, err := s.repos.GetFriendship(ctx, f.RequesterID, f.AddresseeID)
 	switch {
@@ -221,12 +253,14 @@ func (s *Service) merge(ctx context.Context, f social.Friendship) (bool, error) 
 // Changes are the events after the cursor that app clientID may be told; it writes nothing (Run prunes the log). A
 // cursor naming no event kipitid keeps is ErrCursorGone, whether pruned or never kept (kipitid restored from a backup,
 // or a cursor made up): that app takes a snapshot, and only it. An app can't start a new epoch, or any app could make
-// every app snapshot again and again: the operator does, after a restore (kipitid epoch new).
-func (s *Service) Changes(ctx context.Context, clientID string, after int64) (domain.Changes, error) {
+// every app snapshot again and again: the operator does, after a restore (kipitid epoch new). blocks is whether the
+// app says it knows them: it gets them, in an epoch of its own.
+func (s *Service) Changes(ctx context.Context, clientID string, after int64, blocks bool) (domain.Changes, error) {
 	c, err := s.client(ctx, clientID)
 	if err != nil {
 		return domain.Changes{}, err
 	}
+	s.saw(c, blocks)
 	ch, err := s.repos.Changes(ctx, after, PageSize)
 	if errors.Is(err, domain.ErrGone) {
 		return domain.Changes{}, ErrCursorGone
@@ -238,13 +272,17 @@ func (s *Service) Changes(ctx context.Context, clientID string, after int64) (do
 	if err != nil {
 		return domain.Changes{}, err
 	}
-	ch.Epoch = in.epoch(ch.Epoch)
+	ch.Epoch = in.epoch(ch.Epoch, blocks)
 	ch.Events = slices.DeleteFunc(ch.Events, func(e domain.Event) bool { return !in.event(e) })
-	return ch, nil
+	if !blocks {
+		ch.Events, err = s.withoutBlocks(ctx, ch.Events)
+	}
+	return ch, err
 }
 
-// Snapshot is everyone who may sign in to app clientID, and the friendships between them.
-func (s *Service) Snapshot(ctx context.Context, clientID string) (domain.Snapshot, error) {
+// Snapshot is everyone who may sign in to app clientID, and the friendships and blocks between them; blocks as for
+// Changes.
+func (s *Service) Snapshot(ctx context.Context, clientID string, blocks bool) (domain.Snapshot, error) {
 	c, err := s.client(ctx, clientID)
 	if err != nil {
 		return domain.Snapshot{}, err
@@ -257,8 +295,12 @@ func (s *Service) Snapshot(ctx context.Context, clientID string) (domain.Snapsho
 	if err != nil {
 		return domain.Snapshot{}, err
 	}
-	snap.Epoch = in.epoch(snap.Epoch)
+	snap.Epoch = in.epoch(snap.Epoch, blocks)
 	snap.Users = slices.DeleteFunc(snap.Users, func(u domain.User) bool { return !in.has(u.ID) })
 	snap.Friendships = slices.DeleteFunc(snap.Friendships, func(f domain.Friendship) bool { return !in.has(f.RequesterID, f.AddresseeID) })
+	snap.Blocks = slices.DeleteFunc(snap.Blocks, func(b social.Block) bool { return !in.has(b.BlockerID, b.BlockedID) })
+	if !blocks {
+		hideBlocks(&snap)
+	}
 	return snap, nil
 }

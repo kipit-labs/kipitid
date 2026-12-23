@@ -82,7 +82,7 @@ func TestImport(t *testing.T) {
 	}
 	repos.ban("gus")
 	s, _ := newTestService(repos)
-	if _, err := s.Import(ctx, "fit", make([]social.Friendship, MaxImport+1), nil, ""); !errors.Is(err, ErrImportTooLarge) || repos.atomic != 0 {
+	if _, err := s.Import(ctx, "fit", make([]social.Friendship, MaxImport+1), nil, nil, ""); !errors.Is(err, ErrImportTooLarge) || repos.atomic != 0 {
 		t.Fatalf("too many = %v", err)
 	}
 	for _, f := range []social.Friendship{
@@ -108,7 +108,7 @@ func TestImport(t *testing.T) {
 		{RequesterID: "cy", AddresseeID: "ana"},                  // the other way round of one just imported: both ways
 		{RequesterID: "gus", AddresseeID: "ana", Accepted: true}, // banned
 		{RequesterID: "ana", AddresseeID: "gus", Accepted: true}, // banned the other way
-	}, nil, "")
+	}, nil, nil, "")
 	if err != nil || n != 5 || repos.atomic != 1 {
 		t.Fatalf("Import = %d, %v", n, err)
 	}
@@ -129,7 +129,7 @@ func TestImport(t *testing.T) {
 		t.Errorf("a banned user's friendship imported: %v", err)
 	}
 	repos.fail = errStorage
-	if _, err := s.Import(ctx, "fit", []social.Friendship{{RequesterID: "ana", AddresseeID: "bo"}}, nil, ""); !errors.Is(err, errStorage) {
+	if _, err := s.Import(ctx, "fit", []social.Friendship{{RequesterID: "ana", AddresseeID: "bo"}}, nil, nil, ""); !errors.Is(err, errStorage) {
 		t.Errorf("storage failing = %v", err)
 	}
 }
@@ -146,7 +146,7 @@ func TestImportOnce(t *testing.T) {
 	repos.ban("gus")
 	s, _ := newTestService(repos)
 	ab := []social.Friendship{{RequesterID: "ana", AddresseeID: "bo", Accepted: true}}
-	if n, err := s.Import(ctx, "fit", ab, []string{"ana", "bo", "nobody", "gus"}, ""); n != 1 || err != nil {
+	if n, err := s.Import(ctx, "fit", ab, nil, []string{"ana", "bo", "nobody", "gus"}, ""); n != 1 || err != nil {
 		t.Fatalf("first import = %d, %v", n, err)
 	}
 	if got := repos.imported["fit"]; len(got) != 2 || !got["ana"] || !got["bo"] {
@@ -155,32 +155,32 @@ func TestImportOnce(t *testing.T) {
 	if err := s.RemoveFriend(ctx, "ana", "bo"); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := s.Import(ctx, "fit", ab, []string{"ana", "bo"}, ""); n != 0 || err != nil {
+	if n, err := s.Import(ctx, "fit", ab, nil, []string{"ana", "bo"}, ""); n != 0 || err != nil {
 		t.Errorf("again = %d, %v", n, err)
 	}
 	if _, err := repos.GetFriendship(ctx, "ana", "bo"); !errors.Is(err, social.ErrNotFound) {
 		t.Errorf("brought back: %v", err)
 	}
 	// Bo just linked an account of the app's own: his pairs are new to kipitid.
-	if n, err := s.Import(ctx, "fit", ab, []string{"bo"}, "bo"); n != 1 || err != nil {
+	if n, err := s.Import(ctx, "fit", ab, nil, []string{"bo"}, "bo"); n != 1 || err != nil {
 		t.Errorf("Bo linked = %d, %v", n, err)
 	}
 	if n, err := s.Import(ctx, "fit", []social.Friendship{{RequesterID: "cy", AddresseeID: "ana"}, {RequesterID: "bo", AddresseeID: "ana"}},
-		[]string{"cy"}, ""); n != 1 || err != nil || !repos.imported["fit"]["cy"] {
+		nil, []string{"cy"}, ""); n != 1 || err != nil || !repos.imported["fit"]["cy"] {
 		t.Errorf("cy linked = %d, %v", n, err)
 	}
 	if err := s.RemoveFriend(ctx, "ana", "bo"); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := s.Import(ctx, "trek", ab, nil, ""); n != 1 || err != nil {
+	if n, err := s.Import(ctx, "trek", ab, nil, nil, ""); n != 1 || err != nil {
 		t.Errorf("another app's = %d, %v", n, err)
 	}
 	repos.importsFail = errStorage
-	if _, err := s.Import(ctx, "fit", ab, nil, ""); !errors.Is(err, errStorage) {
+	if _, err := s.Import(ctx, "fit", ab, nil, nil, ""); !errors.Is(err, errStorage) {
 		t.Errorf("the record failing = %v", err)
 	}
 	repos.fail = errStorage
-	if _, err := s.Import(ctx, "fit", nil, []string{"ana"}, ""); !errors.Is(err, errStorage) {
+	if _, err := s.Import(ctx, "fit", nil, nil, []string{"ana"}, ""); !errors.Is(err, errStorage) {
 		t.Errorf("storage failing = %v", err)
 	}
 }
@@ -193,26 +193,26 @@ func TestChanges(t *testing.T) {
 	repos := newFakeRepos()
 	s, _ := newTestService(repos, domain.OIDCClient{ID: "trek"})
 	// Reading prunes nothing: the log is pruned on a timer, pulled or not (Run), so an app's pull never writes.
-	if ch, err := s.Changes(ctx, "trek", 7); err != nil || ch.Cursor != 7 || !repos.pruned.IsZero() {
+	if ch, err := s.Changes(ctx, "trek", 7, false); err != nil || ch.Cursor != 7 || !repos.pruned.IsZero() {
 		t.Fatalf("changes = %+v, %v; pruned before %v", ch, err, repos.pruned)
 	}
 	repos.changesErr = domain.ErrCursorPruned
-	if _, err := s.Changes(ctx, "trek", 7); !errors.Is(err, ErrCursorGone) || repos.epochs != 0 {
+	if _, err := s.Changes(ctx, "trek", 7, false); !errors.Is(err, ErrCursorGone) || repos.epochs != 0 {
 		t.Errorf("pruned cursor = %v, %d new epochs", err, repos.epochs)
 	}
 	repos.changesErr = domain.ErrCursorUnknown
-	if _, err := s.Changes(ctx, "trek", 7); !errors.Is(err, ErrCursorGone) || repos.epochs != 0 {
+	if _, err := s.Changes(ctx, "trek", 7, false); !errors.Is(err, ErrCursorGone) || repos.epochs != 0 {
 		t.Errorf("unknown cursor = %v, %d new epochs", err, repos.epochs)
 	}
-	if snap, err := s.Snapshot(ctx, "trek"); err != nil || snap.Epoch != "e" {
+	if snap, err := s.Snapshot(ctx, "trek", false); err != nil || snap.Epoch != "e" {
 		t.Errorf("snapshot = %+v, %v", snap, err)
 	}
 	repos.changesErr = errStorage
-	if _, err := s.Changes(ctx, "trek", 7); !errors.Is(err, errStorage) {
+	if _, err := s.Changes(ctx, "trek", 7, false); !errors.Is(err, errStorage) {
 		t.Errorf("storage failing = %v", err)
 	}
 	repos.fail = errStorage
-	if _, err := s.Snapshot(ctx, "trek"); !errors.Is(err, errStorage) {
+	if _, err := s.Snapshot(ctx, "trek", false); !errors.Is(err, errStorage) {
 		t.Errorf("snapshot, storage failing = %v", err)
 	}
 }
@@ -360,7 +360,7 @@ func TestImportStorageFails(t *testing.T) {
 			s, _ := newTestService(repos)
 			down := errors.New("store down")
 			repos.pairsFail = map[string]error{method: down}
-			n, err := s.Import(ctx, "fit", []social.Friendship{{RequesterID: "ana", AddresseeID: "bo"}}, nil, "")
+			n, err := s.Import(ctx, "fit", []social.Friendship{{RequesterID: "ana", AddresseeID: "bo"}}, nil, nil, "")
 			if !errors.Is(err, down) || n != 0 || !errors.Is(repos.rolledBack, down) {
 				t.Errorf("import = %d, %v, rolled back on %v", n, err, repos.rolledBack)
 			}

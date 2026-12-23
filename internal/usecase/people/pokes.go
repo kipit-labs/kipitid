@@ -87,7 +87,7 @@ func (s *Service) follow(ctx context.Context, pokers map[string]poker) (added []
 			s.opts.Log.Error("pokes: read who may sign in", "client", c.ID, "err", err)
 			return added
 		}
-		key := c.ID + " " + c.Poke + " " + in.epoch("")
+		key := c.ID + " " + c.Poke + " " + in.epoch("", false)
 		seen[key] = true
 		if _, ok := pokers[key]; ok {
 			continue

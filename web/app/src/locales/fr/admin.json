@@ -184,6 +184,8 @@
     "appFromEnv": "KIPITID_CLIENTS",
     "appProvisioned": "Provisionnée",
     "twoSecrets": "Deux secrets",
+    "noBlocks": "Ne connaît pas les blocages",
+    "noBlocksHint": "Mettez cette appli à jour avant d'ouvrir l'inscription à tous : elle montre encore les publications publiques de deux personnes l'une à l'autre quand l'une a bloqué l'autre.",
     "editApp": "Modifier",
     "editAppOf": "Modifier {{name}}",
     "newSecret": "Nouveau secret",

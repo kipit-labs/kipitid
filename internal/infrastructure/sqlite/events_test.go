@@ -29,7 +29,7 @@ func since(t *testing.T, s *Store, cursor int64) ([]seen, int64) {
 			if e.Seq <= cursor {
 				t.Fatalf("event %d after cursor %d", e.Seq, cursor)
 			}
-			out = append(out, seen{e.Kind, e.UserID, e.OtherID, e.User != nil || e.Friendship != nil})
+			out = append(out, seen{e.Kind, e.UserID, e.OtherID, e.User != nil || e.Friendship != nil || e.Block != nil})
 		}
 		cursor = ch.Cursor
 		if !ch.More {
@@ -246,4 +246,37 @@ func must(t *testing.T, err error) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// Blocking ends the friendship and unblocking the request sent since, each with its events, in the same transaction;
+// a deleted account takes its blocks with it.
+func TestBlockEvents(t *testing.T) {
+	s := newStore(t)
+	ana, bo := user(t, s, "ana@b.c"), user(t, s, "bo@b.c")
+	at := time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC)
+	must(t, s.CreateFriendship(ctx, social.Friendship{RequesterID: ana.ID, AddresseeID: bo.ID, CreatedAt: at}))
+	cursor := latest(t, s)
+	block := social.Block{BlockerID: ana.ID, BlockedID: bo.ID, CreatedAt: at}
+	must(t, s.CreateBlock(ctx, block))
+	must(t, s.CreateBlock(ctx, block)) // again: nothing to tell
+	got, cursor := since(t, s, cursor)
+	expect(t, "blocked", got, seen{domain.EventFriendshipDeleted, ana.ID, bo.ID, false}, seen{domain.EventBlockUpserted, ana.ID, bo.ID, true})
+	if snap, err := s.Snapshot(ctx); err != nil || len(snap.Blocks) != 1 || !snap.Blocks[0].CreatedAt.Equal(at) || snap.Blocks[0].BlockerID != ana.ID {
+		t.Errorf("snapshot = %+v, %v", snap, err)
+	}
+
+	must(t, s.CreateFriendship(ctx, social.Friendship{RequesterID: bo.ID, AddresseeID: ana.ID, CreatedAt: at}))
+	must(t, s.DeleteBlock(ctx, ana.ID, bo.ID))
+	got, cursor = since(t, s, cursor)
+	expect(t, "unblocked", got, seen{domain.EventFriendshipUpserted, bo.ID, ana.ID, false}, seen{domain.EventBlockDeleted, ana.ID, bo.ID, false},
+		seen{domain.EventFriendshipDeleted, bo.ID, ana.ID, false})
+
+	if s.CreateBlock(ctx, social.Block{BlockerID: ana.ID, BlockedID: "nobody", CreatedAt: at}) == nil {
+		t.Error("blocked someone who isn't there")
+	}
+	must(t, s.CreateBlock(ctx, block))
+	must(t, s.DeleteUser(ctx, bo.ID))
+	got, _ = since(t, s, cursor)
+	expect(t, "deleted", got, seen{domain.EventBlockUpserted, ana.ID, bo.ID, false}, seen{domain.EventBlockDeleted, ana.ID, bo.ID, false},
+		seen{domain.EventUserDeleted, bo.ID, "", false})
 }

@@ -82,6 +82,10 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 		switch {
 		case e.Code == social.CodeSelfFriend:
 			return social.ErrSelfFriend
+		case e.Code == social.CodeSelfBlock:
+			return social.ErrSelfBlock
+		case e.Code == social.CodeUnblockFirst:
+			return social.ErrUnblockFirst
 		case res.StatusCode == http.StatusNotFound:
 			return fmt.Errorf("%w: %w", social.ErrNotFound, e)
 		case res.StatusCode == http.StatusConflict:
@@ -116,7 +120,7 @@ func (c *Client) RemoveFriend(ctx context.Context, from, to string) error {
 	return c.call(ctx, http.MethodDelete, "/friendships", FriendshipRequest{From: from, To: to}, nil)
 }
 
-// ImportFriendships pushes the app's friendships between linked users to kipitid, once on its first sync, and for
+// ImportFriendships pushes the app's friendships and blocks between linked users to kipitid, once on its first sync, and for
 // each person as they link: kipitid merges them (accepted wins over pending, pending both ways is accepted), skipping
 // pairs both of whose users the app imported already, and says how many it changed. req.Done and req.Linked say
 // whose friendships it completes, and who was just linked (ImportRequest).

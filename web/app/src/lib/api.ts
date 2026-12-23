@@ -86,6 +86,8 @@ export type AdminApp = AppSettings & {
   env: boolean;
   /** Made by the provision API (kipitiny), which may delete it. */
   provisioned: boolean;
+  /** A kipit app too old to know blocks. */
+  noBlocks: boolean;
   /** How many secrets work: two during a rotation. */
   secrets: number;
   createdAt?: string;

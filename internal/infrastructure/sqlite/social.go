@@ -73,7 +73,8 @@ func (s *Store) ListConnections(ctx context.Context, userID string) ([]social.Co
 		FROM friendships AS f JOIN users AS u
 			ON u.id = CASE f.requester_id WHEN ? THEN f.addressee_id ELSE f.requester_id END
 		WHERE ? IN (f.requester_id, f.addressee_id)
-		ORDER BY coalesce(f.accepted_at, f.created_at) DESC, u.id`, userID, userID).Scan(ctx, &rows)
+			AND NOT EXISTS (SELECT 1 FROM blocks WHERE blocker_id = ? AND blocked_id = f.requester_id)
+		ORDER BY coalesce(f.accepted_at, f.created_at) DESC, u.id`, userID, userID, userID).Scan(ctx, &rows)
 	if err != nil {
 		return nil, mapErr(err)
 	}

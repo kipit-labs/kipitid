@@ -6,12 +6,12 @@ import (
 )
 
 // snapshot replaces the app's copy with kipitid's snapshot, and saves its cursor. It deletes the users the snapshot
-// names deleted, and the friendships between its users it doesn't hold. A user only missing from it is kept and
+// names deleted, and the friendships and blocks between its users it doesn't hold. A user only missing from it is kept and
 // signed out, and logged: kipitid may be empty or restored from an old backup, and must not wipe the app. Friendships
 // with someone not in the snapshot (waiting to be imported, or missing) stay.
 func (p *Puller) snapshot(ctx context.Context) (Cursor, error) {
 	var snap Snapshot
-	if err := p.c.call(ctx, http.MethodGet, "/snapshot", nil, &snap); err != nil {
+	if err := p.c.call(ctx, http.MethodGet, "/snapshot?with="+WithBlocks, nil, &snap); err != nil {
 		return Cursor{}, err
 	}
 	keep := map[string]bool{}
@@ -45,6 +45,14 @@ func (p *Puller) snapshot(ctx context.Context) (Cursor, error) {
 			return Cursor{}, err
 		}
 	}
+	subject, err := p.subjectsByID(ctx, snap.Users)
+	if err != nil {
+		return Cursor{}, err
+	}
+	// First: a block ends the friendship, but not the request the other sent since.
+	if err := p.snapshotBlocks(ctx, subject, snap.Blocks); err != nil {
+		return Cursor{}, err
+	}
 	want := map[[2]string]bool{}
 	for _, f := range snap.Friendships {
 		if err := p.upsertFriendship(ctx, f); err != nil {
@@ -52,7 +60,7 @@ func (p *Puller) snapshot(ctx context.Context) (Cursor, error) {
 		}
 		want[pairKey(f.Requester, f.Addressee)] = true
 	}
-	if err := p.dropFriendships(ctx, snap.Users, want); err != nil {
+	if err := p.dropFriendships(ctx, subject, want); err != nil {
 		return Cursor{}, err
 	}
 	cur := Cursor{Epoch: snap.Epoch, Seq: snap.Cursor}
@@ -71,18 +79,22 @@ func (p *Puller) revoke(ctx context.Context, u User) error {
 	return nil
 }
 
-// dropFriendships deletes the app's friendships between users that aren't in want.
-func (p *Puller) dropFriendships(ctx context.Context, users []User, want map[[2]string]bool) error {
-	subject := map[string]string{} // by the app's id
+func (p *Puller) subjectsByID(ctx context.Context, users []User) (map[string]string, error) {
+	subject := map[string]string{}
 	for _, u := range users {
 		id, err := p.people.UserID(ctx, u.Subject)
 		if err := ignoreNotFound(err); err != nil {
-			return err
+			return nil, err
 		}
 		if id != "" {
 			subject[id] = u.Subject
 		}
 	}
+	return subject, nil
+}
+
+// dropFriendships deletes the app's friendships between users (their subjects, by the app's id) that aren't in want.
+func (p *Puller) dropFriendships(ctx context.Context, subject map[string]string, want map[[2]string]bool) error {
 	for id, s := range subject {
 		cs, err := p.repo.ListConnections(ctx, id)
 		if err != nil {

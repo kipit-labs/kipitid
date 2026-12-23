@@ -241,6 +241,46 @@ func TestAppsWrites(t *testing.T) {
 	want(t, "unknown route", call(h, "GET", "/api/v1/people", ""), http.StatusNotFound, "not_found")
 }
 
+// Blocks go to the apps that say they know them; blocking and unblocking act as the user the app names.
+func TestAppsBlocks(t *testing.T) {
+	h, st := newApps(t)
+	ana, bo := newPerson(t, st, "Ana"), newPerson(t, st, "Bo")
+	pair := `{"from":"` + ana + `","to":"` + bo + `"}`
+	w := call(h, "GET", "/api/v1/snapshot?with=blocks", "")
+	var snap kipitid.Snapshot
+	if json.Unmarshal(w.Body.Bytes(), &snap) != nil || snap.Blocks == nil || len(snap.Blocks) != 0 {
+		t.Fatalf("no blocks yet, and says so: %d %s", w.Code, w.Body)
+	}
+	before := itoa(snap.Cursor)
+	want(t, "block", call(h, "PUT", "/api/v1/blocks", pair), http.StatusNoContent, "")
+	want(t, "oneself", call(h, "PUT", "/api/v1/blocks", `{"from":"`+ana+`","to":"`+ana+`"}`), http.StatusBadRequest, "self_block")
+	want(t, "befriend the blocked", call(h, "POST", "/api/v1/friendships", pair), http.StatusBadRequest, "unblock_first")
+	for _, method := range []string{"PUT", "DELETE"} {
+		want(t, method+" what isn't JSON", call(h, method, "/api/v1/blocks", "x"), http.StatusBadRequest, "invalid_body")
+	}
+
+	w = call(h, "GET", "/api/v1/changes?with=blocks&after="+before, "")
+	var ch kipitid.Changes
+	if json.Unmarshal(w.Body.Bytes(), &ch) != nil || ch.Epoch != snap.Epoch || len(ch.Events) != 1 || ch.Events[0].Block == nil ||
+		ch.Events[0].Kind != kipitid.EventBlockUpserted || ch.Events[0].Block.Blocker != ana || ch.Events[0].Block.Blocked != bo {
+		t.Errorf("changes: %d %s", w.Code, w.Body)
+	}
+	w = call(h, "GET", "/api/v1/snapshot?with=blocks", "")
+	if json.Unmarshal(w.Body.Bytes(), &snap) != nil || len(snap.Blocks) != 1 || snap.Blocks[0].CreatedAt.IsZero() {
+		t.Errorf("snapshot: %d %s", w.Code, w.Body)
+	}
+	for _, path := range []string{"/api/v1/snapshot", "/api/v1/changes?after=" + before} {
+		if w := call(h, "GET", path, ""); w.Code != http.StatusOK || strings.Contains(w.Body.String(), "block") || strings.Contains(w.Body.String(), snap.Epoch) {
+			t.Errorf("%s, not knowing blocks: %d %s", path, w.Code, w.Body)
+		}
+	}
+	want(t, "unblock", call(h, "DELETE", "/api/v1/blocks", pair), http.StatusNoContent, "")
+	want(t, "unblock again", call(h, "DELETE", "/api/v1/blocks", pair), http.StatusNotFound, "not_found")
+	if w := call(h, "POST", "/api/v1/import/friendships", `{"friendships":[],"blocks":[{"blocker":"`+bo+`","blocked":"`+ana+`"}]}`); strings.TrimSpace(w.Body.String()) != `{"merged":1}` {
+		t.Errorf("import: %d %s", w.Code, w.Body)
+	}
+}
+
 func itoa(n int64) string { b, _ := json.Marshal(n); return string(b) }
 
 // After every request that may have changed something, the poker is kicked: a GET of the API or the app changes

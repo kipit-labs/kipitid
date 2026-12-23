@@ -57,7 +57,7 @@ type People interface {
 	SetCursor(ctx context.Context, c Cursor) error
 }
 
-// Puller keeps an app's copy of kipitid's people and friendships: Sync pulls the changes since the app's cursor,
+// Puller keeps an app's copy of kipitid's people, friendships and blocks: Sync pulls the changes since the app's cursor,
 // Run does it at start, on each poke and every PullInterval.
 type Puller struct {
 	c      *Client
@@ -74,7 +74,7 @@ type Puller struct {
 }
 
 // Puller keeps people's copy, and the friendships in repo, the app's social.Repo. Connected, the sync is the only
-// writer of repo's friendships: the app's friend buttons go through Friends. The profile is edited on kipitid's
+// writer of repo's friendships and blocks: the app's buttons go through Friends. The profile is edited on kipitid's
 // account page only, and comes through the sync like the rest.
 func (c *Client) Puller(people People, repo social.Repo) *Puller {
 	return &Puller{c: c, people: people, repo: repo, kick: make(chan struct{}, 1), Log: slog.Default(),
@@ -127,7 +127,7 @@ func (p *Puller) Run(ctx context.Context, failed func(error)) {
 
 // Sync brings the app's copy up to date: a snapshot when it has none, when kipitid's epoch changed (it was restored)
 // or when kipitid no longer has its cursor, then every change after the cursor, which is saved page by page. The
-// first sync of all (no cursor saved yet) pushes the app's friendships between linked users first, which kipitid
+// first sync of all (no cursor saved yet) pushes the app's friendships and blocks between linked users first, which kipitid
 // merges. ErrNotKipitid when the provider isn't kipitid.
 func (p *Puller) Sync(ctx context.Context) error {
 	p.mu.Lock()
@@ -151,7 +151,7 @@ func (p *Puller) Sync(ctx context.Context) error {
 			}
 		}
 		var ch Changes
-		err := p.c.call(ctx, http.MethodGet, "/changes?after="+strconv.FormatInt(cur.Seq, 10), nil, &ch)
+		err := p.c.call(ctx, http.MethodGet, "/changes?after="+strconv.FormatInt(cur.Seq, 10)+"&with="+WithBlocks, nil, &ch)
 		var apiErr *APIError
 		switch {
 		case errors.As(err, &apiErr) && apiErr.Status == http.StatusGone, err == nil && ch.Epoch != cur.Epoch:
@@ -203,6 +203,19 @@ func (p *Puller) apply(ctx context.Context, e Event) error {
 		a, b, err := p.pair(ctx, e.Subject, e.Other)
 		if err == nil {
 			err = p.repo.DeleteFriendship(ctx, a, b)
+		}
+		return ignoreNotFound(err)
+	case EventBlockUpserted:
+		if e.Block != nil {
+			return p.upsertBlock(ctx, *e.Block)
+		}
+	case EventBlockDeleted:
+		if e.Block != nil {
+			return nil // blocked again since
+		}
+		blocker, blocked, err := p.pair(ctx, e.Subject, e.Other)
+		if err == nil {
+			err = p.repo.DeleteBlock(ctx, blocker, blocked)
 		}
 		return ignoreNotFound(err)
 	}
