@@ -595,8 +595,7 @@ Names show there as before. Nothing new starts between the two: neither can add 
 | kipitrek and kipitfit, everything else (feed, profile, items, notifications past and new, cards, exports, similar items, MCP tools) | hidden | hidden |
 | kipitshare | no people in it: a link opens for whoever has it | the same |
 
-One gap: kipitspend lists everyone of the world to pick from, so someone missing there is noticed. Listing friends
-only would close it, and is a decision of its own.
+kipitspend's picker lists friends only (decided): listing everyone of the world, someone missing there was noticed.
 
 Folding is comfort, not protection: the message was written to a room both chose, and "Show" opens it. So kipitchat's
 page folds, by the reader's own list of blocks, while the server keeps back what reaches out to them: the notification,
