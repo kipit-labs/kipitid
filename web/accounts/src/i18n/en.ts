@@ -277,6 +277,7 @@ export const en = {
     bannedAtProvider: "Banned at {{name}}",
     pending: "Pending",
     noEmail: "No email yet",
+    noName: "No name",
     banReasonShown: "Reason: {{reason}}",
     actions: "Actions for {{name}}",
     saveFailed: "Couldn't save",

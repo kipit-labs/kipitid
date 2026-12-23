@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MailPlus, ScrollText, Search, TriangleAlert } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { Input } from "@kipit-labs/kipitidy/input";
@@ -20,8 +20,9 @@ import { PersonSheet } from "./person-sheet.js";
 import { BanDialog, Confirm, PasswordLinkDialog } from "./user-dialogs.js";
 import { UserSessionsDialog } from "./user-sessions.js";
 
-/** Every account, found by name or email, with what an admin may do to each: a password link, admin or not, a ban. */
-export function Members() {
+/** Every account, found by name or email, with what an admin may do to each: a password link, admin or not, a ban.
+ * details: what the app adds to someone's details. */
+export function Members({ details }: { details?: (user: Account) => ReactNode }) {
   const { t } = useT();
   const api = useApi();
   const me = useMe();
@@ -33,12 +34,16 @@ export function Members() {
   const { localOff, adminMfaOptional } = useAuthState().data ?? {};
   const homeName = useAccounts().home?.name ?? t("admin.mfaProvider");
   const users = useQuery({ queryKey: accountsKeys.users, queryFn: () => api.users() });
+  // Someone may have no name: every width, dialog and message then says their email.
+  const people = useMemo(() => (users.data ?? []).map((u) => (u.name ? u : { ...u, name: u.email || t("admin.noEmail") })), [users.data, t]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<PeopleFilter>("all");
   const [shown, setShown] = useState<Account | null>(null);
   const [pending, setPending] = useState<{ user: Account; action: Action } | null>(null);
-  const list = useMemo(() => filterPeople(users.data ?? [], search, filter), [users.data, search, filter]);
-  const noMFA = adminMfaOptional ? [] : adminsWithoutMFA(users.data ?? []);
+  // As the list has them now: details may change them.
+  const open = shown && (people.find((u) => u.id === shown.id) ?? shown);
+  const list = useMemo(() => filterPeople(people, search, filter), [people, search, filter]);
+  const noMFA = adminMfaOptional ? [] : adminsWithoutMFA(people);
   const close = () => setPending(null);
   const changed = (message: string) => {
     toast.success(message);
@@ -133,7 +138,9 @@ export function Members() {
             <p className="py-6 text-center text-sm text-muted-foreground">{t("admin.noMatch")}</p>
           ))}
       </Section>
-      <PersonSheet user={shown} onClose={() => setShown(null)} />
+      <PersonSheet user={open} onClose={() => setShown(null)}>
+        {open && details?.(open)}
+      </PersonSheet>
       <Confirm
         open={pending?.action === "grant"}
         onClose={close}

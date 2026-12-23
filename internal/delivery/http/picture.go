@@ -29,11 +29,25 @@ func (a *API) myPicture(w http.ResponseWriter, r *http.Request) {
 	a.sendPicture(w, data, err, "private, max-age=31536000, immutable")
 }
 
-// publicPicture is the one the picture claim names. Browsers keep it an hour and shared caches never, so that one
+// pictureOf is anyone's, at ?v=<version>, for an admin.
+func (a *API) pictureOf(w http.ResponseWriter, r *http.Request) {
+	data, err := a.auth.Picture(r.Context(), r.PathValue("id"), r.URL.Query().Get("v"))
+	a.sendPicture(w, data, err, "private, max-age=31536000, immutable")
+}
+
+func (a *API) removePictureOf(w http.ResponseWriter, r *http.Request) {
+	if err := a.auth.RemovePictureOf(r.Context(), a.user(r), r.PathValue("id")); err != nil {
+		a.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// publicPicture is the one the picture claim names. Browsers keep it a minute and shared caches never, so that one
 // removed is gone.
 func (a *API) publicPicture(w http.ResponseWriter, r *http.Request) {
 	data, err := a.auth.PublicPicture(r.Context(), r.PathValue("token"))
-	a.sendPicture(w, data, err, "private, max-age=3600")
+	a.sendPicture(w, data, err, "private, max-age=60")
 }
 
 func (a *API) sendPicture(w http.ResponseWriter, data []byte, err error, cache string) {

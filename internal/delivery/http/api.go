@@ -63,6 +63,8 @@ func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
 	mux.HandleFunc("PUT /api/me/picture", a.setPicture)
 	mux.HandleFunc("DELETE /api/me/picture", a.removePicture)
 	mux.HandleFunc("GET /api/pictures/{token}", a.publicPicture)
+	mux.HandleFunc("GET /api/admin/users/{id}/picture", a.pictureOf)
+	mux.HandleFunc("DELETE /api/admin/users/{id}/picture", a.removePictureOf)
 	mux.HandleFunc("PUT /api/admin/branding", a.setBranding)
 	mux.HandleFunc("PUT /api/admin/branding/logo", a.setLogo)
 	mux.HandleFunc("DELETE /api/admin/branding/logo", a.removeLogo)

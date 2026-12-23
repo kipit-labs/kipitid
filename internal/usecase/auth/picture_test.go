@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
 
@@ -173,6 +174,31 @@ func TestSetPicture(t *testing.T) {
 	}
 	if err := e.svc.sweepPictures(ctx); err != nil || len(b.objs) != 0 || len(e.repos.stale) != 0 {
 		t.Errorf("%d pictures left, %d to delete, %v", len(b.objs), len(e.repos.stale), err)
+	}
+}
+
+// An admin removes someone's picture, which the log keeps; its address stops, and they may add another.
+func TestRemovePictureOf(t *testing.T) {
+	e, _, admin := withPictures(t)
+	bo, _ := e.member(t, admin, "bo@b.c", "Bo")
+	is(t, "a member", e.svc.RemovePictureOf(ctx, bo, admin.ID), ErrNotAdmin)
+	is(t, "nobody", e.svc.RemovePictureOf(ctx, admin, "nobody"), accounts.ErrNotFound)
+	is(t, "none", e.svc.RemovePictureOf(ctx, admin, bo.ID), ErrNoPicture)
+	bo, err := e.svc.SetPicture(ctx, bo, encoded(t, "png", 8, 8))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.repos.Fail["SetPicture"] = true
+	is(t, "database down", e.svc.RemovePictureOf(ctx, admin, bo.ID), errStorage)
+	e.repos.Fail["SetPicture"] = false
+	is(t, "removed", e.svc.RemovePictureOf(ctx, admin, bo.ID), nil)
+	if ev := e.lastEvent(); ev.Kind != domain.AuditPictureRemoved || ev.Email != bo.Email || ev.Actor != admin.Email {
+		t.Errorf("audit %+v", ev)
+	}
+	_, err = e.svc.PublicPicture(ctx, bo.PictureToken)
+	is(t, "its address", err, ErrNoPicture)
+	if again, err := e.svc.SetPicture(ctx, e.get(t, bo.ID), encoded(t, "png", 8, 8)); err != nil || again.Picture == "" {
+		t.Errorf("another: %q, %v", again.Picture, err)
 	}
 }
 

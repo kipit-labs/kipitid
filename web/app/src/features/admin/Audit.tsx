@@ -5,7 +5,7 @@ import { AuditLog, type AuditKindInfo } from "@kipit-labs/accounts";
 /** The kinds kipitid logs besides the accounts module's (domain.AuditKinds), by what they are about. */
 const kinds = {
   failure: ["token_refused", "provision_refused"],
-  admin: ["group_created", "group_deleted", "branding_changed"],
+  admin: ["group_created", "group_deleted", "branding_changed", "picture_removed"],
   provider: ["provider_added", "provider_removed", "provider_sign_in_off", "provider_sign_in_on"],
   app: ["app_signed_out", "key_rotated", "consent_granted", "consent_revoked", "app_refused", "client_created", "client_updated", "client_secret_rotated", "client_deleted", "refresh_reused"],
 } as const;

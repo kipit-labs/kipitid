@@ -82,6 +82,8 @@ const (
 	AuditRefreshReused AuditKind = "refresh_reused"
 	// AuditBrandingChanged is the instance's branding set by an admin; detail: its name and accents.
 	AuditBrandingChanged AuditKind = "branding_changed"
+	// AuditPictureRemoved is an admin removing someone's picture.
+	AuditPictureRemoved AuditKind = "picture_removed"
 )
 
 // AuditKinds is every kind, for the test that each has a label.
@@ -94,7 +96,7 @@ var AuditKinds = []AuditKind{AuditSetup, AuditSignIn, AuditSignInFailed, AuditPa
 	AuditExternalLinked, AuditExternalUnlinked, AuditExternalRefused, AuditProviderSignInOff, AuditProviderSignInOn,
 	AuditConsentGranted, AuditConsentRevoked, AuditInviteOpened, AuditAppRefused,
 	AuditClientCreated, AuditClientUpdated, AuditClientSecretRotated, AuditClientDeleted, AuditGroupCreated, AuditGroupDeleted, AuditProvisionRefused, AuditRefreshReused, AuditUsernameChanged, AuditEmailChanged, AuditLeftKipitid,
-	AuditPasskeyRecovered, AuditRecoveryLink, AuditSecondFactorsRemoved, AuditBrandingChanged}
+	AuditPasskeyRecovered, AuditRecoveryLink, AuditSecondFactorsRemoved, AuditBrandingChanged, AuditPictureRemoved}
 
 // AuditRepository keeps the security events.
 type AuditRepository = accounts.AuditRepo

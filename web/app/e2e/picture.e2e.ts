@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, test } from "./fixtures";
+import { auditEntries, expect, navLink, people, test } from "./fixtures";
 import { RP } from "./rp";
 
 /** A photo 1600 pixels wide, more than the server takes: its middle square is red over green, its sides are black. */
@@ -72,4 +72,31 @@ test("adds a picture, changes it, gives it to an app and removes it", async ({ p
   await expect(picture.getByRole("button")).toHaveText(["Add"]);
   expect(await shown(page)).toEqual([]);
   expect((await page.request.get(`${address}?again`)).status()).toBe(404);
+});
+
+test("an admin sees someone's picture and removes it; they can add another", async ({ admin, member, isMobile }) => {
+  const add = async () => {
+    await member.page.getByLabel("Picture file").setInputFiles(file(await photo(member.page)));
+    await expect.poll(() => shown(member.page)).toEqual(["256x256 red", "256x256 red"]);
+  };
+  const row = people(admin, isMobile).filter({ hasText: member.account.email });
+  await add();
+  await navLink(admin, "People").click();
+  await expect(row.locator("img[data-slot=avatar-image]")).toBeVisible();
+  await row.getByRole("button", { name: member.account.name, exact: true }).click();
+  const sheet = admin.getByRole("dialog", { name: member.account.name });
+  await expect(sheet.locator("img[data-slot=avatar-image]")).toBeVisible();
+  await sheet.getByRole("button", { name: "Remove picture" }).click();
+  const confirm = admin.getByRole("alertdialog").or(admin.getByRole("dialog", { name: `Remove ${member.account.name}'s picture?` }));
+  await confirm.getByRole("button", { name: "Remove picture" }).click();
+  await expect(admin.getByText(`${member.account.name}'s picture is removed.`)).toBeVisible();
+  // The details stay open, without it.
+  await expect(sheet.getByRole("button", { name: "Remove picture" })).toHaveCount(0);
+  await expect(sheet.locator("img[data-slot=avatar-image]")).toHaveCount(0);
+  await sheet.getByRole("link", { name: "See in the audit log" }).click();
+  await expect(auditEntries(admin, isMobile).filter({ hasText: "Picture removed by an admin" })).toHaveCount(1);
+
+  await member.page.reload();
+  await expect(member.page.getByRole("group", { name: "Picture" }).getByRole("button")).toHaveText(["Add"]);
+  await add();
 });

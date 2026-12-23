@@ -70,6 +70,25 @@ func (s *Service) RemovePicture(ctx context.Context, me domain.User) (domain.Use
 	return me, s.repos.SetPicture(ctx, me.ID, "", "")
 }
 
+// RemovePictureOf has an admin remove user id's picture; ErrNoPicture without one. They may upload another.
+func (s *Service) RemovePictureOf(ctx context.Context, me domain.User, id string) error {
+	if !me.IsAdmin() {
+		return ErrNotAdmin
+	}
+	u, err := s.repos.GetUser(ctx, id)
+	if err != nil {
+		return err
+	}
+	if u.Picture == "" {
+		return ErrNoPicture
+	}
+	if _, err := s.RemovePicture(ctx, u); err != nil {
+		return err
+	}
+	s.Record(ctx, domain.AuditEvent{Kind: domain.AuditPictureRemoved, Email: u.Email, Actor: me.Email})
+	return nil
+}
+
 // Picture is user id's picture of that version (User.Picture), a JPEG; ErrNoPicture once it isn't theirs.
 func (s *Service) Picture(ctx context.Context, id, version string) ([]byte, error) {
 	u, err := s.repos.GetUser(ctx, id)

@@ -127,6 +127,7 @@ export const api = {
   back: (id: string) => request<Back>(`/me/back/${encodeURIComponent(id)}`),
   setPicture: (jpeg: Blob) => request<User>("/me/picture", { method: "PUT", body: jpeg }),
   removePicture: () => send<User>("DELETE", "/me/picture"),
+  removePictureOf: (id: string) => send<void>("DELETE", `/admin/users/${encodeURIComponent(id)}/picture`),
   users: () => request<User[]>("/admin/users"),
   setBranding: (b: Branding) => send<Branding>("PUT", "/admin/branding", b),
   setLogo: (file: File) => request<Branding>("/admin/branding/logo", { method: "PUT", body: file }),
