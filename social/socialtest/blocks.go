@@ -107,6 +107,9 @@ func runBlockedInteractions(t *testing.T, fx InteractionFixture) {
 		}
 	}
 	sees("no block", ana, ana, bo, cy)
+	if fx.Block == nil {
+		t.Fatal("InteractionFixture needs Block")
+	}
 	if err := fx.Block(ana, bo); err != nil {
 		t.Fatal(err)
 	}
