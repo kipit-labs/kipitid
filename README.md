@@ -943,7 +943,8 @@ fixture's `NewNotJoined` adds such people; `Fake.SetJoined` sets it.
 
 A `Person`'s `Picture` is the version of their picture, `client.User.Picture` from the sync, which the store keeps in a
 column and fills everywhere it makes a `Person`; "" shows the generated avatar. `Options.Picture` serves it, from kipitid:
-`puller.Picture`. Leave it nil without kipitid.
+`puller.Picture`. Leave it nil without kipitid. An app that shows people but doesn't `Mount` these routes serves
+`Options.ServePicture` alone, at `socialhttp.PictureRoute`.
 
 ```go
 svc := social.NewService(store, time.Now)
