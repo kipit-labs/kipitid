@@ -171,8 +171,8 @@ function People({ group, onChanged }: { group: string; onChanged: () => Promise<
         {people?.map((u) => (
           <CheckboxField
             key={u.id}
-            label={u.name}
-            description={u.email}
+            label={u.name || u.email}
+            description={u.name && u.email}
             checked={u.groups.includes(group)}
             onCheckedChange={(member) => set.mutate({ id: u.id, member })}
           />

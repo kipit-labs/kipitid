@@ -29,7 +29,7 @@ for (const [lng, bundle] of Object.entries(accountsResources)) i18n.addResourceB
   usernames={false} // accounts.Options.Usernames off
   agentScopes={{ read: t("agents.read"), write: t("agents.write") }} // accountshttp.Options.Agents: what each scope lets an AI agent do
   onLanguage={(lng) => setLanguage(lng)} // the language picked on the account page, once saved
-  picture={(me) => me.picture && `/api/social/people/${me.id}/picture?v=${me.picture}`} // where the account's picture is, for the account page; without it, the generated avatar
+  picture={(u) => u.picture && `/api/social/people/${u.id}/picture?v=${u.picture}`} // where an account's picture is, for the account page and the admin's people; without it, the generated avatar
   afterSignIn={() => null} // optional: a page to load once signed in, instead of staying in the app
 >
 ```
@@ -73,7 +73,7 @@ the people page and a member's sheet have no link to the audit log.
 | `ProfileSection`, `UsernameSection`, `EmailSection`, `PasswordSection`, `SecondFactors`, `Passkeys`, `AuthenticatorApp`, `RecoveryCodes`, `LinkedProviders`, `Sessions`, `Agents`, `DeleteAccount`, `AtProvider`, `StepUp`, `HomeSignInAgain` | its sections, for a page of the app's own |
 | `ConnectAgent` | the page at `/connect-agent`, signed in, where an AI agent asks to connect (an app with an MCP server): signed out, show the sign-in there, which comes back |
 | `AdminGate` | the admin pages' gate, as the state's `adminAccess` says, or as an admin request refused |
-| `Members`, `Invites` | the admin's people (search, filters, who is pending, ban, admin and groups, password and recovery links, where they are signed in with a way to sign them out of one device or everywhere, deleting their account, details; for someone the home provider signs in, only what applies to this app) and invites |
+| `Members`, `Invites` | the admin's people (search, filters, who is pending, ban, admin and groups, password and recovery links, where they are signed in with a way to sign them out of one device or everywhere, deleting their account, details; for someone the home provider signs in, only what applies to this app) and invites; `Members` takes `details={(user) => …}`, what the app adds to someone's details |
 | `AuditLog` `{search, kinds?}` | the admin's audit log, newest first, with its filters. `search` is the page's query string from the app's router (`<AuditLog search={useLocation().search} />`), which holds the filters: point `paths.audit` at it. `kinds` names the kinds the app logs itself (`accounts.Options.AuditKinds`): `{kind, category, label, alarming?}`. Behind `AdminGate`, as the others |
 | `Shell`, `Form`, `ProofForm`, `ProviderButtons`, `OrDivider`, `Switch`, `PasswordInput`, `UsernameInput`, `Setting`, `ListState` | the pieces, for the app's own signed-out pages and settings |
 | `useAuthState`, `useAtProvider`, `useAtKipitid`, `useMe`, `useSetMe`, `useUpdateMe`, `useSignOut` (on to the home provider's sign-out when the server answers a `redirect`), `useMFA`, `useIdentities`, `useStepUp`, `useApi`, `useFormat`, `useErrorMessage`, `useErrorToast` | the hooks behind them; `accountsKeys` for invalidating |

@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { StepUp } from "../account/step-up.js";
 import { me, mockApi, renderAccounts, state } from "../test/render.js";
@@ -84,6 +84,29 @@ describe("Members", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Ban" }));
     expect(await screen.findByText("Ana is banned.")).toBeInTheDocument();
     expect(calls).toContainEqual({ method: "PUT", url: "/api/admin/users/ana/ban", body: { reason: "spam" } });
+  });
+
+  it("names someone without a name by their email, in the lists, the details and what is done to them", async () => {
+    mockApi({ "GET /api/admin/users": { json: [me, { ...ana, name: "" }] }, "GET /api/admin/groups": { json: ["admin"] } });
+    renderAccounts(<Members />);
+    // The table's, which hides the email column when narrow, and the phone's row.
+    const names = await screen.findAllByRole("button", { name: "ana@example.com" });
+    expect(names).toHaveLength(2);
+    await userEvent.click(screen.getAllByRole("button", { name: "Actions for ana@example.com" })[0]);
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Ban" }));
+    const dialog = await screen.findByRole("dialog", { name: "Ban ana@example.com?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await userEvent.click(names[0]);
+    expect(await screen.findByRole("dialog", { name: "ana@example.com" })).toHaveTextContent("No name");
+  });
+
+  it("shows people's pictures where the app has them, and what it adds to their details", async () => {
+    mockApi({ "GET /api/admin/users": { json: [me, ana] }, "GET /api/admin/groups": { json: ["admin"] } });
+    const picture = vi.fn((u: Account) => (u.id === "ana" ? "/ana.jpg" : undefined));
+    renderAccounts(<Members details={(u) => <p>{`More of ${u.name}`}</p>} />, { config: { picture } });
+    await userEvent.click((await screen.findAllByRole("button", { name: "Ana" }))[0]);
+    expect(await screen.findByRole("dialog", { name: "Ana" })).toHaveTextContent("More of Ana");
+    expect(picture).toHaveBeenCalledWith(expect.objectContaining({ id: "ana" }));
   });
 
   it("doesn't warn of admins without a second factor where they need none", async () => {

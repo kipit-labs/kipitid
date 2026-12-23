@@ -223,7 +223,7 @@ function AccountPicker({ filters, set, className }: Props & { className?: string
               {users.data?.map((u) => (
                 <CommandItem key={u.id} value={u.email} keywords={[u.name]} data-checked={u.email === filters.email} onSelect={() => pick(u.email)}>
                   <span className="min-w-0">
-                    <span className="block truncate">{u.name}</span>
+                    {u.name && <span className="block truncate">{u.name}</span>}
                     <span className="block truncate text-xs text-muted-foreground">{u.email}</span>
                   </span>
                 </CommandItem>

@@ -23,6 +23,7 @@ type ListProps = { users: Account[]; meID: string; onOpen: (u: Account) => void;
  * which hold everything. */
 export function PeopleTable({ users, meID, onOpen, onAction }: ListProps) {
   const { t } = useT();
+  const { picture } = useAccounts();
   const format = useFormat();
   return (
     <Table aria-label={t("admin.users")} className="hidden @[38rem]:table">
@@ -50,7 +51,7 @@ export function PeopleTable({ users, meID, onOpen, onAction }: ListProps) {
                 className="flex max-w-full items-center gap-2.5 rounded-md text-left font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
                 onClick={() => onOpen(u)}
               >
-                <PersonAvatar person={u} aria-hidden className="size-7 shrink-0" />
+                <PersonAvatar person={u} src={picture?.(u)} aria-hidden className="size-7 shrink-0" />
                 <span className="truncate">{u.name}</span>
               </button>
             </TableCell>
@@ -76,9 +77,16 @@ export function PeopleTable({ users, meID, onOpen, onAction }: ListProps) {
   );
 }
 
+/** What goes under someone's name: their email, unless it is what stands for the name (Members). */
+export function EmailLine({ user: u }: { user: Account }) {
+  const { t } = useT();
+  return u.email && u.email === u.name ? t("admin.noName") : u.email || t("admin.noEmail");
+}
+
 /** The people as rows, where the table has no room: the row opens the details, the menu the actions. */
 export function PeopleRows({ users, meID, onOpen, onAction }: ListProps) {
   const { t } = useT();
+  const { picture } = useAccounts();
   return (
     <ul aria-label={t("admin.users")} className="divide-y @[38rem]:hidden">
       {users.map((u) => (
@@ -86,9 +94,10 @@ export function PeopleRows({ users, meID, onOpen, onAction }: ListProps) {
           <button type="button" aria-label={u.name} className="min-w-0 flex-1 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50" onClick={() => onOpen(u)}>
             <PersonRow
               person={u}
+              src={picture?.(u)}
               meta={
                 <span className="flex flex-col gap-1">
-                  <span className="truncate">{u.email || t("admin.noEmail")}</span>
+                  <span className="truncate"><EmailLine user={u} /></span>
                   <span className="flex flex-wrap gap-1">
                     {isAdmin(u) && <Badge>{t("admin.admin")}</Badge>}
                     <MFABadge user={u} quiet />

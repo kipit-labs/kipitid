@@ -71,7 +71,7 @@ func TestPictureRoutes(t *testing.T) {
 	}
 	mine, public := "/api/me/picture?v="+u.Picture, "/api/pictures/"+who.User.PictureToken
 	for _, c := range []struct{ path, cookie, cache string }{
-		{mine, me, "private, max-age=31536000, immutable"}, {public, "", "private, max-age=3600"},
+		{mine, me, "private, max-age=31536000, immutable"}, {public, "", "private, max-age=60"},
 	} {
 		w := do(a, req{method: "GET", path: c.path, cookie: c.cookie})
 		if h := w.Header(); w.Code != http.StatusOK || !strings.HasPrefix(w.Body.String(), "\xff\xd8") || h.Get("Content-Type") != "image/jpeg" || h.Get("Cache-Control") != c.cache {
@@ -88,6 +88,35 @@ func TestPictureRoutes(t *testing.T) {
 	if w.Header().Get("Cache-Control") != "no-store" {
 		t.Errorf("its absence is kept: %v", w.Header())
 	}
+
+	// An admin sees and removes anyone's; the address an app got goes too, and the person may add another.
+	enroll(t, a, me)
+	w = do(a, req{method: "POST", path: "/api/admin/invites", body: `{"email":"bo@example.com"}`, cookie: me})
+	_, invite, _ := strings.Cut(w.Body.String(), "token=")
+	invite, _, _ = strings.Cut(invite, `"`)
+	w = do(a, req{method: "POST", path: "/api/invites/accept", body: `{"token":"` + invite + `","name":"Bo","username":"bo.b","password":"` + pw + `"}`})
+	bo := sessionOf(t, w).Value
+	if who, err = a.auth.AuthState(t.Context(), bo); err != nil || who.User == nil {
+		t.Fatalf("%+v, %v", who, err)
+	}
+	boID := who.User.ID
+	of := "/api/admin/users/" + boID + "/picture"
+	want(t, "none to remove", do(a, req{method: "DELETE", path: of, cookie: me}), http.StatusNotFound, "no_picture")
+	if err := json.Unmarshal(put(bo, file.String()).Body.Bytes(), &u); err != nil || u.ID != boID {
+		t.Fatalf("%+v, %v", u, err)
+	}
+	if who, err = a.auth.AuthState(t.Context(), bo); err != nil {
+		t.Fatal(err)
+	}
+	public = "/api/pictures/" + who.User.PictureToken
+	want(t, "an admin sees it", do(a, req{method: "GET", path: of + "?v=" + u.Picture, cookie: me}), http.StatusOK, "")
+	want(t, "a member doesn't", do(a, req{method: "GET", path: of + "?v=" + u.Picture, cookie: bo}), http.StatusForbidden, "admin_only")
+	want(t, "a member removes none", do(a, req{method: "DELETE", path: of, cookie: bo}), http.StatusForbidden, "admin_only")
+	want(t, "its address", do(a, req{method: "GET", path: public}), http.StatusOK, "")
+	want(t, "removed by an admin", do(a, req{method: "DELETE", path: of, cookie: me}), http.StatusNoContent, "")
+	want(t, "its address, after", do(a, req{method: "GET", path: public}), http.StatusNotFound, "no_picture")
+	want(t, "nobody's", do(a, req{method: "DELETE", path: "/api/admin/users/nobody/picture", cookie: me}), http.StatusNotFound, "not_found")
+	want(t, "another one", put(bo, file.String()), http.StatusOK, "")
 	off := newAPI(t, config.Config{}, nil)
 	want(t, "off", do(off, req{method: "PUT", path: "/api/me/picture", body: file.String(), cookie: setUp(t, off)}), http.StatusBadRequest, "pictures_off")
 }

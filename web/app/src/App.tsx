@@ -22,7 +22,7 @@ import { isLanguage, setLanguage } from "@/i18n";
 import { fetchJSON } from "@/lib/api";
 import { afterSignIn, authQuery, signedOutPaths, signInAgain } from "@/lib/auth";
 import { defaultName } from "@/lib/branding";
-import { pictureURL } from "@/lib/picture";
+import { pictureOfURL, pictureURL } from "@/lib/picture";
 
 import { AppSecondFactor } from "./features/auth/AppSecondFactor";
 import { Consent, NoAccess } from "./features/auth/Consent";
@@ -38,7 +38,8 @@ const auditOf = (email?: string) => (email ? `/admin/audit?email=${encodeURIComp
  * sign-in brought over it. */
 export function App() {
   const navigate = useNavigate();
-  const name = useQuery(authQuery).data?.branding?.name || defaultName;
+  const { branding, user: me } = useQuery(authQuery).data ?? {};
+  const name = branding?.name || defaultName;
   return (
     <AccountsProvider
       appName={name}
@@ -48,7 +49,7 @@ export function App() {
       afterSignIn={afterSignIn}
       paths={{ audit: auditOf }}
       onLanguage={onLanguage}
-      picture={pictureURL}
+      picture={(u) => (u.id === me?.id ? pictureURL(u) : pictureOfURL(u))}
     >
       <Brand>
         <Screen />

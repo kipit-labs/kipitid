@@ -19,24 +19,25 @@ import { isAdmin } from "../people.js";
 import { useT } from "../t.js";
 import type { Account } from "../types.gen.js";
 import { Groups } from "./groups.js";
-import { MFABadge, Status } from "./people-list.js";
+import { EmailLine, MFABadge, Status } from "./people-list.js";
 
-/** Someone's details, with the way to their events in the audit log: a bottom sheet on a phone, a side panel from md. */
-export function PersonSheet({ user, onClose }: { user: Account | null; onClose: () => void }) {
+/** Someone's details (children: the app's own), with the way to their events in the audit log: a bottom sheet on a phone, a side panel from md. */
+export function PersonSheet({ user, onClose, children }: { user: Account | null; onClose: () => void; children?: ReactNode }) {
   const { t } = useT();
   const format = useFormat();
   const { audit } = usePaths();
-  const home = useAccounts().home?.name ?? t("admin.mfaProvider");
+  const { home: provider, picture } = useAccounts();
+  const home = provider?.name ?? t("admin.mfaProvider");
   return (
     <ResponsiveSheet open={!!user} onOpenChange={(o) => !o && onClose()}>
       <ResponsiveSheetContent desktop="right" showCloseButton={false}>
         {user && (
           <>
             <ResponsiveSheetHeader className="flex-row items-center gap-3 pr-4">
-              <PersonAvatar person={user} className="size-10" />
+              <PersonAvatar person={user} src={picture?.(user)} className="size-10" />
               <div className="min-w-0">
                 <ResponsiveSheetTitle className="truncate">{user.name}</ResponsiveSheetTitle>
-                <ResponsiveSheetDescription className="truncate">{user.email || t("admin.noEmail")}</ResponsiveSheetDescription>
+                <ResponsiveSheetDescription className="truncate"><EmailLine user={user} /></ResponsiveSheetDescription>
               </div>
             </ResponsiveSheetHeader>
             <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 px-4 text-sm">
@@ -53,6 +54,7 @@ export function PersonSheet({ user, onClose }: { user: Account | null; onClose: 
               </Detail>
             </dl>
             {user.atProvider && <p className="px-4 text-sm text-muted-foreground">{t("admin.atProvider", { home })}</p>}
+            {children}
             {user.email && <Groups key={user.id} user={user} />}
             <ResponsiveSheetFooter>
               <ResponsiveSheetClose asChild>

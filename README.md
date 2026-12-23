@@ -221,7 +221,11 @@ Without it nobody is offered one, and everyone has the avatar generated from the
   secret address in the `picture` claim, new with each picture, which opens for whoever has it. Nobody gets an address
   in the bucket.
 - **Deleting**: a picture replaced or removed, or whose account is deleted, stops being served at once and leaves the
-  bucket within a minute, or once the bucket answers again. A browser or an app that loaded it may keep its copy.
+  bucket within a minute, or once the bucket answers again. A browser or an app that loaded it may keep its copy;
+  a browser asks for the secret address again after a minute.
+- **Moderating**: an admin sees people's pictures on the *People* page, and can remove one from the person's details
+  (audited, `picture_removed`): the secret address stops with it. They aren't told, and can add another; ban who
+  shouldn't.
 - **Turning it off later** (no endpoint): the generated avatars come back everywhere. The pictures stay in the bucket;
   empty it yourself. The database's backup doesn't hold them.
 
@@ -349,6 +353,8 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/admin/users/{id}/password-link` | admin | `{}` → `{link?, emailSent}`: a link valid 24 h, emailed to the user when email is on and they have an address (and then not returned); not for admins or banned users, nor (`403 at_provider`) for an app's account its home provider signs in: its password is there |
 | `PUT` / `DELETE /api/admin/users/{id}/ban` | admin | `{reason}` → 204: bans and signs out everywhere / lifts it |
 | `DELETE /api/admin/users/{id}` | admin | 204: deletes the account through the app's `Repo.DeleteUser`, as `DELETE /api/me` does (`account_deleted`, the admin as actor); `self` for the admin's own, `last_admin` for the last admin. In an app connected to kipitid, an account kipitid signs in leaves the app only, as on its own: it stays at kipitid, and may come back by signing in (ban it to keep it out) |
+| `GET /api/admin/users/{id}/picture?v={picture}` | admin | their [picture](#pictures) of that version, a JPEG; `no_picture` |
+| `DELETE /api/admin/users/{id}/picture` | admin | 204: removes it, in every app; they may add another. `no_picture` |
 | `GET /api/admin/users/{id}/sessions` | admin | where the user is signed in, as `GET /api/me/sessions` (`current` always false); `self` for the admin's own |
 | `DELETE /api/admin/users/{id}/sessions`, `DELETE …/sessions/{sid}` | admin | 204: signs the user out everywhere (`sessions_revoked` in the log) / of one browser (`session_revoked`, the admin as actor), without a ban: they may sign in again |
 | `PUT /api/admin/branding` | admin | `{name, accent, accentDark, tint, radius, font, density}` → the [branding](#branding) saved (the logo stays); `invalid_brand_name`, `invalid_accent`, `accent_unreadable`, `invalid_theme` |
@@ -1298,7 +1304,7 @@ for (const [lng, bundle] of Object.entries(accountsResources)) i18n.addResourceB
   usernames={false} // accounts.Options.Usernames off
   onLanguage={(lng) => setLanguage(lng)} // the language picked on the account page, once saved
   agentScopes={{ read: t("agents.read"), write: t("agents.write") }} // accountshttp.Options.Agents: what each scope lets an AI agent do
-  picture={(me) => me.picture && `/api/social/people/${me.id}/picture?v=${me.picture}`} // where the account's picture is, for the account page; without it, the generated avatar
+  picture={(u) => u.picture && `/api/social/people/${u.id}/picture?v=${u.picture}`} // where an account's picture is, for the account page and the admin's people; without it, the generated avatar
   afterSignIn={() => null} // optional: a page to load once signed in, instead of staying in the app
 >
 ```
@@ -1336,7 +1342,7 @@ where a sign-in, a sign-up and the setup land), `/register`, `/forgot-password` 
 | `ProfileSection`, `UsernameSection`, `EmailSection`, `PasswordSection`, `SecondFactors`, `Passkeys`, `AuthenticatorApp`, `RecoveryCodes`, `LinkedProviders`, `Sessions`, `Agents`, `DeleteAccount`, `AtProvider`, `StepUp`, `HomeSignInAgain` | its sections, for a page of the app's own |
 | `ConnectAgent` | the page at `/connect-agent`, signed in, where an AI agent asks to connect (an app with an MCP server): signed out, show the sign-in there, which comes back |
 | `AdminGate` | the admin pages' gate, as the state's `adminAccess` says, or as an admin request refused |
-| `Members`, `Invites` | the admin's people (search, filters, who is pending, ban, admin and groups, password and recovery links, details) and invites |
+| `Members`, `Invites` | the admin's people (search, filters, who is pending, ban, admin and groups, password and recovery links, details) and invites; `Members` takes `details={(user) => …}`, what the app adds to someone's details |
 | `Shell`, `Form`, `ProofForm`, `ProviderButtons`, `OrDivider`, `Switch`, `PasswordInput`, `UsernameInput`, `Setting`, `ListState` | the pieces, for the app's own signed-out pages and settings |
 | `useAuthState`, `useAtProvider`, `useAtKipitid`, `useMe`, `useSetMe`, `useUpdateMe`, `useSignOut` (on to the home provider's sign-out when the server answers a `redirect`), `useMFA`, `useIdentities`, `useStepUp`, `useApi`, `useFormat`, `useErrorMessage`, `useErrorToast` | the hooks behind them; `accountsKeys` for invalidating |
 | `ApiError`, `isHttpError`, `codeOf`, `noteStepUp`, `noteSignedOut`, `describeUserAgent`, `isAdmin` | helpers for the app's global error handler, so its own requests do what the package's do |

@@ -4,6 +4,10 @@ import { ApiError, type User } from "./api";
 export const pictureURL = (me: { picture?: string }): string | undefined =>
   me.picture && `/api/me/picture?v=${encodeURIComponent(me.picture)}`;
 
+/** Where anyone's picture is, for an admin. */
+export const pictureOfURL = (u: { id: string; picture?: string }): string | undefined =>
+  u.picture && `/api/admin/users/${encodeURIComponent(u.id)}/picture?v=${encodeURIComponent(u.picture)}`;
+
 /** The state with the account as the server answered it. */
 export const withUser = <S extends object>(user: User) => (state?: S) => state && { ...state, user };
 

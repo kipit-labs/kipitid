@@ -689,7 +689,9 @@ kipitid stores them in S3, re-encoded small (never the file uploaded), under a r
 - **None is left behind**: a trigger writes down the name of a picture replaced, removed or whose account is deleted,
   and a sweep each minute deletes those from the bucket, trying again while it is down. A name is written down before
   its upload too, due an hour later unless someone ends up with it.
-- Admins have no way to see or remove someone's picture: they can ban the account or delete it.
+- **An admin can remove one**, short of a ban, from the person's details in kipitid's admin pages, where they see it.
+  It goes as when the person removes it (the secret address answers 404 at once, the apps learn it from the sync), is
+  audited, and the person can add another. The apps' own admins can't: the picture is kipitid's.
 
 ### One adoption
 

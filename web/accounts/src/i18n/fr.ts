@@ -281,6 +281,7 @@ export const fr: Catalog = {
     bannedAtProvider: "Banni chez {{name}}",
     pending: "En attente",
     noEmail: "Pas encore d'e-mail",
+    noName: "Sans nom",
     banReasonShown: "Motif : {{reason}}",
     actions: "Actions pour {{name}}",
     saveFailed: "Enregistrement impossible",

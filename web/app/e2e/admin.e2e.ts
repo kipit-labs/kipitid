@@ -88,6 +88,19 @@ test("keeps each person's menu in view beside the sidebar, however long the row"
   }
 });
 
+test("someone without a name is their email at every width", async ({ admin, member, isMobile }) => {
+  await admin.route("**/api/admin/users", async (route) => {
+    const users = (await (await route.fetch()).json()) as { email: string }[];
+    await route.fulfill({ json: users.map((u) => (u.email === member.account.email ? { ...u, name: "" } : u)) });
+  });
+  await navLink(admin, "People").click();
+  for (const width of isMobile ? [390] : [1024, 1280, 1440]) {
+    await admin.setViewportSize({ width, height: 800 });
+    const name = admin.getByRole("button", { name: member.account.email, exact: true });
+    await expect(name.locator("span").filter({ hasText: member.account.email }).last()).toBeInViewport();
+  }
+});
+
 test("bans someone with a reason, then lifts it; both are in the audit log", async ({ admin, member, isMobile }) => {
   await navLink(admin, "People").click();
   await act(admin, member.account, "Ban");
