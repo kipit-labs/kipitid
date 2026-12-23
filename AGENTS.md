@@ -8,7 +8,7 @@ nothing else:
 - The server (root module `github.com/kipit-labs/kipitid`): one Go binary, SQLite, the React app (`web/app/`)
   embedded. Accounts, sessions, invites, password resets, bans, admins, passkeys, TOTP, audit log, OpenID Connect
   provider.
-- `social/`: the friend, visibility, kudos and comment rules (`social`), the contract every storage adapter passes and
+- `social/`: the friend, block, visibility, kudos and comment rules (`social`), the contract every storage adapter passes and
   an in-memory store (`socialtest`), the shared `/api/social/*` routes (`socialhttp`).
 - `web/social/`: `@kipit-labs/social`, the React UI on those routes; its JSON types are generated from `social` (tygo),
   so a changed JSON field means `pnpm types` there. Done when its `typecheck`, `lint`, `test`, `build` and

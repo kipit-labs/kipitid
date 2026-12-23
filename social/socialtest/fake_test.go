@@ -32,7 +32,10 @@ func TestFake(t *testing.T) {
 	})
 	socialtest.RunInteractions(t, func(*testing.T) socialtest.InteractionFixture {
 		f := socialtest.NewFake()
-		return socialtest.InteractionFixture{Repo: f, NewPerson: f.AddPerson, NewItem: f.AddItem}
+		return socialtest.InteractionFixture{Repo: f, NewPerson: f.AddPerson, NewItem: f.AddItem,
+			Block: func(a, b string) error {
+				return f.CreateBlock(context.Background(), social.Block{BlockerID: a, BlockedID: b})
+			}}
 	})
 }
 

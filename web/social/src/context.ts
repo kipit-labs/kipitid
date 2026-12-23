@@ -6,7 +6,7 @@ import type { Person } from "./types.gen.js";
 
 /** Something the viewer changed, for the app to refetch what it shows of it (a feed, an item's counts). */
 export type SocialChange =
-  | { type: "friend"; personId: string }
+  | { type: "friend" | "block"; personId: string }
   | { type: "kudos" | "comment"; path: string };
 
 export type SocialConfig = {

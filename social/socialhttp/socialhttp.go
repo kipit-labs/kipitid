@@ -29,6 +29,9 @@ var Routes = []string{
 	"GET /api/social/people/{id}",
 	"PUT /api/social/friends/{id}",
 	"DELETE /api/social/friends/{id}",
+	"GET /api/social/blocks",
+	"PUT /api/social/blocks/{id}",
+	"DELETE /api/social/blocks/{id}",
 }
 
 // ItemRoutes are what MountItems serves under pattern.
@@ -55,6 +58,9 @@ type Service interface {
 	Profile(ctx context.Context, viewerID, id string) (social.Profile, error)
 	AddFriend(ctx context.Context, viewerID, otherID string) (social.Relation, error)
 	RemoveFriend(ctx context.Context, viewerID, otherID string) error
+	Blocks(ctx context.Context, viewerID string) ([]social.Person, error)
+	Block(ctx context.Context, viewerID, otherID string) error
+	Unblock(ctx context.Context, viewerID, otherID string) error
 }
 
 // Mount serves Routes. Signed out, only a public profile answers.
@@ -74,6 +80,16 @@ func Mount(mux *http.ServeMux, svc Service, o Options) {
 		},
 		"DELETE /api/social/friends/{id}": func(w http.ResponseWriter, r *http.Request) {
 			o.noContent(w, r, svc.RemoveFriend(r.Context(), o.viewer(r), r.PathValue("id")))
+		},
+		"GET /api/social/blocks": func(w http.ResponseWriter, r *http.Request) {
+			ps, err := svc.Blocks(r.Context(), o.viewer(r))
+			o.reply(w, r, http.StatusOK, ps, err)
+		},
+		"PUT /api/social/blocks/{id}": func(w http.ResponseWriter, r *http.Request) {
+			o.noContent(w, r, svc.Block(r.Context(), o.viewer(r), r.PathValue("id")))
+		},
+		"DELETE /api/social/blocks/{id}": func(w http.ResponseWriter, r *http.Request) {
+			o.noContent(w, r, svc.Unblock(r.Context(), o.viewer(r), r.PathValue("id")))
 		},
 	}
 	for _, route := range Routes {

@@ -3,6 +3,7 @@ package social
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 )
 
@@ -17,7 +18,8 @@ type Service struct {
 // outside tests).
 func NewService(repo Repo, now func() time.Time) *Service { return &Service{repo: repo, now: now} }
 
-// Relation is how viewer relates to other.
+// Relation is how viewer relates to other. A block comes before any friendship: RelationBlocked for who blocked,
+// RelationHidden for the other.
 func (s *Service) Relation(ctx context.Context, viewerID, otherID string) (Relation, error) {
 	switch viewerID {
 	case otherID:
@@ -25,6 +27,19 @@ func (s *Service) Relation(ctx context.Context, viewerID, otherID string) (Relat
 	case "":
 		return RelationNone, nil
 	}
+	blocked, hidden, err := s.repo.BlocksBetween(ctx, viewerID, otherID)
+	switch {
+	case err != nil:
+		return "", err
+	case blocked:
+		return RelationBlocked, nil
+	case hidden:
+		return RelationHidden, nil
+	}
+	return s.friendship(ctx, viewerID, otherID)
+}
+
+func (s *Service) friendship(ctx context.Context, viewerID, otherID string) (Relation, error) {
 	f, err := s.repo.GetFriendship(ctx, viewerID, otherID)
 	if errors.Is(err, ErrNotFound) {
 		return RelationNone, nil
@@ -36,7 +51,8 @@ func (s *Service) Relation(ctx context.Context, viewerID, otherID string) (Relat
 }
 
 // Profile is a person as viewer sees them. Signed out, only a profile whose
-// items show is found.
+// items show is found. To someone they blocked, a person looks like one who isn't
+// their friend and shows nothing.
 func (s *Service) Profile(ctx context.Context, viewerID, id string) (Profile, error) {
 	p, v, err := s.repo.GetPerson(ctx, id)
 	if err != nil {
@@ -45,6 +61,15 @@ func (s *Service) Profile(ctx context.Context, viewerID, id string) (Profile, er
 	rel, err := s.Relation(ctx, viewerID, id)
 	if err != nil {
 		return Profile{}, err
+	}
+	switch rel {
+	case RelationBlocked:
+		v = VisibilityPrivate
+	case RelationHidden:
+		v = VisibilityPrivate
+		if rel, err = s.friendship(ctx, viewerID, id); err != nil { // a request they sent since
+			return Profile{}, err
+		}
 	}
 	canView := CanView(v, rel)
 	if viewerID == "" && !canView {
@@ -60,8 +85,13 @@ func (s *Service) CanView(ctx context.Context, viewerID, ownerID string) (bool, 
 }
 
 // CanViewItem reports whether viewer may see the item, through its owner or
-// anyone tagged on it.
+// anyone tagged on it. With a block between viewer and its owner, only if viewer is on it too.
 func (s *Service) CanViewItem(ctx context.Context, viewerID string, it Item) (bool, error) {
+	if viewerID != "" && viewerID != it.OwnerID && !slices.Contains(it.Participants, viewerID) {
+		if blocked, err := s.Blocked(ctx, viewerID, it.OwnerID); blocked || err != nil {
+			return false, err
+		}
+	}
 	for _, id := range append([]string{it.OwnerID}, it.Participants...) {
 		ok, err := s.canSee(ctx, viewerID, id, it.Visibility)
 		if ok || err != nil {
@@ -106,7 +136,8 @@ func (s *Service) Connections(ctx context.Context, viewerID string) (Connections
 	return out, nil
 }
 
-// AddFriend sends a friend request, or accepts the one the other person sent.
+// AddFriend sends a friend request, or accepts the one the other person sent. To someone who blocked viewer, it stays
+// pending and only viewer sees it.
 func (s *Service) AddFriend(ctx context.Context, viewerID, otherID string) (Relation, error) {
 	switch viewerID {
 	case "":
@@ -116,6 +147,11 @@ func (s *Service) AddFriend(ctx context.Context, viewerID, otherID string) (Rela
 	}
 	if _, _, err := s.repo.GetPerson(ctx, otherID); err != nil {
 		return "", err
+	}
+	if blocked, _, err := s.repo.BlocksBetween(ctx, viewerID, otherID); err != nil {
+		return "", err
+	} else if blocked {
+		return "", ErrUnblockFirst
 	}
 	// Twice at most: a conflict on Create means the other side asked at the
 	// same time, and the second Get finds their request.

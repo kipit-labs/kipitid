@@ -53,13 +53,16 @@ type Item struct {
 }
 
 // VisibleTo returns the visibilities a viewer with that relation sees: all of
-// their own, friends' and public ones of a friend, public ones of anyone else.
+// their own, friends' and public ones of a friend, public ones of anyone else;
+// none, not even public, with a block either way round.
 func VisibleTo(r Relation) []Visibility {
 	switch r {
 	case RelationSelf:
 		return Visibilities
 	case RelationFriends:
 		return []Visibility{VisibilityFriends, VisibilityPublic}
+	case RelationBlocked, RelationHidden:
+		return nil
 	}
 	return []Visibility{VisibilityPublic}
 }

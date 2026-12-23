@@ -35,17 +35,19 @@ Inside kipitidy's `TooltipProvider` and with its `Toaster` mounted (errors and c
 | Export | What |
 |---|---|
 | `FriendButton` `{person, relation, size?}` | add, accept/decline, cancel, or unfriend after a confirmation |
-| `ConnectionsList` | the viewer's requests, friends and sent requests |
-| `ProfileHeader` `{profile, meta?, actions?, headingLevel?}` | avatar, name (an `h2` unless `headingLevel` says), friend action, why the posts are hidden |
+| `ConnectionsList` | the viewer's requests, friends and sent requests, then the people they blocked |
+| `BlockButton` `{person, relation, size?}`, `BlockedList` | block after a confirmation, or unblock; the people the viewer blocked (nothing while there are none). `ProfileHeader` and `ConnectionsList` have them already |
+| `ProfileHeader` `{profile, meta?, actions?, headingLevel?}` | avatar, name (an `h2` unless `headingLevel` says), friend action, Block, why the posts are hidden |
 | `VisibilityPicker` `{value, onChange, of, legend?, disabled?, describe?}` | only me / friends / everyone, `describe="all"` to describe each option; saving is the app's |
+| `AppVisibility` `{value, kipitid, own, onChange, disabled?}` | who sees the person's posts in this app: "Same as kipitid", or the app's own choice (`onChange(null)` follows kipitid); saving is the app's. Show it only when connected to kipitid |
 | `KudosButton` `{path, kudos, kudoed}` | the item's kudos toggle, its owner's too; counts come from the app's item |
 | `CommentsPanel` `{path, ownerId, id?, plain?, className?}` | the item's comments and a box to add one (Enter sends); `plain` drops the card and title for the app's own container, where a `className` height keeps the box below a scrolling thread |
 | `useNotJoined` | `(person) => "Not on <appName> yet"` when `person.joined === false`, else `undefined`: `ConnectionsList` and `ProfileHeader` show it, the app's own pickers of people too (`PersonRow`'s `meta`) |
-| `useConnections`, `useProfile(id)`, `useAddFriend`, `useRemoveFriend`, `useKudos(path)`, `useComments(path)`, `usePostComment(path)`, `useDeleteComment(path)` | the hooks behind them; `socialKeys` for invalidating |
+| `useConnections`, `useProfile(id)`, `useAddFriend`, `useRemoveFriend`, `useBlocks`, `useBlock`, `useUnblock`, `useKudos(path)`, `useComments(path)`, `usePostComment(path)`, `useDeleteComment(path)` | the hooks behind them; `socialKeys` for invalidating |
 | `ApiError`, `useErrorMessage` | the app's error JSON (`{error, code, params}`) and its message: the `social` catalog's, else the app's `errors.<code>` |
 | `Person`, `Profile`, `Connections`, `Comment`, `Counts`, `Visibility`, `Relation`, `MaxComment` | the JSON, generated from the Go structs |
 
-A friendship change invalidates `socialKeys.all` (`["social"]`): every query of the package, and any of the app's own
+A friendship change or a block invalidates `socialKeys.all` (`["social"]`): every query of the package, and any of the app's own
 under that prefix (a profile's items under `["social", ...]`), refetches; other queries are the app's to refetch in
 `onChange`. A comment refetches the item's comments; kudos refetch nothing of the package's.
 

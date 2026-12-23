@@ -3,6 +3,7 @@ import { Loading } from "@kipit-labs/kipitidy/loading";
 import { PersonRow } from "@kipit-labs/kipitidy/person-row";
 import { Section } from "@kipit-labs/kipitidy/section";
 
+import { BlockedList } from "./blocked-list.js";
 import { useErrorMessage } from "./errors.js";
 import { useNamed, useNotJoined } from "./context.js";
 import { FriendButton } from "./friend-button.js";
@@ -10,7 +11,7 @@ import { useConnections } from "./hooks.js";
 import { PersonLink } from "./person-link.js";
 import type { Person, Relation } from "./types.gen.js";
 
-/** The viewer's friend requests, friends and sent requests, each person with their action. */
+/** The viewer's friend requests, friends and sent requests, each person with their action, then who they blocked. */
 export function ConnectionsList() {
   const { t } = useTranslation("social");
   const errorMessage = useErrorMessage();
@@ -33,6 +34,7 @@ export function ConnectionsList() {
         empty={t("connections.none")}
       />
       {c.outgoing.length > 0 && <People title={t("connections.sent")} people={c.outgoing} relation="outgoing" />}
+      <BlockedList />
     </div>
   );
 }

@@ -867,8 +867,8 @@ Standard library only, Go 1.22 or later.
 
 | Package | What |
 |---|---|
-| `social` | `Visibility`, `Relation`, `CanView`, `EffectiveVisibility`; `Service` (friend requests, profiles, who sees what) over the app's `Repo`; `Interactions` (kudos, comments) over its `InteractionRepo` |
-| `socialtest` | `Run` and `RunInteractions`, the contract every adapter passes; `VisibilityCases` for feed SQL tests (`InFeed()` keeps a feed's); `Fake`, an in-memory store |
+| `social` | `Visibility`, `Relation`, `CanView`, `EffectiveVisibility`; `Service` (friend requests, blocks, profiles, who sees what) over the app's `Repo`; `Interactions` (kudos, comments) over its `InteractionRepo` |
+| `socialtest` | `Run` and `RunInteractions`, the contract every adapter passes; `RunBlocked`, the one every app's reads pass; `VisibilityCases` for feed SQL tests (`InFeed()` keeps a feed's); `Fake`, an in-memory store |
 | `socialhttp` | `Mount`: `/api/social/*`, on a `Service` (a `*social.Service`, or kipitid's `client.Friends` when connected); `MountItems`: kudos and comments under an app's item route; `Routes`, `ItemRoutes(pattern)` |
 
 The JSON types and error codes are all in `social/wire.go`, which the UI generates its TypeScript from.
@@ -890,6 +890,8 @@ socialhttp.MountItems(mux, "/api/hikes/{id}", social.NewInteractions(svc, store)
 | `GET /api/social/people/{id}` | public profiles only | `{user, visibility, relation, canView}` |
 | `PUT /api/social/friends/{id}` | 401 | `{relation}`: sends a request, or accepts theirs |
 | `DELETE /api/social/friends/{id}` | 401 | 204: unfriends, cancels or declines |
+| `GET /api/social/blocks` | 401 | `[person]`: who they blocked, newest first |
+| `PUT`/`DELETE /api/social/blocks/{id}` | 401 | 204: blocks, ending any friendship or request; unblocks |
 | `PUT`/`DELETE {item}/kudos` | 401 | 204 |
 | `GET {item}/comments` | if the item shows | `[{id, author, body, createdAt}]`, oldest first |
 | `POST {item}/comments` | 401 | 201, the comment |
@@ -926,6 +928,22 @@ Every code is in `social.Codes`; each needs a translation.
 A feed filters visibility in SQL, which `CanView` cannot check. Run the feed query on every case of
 `socialtest.VisibilityCases` where `c.InFeed()`: friends' items they share, never the viewer's own. When the app's items
 have no visibility of their own (kipitrek's hikes follow their owner's), keep only the cases with `c.Item == ""`.
+
+### Blocks
+
+A block goes one way and hides both from each other, in every read of the app. `Service.Relation` is `RelationBlocked`
+for who blocked and `RelationHidden` for the other (JSON never says it: `none`), and `VisibleTo`, `CanView` and
+`CanViewItem` show neither anything of the other. The app does the rest:
+
+- **Its SQL.** Lists, feeds, counts and search leave out both ways round what a blocked person owns:
+  `NOT EXISTS (SELECT 1 FROM blocks WHERE (blocker_id = :a AND blocked_id = :b) OR (blocker_id = :b AND blocked_id = :a))`.
+- **What reaches out.** Before one person notifies, mentions or adds another, ask `Service.Blocked(ctx, a, b)`. A friend
+  request to someone who blocked its sender is stored, and must not notify.
+- **The proof.** List the app's reads of other people in a `socialtest.BlockedFixture` (each list, page, count,
+  notification and MCP tool) and call `socialtest.RunBlocked`: who blocked finds nothing of the other, and the person
+  blocked gets the very answer they get of someone private who isn't their friend.
+
+An app that shows people to nobody (kipitshare) stores no blocks: its `Repo` answers there are none.
 
 ## The `accounts` module
 
@@ -1149,17 +1167,19 @@ Inside kipitidy's `TooltipProvider` and with its `Toaster` mounted (errors and c
 | Export | What |
 |---|---|
 | `FriendButton` `{person, relation, size?}` | add, accept/decline, cancel, or unfriend after a confirmation |
-| `ConnectionsList` | the viewer's requests, friends and sent requests |
-| `ProfileHeader` `{profile, meta?, actions?, headingLevel?}` | avatar, name (an `h2` unless `headingLevel` says), friend action, why the posts are hidden |
+| `ConnectionsList` | the viewer's requests, friends and sent requests, then the people they blocked |
+| `BlockButton` `{person, relation, size?}`, `BlockedList` | block after a confirmation, or unblock; the people the viewer blocked (nothing while there are none). `ProfileHeader` and `ConnectionsList` have them already |
+| `ProfileHeader` `{profile, meta?, actions?, headingLevel?}` | avatar, name (an `h2` unless `headingLevel` says), friend action, Block, why the posts are hidden |
 | `VisibilityPicker` `{value, onChange, of, legend?, disabled?, describe?}` | only me / friends / everyone, `describe="all"` to describe each option; saving is the app's |
+| `AppVisibility` `{value, kipitid, own, onChange, disabled?}` | who sees the person's posts in this app: "Same as kipitid", or the app's own choice (`onChange(null)` follows kipitid); saving is the app's. Show it only when connected to kipitid |
 | `KudosButton` `{path, kudos, kudoed}` | the item's kudos toggle, its owner's too; counts come from the app's item |
 | `CommentsPanel` `{path, ownerId, id?, plain?, className?}` | the item's comments and a box to add one (Enter sends); `plain` drops the card and title for the app's own container, where a `className` height keeps the box below a scrolling thread |
 | `useNotJoined` | `(person) => "Not on <appName> yet"` when `person.joined === false`, else `undefined`: `ConnectionsList` and `ProfileHeader` show it, the app's own pickers of people too (`PersonRow`'s `meta`) |
-| `useConnections`, `useProfile(id)`, `useAddFriend`, `useRemoveFriend`, `useKudos(path)`, `useComments(path)`, `usePostComment(path)`, `useDeleteComment(path)` | the hooks behind them; `socialKeys` for invalidating |
+| `useConnections`, `useProfile(id)`, `useAddFriend`, `useRemoveFriend`, `useBlocks`, `useBlock`, `useUnblock`, `useKudos(path)`, `useComments(path)`, `usePostComment(path)`, `useDeleteComment(path)` | the hooks behind them; `socialKeys` for invalidating |
 | `ApiError`, `useErrorMessage` | the app's error JSON (`{error, code, params}`) and its message: the `social` catalog's, else the app's `errors.<code>` |
 | `Person`, `Profile`, `Connections`, `Comment`, `Counts`, `Visibility`, `Relation`, `MaxComment` | the JSON, generated from the Go structs |
 
-A friendship change invalidates `socialKeys.all` (`["social"]`): every query of the package, and any of the app's own
+A friendship change or a block invalidates `socialKeys.all` (`["social"]`): every query of the package, and any of the app's own
 under that prefix (a profile's items under `["social", ...]`), refetches; other queries are the app's to refetch in
 `onChange`. A comment refetches the item's comments; kudos refetch nothing of the package's.
 

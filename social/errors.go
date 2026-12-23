@@ -30,6 +30,8 @@ func (e *Error) Unwrap() error { return e.Kind }
 
 var (
 	ErrSelfFriend     = &Error{Kind: ErrInvalid, Code: CodeSelfFriend, Field: "user", Msg: "you can't befriend yourself"}
+	ErrSelfBlock      = &Error{Kind: ErrInvalid, Code: CodeSelfBlock, Field: "user", Msg: "you can't block yourself"}
+	ErrUnblockFirst   = &Error{Kind: ErrInvalid, Code: CodeUnblockFirst, Field: "user", Msg: "you blocked this person: unblock them first"}
 	ErrCommentEmpty   = &Error{Kind: ErrInvalid, Code: CodeCommentEmpty, Field: "body", Msg: "write a comment first"}
 	ErrCommentTooLong = &Error{Kind: ErrInvalid, Code: CodeCommentTooLong, Field: "body",
 		Msg: fmt.Sprintf("a comment is at most %d characters", MaxComment), Params: map[string]any{"max": MaxComment}}
@@ -40,4 +42,4 @@ var (
 
 // Codes lists every Error code, for the apps' tests that each has a
 // translation.
-var Codes = []string{CodeSelfFriend, CodeCommentEmpty, CodeCommentTooLong, CodeInvalidBody}
+var Codes = []string{CodeSelfFriend, CodeSelfBlock, CodeUnblockFirst, CodeCommentEmpty, CodeCommentTooLong, CodeInvalidBody}

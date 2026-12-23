@@ -21,6 +21,8 @@ type Fake struct {
 	kudos    map[[2]string]bool
 	comments []social.Comment
 	next     int
+	blocks   []social.Block
+	owners   map[string]string // by item
 }
 
 type fakePerson struct {
@@ -34,7 +36,7 @@ type fakeFriendship struct {
 }
 
 func NewFake() *Fake {
-	return &Fake{people: map[string]fakePerson{}, pairs: map[[2]string]fakeFriendship{}, kudos: map[[2]string]bool{}}
+	return &Fake{people: map[string]fakePerson{}, pairs: map[[2]string]fakeFriendship{}, kudos: map[[2]string]bool{}, owners: map[string]string{}}
 }
 
 func (f *Fake) id() string {
@@ -73,9 +75,12 @@ func (f *Fake) SetJoined(id string, joined bool) {
 	}
 }
 
-// AddItem returns a new item id; the fake keeps no items, only their kudos
-// and comments.
-func (f *Fake) AddItem(string) string { return "item" + f.id() }
+// AddItem returns the id of a new item of ownerID's; the fake keeps only that, and its kudos and comments.
+func (f *Fake) AddItem(ownerID string) string {
+	id := "item" + f.id()
+	f.owners[id] = ownerID
+	return id
+}
 
 func key(a, b string) [2]string {
 	if a > b {
@@ -138,6 +143,9 @@ func (f *Fake) ListConnections(_ context.Context, userID string) ([]social.Conne
 		} else if k[1] != userID {
 			continue
 		}
+		if fr.RelationFor(userID) == social.RelationIncoming && f.blocked(userID, other) {
+			continue
+		}
 		since := fr.CreatedAt
 		if fr.Accepted {
 			since = fr.acceptedAt
@@ -153,7 +161,7 @@ func (f *Fake) ListConnections(_ context.Context, userID string) ([]social.Conne
 func (f *Fake) InteractionCounts(_ context.Context, viewerID string, itemIDs []string) (map[string]social.Counts, error) {
 	out := map[string]social.Counts{}
 	for k := range f.kudos {
-		if slices.Contains(itemIDs, k[0]) {
+		if slices.Contains(itemIDs, k[0]) && f.shows(viewerID, k[0], k[1]) {
 			c := out[k[0]]
 			c.Kudos++
 			c.Kudoed = c.Kudoed || k[1] == viewerID
@@ -161,7 +169,7 @@ func (f *Fake) InteractionCounts(_ context.Context, viewerID string, itemIDs []s
 		}
 	}
 	for _, cm := range f.comments {
-		if slices.Contains(itemIDs, cm.ItemID) {
+		if slices.Contains(itemIDs, cm.ItemID) && f.shows(viewerID, cm.ItemID, cm.Author.ID) {
 			c := out[cm.ItemID]
 			c.Comments++
 			out[cm.ItemID] = c
@@ -180,10 +188,10 @@ func (f *Fake) RemoveKudos(_ context.Context, itemID, userID string) error {
 	return nil
 }
 
-func (f *Fake) ListComments(_ context.Context, itemID string) ([]social.Comment, error) {
+func (f *Fake) ListComments(_ context.Context, viewerID, itemID string) ([]social.Comment, error) {
 	out := []social.Comment{}
 	for _, c := range f.comments {
-		if c.ItemID == itemID {
+		if c.ItemID == itemID && f.shows(viewerID, itemID, c.Author.ID) {
 			out = append(out, c)
 		}
 	}

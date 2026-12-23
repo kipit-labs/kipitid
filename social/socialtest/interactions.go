@@ -16,6 +16,8 @@ type InteractionFixture struct {
 	NewPerson func(name string, v social.Visibility) string
 	// NewItem adds an item owned by ownerID and returns its id.
 	NewItem func(ownerID string) string
+	// Block has blocker block blocked: the store's CreateBlock.
+	Block func(blocker, blocked string) error
 }
 
 // RunInteractions checks a social.InteractionRepo against the contract
@@ -63,7 +65,7 @@ func RunInteractions(t *testing.T, newRepo func(t *testing.T) InteractionFixture
 			t.Fatal(err)
 		}
 
-		cs, err := fx.Repo.ListComments(ctx, item)
+		cs, err := fx.Repo.ListComments(ctx, ana, item)
 		if err != nil || len(cs) != 2 || cs[0].ID != first.ID || cs[1].ID != later.ID || cs[0].Author.Name != "Ana" {
 			t.Fatalf("ListComments = %+v, %v", cs, err)
 		}
@@ -82,11 +84,13 @@ func RunInteractions(t *testing.T, newRepo func(t *testing.T) InteractionFixture
 		if err := fx.Repo.DeleteComment(ctx, first.ID); !errors.Is(err, social.ErrNotFound) {
 			t.Fatalf("DeleteComment twice = %v, want ErrNotFound", err)
 		}
-		if cs, _ := fx.Repo.ListComments(ctx, item); len(cs) != 1 || cs[0].ID != later.ID {
+		if cs, _ := fx.Repo.ListComments(ctx, ana, item); len(cs) != 1 || cs[0].ID != later.ID {
 			t.Fatalf("after DeleteComment = %+v", cs)
 		}
-		if cs, err := fx.Repo.ListComments(ctx, fx.NewItem(ana)); err != nil || len(cs) != 0 {
+		if cs, err := fx.Repo.ListComments(ctx, ana, fx.NewItem(ana)); err != nil || len(cs) != 0 {
 			t.Fatalf("ListComments of an item without = %+v, %v", cs, err)
 		}
 	})
+
+	t.Run("blocks", func(t *testing.T) { runBlockedInteractions(t, newRepo(t)) })
 }

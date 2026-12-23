@@ -162,4 +162,6 @@ func Run(t *testing.T, newRepo func(t *testing.T) Fixture) {
 			t.Fatalf("Get after Delete = %v, want ErrNotFound", err)
 		}
 	})
+
+	t.Run("blocks", func(t *testing.T) { runBlocks(t, newRepo) })
 }
