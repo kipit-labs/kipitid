@@ -715,6 +715,10 @@ Plan for:
 - **Testing connected mode.** `client/clienttest` ships a fake kipitid (OIDC + changes API, `NewKipitid`; built) so
   apps' journeys test connected mode without running kipitid; one end-to-end suite in the kipitid repo runs the real
   binaries together.
+- **The audit log is kept a year**, then deleted (`accounts.Options.AuditRetention`, `KIPITID_AUDIT_RETENTION_DAYS`):
+  it holds addresses and devices, so not for ever by default, but deleting is for good, so long enough to look into an
+  old incident. An account keeps its last sign-in, which the people page shows. Pruning runs with an event, once a day:
+  no timer, and an app that sleeps wakes to nothing.
 - **An IdP is a target.** Rate limits and lockout on every sign-in path (the second step included), an audit log.
   Done: admins must have a second factor (passkey or authenticator app) before any admin route answers
   (`mfa_setup_required`), and admin actions (bans, groups, password links) need it passed within the last 15 minutes

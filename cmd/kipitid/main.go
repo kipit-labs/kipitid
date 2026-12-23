@@ -245,8 +245,8 @@ func deviceKey(path string) ([]byte, error) {
 func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domain.Mailer, deviceKey []byte, now func() time.Time,
 	log *slog.Logger) (http.Handler, *auth.Service, error) {
 	opts := auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled, PasswordsOff: cfg.PasswordsOff,
-		AdminMFAOptional: cfg.AdminMFAOptional,
-		DeviceKey:        deviceKey, Now: now,
+		AdminMFAOptional: cfg.AdminMFAOptional, AuditRetention: cfg.AuditRetention,
+		DeviceKey: deviceKey, Now: now,
 		Federation: federation.New(nil)}
 	// OpenID Connect needs the key its signing keys are sealed with; with it, admins can add apps in the panel.
 	var svc *provider.Service

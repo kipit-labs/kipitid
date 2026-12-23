@@ -10,7 +10,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/age"
 )
@@ -29,6 +31,8 @@ type Config struct {
 	// PasswordsOff makes the instance passkey-only (KIPITID_PASSWORDS=false): accounts sign in and are made with a
 	// passkey or a provider. Password hashes are kept, unused.
 	PasswordsOff bool
+	// AuditRetention is how long the audit log is kept (KIPITID_AUDIT_RETENTION_DAYS); accounts.KeepAudit for ever.
+	AuditRetention time.Duration
 	// AdminMFAOptional lets admins without a second factor act as admins (KIPITID_ADMIN_MFA=false).
 	AdminMFAOptional bool
 	// AppURL is the public URL, used in the links kipitid hands out.
@@ -88,7 +92,13 @@ func Load() (Config, error) {
 	if c.RealIPHeader != "" && len(c.TrustedProxies) == 0 {
 		return c, errors.New("KIPITID_REAL_IP_HEADER needs KIPITID_TRUSTED_PROXIES: the proxies allowed to set it")
 	}
-	var err error
+	days, err := strconv.Atoi(env("KIPITID_AUDIT_RETENTION_DAYS", "365"))
+	if err != nil || days < 0 || days > 36500 {
+		return c, errors.New("KIPITID_AUDIT_RETENTION_DAYS must be a number of days, or 0 to keep the audit log for ever")
+	}
+	if c.AuditRetention = time.Duration(days) * 24 * time.Hour; days == 0 {
+		c.AuditRetention = accounts.KeepAudit
+	}
 	if c.Clients, err = clients(env("KIPITID_CLIENTS", "")); err != nil {
 		return c, err
 	}

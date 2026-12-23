@@ -33,6 +33,11 @@ type AuditFilter struct {
 const (
 	// AuditPage is how many events a page of the audit log holds.
 	AuditPage = 100
+	// DefaultAuditRetention is how long the audit log is kept (Options.AuditRetention): long enough to look into an old
+	// incident, not for ever, as it holds people's addresses and devices. KeepAudit keeps it for ever.
+	DefaultAuditRetention = 365 * 24 * time.Hour
+	KeepAudit             = time.Duration(-1)
+	pruneInterval         = 24 * time.Hour
 	// maxAuditSearch caps the text the audit log is searched for, in characters as the app's field counts them.
 	maxAuditSearch = 100
 )
@@ -115,5 +120,27 @@ func (s *Service[U]) Record(ctx context.Context, e AuditEvent) {
 	e.Email, e.Actor, e.Detail = truncate(e.Email, maxEmailBytes), truncate(e.Actor, maxEmailBytes), truncate(e.Detail, maxDetailBytes)
 	if err := s.repo.Record(context.WithoutCancel(ctx), e); err != nil {
 		s.log.Error("audit", "kind", e.Kind, "err", err)
+	}
+	s.pruneAudit(context.WithoutCancel(ctx))
+}
+
+// pruneAudit deletes the events older than Options.AuditRetention, at most once a day; the first event since the app
+// started does too. The locks look back an hour at most, so they never miss one.
+func (s *Service[U]) pruneAudit(ctx context.Context) {
+	if s.opts.AuditRetention < 0 {
+		return
+	}
+	now := s.now()
+	s.pruneMu.Lock()
+	due := now.Sub(s.pruned) >= pruneInterval
+	if due {
+		s.pruned = now
+	}
+	s.pruneMu.Unlock()
+	if !due {
+		return
+	}
+	if err := s.repo.PruneAudit(ctx, now.Add(-s.opts.AuditRetention)); err != nil {
+		s.log.Error("prune the audit log", "err", err) // tomorrow, then
 	}
 }

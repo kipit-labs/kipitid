@@ -87,6 +87,7 @@ The image is `ghcr.io/kipit-labs/kipitid`, distroless, running as a non-root use
 | `KIPITID_SETUP_TOKEN` | random, logged | the token that creates the first admin; one set here is never logged |
 | `KIPITID_REGISTRATION_ENABLED` | `false` | `true` lets anyone sign up; off, only invites let people in. With email on, a sign-up gets a link by email and the account exists once it is opened, its email verified |
 | `KIPITID_PASSWORDS` | `true` | `false` makes kipitid passkey-only: accounts are made with a passkey (which brings recovery codes), sign in with one, and a lost one comes back with the reset link (*Lost your passkey?*); password sign-in, change and reset answer `passwords_off`. Passwords already set are kept, unused. Needs passkeys (`KIPITID_APP_URL` on a host name): kipitid refuses to start without them. Changes confirmed by a password take a second factor passed in the last 15 minutes |
+| `KIPITID_AUDIT_RETENTION_DAYS` | `365` | how many days the audit log is kept; older events are deleted for good, once a day, but each account's last sign-in. `0` keeps it for ever |
 | `KIPITID_ADMIN_MFA` | `true` | `false` lets admins without a second factor use the admin pages, and be admins in the apps; admins with one still pass it ([second factors](#second-factors)). Logged at start. Weaker: the password of an admin without one is then all an attacker needs |
 | `KIPITID_COOKIE_SECURE` | `true` when `KIPITID_APP_URL` is `https://` | Secure `__Host-` cookies and HSTS |
 | `KIPITID_REAL_IP_HEADER` | | the header a reverse proxy puts the client IP in; `X-Forwarded-For` recommended (see below) |
@@ -821,6 +822,9 @@ handler := accountshttp.RealIP(accountshttp.Proxies{Header: cfg.RealIPHeader, Tr
   the app's MCP handler, served at `/mcp` to agents' tokens alone, `accountshttp.AgentUser[User](ctx)` telling whose
   and with which scopes. Send `accountshttp.AgentPaths` (`/mcp` and the OAuth metadata, outside `/api/`) to the same
   handler, and show `ConnectAgent` at `/connect-agent`.
+- **The audit log is kept a year** (`accounts.Options.AuditRetention`, `accounts.DefaultAuditRetention`): older events
+  are deleted for good, once a day as one is recorded, but the last sign-in of each account, which the members' list
+  shows (`Repo.PruneAudit`). `accounts.KeepAudit` keeps it for ever; under a day is refused at start.
 - **Something open for a session** (a WebSocket, a call): `accounts.Options.OnSessionsEnded(ctx, userID)` is called once
   sessions of an account ended here: signed out by them or an admin, password or ways in changed, banned, deleted. Ask
   `CheckSession(ctx, token)` of each one open, then and now and then: it refuses whom `Authenticate` does, but isn't a

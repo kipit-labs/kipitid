@@ -399,6 +399,31 @@ func (f *Fake[U]) Failures(_ context.Context, kind accounts.AuditKind, email, ne
 	return n, f.err("Failures")
 }
 
+func (f *Fake[U]) PruneAudit(_ context.Context, before time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.err("PruneAudit"); err != nil {
+		return err
+	}
+	here, last := map[string]bool{}, map[string]int{}
+	for _, u := range f.users {
+		here[f.acct(&u).Email] = true
+	}
+	for i, e := range f.audit {
+		if slices.Contains(accounts.SignInKinds, e.Kind) {
+			last[e.Email] = i
+		}
+	}
+	keep := []accounts.AuditEvent{}
+	for i, e := range f.audit {
+		if j, ok := last[e.Email]; !e.At.Before(before) || ok && j == i && here[e.Email] {
+			keep = append(keep, e)
+		}
+	}
+	f.audit = keep
+	return nil
+}
+
 // Events are the audit events recorded, oldest first.
 func (f *Fake[U]) Events() []accounts.AuditEvent {
 	f.mu.Lock()

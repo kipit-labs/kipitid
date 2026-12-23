@@ -5,6 +5,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/kipit-labs/kipitid/accounts"
 )
 
 func TestPrefixes(t *testing.T) {
@@ -28,6 +31,21 @@ func TestLoad(t *testing.T) {
 	t.Setenv("KIPITID_REAL_IP_HEADER", "CF-Connecting-IP")
 	if _, err := Load(); err == nil {
 		t.Error("a real IP header without trusted proxies was accepted")
+	}
+}
+
+func TestAuditRetention(t *testing.T) {
+	for v, want := range map[string]time.Duration{"": 365 * 24 * time.Hour, "30": 30 * 24 * time.Hour, "0": accounts.KeepAudit} {
+		t.Setenv("KIPITID_AUDIT_RETENTION_DAYS", v)
+		if c, err := Load(); err != nil || c.AuditRetention != want {
+			t.Errorf("%q: %v, %v", v, c.AuditRetention, err)
+		}
+	}
+	for _, v := range []string{"-1", "1y", "999999999999"} {
+		t.Setenv("KIPITID_AUDIT_RETENTION_DAYS", v)
+		if _, err := Load(); err == nil {
+			t.Errorf("%q was accepted", v)
+		}
 	}
 }
 

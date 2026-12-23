@@ -88,3 +88,60 @@ func TestAuditFilter(t *testing.T) {
 		})
 	}
 }
+
+// The log is pruned at the first event and then once a day, however many come; a failure waits for the next day.
+func TestAuditRetention(t *testing.T) {
+	kinds := func(e *env) (n int) {
+		for _, ev := range e.repos.Events() {
+			if ev.Kind == accounts.AuditSignInFailed {
+				n++
+			}
+		}
+		return n
+	}
+	fail := func(e *env) { _, _, _ = e.svc.Login(ctx, "x@b.c", "wrong password", "") }
+	e := newEnv(t, false, accounts.Options[user]{})
+	admin := e.admin(t)
+	fail(e)
+	e.clock.Advance(accounts.DefaultAuditRetention - time.Hour)
+	fail(e)
+	if n := kinds(e); n != 2 {
+		t.Errorf("within a year: %d events", n)
+	}
+	e.clock.Advance(2 * time.Hour)
+	fail(e) // over a year since the first, but the log was pruned two hours ago
+	if n := kinds(e); n != 3 {
+		t.Errorf("pruned again within the day: %d events", n)
+	}
+	e.clock.Advance(23 * time.Hour)
+	e.repos.Fail["PruneAudit"] = true
+	fail(e)
+	if n := kinds(e); n != 4 {
+		t.Errorf("a failed prune: %d events", n)
+	}
+	e.repos.Fail["PruneAudit"] = false
+	e.clock.Advance(24 * time.Hour)
+	fail(e)
+	if n := kinds(e); n != 4 { // the first one went
+		t.Errorf("the day after: %d events", n)
+	}
+	list, err := e.svc.Users(ctx, admin)
+	if err != nil || list[0].LastSignInAt == nil {
+		t.Errorf("last sign-in: %+v, %v", list, err)
+	}
+
+	e = newEnv(t, false, accounts.Options[user]{AuditRetention: accounts.KeepAudit})
+	fail(e)
+	e.clock.Advance(10 * accounts.DefaultAuditRetention)
+	fail(e)
+	if n := kinds(e); n != 2 {
+		t.Errorf("kept for ever: %d events", n)
+	}
+
+	defer func() {
+		if recover() == nil {
+			t.Error("a retention of 365 nanoseconds was taken")
+		}
+	}()
+	newEnv(t, false, accounts.Options[user]{AuditRetention: 365})
+}
