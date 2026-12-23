@@ -36,7 +36,7 @@ type fakeRepos struct {
 	// imported are the users whose friendships each app imported; importsFail fails reading them.
 	imported    map[string]map[string]bool
 	importsFail error
-	// pairsFail fails reading (get) or writing (create) friendships.
+	// pairsFail fails reading (get) or writing (create) friendships, or reading blocks (blocks).
 	pairsFail map[string]error
 	// snap and events are what Snapshot and Changes answer; groups who is in what, groupsFail fails reading it.
 	snap       domain.Snapshot
@@ -57,6 +57,13 @@ func (f *fakeRepos) CreateFriendship(ctx context.Context, fr social.Friendship) 
 		return err
 	}
 	return f.Fake.CreateFriendship(ctx, fr)
+}
+
+func (f *fakeRepos) BlocksBetween(ctx context.Context, a, b string) (bool, bool, error) {
+	if err := f.pairsFail["blocks"]; err != nil {
+		return false, false, err
+	}
+	return f.Fake.BlocksBetween(ctx, a, b)
 }
 
 func newFakeRepos() *fakeRepos {
@@ -120,6 +127,7 @@ func (f *fakeRepos) Changes(_ context.Context, after int64, _ int) (domain.Chang
 
 func (f *fakeRepos) Snapshot(context.Context) (domain.Snapshot, error) {
 	return domain.Snapshot{Epoch: "e", Cursor: f.seq, Users: slices.Clone(f.snap.Users), Friendships: slices.Clone(f.snap.Friendships),
+		Blocks:  slices.Clone(f.snap.Blocks),
 		Deleted: f.snap.Deleted}, f.fail
 }
 

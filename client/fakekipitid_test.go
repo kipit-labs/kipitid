@@ -30,6 +30,8 @@ type fakeKipitid struct {
 	users       map[string]client.User
 	friendships map[[2]string]client.Friendship
 	events      []client.Event
+	// blocks is what a snapshot has; nil from a kipitid that doesn't know them.
+	blocks []client.Block
 	// deleted are kipitid's tombstones, every subject ever deleted.
 	deleted []string
 	// gone answers the next changes 410; status answers every API call with it; noChanges leaves the endpoint out
@@ -153,7 +155,7 @@ func (k *fakeKipitid) api(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.Method + " " + r.URL.Path {
 	case "GET /api/v1/snapshot":
-		snap := client.Snapshot{Epoch: k.epoch, Cursor: k.seq, Users: []client.User{}, Friendships: []client.Friendship{},
+		snap := client.Snapshot{Epoch: k.epoch, Cursor: k.seq, Users: []client.User{}, Friendships: []client.Friendship{}, Blocks: k.blocks,
 			Deleted: append([]string{}, k.deleted...)}
 		for _, u := range k.users {
 			snap.Users = append(snap.Users, u)
@@ -293,6 +295,34 @@ func (r failRepo) DeleteFriendship(ctx context.Context, a, b string) error {
 		return err
 	}
 	return r.Fake.DeleteFriendship(ctx, a, b)
+}
+
+func (r failRepo) CreateBlock(ctx context.Context, b social.Block) error {
+	if err := r.app.fails("CreateBlock"); err != nil {
+		return err
+	}
+	return r.Fake.CreateBlock(ctx, b)
+}
+
+func (r failRepo) DeleteBlock(ctx context.Context, blocker, blocked string) error {
+	if err := r.app.fails("DeleteBlock"); err != nil {
+		return err
+	}
+	return r.Fake.DeleteBlock(ctx, blocker, blocked)
+}
+
+func (r failRepo) BlocksBetween(ctx context.Context, a, b string) (bool, bool, error) {
+	if err := r.app.fails("BlocksBetween"); err != nil {
+		return false, false, err
+	}
+	return r.Fake.BlocksBetween(ctx, a, b)
+}
+
+func (r failRepo) ListBlocks(ctx context.Context, id string) ([]social.Person, error) {
+	if err := r.app.fails("ListBlocks"); err != nil {
+		return nil, err
+	}
+	return r.Fake.ListBlocks(ctx, id)
 }
 
 func (r failRepo) ListConnections(ctx context.Context, id string) ([]social.Connection, error) {

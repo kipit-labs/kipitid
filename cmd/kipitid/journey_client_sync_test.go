@@ -151,6 +151,18 @@ func (r lockedRepo) DeleteFriendship(ctx context.Context, a, b string) error {
 	return r.Fake.DeleteFriendship(ctx, a, b)
 }
 
+func (r lockedRepo) CreateBlock(ctx context.Context, b social.Block) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.Fake.CreateBlock(ctx, b)
+}
+
+func (r lockedRepo) DeleteBlock(ctx context.Context, blocker, blocked string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.Fake.DeleteBlock(ctx, blocker, blocked)
+}
+
 func newFitPeople() *fitPeople {
 	return &fitPeople{repo: socialtest.NewFake(), users: map[string]kipitid.User{}, before: map[string]time.Time{},
 		synced: make(chan struct{}, 1000)}
@@ -235,6 +247,20 @@ func TestJourneyClientSync(t *testing.T) {
 		t.Fatalf("import = %d, %v", n, err)
 	}
 	people.await(t, "imported", func() bool { return friends(anaID, boID) == "friends" })
+
+	// Ana blocks Bo: the app has it, their friendship over; unblocking doesn't bring it back.
+	blocked := func() bool {
+		b, _, err := people.repo.BlocksBetween(ctx, "fit-"+anaID, "fit-"+boID)
+		return err == nil && b
+	}
+	if err := c.Block(ctx, anaID, boID); err != nil {
+		t.Fatal(err)
+	}
+	people.await(t, "blocked", func() bool { return blocked() && friends(anaID, boID) == "" })
+	if err := c.Unblock(ctx, anaID, boID); err != nil {
+		t.Fatal(err)
+	}
+	people.await(t, "unblocked", func() bool { return !blocked() && friends(anaID, boID) == "" })
 
 	// An account deleted on kipitid is deleted in the app.
 	want(t, "delete Bo", bo.do("DELETE", "/api/me", map[string]string{"password": password}, nil), http.StatusNoContent)

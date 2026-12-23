@@ -54,6 +54,7 @@ type Kipitid struct {
 	repo       world
 	svc        *social.Service
 	acceptedAt map[[2]string]time.Time
+	blocks     []client.Block
 	// imported are the users whose friendships the app imported (ImportRequest.Done).
 	imported map[string]bool
 }
@@ -74,6 +75,8 @@ func NewKipitid(t testing.TB, clientID, clientSecret string) *Kipitid {
 		"POST /api/v1/friendships":        k.addFriend,
 		"POST /api/v1/friendships/accept": k.acceptFriend,
 		"DELETE /api/v1/friendships":      k.removeFriend,
+		"PUT /api/v1/blocks":              k.block,
+		"DELETE /api/v1/blocks":           k.unblock,
 		"POST /api/v1/import/friendships": k.importFriendships,
 		"/api/v1/":                        func(w http.ResponseWriter, _ *http.Request) { k.fail(w, social.ErrNotFound) },
 	} {
@@ -103,7 +106,7 @@ func (k *Kipitid) SetUser(u client.User) {
 	k.event(kind, u.Subject, "")
 }
 
-// DeleteUser deletes subject's account: their friendships go first (friendship.deleted), then user.deleted, and a
+// DeleteUser deletes subject's account: their friendships and blocks go first (friendship.deleted, block.deleted), then user.deleted, and a
 // snapshot names subject in deleted from then on.
 func (k *Kipitid) DeleteUser(subject string) {
 	k.apiMu.Lock()
@@ -111,6 +114,11 @@ func (k *Kipitid) DeleteUser(subject string) {
 	cs, _ := k.repo.ListConnections(context.Background(), subject)
 	for _, c := range cs {
 		_ = k.repo.DeleteFriendship(context.Background(), subject, c.Person.ID)
+	}
+	for _, b := range slices.Clone(k.blocks) {
+		if b.Blocker == subject || b.Blocked == subject {
+			_ = k.repo.DeleteBlock(context.Background(), b.Blocker, b.Blocked)
+		}
 	}
 	delete(k.users, subject)
 	delete(k.imported, subject)
@@ -187,6 +195,12 @@ func (k *Kipitid) withRow(e client.Event) client.Event {
 	if e.Other == "" {
 		return e
 	}
+	if e.Kind == client.EventBlockUpserted || e.Kind == client.EventBlockDeleted {
+		if i := k.blockAt(e.Subject, e.Other); i >= 0 {
+			e.Block = &k.blocks[i]
+		}
+		return e
+	}
 	if f, ok := k.friendship(e.Subject, e.Other); ok {
 		e.Friendship = &f
 	}
@@ -208,9 +222,8 @@ func (k *Kipitid) friendship(a, b string) (client.Friendship, bool) {
 func (k *Kipitid) friendships() []client.Friendship {
 	out := []client.Friendship{}
 	for _, s := range slices.Sorted(maps.Keys(k.users)) {
-		cs, _ := k.repo.ListConnections(context.Background(), s)
-		for _, c := range cs {
-			if f, ok := k.friendship(s, c.Person.ID); ok && s < c.Person.ID {
+		for _, o := range slices.Sorted(maps.Keys(k.users)) {
+			if f, ok := k.friendship(s, o); ok && s < o {
 				out = append(out, f)
 			}
 		}
@@ -224,7 +237,7 @@ func (k *Kipitid) friendships() []client.Friendship {
 
 func (k *Kipitid) snapshot() client.Snapshot {
 	snap := client.Snapshot{Epoch: k.epochName(), Cursor: int64(len(k.events)), Users: []client.User{},
-		Friendships: k.friendships(), Deleted: append([]string{}, k.deleted...)}
+		Friendships: k.friendships(), Blocks: append([]client.Block{}, k.blocks...), Deleted: append([]string{}, k.deleted...)}
 	for _, s := range slices.Sorted(maps.Keys(k.users)) {
 		snap.Users = append(snap.Users, k.users[s])
 	}
@@ -324,20 +337,31 @@ func (k *Kipitid) removeFriend(w http.ResponseWriter, r *http.Request) {
 
 // importFriendships merges as kipitid does: accepted wins over pending, a pair pending both ways is accepted, pairs
 // with someone unknown or banned are skipped, and so are pairs both of whose users the app imported already, unless
-// one of them is the user just linked. It records the users of done.
+// one of them is the user just linked. Blocks add up, and win over the friendships. It records the
+// users of done.
 func (k *Kipitid) importFriendships(w http.ResponseWriter, r *http.Request) {
 	var b client.ImportRequest
 	if !k.decode(w, r, &b, nil) {
 		return
 	}
-	if len(b.Friendships) > maxImport {
-		k.fail(w, invalid("import_too_large", "5000 friendships at most"))
+	if len(b.Friendships)+len(b.Blocks) > maxImport {
+		k.fail(w, invalid("import_too_large", "5000 friendships and blocks at most"))
 		return
 	}
 	ctx, now, merged := r.Context(), k.now(), 0
+	for _, x := range b.Blocks {
+		_, blocker := k.users[x.Blocker]
+		_, blocked := k.users[x.Blocked]
+		if !blocker || !blocked || x.Blocker == x.Blocked || k.blockAt(x.Blocker, x.Blocked) >= 0 {
+			continue
+		}
+		_ = k.repo.CreateBlock(ctx, social.Block{BlockerID: x.Blocker, BlockedID: x.Blocked, CreatedAt: now})
+		merged++
+	}
 	for _, f := range b.Friendships {
 		if f.Requester == f.Addressee || k.acting(f.Requester) != nil || k.acting(f.Addressee) != nil ||
-			k.imported[f.Requester] && k.imported[f.Addressee] && b.Linked != f.Requester && b.Linked != f.Addressee {
+			k.imported[f.Requester] && k.imported[f.Addressee] && b.Linked != f.Requester && b.Linked != f.Addressee ||
+			k.blockAt(f.Requester, f.Addressee) >= 0 || k.blockAt(f.Addressee, f.Requester) >= 0 {
 			continue
 		}
 		// socialtest's store fails only on what was just checked: its errors can't happen here.
@@ -390,7 +414,7 @@ func (k *Kipitid) fail(w http.ResponseWriter, err error) {
 	writeJSON(w, e.Status, e)
 }
 
-// world is kipitid's people and friendships, by subject: socialtest's store, with an event for each friendship
+// world is kipitid's people, friendships and blocks, by subject: socialtest's store, with an event for each one
 // written, and only the users not deleted.
 type world struct {
 	*socialtest.Fake

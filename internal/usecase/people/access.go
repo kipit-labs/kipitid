@@ -39,9 +39,13 @@ func (a access) has(ids ...string) bool {
 	return a == nil || !slices.ContainsFunc(ids, func(id string) bool { return !a[id] })
 }
 
-// epoch is the log's epoch as the app is given it.
-func (a access) epoch(log string) string {
-	if a == nil {
+// epoch is the log's epoch as the app is given it. Coming to know blocks changes it too: the app takes a snapshot, with
+// the blocks made before.
+func (a access) epoch(log string, blocks bool) string {
+	if blocks {
+		log += "\nblocks"
+	}
+	if a == nil && !blocks {
 		return log
 	}
 	h := sha256.Sum256([]byte(log + "\n" + strings.Join(slices.Sorted(maps.Keys(a)), "\n")))
@@ -53,7 +57,7 @@ func (a access) event(e domain.Event) bool {
 	switch e.Kind {
 	case domain.EventUserDeleted:
 		return true
-	case domain.EventFriendshipUpserted, domain.EventFriendshipDeleted:
+	case domain.EventFriendshipUpserted, domain.EventFriendshipDeleted, domain.EventBlockUpserted, domain.EventBlockDeleted:
 		return a.has(e.UserID, e.OtherID)
 	default:
 		return a.has(e.UserID)

@@ -531,7 +531,7 @@ kipitid at start: rotate, and the new key signs. Rotating the secret key itself 
 
 ## The apps' sync (`/api/v1`)
 
-kipitid holds the people of the world and their friendships; each app keeps a copy, from an event log it pulls.
+kipitid holds the people of the world, their friendships and their blocks; each app keeps a copy, from an event log it pulls.
 Apps find it by `kipitid_changes_endpoint` in the discovery document (`<issuer>/api/v1/changes`): another provider
 has none, nor has a kipitid without a `kipit` client, and an app pointed at it only signs people in.
 
@@ -545,12 +545,14 @@ and out, `Cache-Control: no-store`; the types are the `client` module's (`client
 
 | Route | Body | Answer |
 |---|---|---|
-| `GET /api/v1/snapshot` | | `{epoch, cursor, users, friendships, deleted}`: everyone (for a `restricted` app, who may sign in to it), as of `cursor`, and every subject ever deleted |
-| `GET /api/v1/changes?after={cursor}` | | `{epoch, cursor, more, events}`, 500 at most; `410 cursor_gone` when kipitid no longer has that cursor |
+| `GET /api/v1/snapshot?with=blocks` | | `{epoch, cursor, users, friendships, blocks, deleted}`: everyone (for a `restricted` app, who may sign in to it), as of `cursor`, and every subject ever deleted |
+| `GET /api/v1/changes?after={cursor}&with=blocks` | | `{epoch, cursor, more, events}`, 500 at most; `410 cursor_gone` when kipitid no longer has that cursor |
 | `POST /api/v1/friendships` | `{from, to}` | `{relation}`: `from` asks `to`, or accepts `to`'s request |
 | `POST /api/v1/friendships/accept` | `{from, to}` | 204: `from` accepts `to`'s request; 404 without one |
 | `DELETE /api/v1/friendships` | `{from, to}` | 204: unfriends, cancels or declines; 404 without a friendship |
-| `POST /api/v1/import/friendships` | `{friendships: [{requester, addressee, accepted}], done?: [subject], linked?: subject}`, 5000 friendships at most (`400 import_too_large`) | `{merged}`: how many changed, all in one transaction; pairs with an unknown or banned user are skipped, and so are pairs both of whose users this app named `done` before, unless one is `linked`; `done` is recorded with it |
+| `PUT /api/v1/blocks` | `{from, to}` | 204: `from` blocks `to`, whose friendship or request with them ends; again changes nothing |
+| `DELETE /api/v1/blocks` | `{from, to}` | 204: `from` unblocks `to`, and the request `to` sent meanwhile goes; 404 without a block |
+| `POST /api/v1/import/friendships` | `{friendships: [{requester, addressee, accepted}], blocks?: [{blocker, blocked}], done?: [subject], linked?: subject}`, 5000 friendships and blocks at most (`400 import_too_large`) | `{merged}`: how many changed, all in one transaction; pairs with an unknown or banned user are skipped, and so are pairs both of whose users this app named `done` before, unless one is `linked`; `done` is recorded with it |
 
 `from`, `to`, `requester` and `addressee` are subjects (the `sub` of the ID token).
 
@@ -560,9 +562,13 @@ app importing its copy again (a first sync retried after its snapshot failed, an
 brings back nothing removed since. `linked` is the user the app just linked to an account of its own: that user's
 pairs merge though recorded, those friendships being new to kipitid. Another app's first import still merges its
 pairs: a friendship removed in one app can come back from another app's copy, the merge as documented. Acting as an unknown
-user is `404 unknown_user`, as a banned one `403 user_banned`; befriending oneself `400 self_friend`.
+user is `404 unknown_user`, as a banned one `403 user_banned`; befriending or
+blocking oneself `400 self_friend` or `self_block`, asking someone one blocked to be friends `400 unblock_first`.
 
-> **Trust:** an app asserts which user acts. A `kipit` app's secret can act as any user on friendships, nothing
+**Imported blocks** add to kipitid's, and a block of any app wins over a friendship of any other. They are added even
+for users named `done` before, or banned: a stale block is one its owner can lift, a lost one goes unnoticed.
+
+> **Trust:** an app asserts which user acts. A `kipit` app's secret can act as any user on friendships and blocks, nothing
 > else: the profile is edited on kipitid's [account page](#apps-openid-connect) only. Only the operator makes an app `kipit`; any other app (`oidc`) never reaches `/api/v1`.
 
 **What apps learn of people:** `{subject, name, username?, language, unit, visibility, banned, sessionsRevokedAt?}` of everyone in
@@ -571,13 +577,19 @@ the user's last `user.sessions_revoked`: a snapshot carries what the events woul
 out the banned and what was signed in before it, and misses no sign-out. It doesn't say which session ended, so the
 app ends all of that person's sessions made before it.
 
-**A `restricted` app** is told only of the people who may sign in to it and the friendships between them, deletions
+**Blocks** go only to an app that says it knows them, with `with=blocks` (the `client` module does since v0.6.0). Its
+`epoch` depends on it, so an app that comes to know them takes a snapshot, which has those made before. To an app that
+doesn't, `blocks` is missing, and kipitid keeps back the friend requests from people their addressee blocked, which it
+would show. Such an app goes on showing the two each other's public posts: kipitid warns of it in its log and on the
+admin's Apps page. An `oidc` app never hears of blocks.
+
+**A `restricted` app** is told only of the people who may sign in to it and the friendships and blocks between them, deletions
 aside (an id). Its `epoch` also says who they are: when that changes (someone put in or taken out of a group, the app's
 groups, `restricted` itself), the app is poked, sees a new `epoch` and takes a snapshot. Someone who lost access is
 missing from it: the app ends their sessions and keeps what it has of them. An app that was open before keeps the
 profiles it already copied.
 
-**Events**, oldest first, each with its time `at` and the row as it is now (`user` or `friendship`; none once it is gone, a later event
+**Events**, oldest first, each with its time `at` and the row as it is now (`user`, `friendship` or `block`; none once it is gone, a later event
 says so). An app ignores a kind it doesn't know.
 
 | Kind | When | The app |
@@ -588,8 +600,10 @@ says so). An app ignores a kind it doesn't know.
 | `user.sessions_revoked` | a kipitid session ends on purpose: a sign-out (from kipitid or an app) or one session signed out from the sessions list, with that session's id in `sid`; signing out other sessions, a new password, a first second factor, unlinking a provider, without one, even when no kipitid session was left to end (an app session outlives the one it signed in from running out): each of these signs the user out of every app session made before it, the current browser's included | with `sid`, ends their sessions signed in from that kipitid session (the ID token's `sid`), and those that recorded none; without, all of their sessions made before `at` |
 | `friendship.upserted` | a request, or its acceptance | writes `{requester, addressee, accepted, createdAt, acceptedAt?}` |
 | `friendship.deleted` | unfriended, cancelled, declined, or one side deleted | deletes the pair, either way round |
+| `block.upserted` | `subject` blocked `other` (their friendship's `friendship.deleted` comes just before) | writes `{blocker, blocked, createdAt}`, and hides each from the other |
+| `block.deleted` | unblocked, or one side deleted | deletes the block, that way round only |
 
-An event is written in the same transaction as the change it records (SQLite triggers on `users` and `friendships`,
+An event is written in the same transaction as the change it records (SQLite triggers on `users`, `friendships` and `blocks`,
 the store's sign-out methods for sessions), so there is no change without its event. A session that runs out (unused
 7 days, or 30 days old) ends no app session.
 
@@ -666,10 +680,10 @@ mux.HandleFunc("GET "+client.CallbackPath, c.Callback)
   ends it (the person chose not to link). The password check, its limits and the link itself are the app's. Held in
   memory: one replica of the app.
 
-### Syncing people and friendships
+### Syncing people, friendships and blocks
 
-`c.IsKipitid(ctx)` says whether the issuer is kipitid (its discovery has `kipitid_changes_endpoint`): then people and
-friendships come from it; otherwise the app keeps its own. Connected:
+`c.IsKipitid(ctx)` says whether the issuer is kipitid (its discovery has `kipitid_changes_endpoint`): then people,
+friendships and blocks come from it; otherwise the app keeps its own. Connected:
 
 ```go
 puller := c.Puller(people, store) // people: the app's client.People; store: its social.Repo
@@ -685,8 +699,10 @@ go puller.Run(ctx, func(err error) { log.Warn("kipitid sync", "err", err) })
   one kipitid session, only those whose `Identity.SID` was it, and those that kept none), `UserID` (the app's id of a subject, which its `social.Repo` takes;
   `social.ErrNotFound` for none), `Subject` (the reverse: the subject of the app's user, `social.ErrNotFound` for one
   of its own not linked yet), `Subjects` (every subject it has, so a snapshot deletes the ones kipitid names
-  deleted), `Cursor` / `SetCursor` (kept in the app's storage). Friendships are written through the app's `social.Repo`,
-  so its feeds stay plain SQL joins; connected, the sync is the only writer of that table.
+  deleted), `Cursor` / `SetCursor` (kept in the app's storage). Friendships and blocks are written through the app's
+  `social.Repo`, so its feeds stay plain SQL joins; connected, the sync is the only writer of those tables. An app that
+  notifies of a request when `CreateFriendship` stores it asks `social.Service.Blocked` first: the addressee may have
+  blocked who asks.
 - **`Run`** syncs at start, on each poke (`Poke` answers 202 at once) and every 5 minutes (`PullInterval`), until its
   context ends. Anyone may poke, so pokes pull once a second at most (`PokeEvery`): one too soon waits for the rest
   of the second, and the pokes meanwhile add nothing; a failed sync goes to the callback and is tried again on the next poke or tick. `Sync` is one pull,
@@ -694,44 +710,45 @@ go puller.Run(ctx, func(err error) { log.Warn("kipitid sync", "err", err) })
 - **A sync** takes a snapshot when the app has no cursor, when kipitid's `epoch` changed, or when kipitid answers
   `410`. It deletes the users the snapshot names in `deleted`, never one only missing from it (kipitid may be empty,
   or restored from an old backup): that one is kept and signed out, and `Puller.Log` (`slog.Default()` unless set)
-  warns of it. Friendships between the snapshot's users that it doesn't hold are removed; those with someone not in
+  warns of it. Friendships and blocks between the snapshot's users that it doesn't hold are removed (a kipitid older than blocks sends
+  no `blocks`: the app keeps its own); those with someone not in
   it, waiting for the import or missing, stay. Then it applies the changes after the cursor and saves it
   after each page, so a failure resumes from there; applying a change twice is harmless. Kinds it doesn't know are
   skipped. The client trusts kipitid no further than it must: it sends the app's secret only to a
   `kipitid_changes_endpoint` on the issuer's own scheme and host, reads 64 MiB of an answer at most, and stops with
   an error when a page says `more` without moving the cursor.
 - **The writes**, as the acting user's subject: `AddFriend(ctx, from, to)` (a `social.Relation`), `AcceptFriend`,
-  `RemoveFriend`, `ImportFriendships(ctx, ImportRequest)` (it
+  `RemoveFriend`, `Block`, `Unblock`, `ImportFriendships(ctx, ImportRequest)` (it
   returns how many kipitid merged). The app applies the result from the sync, like any change. kipitid's refusals come back
-  as `social.ErrSelfFriend`, wrapped `social.ErrNotFound` / `social.ErrConflict`, or an `*APIError` with its `Status`
+  as `social.ErrSelfFriend`, `social.ErrSelfBlock`, `social.ErrUnblockFirst`, wrapped `social.ErrNotFound` / `social.ErrConflict`, or an `*APIError` with its `Status`
   and `Code` (`user_banned`…). An app calls them through the helpers below, by its own user ids.
 
 #### Friends and import
 
-The app's handlers take a `socialhttp.Service` (`social` v0.2.0); `main` picks it from the config:
+The app's handlers take a `socialhttp.Service` (`social` v0.4.0); `main` picks it from the config:
 
 ```go
 svc := social.NewService(store, time.Now) // reads, CanView, Interactions: the app's own copy either way
 var friends socialhttp.Service = svc      // alone, or with another provider
 if connected {                            // c.IsKipitid(ctx)
-	friends = puller.Friends(svc) // *client.Friends: social.Service with AddFriend, RemoveFriend sent to kipitid
+	friends = puller.Friends(svc) // *client.Friends: social.Service with its friend and block writes sent to kipitid
 }
 socialhttp.Mount(mux, friends, opts)
 ```
 
-- **`Puller.Friends(svc)`** embeds `svc` and replaces only `AddFriend` and `RemoveFriend`: they map the app's ids to
+- **`Puller.Friends(svc)`** embeds `svc` and replaces only `AddFriend`, `RemoveFriend`, `Block` and `Unblock`: they map the app's ids to
   subjects (`People.Subject`; signed out is `social.ErrUnauthorized`, a user without a subject `social.ErrNotFound`),
   call kipitid, then **pull** (`Sync`) before returning. The UI refetches right after a click, before kipitid's poke
   arrives, and finds the change in the copy; the sync stays its only writer, so nothing is applied twice or out of
-  order. A pull that fails after kipitid took the write doesn't fail the write: it goes to `Puller.Log`, and the next
+  order. A block kipitid didn't take fails, and the UI says so. A pull that fails after kipitid took the write doesn't fail the write: it goes to `Puller.Log`, and the next
   poke or tick brings it.
 - **The profile** (name, language, unit, visibility) is edited on kipitid's account page only: the app links its
   users there (`<issuer>/account?from=<client_id>`, which links back to the app) and gets the change from the sync.
-- **Import.** The very first sync (no cursor saved yet) pushes the friendships between the app's linked users
+- **Import.** The very first sync (no cursor saved yet) pushes the friendships and blocks between the app's linked users
   (`Subjects`) to kipitid before its snapshot, which would otherwise drop them; kipitid merges (accepted wins over
   pending, pending both ways is accepted). Friends with someone not linked stay in the app. When the app links an
   existing user to their subject later (its link step), it calls **`Puller.Linked(ctx, userID)`**, which pushes
-  that user's friendships with linked users and pulls; it says how many kipitid merged. More than 5000 friendships
+  that user's friendships and blocks with linked users, those the others made of them included, and pulls; it says how many kipitid merged. More than 5000
   go in parts of 5000, each merged on its own: a retry after a failed part merges nothing twice. The last part
   names the users it covered `done` (all those linked for the first sync, the user for `Linked`, sent as `linked`
   too), so kipitid imports each user's friendships from the app once: a retried first sync, or one after the app lost
@@ -746,11 +763,11 @@ socialhttp.Mount(mux, friends, opts)
 
 `clienttest.NewKipitid(t, id, secret)` is the fake provider (`*clienttest.Provider` embedded: `SignIn`, `URL`…) whose
 discovery names `kipitid_changes_endpoint`, so `IsKipitid` is true, serving `/api/v1` on a world the test sets up:
-`SetUser(client.User)` (`user.upserted`, or `user.banned` when it bans them), `DeleteUser` (their friendships, a
+`SetUser(client.User)` (`user.upserted`, or `user.banned` when it bans them), `DeleteUser` (their friendships and blocks, a
 tombstone in `deleted`, `user.deleted`), `SignOutEverywhere` (`sessionsRevokedAt`, `user.sessions_revoked`), `SignOut(subject, sid)` (the same, naming
 one kipitid session: give `clienttest.User` that `SID` to sign in with),
-`Befriend(requester, addressee, accepted)`, `NewEpoch` (kipitid restored: the app snapshots), and `User`,
-`Friendships` to check what the app wrote. The writes and the import run `social.Service` over `socialtest.Fake` and
+`Befriend(requester, addressee, accepted)`, `Block(blocker, blocked)`, `Unblock`, `NewEpoch` (kipitid restored: the app snapshots), and `User`,
+`Friendships`, `Blocks` to check what the app wrote. The writes and the import run `social.Service` over `socialtest.Fake` and
 kipitid's checks (`unknown_user`, `user_banned`, the profile's fields, `import_too_large`). Every change is an event;
 pages are 500. It pokes only when the test calls `Poke()` (a POST to `PokeURL`), so the test decides when the app
 pulls; `Now` sets the events' clock (`time.Now` by default, which the app compares its sessions to).

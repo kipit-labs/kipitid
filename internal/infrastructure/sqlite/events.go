@@ -9,9 +9,10 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
+	"github.com/kipit-labs/kipitid/social"
 )
 
-// The event log (00004_sync.sql): users and friendships write theirs by trigger, sign-outs here.
+// The event log (00004_sync.sql): users, friendships and blocks write theirs by trigger, sign-outs here.
 
 var _ domain.EventRepository = (*Store)(nil)
 
@@ -145,6 +146,14 @@ func (s *Store) current(ctx context.Context, tx bun.Tx, r eventRow) (domain.Even
 			e.Friendship = &d
 		}
 		return e, ignoreNoRows(err)
+	case domain.EventBlockUpserted, domain.EventBlockDeleted:
+		var b blockRow
+		err := tx.NewSelect().Model(&b).Where("blocker_id = ? AND blocked_id = ?", r.UserID, r.OtherID).Scan(ctx)
+		if err == nil {
+			d := b.domain()
+			e.Block = &d
+		}
+		return e, ignoreNoRows(err)
 	default:
 		var u userRow
 		err := tx.NewSelect().Model(&u).Where("u.id = ?", r.UserID).Scan(ctx)
@@ -181,6 +190,10 @@ func (s *Store) Snapshot(ctx context.Context) (domain.Snapshot, error) {
 		if err := tx.NewSelect().Model(&friendships).Order("requester_id", "addressee_id").Scan(ctx); err != nil {
 			return err
 		}
+		var blocks []blockRow
+		if err := tx.NewSelect().Model(&blocks).Order("blocker_id", "blocked_id").Scan(ctx); err != nil {
+			return err
+		}
 		snap.Deleted = []string{}
 		if err := tx.NewSelect().Table("deleted_users").Column("id").Order("id").Scan(ctx, &snap.Deleted); err != nil {
 			return err
@@ -191,6 +204,10 @@ func (s *Store) Snapshot(ctx context.Context) (domain.Snapshot, error) {
 		}
 		for i, f := range friendships {
 			snap.Friendships[i] = f.domain()
+		}
+		snap.Blocks = make([]social.Block, len(blocks))
+		for i, b := range blocks {
+			snap.Blocks[i] = b.domain()
 		}
 		return nil
 	})

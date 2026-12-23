@@ -42,11 +42,11 @@ func TestRestrictedSync(t *testing.T) {
 		app                        string
 		users, friendships, events int
 	}{{"open", 4, 2, 8}, {"chat", 3, 1, 3}} {
-		snap, err := s.Snapshot(ctx, c.app)
+		snap, err := s.Snapshot(ctx, c.app, false)
 		if err != nil || len(snap.Users) != c.users || len(snap.Friendships) != c.friendships || len(snap.Deleted) != 1 {
 			t.Errorf("%s: snapshot %+v, %v", c.app, snap, err)
 		}
-		ch, err := s.Changes(ctx, c.app, 0)
+		ch, err := s.Changes(ctx, c.app, 0, false)
 		if err != nil || len(ch.Events) != c.events || ch.Epoch != snap.Epoch {
 			t.Errorf("%s: changes %+v, %v; the snapshot's epoch %q", c.app, ch, err, snap.Epoch)
 		}
@@ -57,7 +57,7 @@ func TestRestrictedSync(t *testing.T) {
 
 	epoch := func() string {
 		t.Helper()
-		ch, err := s.Changes(ctx, "chat", 0)
+		ch, err := s.Changes(ctx, "chat", 0, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -72,25 +72,25 @@ func TestRestrictedSync(t *testing.T) {
 	if epoch() == before {
 		t.Error("the same epoch once someone lost access")
 	}
-	if snap, err := s.Snapshot(ctx, "chat"); err != nil || len(snap.Users) != 2 {
+	if snap, err := s.Snapshot(ctx, "chat", false); err != nil || len(snap.Users) != 2 {
 		t.Errorf("after losing access: %+v, %v", snap.Users, err)
 	}
 
-	if _, err := s.Changes(ctx, "gone", 0); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := s.Changes(ctx, "gone", 0, false); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("changes of an app deleted since = %v", err)
 	}
-	if _, err := s.Snapshot(ctx, "gone"); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := s.Snapshot(ctx, "gone", false); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("snapshot of an app deleted since = %v", err)
 	}
 	repos.groupsFail = errStorage
-	if _, err := s.Changes(ctx, "chat", 0); !errors.Is(err, errStorage) {
+	if _, err := s.Changes(ctx, "chat", 0, false); !errors.Is(err, errStorage) {
 		t.Errorf("changes, the groups failing = %v", err)
 	}
-	if _, err := s.Snapshot(ctx, "chat"); !errors.Is(err, errStorage) {
+	if _, err := s.Snapshot(ctx, "chat", false); !errors.Is(err, errStorage) {
 		t.Errorf("snapshot, the groups failing = %v", err)
 	}
 	s.opts.Clients = func(context.Context) ([]domain.OIDCClient, error) { return nil, errStorage }
-	if _, err := s.Changes(ctx, "chat", 0); !errors.Is(err, errStorage) {
+	if _, err := s.Changes(ctx, "chat", 0, false); !errors.Is(err, errStorage) {
 		t.Errorf("changes, the apps failing = %v", err)
 	}
 }

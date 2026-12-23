@@ -33,6 +33,9 @@ func (a *API) listClients(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	list, err := a.clients.AdminClients(r.Context(), a.user(r))
+	for i := range list {
+		list[i].NoBlocks = a.people != nil && a.people.Unaware(list[i].ID)
+	}
 	reply(a, w, http.StatusOK, list, err)
 }
 

@@ -80,10 +80,12 @@ export function AdminApps() {
                       {a.restricted && <Badge variant="outline">{t("admin.restricted")}</Badge>}
                       {a.skipConsent && <Badge variant="outline">{t("admin.skipConsent")}</Badge>}
                       {a.secrets > 1 && <Badge variant="warning">{t("admin.twoSecrets")}</Badge>}
+                      {a.noBlocks && <Badge variant="warning">{t("admin.noBlocks")}</Badge>}
                     </p>
                     <p className="truncate text-xs text-muted-foreground">
                       {a.id} · {a.redirectURIs.map(hostOf).join(", ")}
                     </p>
+                    {a.noBlocks && <p className="text-xs text-muted-foreground">{t("admin.noBlocksHint")}</p>}
                   </div>
                   {!a.env && (
                     <div className="flex flex-wrap gap-2">

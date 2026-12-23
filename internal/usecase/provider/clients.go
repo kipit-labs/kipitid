@@ -41,6 +41,8 @@ type AdminClient struct {
 	Env bool `json:"env"`
 	// Provisioned is an app made by the provision API (kipitiny), which may delete it.
 	Provisioned bool `json:"provisioned"`
+	// NoBlocks is a kipit app whose version doesn't know blocks (people.Service.Unaware).
+	NoBlocks bool `json:"noBlocks"`
 	// Secrets is how many secrets work: two during a rotation.
 	Secrets   int        `json:"secrets"`
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
