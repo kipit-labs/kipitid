@@ -115,7 +115,7 @@ answers itself:
 - **Confirm it's you**: `step_up_required`, `confirm_required`, `reauth_required` or `provider_mfa_required` sets
   `["stepUp"]`, so `AdminGate` asks for it. `noteStepUp(qc, err)` does the same for the app's own admin pages.
 
-Peers: kipitidy 0.5 to 0.8, React 19, TanStack Query 5, i18next 26 and react-i18next 17, sonner 2.
+Peers: kipitidy 0.9 or later (0.16 keeps long names and emails inside confirmation dialogs), React 19, TanStack Query 5, i18next 26 and react-i18next 17, sonner 2.
 
 Development, in `web/accounts/`: `pnpm install`, then `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`.
 `pnpm types` regenerates `src/types.gen.ts` and `src/http.gen.ts` from the Go structs (tygo); CI fails when they are
