@@ -26,11 +26,14 @@ type Options struct {
 // is none.
 type ItemFunc func(ctx context.Context, id string) (social.Item, error)
 
+// PictureRoute is the one of Routes that ServePicture answers.
+const PictureRoute = "GET /api/social/people/{id}/picture"
+
 // Routes are what Mount serves, as "METHOD /path" patterns.
 var Routes = []string{
 	"GET /api/social/connections",
 	"GET /api/social/people/{id}",
-	"GET /api/social/people/{id}/picture",
+	PictureRoute,
 	"PUT /api/social/friends/{id}",
 	"DELETE /api/social/friends/{id}",
 	"GET /api/social/blocks",
@@ -78,7 +81,7 @@ func Mount(mux *http.ServeMux, svc Service, o Options) {
 			p, err := svc.Profile(r.Context(), o.viewer(r), r.PathValue("id"))
 			o.reply(w, r, http.StatusOK, p, err)
 		},
-		"GET /api/social/people/{id}/picture": o.picture,
+		PictureRoute: o.ServePicture,
 		"PUT /api/social/friends/{id}": func(w http.ResponseWriter, r *http.Request) {
 			rel, err := svc.AddFriend(r.Context(), o.viewer(r), r.PathValue("id"))
 			o.reply(w, r, http.StatusOK, social.RelationReply{Relation: rel}, err)
@@ -168,9 +171,10 @@ func (o Options) viewer(r *http.Request) string {
 	return id
 }
 
-// picture answers the version ?v= of a person's picture, to the signed-in. The
-// address changes with the picture, so the browser may keep it.
-func (o Options) picture(w http.ResponseWriter, r *http.Request) {
+// ServePicture answers PictureRoute: the version ?v= of a person's picture, to
+// the signed-in. Its address changes with it, so the browser may keep it. Mount
+// serves it; an app that mounts nothing else registers it alone.
+func (o Options) ServePicture(w http.ResponseWriter, r *http.Request) {
 	err := social.ErrUnauthorized
 	var jpeg []byte
 	if o.viewer(r) != "" {
