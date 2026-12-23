@@ -63,3 +63,16 @@ test("filters the audit log from the bar and from its rows, in a link that keeps
   await bar.getByRole("button", { name: "Clear filters" }).click();
   await expect.poll(() => new URL(admin.url()).search).toBe("");
 });
+
+test("shows a long email and IP address whole, the admin's too", async ({ admin, isMobile }) => {
+  const email = "alexandrine.delacroix-montgomery.administration@subsidiary.example-company.com";
+  const ip = "2001:0db8:85a3:0000:0000:8a2e:0370:7334";
+  const event = { id: "1", at: new Date().toISOString(), kind: "banned", email, actor: email, ip, userAgent: "", detail: "" };
+  await admin.route("**/api/admin/audit?*", (route) => route.fulfill({ json: [event] }));
+  await navLink(admin, "Audit log").click();
+  const entry = auditEntries(admin, isMobile).first();
+  await expect(entry.getByRole("button", { name: email })).toHaveCount(2);
+  await expect(entry.getByRole("button", { name: ip })).toBeVisible();
+  const cut = await entry.locator("*").evaluateAll((els) => els.filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+  expect(cut).toEqual([]);
+});
