@@ -664,9 +664,15 @@ type BlockRepo interface {
 
 - Following kipitid (the default), a sync sets both. With their own value, a sync only updates `kipitid_visibility`.
   Choosing "Same as kipitid" copies it back at once.
-- **Never wider unasked.** Upgrading: everyone follows, as today. Linking an existing account whose visibility differs
-  from kipitid's: it keeps its own (`visibility_own`), so nothing it shows changes, and no hike needs pinning. Leaving
-  kipitid keeps the value in force. kipitrek's per-hike visibility is untouched.
+- **Never wider unasked.** Upgrading: everyone synced already follows, as today. An existing account whose visibility
+  differs from what the first sync after its link brings keeps its own (`visibility_own`), so nothing it shows changes,
+  and no hike needs pinning: `kipitid_visibility` is NULL until that sync, as the copy of the person may be out of date.
+  Leaving kipitid keeps the value in force and forgets the rest, so coming back can't widen what was narrowed
+  meanwhile. kipitrek's per-hike visibility is untouched, but the tags a link moves onto the account are capped at the
+  person's. Tried on a copy of kipitrek, on every mix of visibilities, caps and tags: what shows to a friend, a stranger
+  and someone signed out before and after each step.
+- The price: someone whose account kept its own at a link, and who later picks stricter at kipitid, stays as they were
+  in that app until they change it there.
 - Nothing changes in the sync: kipitid isn't told, and its account page says that an app may have its own.
 - `@kipit-labs/social`'s `AppVisibility` is the choice, naming what kipitid's is ("Same as kipitid (Friends)").
 

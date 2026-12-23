@@ -797,19 +797,35 @@ itself, with `AppVisibility` of [`@kipit-labs/social`](#the-kipit-labssocial-pac
 or its own. kipitid isn't told, and its account page says an app can have its own. The app keeps, beside its
 `users.visibility`, which stays the value in force that its queries read:
 
-- `kipitid_visibility`: the last one synced;
-- `visibility_own` (false): whether the person chose one here.
+- `kipitid_visibility`: the last one synced, NULL until the first sync after the account is linked;
+- `visibility_own` (false): whether the app keeps its own.
 
-`UpsertUser` always writes `kipitid_visibility`, and `visibility` only without `visibility_own`. Nobody's posts may show
-to more people than before unless they ask:
+Nobody's posts may show to more people than before unless they ask. `UpsertUser` always writes `kipitid_visibility`, and
+`visibility` only when the person follows kipitid:
 
-| When | `visibility` | `visibility_own` |
-|---|---|---|
-| the app upgrades to this | as it is | false: it followed kipitid already |
-| the person picks one here | that one | true |
-| they pick "Same as kipitid" | `kipitid_visibility` | false |
-| an existing account is linked | as it is | true if it differs from kipitid's |
-| the account is unlinked, or the app leaves kipitid | as it is | no matter: the app's own setting is the only one again |
+```sql
+UPDATE users SET kipitid_visibility = @v,
+  -- The first sync after a link: an account that shows its posts otherwise keeps its own.
+  visibility_own = visibility_own OR (kipitid_visibility IS NULL AND visibility <> @v),
+  visibility = CASE WHEN visibility_own OR kipitid_visibility IS NULL THEN visibility ELSE @v END
+```
+
+| When | `visibility` | `kipitid_visibility` | `visibility_own` |
+|---|---|---|---|
+| the app upgrades to this, the account synced already | as it is | the same | false |
+| the app upgrades, the account isn't linked or its first sync is still awaited | as it is | NULL | false |
+| the sync makes a person | kipitid's | kipitid's | false |
+| the person picks one here | that one | as it is | true |
+| they pick "Same as kipitid" (offered once it isn't NULL) | `kipitid_visibility` | as it is | false |
+| an existing account is linked | as it is | NULL, even when the sync made a person with one: it may be out of date | false, until the first sync |
+| the account is unlinked, or the app leaves kipitid | as it is | NULL | false: coming back starts over |
+| they leave the app and stay a person of kipitid's world | `kipitid_visibility`, `private` for NULL | as it is | false |
+
+Two more for an app where someone shows in another's post (kipitrek's hikes with tagged friends). Linking moves the tags
+of the person the sync made onto the account: cap each at that person's visibility, or an account that shows wider shows
+those posts to more people. Friends made at kipitid do become the account's, and see what it shows its friends.
+
+An account that kept its own at a link also keeps it when the person later picks something stricter at kipitid.
 
 #### Testing connected mode
 
