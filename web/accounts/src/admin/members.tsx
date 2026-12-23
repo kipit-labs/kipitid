@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MailPlus, Search, TriangleAlert } from "lucide-react";
+import { MailPlus, ScrollText, Search, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@kipit-labs/kipitidy/button";
@@ -27,7 +27,9 @@ export function Members() {
   const me = useMe();
   const qc = useQueryClient();
   const toastError = useErrorToast();
-  const invitesLink = useLink(usePaths().invites);
+  const { invites, audit } = usePaths();
+  const invitesLink = useLink(invites);
+  const auditLink = useLink(audit?.() ?? "");
   const { localOff, adminMfaOptional } = useAuthState().data ?? {};
   const homeName = useAccounts().home?.name ?? t("admin.mfaProvider");
   const users = useQuery({ queryKey: accountsKeys.users, queryFn: () => api.users() });
@@ -76,15 +78,25 @@ export function Members() {
       title={t("admin.users")}
       description={t("admin.usersDescription")}
       actions={
-        // Local login off, the server serves no invites.
-        !localOff && (
-          <Button asChild>
-            <a {...invitesLink}>
-              <MailPlus data-icon="inline-start" />
-              {t("admin.inviteSomeone")}
-            </a>
-          </Button>
-        )
+        <>
+          {audit && (
+            <Button variant="outline" asChild>
+              <a {...auditLink}>
+                <ScrollText data-icon="inline-start" />
+                {t("audit.title")}
+              </a>
+            </Button>
+          )}
+          {/* Local login off, the server serves no invites. */}
+          {!localOff && (
+            <Button asChild>
+              <a {...invitesLink}>
+                <MailPlus data-icon="inline-start" />
+                {t("admin.inviteSomeone")}
+              </a>
+            </Button>
+          )}
+        </>
       }
     >
       {noMFA.length > 0 && (

@@ -31,7 +31,7 @@ import { Layout } from "./features/layout/Layout";
 import { Wordmark } from "./features/layout/Logo";
 
 const onLanguage = (lng: string) => isLanguage(lng) && setLanguage(lng);
-const auditOf = (email: string) => `/admin/audit?email=${encodeURIComponent(email)}`;
+const auditOf = (email?: string) => (email ? `/admin/audit?email=${encodeURIComponent(email)}` : "/admin/audit");
 
 /** Shows the sign-in screen the auth state calls for, else the app, in the instance's branding; the recovery codes a
  * sign-in brought over it. */

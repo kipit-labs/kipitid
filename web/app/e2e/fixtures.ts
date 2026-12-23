@@ -172,7 +172,7 @@ export async function toast(page: Page, text: string) {
 export const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 
 /** A link of the app's navigation: the sidebar on a desktop, the tab bar on a phone (only the shown one counts). */
-export const navLink = (page: Page, name: string) => page.getByRole("link", { name, exact: true });
+export const navLink = (page: Page, name: string) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true });
 
 /** The people on the admin's first page: the rows of its table on a desktop, the items of its list on a phone. */
 export const people = (page: Page, isMobile: boolean) =>

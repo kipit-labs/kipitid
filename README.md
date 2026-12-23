@@ -945,7 +945,7 @@ providers, an app's home provider). Go 1.26 or later; the rules and routes use t
 | `accounts` | `Service[U]` over the app's `Repo[U]`, where `U` is the app's user type, which embeds `Account`; the ports the app fills: `Hasher`, `Mailer`, `WebAuthn`, `Secrets` (sealing TOTP secrets), with the packages below or its own |
 | `accountshttp` | `Mount`: the account routes and the session check for the app's own (`Protect`), on the module's `Service[U]` ([below](#serving-the-routes-accountshttp)) |
 | `accountstest` | `Run`, the contract every adapter passes, and `RunKipitid` for an app's `Kipitid[U]` storage; `Fake`, an in-memory store; `Kipitid`, a fake kipitid world; fakes of the ports and a clock |
-| `security` | `NewBcryptHasher()`, a `Hasher`; `NewSecrets(key)`, a `Secrets` (AES-256-GCM); `DeviceKey(secret, app)`, a `DeviceKey` for an app that stores none. Built with `golang.org/x/crypto/bcrypt` |
+| `security` | `NewBcryptHasher(cost)`, a `Hasher` (0 is bcrypt's default); `NewSecrets(key)`, a `Secrets` (AES-256-GCM); `DeviceKey(secret, app)`, a `DeviceKey` for an app that stores none. Built with `golang.org/x/crypto/bcrypt` |
 | `passkeys` | `New(appURL, name)`, a `WebAuthn`; `passkeystest.Authenticator`, a software passkey for tests. Built with go-webauthn |
 | `smtp` | `New(Config)`, a `Mailer`; `smtptest`, a server for tests. Standard library only |
 
@@ -969,7 +969,7 @@ type User struct {
 
 svc := accounts.New[User](store, accounts.Options[User]{
 	Account: func(u *User) *accounts.Account { return &u.Account },
-	Hasher:  security.NewBcryptHasher(), Mailer: mailer, Name: "kipitfit", AppURL: cfg.AppURL, Registration: cfg.Registration,
+	Hasher:  security.NewBcryptHasher(0), Mailer: mailer, Name: "kipitfit", AppURL: cfg.AppURL, Registration: cfg.Registration,
 	Log: log,
 })
 ```
