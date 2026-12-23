@@ -78,7 +78,10 @@ function Shared() {
           <SegmentedItem value="lb">lb</SegmentedItem>
         </Segmented>
       </Setting>
-      <VisibilityPicker legend={t("account.visibility")} of="profile" value={me.visibility} onChange={(visibility) => update.mutate({ visibility })} />
+      <div className="space-y-2">
+        <VisibilityPicker legend={t("account.visibility")} of="profile" value={me.visibility} onChange={(visibility) => update.mutate({ visibility })} />
+        <p className="text-sm text-muted-foreground">{t("account.visibilityApps")}</p>
+      </div>
     </>
   );
 }

@@ -15,6 +15,7 @@
     "unit": "Poids",
     "unitHint": "Dans toutes les applis qui en affichent.",
     "visibility": "Qui voit ce que vous publiez",
+    "visibilityApps": "Une appli peut avoir son propre réglage, choisi dans cette appli : elle ne suit alors plus celui-ci.",
     "saveFailed": "Enregistrement impossible",
     "signOut": "Se déconnecter",
     "usernameConfirmApps": "Une appli qui reconnaît les gens à leur nom d'utilisateur vous verra comme quelqu'un de nouveau, avec un compte vide. L'ancien nom reste à vous. Vos applis : {{apps}}.",
