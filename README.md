@@ -798,34 +798,46 @@ or its own. kipitid isn't told, and its account page says an app can have its ow
 `users.visibility`, which stays the value in force that its queries read:
 
 - `kipitid_visibility`: the last one synced, NULL until the first sync after the account is linked;
-- `visibility_own` (false): whether the app keeps its own.
+- `visibility_from` (`kipitid`): whose choice `visibility` is. `kipitid`: it follows kipitid. `link`: the account kept its
+  own when it was linked, and nobody picked it here since. `app`: the person picked it here.
 
-Nobody's posts may show to more people than before unless they ask. `UpsertUser` always writes `kipitid_visibility`, and
-`visibility` only when the person follows kipitid:
+Nobody's posts may show to more people than before unless they ask. A stricter choice at kipitid also applies to an
+account that only kept its own at the link, and a wider one never does, not even after a stricter one. What the person
+picked in the app holds whatever kipitid says. `UpsertUser` writes:
 
 ```sql
 UPDATE users SET kipitid_visibility = @v,
-  -- The first sync after a link: an account that shows its posts otherwise keeps its own.
-  visibility_own = visibility_own OR (kipitid_visibility IS NULL AND visibility <> @v),
-  visibility = CASE WHEN visibility_own OR kipitid_visibility IS NULL THEN visibility ELSE @v END
+  -- The first sync after a link: an account that shows its posts otherwise doesn't start following.
+  visibility_from = CASE WHEN visibility_from = 'kipitid' AND kipitid_visibility IS NULL AND visibility <> @v
+    THEN 'link' ELSE visibility_from END,
+  visibility = CASE
+    WHEN visibility_from = 'app' THEN visibility
+    WHEN visibility_from = 'kipitid' AND kipitid_visibility IS NOT NULL THEN @v
+    -- The stricter of the two.
+    WHEN 'private' IN (visibility, @v) THEN 'private'
+    WHEN 'friends' IN (visibility, @v) THEN 'friends'
+    ELSE 'public' END
 ```
 
-| When | `visibility` | `kipitid_visibility` | `visibility_own` |
+A `@v` the app doesn't know is `private`.
+
+| When | `visibility` | `kipitid_visibility` | `visibility_from` |
 |---|---|---|---|
-| the app upgrades to this, the account synced already | as it is | the same | false |
-| the app upgrades, the account isn't linked or its first sync is still awaited | as it is | NULL | false |
-| the sync makes a person | kipitid's | kipitid's | false |
-| the person picks one here | that one | as it is | true |
-| they pick "Same as kipitid" (offered once it isn't NULL) | `kipitid_visibility` | as it is | false |
-| an existing account is linked | as it is | NULL, even when the sync made a person with one: it may be out of date | false, until the first sync |
-| the account is unlinked, or the app leaves kipitid | as it is | NULL | false: coming back starts over |
-| they leave the app and stay a person of kipitid's world | `kipitid_visibility`, `private` for NULL | as it is | false |
+| the app upgrades to this, the account synced already | as it is | the same | `kipitid` |
+| the app upgrades, the account isn't linked or its first sync is still awaited | as it is | NULL | `kipitid` |
+| the sync makes a person | kipitid's | kipitid's | `kipitid` |
+| an existing account is linked | as it is | NULL, even when the sync made a person with one: it may be out of date | as it is |
+| its first sync, kipitid's the same | as it is | kipitid's | `kipitid` |
+| its first sync, kipitid's another | the stricter | kipitid's | `link` |
+| a later sync | by `visibility_from`: `kipitid`, kipitid's; `link`, the stricter; `app`, as it is | kipitid's | as it is |
+| the person picks one here, the one in force included | that one | as it is | `app` |
+| they pick "Same as kipitid" (offered once it isn't NULL) | `kipitid_visibility` | as it is | `kipitid` |
+| the account is unlinked, or the app leaves kipitid | as it is | NULL: coming back is a first sync again | as it is |
+| they leave the app and stay a person of kipitid's world | `kipitid_visibility`, `private` for NULL | as it is | `kipitid` |
 
 Two more for an app where someone shows in another's post (kipitrek's hikes with tagged friends). Linking moves the tags
 of the person the sync made onto the account: cap each at that person's visibility, or an account that shows wider shows
 those posts to more people. Friends made at kipitid do become the account's, and see what it shows its friends.
-
-An account that kept its own at a link also keeps it when the person later picks something stricter at kipitid.
 
 #### Testing connected mode
 
@@ -1262,7 +1274,7 @@ Inside kipitidy's `TooltipProvider` and with its `Toaster` mounted (errors and c
 | `BlockButton` `{person, relation, size?}`, `BlockedList` | block after a confirmation, or unblock; the people the viewer blocked (nothing while there are none). `ProfileHeader` and `ConnectionsList` have them already |
 | `ProfileHeader` `{profile, meta?, actions?, headingLevel?}` | avatar, name (an `h2` unless `headingLevel` says), friend action, Block, why the posts are hidden |
 | `VisibilityPicker` `{value, onChange, of, legend?, disabled?, describe?}` | only me / friends / everyone, `describe="all"` to describe each option; saving is the app's |
-| `AppVisibility` `{value, kipitid, own, onChange, disabled?}` | who sees the person's posts in this app: "Same as kipitid", or the app's own choice (`onChange(null)` follows kipitid); saving is the app's. Show it only when connected to kipitid |
+| `AppVisibility` `{value, kipitid, own, kept?, onChange, disabled?}` | who sees the person's posts in this app: "Same as kipitid", or the app's own choice (`onChange(null)` follows kipitid). `own` is any `visibility_from` but `kipitid`, `kept` is `link`: it then says kipitid can still make it stricter, and offers to keep it for good; saving is the app's. Show it only when connected to kipitid |
 | `KudosButton` `{path, kudos, kudoed}` | the item's kudos toggle, its owner's too; counts come from the app's item |
 | `CommentsPanel` `{path, ownerId, id?, plain?, className?}` | the item's comments and a box to add one (Enter sends); `plain` drops the card and title for the app's own container, where a `className` height keeps the box below a scrolling thread |
 | `useNotJoined` | `(person) => "Not on <appName> yet"` when `person.joined === false`, else `undefined`: `ConnectionsList` and `ProfileHeader` show it, the app's own pickers of people too (`PersonRow`'s `meta`) |

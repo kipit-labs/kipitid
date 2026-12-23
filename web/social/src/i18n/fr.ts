@@ -48,6 +48,8 @@ export const fr = {
     legend: "Qui peut la voir",
     follow: "Comme sur kipitid ({{value}})",
     own: "{{app}} a son propre réglage. Un changement sur kipitid ne le modifie pas.",
+    kept: "{{app}} ne montre rien de plus qu'avant la liaison de votre compte. Un réglage plus strict sur kipitid s'applique aussi ici, un plus large non.",
+    keep: "Toujours « {{value}} » ici",
     private: "Moi seul",
     friends: "Amis",
     public: "Tout le monde",
