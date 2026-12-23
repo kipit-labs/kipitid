@@ -182,10 +182,17 @@ demandé, prévenez tout de suite un administrateur de {app}.
 	},
 }
 
-// emailsIn returns the emails in lang, in English when none was picked.
+// emailsIn returns the emails in the first language of lang there are emails in: an account's "fr", a browser's "fr-CA"
+// or its whole Accept-Language, which lists the preferred first. In English when there is none.
 func emailsIn(lang string) emailSet {
-	if set, ok := emails[lang]; ok {
-		return set
+	for lang != "" {
+		var tag string
+		tag, lang, _ = strings.Cut(lang, ",")
+		tag, _, _ = strings.Cut(tag, ";")
+		tag, _, _ = strings.Cut(strings.TrimSpace(tag), "-")
+		if set, ok := emails[strings.ToLower(tag)]; ok {
+			return set
+		}
 	}
 	return emails["en"]
 }

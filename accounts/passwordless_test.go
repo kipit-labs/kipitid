@@ -108,8 +108,8 @@ func TestNewAccountPasskeyRefused(t *testing.T) {
 func TestPasswordsOffSignUp(t *testing.T) {
 	e := newEnv(t, true, accounts.Options[user]{PasswordsOff: true, Passkeys: &accountstest.WebAuthn{}, Registration: true})
 	_, _, _, _ = e.svc.SetupWithPasskey(ctx, "setup", "admin@b.c", "Admin", "boss", e.newPasskey(t, "k-admin"))
-	is(t, "with a password", e.svc.SignUp(ctx, "zoe@b.c", "Zoé", "zoe", pw), accounts.ErrPasswordsOff)
-	if err := e.svc.SignUp(ctx, "zoe@b.c", "Zoé", "zoe", ""); err != nil {
+	is(t, "with a password", e.svc.SignUp(ctx, "zoe@b.c", "Zoé", "zoe", pw, ""), accounts.ErrPasswordsOff)
+	if err := e.svc.SignUp(ctx, "zoe@b.c", "Zoé", "zoe", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	e.svc.Wait()

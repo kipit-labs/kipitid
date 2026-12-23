@@ -268,3 +268,19 @@ func TestSignUpLimit(t *testing.T) {
 		})
 	}
 }
+
+// The sign-up email is in the page's language, else in the browser's.
+func TestSignUpLanguage(t *testing.T) {
+	a := newApp(t, config{mail: true, opts: accounts.Options[user]{Registration: true}})
+	a.setUp(t)
+	for i, c := range []struct{ page, browser, want string }{{`"fr"`, "en", "Confirmez"}, {`""`, "fr-FR,fr;q=0.9", "Confirmez"}, {`"en"`, "fr", "Confirm "}} {
+		body := fmt.Sprintf(`{"email":"l%d@b.c","name":"A","username":"lang%d","password":"%s","language":%s}`, i, i, pw, c.page)
+		if w := a.do(req{method: "POST", path: "/api/auth/register", body: body, header: map[string]string{"Accept-Language": c.browser}}); w.Code != http.StatusAccepted {
+			t.Fatalf("sign-up: %d %s", w.Code, w.Body)
+		}
+		a.svc.Wait()
+		if got := a.mailer.Sent[len(a.mailer.Sent)-1].Subject; !strings.HasPrefix(got, c.want) {
+			t.Errorf("page %s, browser %q: %q", c.page, c.browser, got)
+		}
+	}
+}

@@ -68,7 +68,7 @@ export function Setup() {
 /** Sign-up for anyone, when the app's registration is open. A server sending email mails a link first: the account is
  * made when it is opened (VerifyEmail). */
 export function Register() {
-  const { t } = useT();
+  const { t, i18n } = useT();
   const api = useApi();
   const go = useGo();
   const paths = usePaths();
@@ -78,7 +78,7 @@ export function Register() {
   const account = useNewAccount();
   const register = useSignIn(async (b: typeof f) => api.register(await account.credential(b, b.email, b.name)));
   // The emailed sign-up makes the passkey when its link is opened.
-  const signUp = useMutation({ meta: { error: false }, mutationFn: (b: typeof f) => api.signUp(account.off ? { ...b, password: "" } : b) });
+  const signUp = useMutation({ meta: { error: false }, mutationFn: (b: typeof f) => api.signUp({ ...b, password: account.off ? "" : b.password, language: i18n.language }) });
   const sent = emailEnabled ? signUp : register;
   const login = <Switch question={t("auth.haveAccount")} to={paths.signIn} link={t("auth.loginLink")} />;
   const off = useOff((s) => !s.registrationOpen);

@@ -187,7 +187,7 @@ func TestLocalLoginOff(t *testing.T) {
 		"setup":    func() error { _, _, err := e.svc.Setup(ctx, "setup", "a@example.com", "", fresh(), pw); return err },
 		"login":    func() error { _, _, err := e.svc.Login(ctx, "admin@example.com", pw, ""); return err },
 		"register": func() error { _, _, err := e.svc.Register(ctx, "b@example.com", "B", fresh(), pw); return err },
-		"sign-up":  func() error { return e.svc.SignUp(ctx, "b@example.com", "B", fresh(), pw) },
+		"sign-up":  func() error { return e.svc.SignUp(ctx, "b@example.com", "B", fresh(), pw, "") },
 		"invite":   func() error { _, err := e.svc.CreateInvite(ctx, admin, "c@example.com", false); return err },
 		"accept":   func() error { _, _, err := e.svc.AcceptInvite(ctx, "token", "C", fresh(), pw); return err },
 		"invite through a provider": func() error {
