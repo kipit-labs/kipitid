@@ -15,6 +15,7 @@
     "unit": "Weights",
     "unitHint": "In every app that shows them.",
     "visibility": "Who sees what you post",
+    "visibilityApps": "An app can have its own setting, chosen in that app: it then stops following this one.",
     "saveFailed": "Couldn't save",
     "signOut": "Sign out",
     "usernameConfirmApps": "An app that knows people by their username will see you as someone new, with an empty account there. Your old username stays yours. Your apps: {{apps}}.",

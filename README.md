@@ -743,7 +743,8 @@ socialhttp.Mount(mux, friends, opts)
   order. A block kipitid didn't take fails, and the UI says so. A pull that fails after kipitid took the write doesn't fail the write: it goes to `Puller.Log`, and the next
   poke or tick brings it.
 - **The profile** (name, language, unit, visibility) is edited on kipitid's account page only: the app links its
-  users there (`<issuer>/account?from=<client_id>`, which links back to the app) and gets the change from the sync.
+  users there (`<issuer>/account?from=<client_id>`, which links back to the app) and gets the change from the sync. An
+  app may let them choose a visibility of its own ([below](#a-visibility-per-app)).
 - **Import.** The very first sync (no cursor saved yet) pushes the friendships and blocks between the app's linked users
   (`Subjects`) to kipitid before its snapshot, which would otherwise drop them; kipitid merges (accepted wins over
   pending, pending both ways is accepted). Friends with someone not linked stay in the app. When the app links an
@@ -758,6 +759,27 @@ socialhttp.Mount(mux, friends, opts)
   the user) and be retried: otherwise the user's old friendships stay in the app but not at kipitid, where nobody
   can remove them, and no later sync imports them. Retrying is safe: each part merges on its own, merging again
   changes nothing, and the user is recorded `done` only with the last part, so a retry sends them all again.
+
+#### A visibility per app
+
+`User.Visibility` is what the person set at kipitid, for every app. An app with posts may let them choose another for
+itself, with `AppVisibility` of [`@kipit-labs/social`](#the-kipit-labssocial-package): "Same as kipitid" (the default),
+or its own. kipitid isn't told, and its account page says an app can have its own. The app keeps, beside its
+`users.visibility`, which stays the value in force that its queries read:
+
+- `kipitid_visibility`: the last one synced;
+- `visibility_own` (false): whether the person chose one here.
+
+`UpsertUser` always writes `kipitid_visibility`, and `visibility` only without `visibility_own`. Nobody's posts may show
+to more people than before unless they ask:
+
+| When | `visibility` | `visibility_own` |
+|---|---|---|
+| the app upgrades to this | as it is | false: it followed kipitid already |
+| the person picks one here | that one | true |
+| they pick "Same as kipitid" | `kipitid_visibility` | false |
+| an existing account is linked | as it is | true if it differs from kipitid's |
+| the account is unlinked, or the app leaves kipitid | as it is | no matter: the app's own setting is the only one again |
 
 #### Testing connected mode
 

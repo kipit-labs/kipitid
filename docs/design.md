@@ -668,7 +668,7 @@ type BlockRepo interface {
   from kipitid's: it keeps its own (`visibility_own`), so nothing it shows changes, and no hike needs pinning. Leaving
   kipitid keeps the value in force. kipitrek's per-hike visibility is untouched.
 - Nothing changes in the sync: kipitid isn't told, and its account page says that an app may have its own.
-- `@kipit-labs/social`'s `VisibilityPicker` gets the choice, naming what kipitid's is ("Same as kipitid: friends").
+- `@kipit-labs/social`'s `AppVisibility` is the choice, naming what kipitid's is ("Same as kipitid (Friends)").
 
 ### Pictures
 
