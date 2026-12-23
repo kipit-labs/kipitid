@@ -29,7 +29,7 @@ nothing else:
 ## Server rules
 - Clean architecture, dependencies point inward: `internal/domain` (entities, ports, errors) has no framework imports;
   `accounts` (the module), `internal/usecase/auth` and `internal/usecase/provider` hold every rule; `internal/infrastructure` the adapters
-  (SQLite with bun, bcrypt, SMTP, age); `internal/delivery/http` the stdlib `ServeMux` handlers, `internal/delivery/oidc`
+  (SQLite with bun, age; bcrypt, SMTP and WebAuthn are the module's packages); `internal/delivery/http` the stdlib `ServeMux` handlers, `internal/delivery/oidc`
   the OpenID Connect routes. Wiring only in `cmd/kipitid/main.go` (`wire`). depguard in
   `.golangci.yml` enforces it: never `//nolint` it, fix the dependency.
 - OpenID Connect: zitadel's `op` does the protocol, only in `internal/delivery/oidc` (depguard denies
@@ -59,7 +59,7 @@ nothing else:
   `TestAdminRoutesNeedMFA` holds every admin route to it. A sign-in that finds a second factor returns
   `*auth.SecondStep`, never a session: a new caller of `Login`/`ResetPassword` handles it (it fails closed). Sessions
   keep how they signed in (`Session.AMR`, RFC 8176) and when a second factor last passed (`Session.MFAAt`). The
-  WebAuthn library stays in `infrastructure/webauthn` behind `domain.WebAuthn`; `webauthntest.Authenticator` is a
+  WebAuthn library stays in `accounts/passkeys` behind `domain.WebAuthn`; `passkeystest.Authenticator` is a
   software passkey for adapter and journey tests. Time comes from `wire(..., now, ...)`: journeys advance it (TOTP
   codes work once per 30-second step).
 - UI components come from `@kipit-labs/kipitidy` (imported per file), the social ones from `@kipit-labs/social`, the
@@ -89,8 +89,10 @@ nothing else:
   change. Modules are tagged on their own (`social/v0.1.0`).
 
 ## Accounts module rules
-- `accounts` is standard library only and stays on Go 1.22, as `social` (depguard): password hashing, mail, WebAuthn
-  and sealing TOTP secrets are ports the app fills. The rules know nothing of HTTP or of `accountstest`.
+- `accounts`, `accountshttp` and `accountstest` are standard library only (depguard): password hashing, mail, WebAuthn
+  and sealing TOTP secrets are ports. The rules know nothing of HTTP, of `accountstest` or of the adapters.
+- The adapters are packages of their own (`security`, `passkeys`, `smtp`), so an app builds only those it imports. What
+  they sealed or stored must stay readable: the tests holding the apps' old values never change.
 - It is kipitid's own account rules: `internal/usecase/auth` embeds `*accounts.Service[domain.User]` and keeps only
   what is kipitid's (providers, branding, app groups, the profile). A rule about accounts, sessions, second factors or
   the audit log goes into the module, with its test there.

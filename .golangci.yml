@@ -79,10 +79,11 @@ linters:
             - golang.org/x/oauth2
             - github.com/kipit-labs/kipitid/client
             - github.com/kipit-labs/kipitid/social
-        # An app importing accounts pulls in nothing but the standard library: bcrypt and WebAuthn are the app's ports.
+        # The account rules, routes and fakes need nothing but the standard library: bcrypt, WebAuthn and mail are ports.
+        # The adapters behind them (passkeys, security, smtp) are packages of their own, which an app imports or not.
         accounts-module:
           list-mode: strict
-          files: ["**/accounts/**"]
+          files: ["**/accounts/**", "!**/accounts/passkeys/**", "!**/accounts/security/**"]
           allow:
             - $gostd
             - github.com/kipit-labs/kipitid/accounts
@@ -93,6 +94,25 @@ linters:
               desc: accountstest is for tests
             - pkg: net/http
               desc: HTTP belongs in accountshttp
+            - pkg: github.com/kipit-labs/kipitid/accounts/passkeys
+              desc: the rules take their adapters as ports, so an app builds only those it uses
+            - pkg: github.com/kipit-labs/kipitid/accounts/security
+              desc: the rules take their adapters as ports, so an app builds only those it uses
+            - pkg: github.com/kipit-labs/kipitid/accounts/smtp
+              desc: the rules take their adapters as ports, so an app builds only those it uses
+        accounts-passkeys:
+          list-mode: strict
+          files: ["**/accounts/passkeys/**"]
+          allow:
+            - $gostd
+            - github.com/go-webauthn/webauthn
+            - github.com/kipit-labs/kipitid/accounts
+        accounts-security:
+          list-mode: strict
+          files: ["**/accounts/security/**"]
+          allow:
+            - $gostd
+            - golang.org/x/crypto/bcrypt
         # The account routes serve the rules on the app's own store: the fakes are for their tests.
         accountshttp:
           files: ["**/accounts/accountshttp/*.go", "!$test"]

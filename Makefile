@@ -95,7 +95,9 @@ lint-client:
 test-accounts:
 	cd accounts && go test ./...
 
-# Every test of the accounts module with the race detector; fails under ACCOUNTS_COVERAGE_FLOOR.
+# Every test of the accounts module with the race detector; fails under ACCOUNTS_COVERAGE_FLOOR. With the
+# server's Go: a downloaded 1.26.0, the module's own, has no covdata tool (golang/go#75031).
+cover-accounts: export GOTOOLCHAIN = go$(shell sed -n 's/^go //p' go.mod)+auto
 cover-accounts:
 	cd accounts && CGO_ENABLED=1 go test -race -count=1 -coverpkg=./... -coverprofile=cover.out ./...
 	@cd accounts && go tool cover -func=cover.out | awk -v floor=$(ACCOUNTS_COVERAGE_FLOOR) '/^total:/ { sub("%", "", $$3); print "accounts coverage " $$3 "% (floor " floor "%)"; if ($$3 + 0 < floor) exit 1 }'

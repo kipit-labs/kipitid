@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kipit-labs/kipitid/accounts/passkeys/passkeystest"
 	"github.com/kipit-labs/kipitid/internal/config"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/sqlite"
-	"github.com/kipit-labs/kipitid/internal/infrastructure/webauthn/webauthntest"
 )
 
 func passkeyOnly(c *config.Config) {
@@ -21,7 +21,7 @@ func passkeyOnly(c *config.Config) {
 
 // newAccount makes the account at path (setup, sign-up, an invite) with key's passkey, body its other fields, and
 // returns the recovery codes the passkey brought.
-func newAccount(t *testing.T, c *client, path string, key *webauthntest.Authenticator, body map[string]any) []string {
+func newAccount(t *testing.T, c *client, path string, key *passkeystest.Authenticator, body map[string]any) []string {
 	t.Helper()
 	id, cred := ceremony(t, c, "/api/auth/new-account/options", map[string]string{"label": "someone", "name": "Someone"}, key.Create)
 	body["ceremony"], body["passkeyName"], body["credential"] = id, "Phone", cred
@@ -33,8 +33,8 @@ func newAccount(t *testing.T, c *client, path string, key *webauthntest.Authenti
 	return got.RecoveryCodes
 }
 
-func passkeyKey() *webauthntest.Authenticator {
-	return &webauthntest.Authenticator{Origin: "http://kipitid.test"}
+func passkeyKey() *passkeystest.Authenticator {
+	return &passkeystest.Authenticator{Origin: "http://kipitid.test"}
 }
 
 // A passkey-only kipitid: the admin, an invitee and someone signing up each make their account with a passkey, which

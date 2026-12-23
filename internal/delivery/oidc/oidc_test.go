@@ -14,9 +14,9 @@ import (
 
 	zoidc "github.com/zitadel/oidc/v3/pkg/oidc"
 
+	"github.com/kipit-labs/kipitid/accounts/security"
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/age"
-	"github.com/kipit-labs/kipitid/internal/infrastructure/security"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/sqlite"
 	"github.com/kipit-labs/kipitid/internal/usecase/auth"
 	"github.com/kipit-labs/kipitid/internal/usecase/provider"

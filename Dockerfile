@@ -25,7 +25,7 @@ COPY go.mod go.sum ./
 # go.mod replaces the client module with ./client (the server uses its JSON types) and the accounts module with
 # ./accounts (the server's account rules).
 COPY client/go.mod client/go.sum client/
-COPY accounts/go.mod accounts/
+COPY accounts/go.mod accounts/go.sum accounts/
 RUN go mod download
 COPY client/ client/
 COPY accounts/ accounts/
