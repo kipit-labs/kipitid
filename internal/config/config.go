@@ -45,6 +45,8 @@ type Config struct {
 	TrustedProxies []netip.Prefix
 	// SMTP is nil without a mail server: admins then copy password and invite links by hand.
 	SMTP *SMTP
+	// S3 is where the people's pictures go; nil turns them off.
+	S3 *S3
 	// Clients are the apps signing in through kipitid (KIPITID_CLIENTS); none turns OpenID Connect off.
 	Clients []domain.OIDCClient
 	// SecretKey is the age identity (AGE-SECRET-KEY-1…, or its 32 bytes as 64 hex characters) sealing the token
@@ -57,6 +59,9 @@ type Config struct {
 	// Version is the running build (set by main, not the environment).
 	Version string
 }
+
+// S3 is an S3-compatible bucket (KIPITID_S3_*).
+type S3 struct{ Endpoint, Bucket, AccessKeyID, SecretAccessKey, Region string }
 
 type SMTP struct {
 	Host     string
@@ -117,6 +122,13 @@ func Load() (Config, error) {
 	}
 	if c.ProvisionSecret != "" && c.SecretKey == "" {
 		return c, errors.New("KIPITID_PROVISION_SECRET needs KIPITID_SECRET_KEY: apps sign in through OpenID Connect, which needs it")
+	}
+	if endpoint := strings.TrimRight(env("KIPITID_S3_ENDPOINT", ""), "/"); endpoint != "" {
+		c.S3 = &S3{Endpoint: endpoint, Bucket: env("KIPITID_S3_BUCKET", "kipitid"), AccessKeyID: env("KIPITID_S3_ACCESS_KEY_ID", ""),
+			SecretAccessKey: env("KIPITID_S3_SECRET_ACCESS_KEY", ""), Region: env("KIPITID_S3_REGION", "us-east-1")}
+		if c.S3.AccessKeyID == "" || c.S3.SecretAccessKey == "" {
+			return c, errors.New("KIPITID_S3_ENDPOINT needs KIPITID_S3_ACCESS_KEY_ID and KIPITID_S3_SECRET_ACCESS_KEY")
+		}
 	}
 	if host := env("KIPITID_SMTP_HOST", ""); host != "" {
 		port, err := strconv.Atoi(env("KIPITID_SMTP_PORT", "587"))

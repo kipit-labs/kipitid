@@ -34,6 +34,8 @@ type User struct {
 	Language   string            `json:"language"`
 	Unit       string            `json:"unit"`
 	Visibility social.Visibility `json:"visibility"`
+	// Picture is the version of their picture (Client.Picture), "" without one. It changes with the picture.
+	Picture string `json:"picture,omitempty"`
 	// Banned users may not sign in: the app signs them out.
 	Banned bool `json:"banned"`
 	// SessionsRevokedAt is the user's last sign-out, of one kipitid session or all: the app signs out what was

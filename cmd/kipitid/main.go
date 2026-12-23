@@ -26,6 +26,7 @@ import (
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/age"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/federation"
+	"github.com/kipit-labs/kipitid/internal/infrastructure/pictures"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/poke"
 	"github.com/kipit-labs/kipitid/internal/infrastructure/sqlite"
 	"github.com/kipit-labs/kipitid/internal/usecase/auth"
@@ -136,6 +137,9 @@ func newProvider(cfg config.Config, st *sqlite.Store, log *slog.Logger) (*provid
 	svc := provider.NewService(st, crypt, cfg.Clients, log)
 	if cfg.AdminMFAOptional {
 		svc.AdminMFAOptional()
+	}
+	if cfg.S3 != nil {
+		svc.PicturesAt(cfg.AppURL + "/api/pictures/")
 	}
 	return svc, nil
 }
@@ -269,6 +273,16 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 		}
 		opts.Secrets = secrets
 	}
+	if cfg.S3 == nil {
+		log.Info("pictures off: no KIPITID_S3_ENDPOINT to keep them")
+	} else {
+		store, err := pictures.NewS3(pictures.Config{Endpoint: cfg.S3.Endpoint, Bucket: cfg.S3.Bucket, AccessKey: cfg.S3.AccessKeyID,
+			SecretKey: cfg.S3.SecretAccessKey, Region: cfg.S3.Region})
+		if err != nil {
+			return nil, nil, err
+		}
+		opts.Pictures = store
+	}
 	if pk, err := passkeys.New(cfg.AppURL, "kipitid"); err != nil && cfg.PasswordsOff {
 		return nil, nil, fmt.Errorf("KIPITID_PASSWORDS=false needs passkeys, which need KIPITID_APP_URL at a host name: %w", err)
 	} else if err != nil {
@@ -280,6 +294,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 	if err := authSvc.InitAuth(ctx); err != nil {
 		return nil, nil, err
 	}
+	go authSvc.SweepPictures(ctx)
 	api := httpdelivery.New(authSvc, cfg, log)
 	mux := http.NewServeMux()
 	mux.Handle("/api/", api)

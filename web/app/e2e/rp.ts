@@ -93,9 +93,9 @@ async function handle(kipitid: string, req: IncomingMessage, res: ServerResponse
       const s = session && JSON.parse(Buffer.from(session, "base64url").toString());
       if (!s || endedSids.has(s.sid) || s.at < (endedBefore.get(s.sub) ?? 0))
         return page(res, 200, `<h1>Trail</h1><p>Signed out of Trail.</p><a href="/login">Sign in with kipitid</a>`);
-      const { sub, name, email } = s;
+      const { sub, name, email, picture } = s;
       const known = people.get(sub) ?? name;
-      return page(res, 200, `<h1>Trail</h1><p>Signed in as ${escape(known)} (${escape(email)})</p><a href="/logout">Sign out</a>`);
+      return page(res, 200, `<h1>Trail</h1><p>Signed in as ${escape(known)} (${escape(email)})</p>${picture ? `<img alt="Picture" src="${escape(picture)}">` : ""}<a href="/logout">Sign out</a>`);
     }
     case "/login": {
       const [state, nonce, verifier] = [random(), random(), random()];
@@ -126,7 +126,7 @@ async function handle(kipitid: string, req: IncomingMessage, res: ServerResponse
       const claims = JSON.parse(Buffer.from(idToken.split(".")[1], "base64url").toString());
       if (claims.iss !== kipitid || claims.aud !== client.id && !claims.aud?.includes?.(client.id) || claims.nonce !== nonce)
         throw new Error("wrong ID token");
-      const session = b64url(Buffer.from(JSON.stringify({ sub: claims.sub, name: claims.name, email: claims.email, sid: claims.sid,
+      const session = b64url(Buffer.from(JSON.stringify({ sub: claims.sub, name: claims.name, email: claims.email, picture: claims.picture, sid: claims.sid,
         at: Date.now(), idToken, as, refresh })));
       return redirect(res, "/", [`rp_session=${session}; Path=/; HttpOnly`, "rp_flow=; Path=/; Max-Age=0"]);
     }

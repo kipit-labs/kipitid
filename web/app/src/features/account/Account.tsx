@@ -11,6 +11,7 @@ import { api, type User } from "@/lib/api";
 import { appsQuery, authQuery, useMe } from "@/lib/auth";
 
 import { Apps } from "./Apps";
+import { Picture } from "./Picture";
 
 /** The signed-in person's own account, from the accounts package: kipitid adds the way back to an app, what kipit
  * apps share (unit, visibility) and the apps the person let in. */
@@ -27,7 +28,12 @@ export function Account() {
           <AdminNoMFA />
         </>
       }
-      profile={<Shared />}
+      profile={
+        <>
+          <Picture />
+          <Shared />
+        </>
+      }
       aside={<Apps />}
       usernameWarning={apps.length ? t("account.usernameConfirmApps", { apps: apps.map((a) => a.name).join(", ") }) : undefined}
     />

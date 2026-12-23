@@ -18,11 +18,12 @@ export function ProfileSection({ children }: { children?: ReactNode }) {
   const { t } = useT();
   const me = useMe();
   const atKipitid = useAtKipitid();
+  const { picture } = useAccounts();
   return (
     <Section
       title={
         <span className="flex items-center gap-3">
-          <PersonAvatar person={me} className="size-10" />
+          <PersonAvatar person={me} src={picture?.(me)} className="size-10" />
           {t("account.profile")}
         </span>
       }

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
 
 import { BlockButton } from "./block-button.js";
-import { useNamed, useNotJoined } from "./context.js";
+import { useNamed, useNotJoined, usePicture } from "./context.js";
 import { FriendButton } from "./friend-button.js";
 import type { Profile } from "./types.gen.js";
 
@@ -22,6 +22,7 @@ export function ProfileHeader({ profile, meta, actions, headingLevel = 2 }: Prof
   const Heading = `h${headingLevel}` as const;
   const { t } = useTranslation("social");
   const user = useNamed()(profile.user);
+  const picture = usePicture()(profile.user);
   const self = profile.relation === "self";
   const notJoined = useNotJoined()(profile.user);
   let hidden: string | null = null;
@@ -38,7 +39,7 @@ export function ProfileHeader({ profile, meta, actions, headingLevel = 2 }: Prof
   return (
     <header className="space-y-3">
       <div className="flex flex-wrap items-center gap-4">
-        <PersonAvatar person={user} className="size-16" />
+        <PersonAvatar person={user} src={picture} className="size-16" />
         <div className="min-w-0 flex-[1_1_12rem]">
           <Heading className="truncate text-2xl font-semibold">{user.name}</Heading>
           {notJoined && <p className="text-sm text-muted-foreground">{notJoined}</p>}

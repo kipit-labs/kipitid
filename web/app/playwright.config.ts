@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
+import { BUCKET } from "./e2e/bucket";
 import { MAIL_APP, SMTP_PORT } from "./e2e/mail";
 import { PASSKEY_APP } from "./e2e/passkeys";
 import { E2E_PORT as port, PROVISION_SECRET, RP, RP_CLIENT, RP_MFA_CLIENT, RP_OIDC_CLIENT, RP_RESTRICTED_CLIENT } from "./e2e/rp";
@@ -42,6 +43,10 @@ export default defineConfig({
       KIPITID_REAL_IP_HEADER: "X-Real-IP",
       KIPITID_TRUSTED_PROXIES: "127.0.0.1,::1",
       KIPITID_SMTP_HOST: "",
+      KIPITID_S3_ENDPOINT: BUCKET.url,
+      KIPITID_S3_BUCKET: BUCKET.name,
+      KIPITID_S3_ACCESS_KEY_ID: BUCKET.key,
+      KIPITID_S3_SECRET_ACCESS_KEY: BUCKET.secret,
       // The app e2e/rp.ts serves, signing in through kipitid; the secret key is for these tests only.
       KIPITID_CLIENTS: JSON.stringify([{ id: RP_CLIENT.id, profile: "kipit", secrets: [RP_CLIENT.secret],
         redirectURIs: [`${RP}/callback`], postLogoutRedirectURIs: [`${RP}/`], poke: `${RP}/api/kipitid/poke` },

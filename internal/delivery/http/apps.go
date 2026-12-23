@@ -39,6 +39,7 @@ func (a *API) Apps(svc *people.Service, check func(ctx context.Context, id, secr
 	h := &apps{api: a, people: svc, check: check, world: world, limiter: accountshttp.NewLimiter(10, 15*time.Minute), mux: http.NewServeMux()}
 	h.mux.HandleFunc("GET /api/v1/changes", h.changes)
 	h.mux.HandleFunc("GET /api/v1/snapshot", h.snapshot)
+	h.mux.HandleFunc("GET /api/v1/users/{subject}/picture/{version}", h.picture)
 	h.mux.HandleFunc("POST /api/v1/friendships", h.addFriend)
 	h.mux.HandleFunc("POST /api/v1/friendships/accept", h.acceptFriend)
 	h.mux.HandleFunc("DELETE /api/v1/friendships", h.removeFriend)
@@ -153,8 +154,19 @@ func (h *apps) snapshot(w http.ResponseWriter, r *http.Request) {
 
 // toUser is what every app may know of a person: no email, no ban reason.
 func toUser(u domain.User) kipitid.User {
-	return kipitid.User{Subject: u.ID, Name: u.Name, Username: u.Username, Language: u.Language, Unit: string(u.Unit), Visibility: u.Visibility,
+	return kipitid.User{Subject: u.ID, Name: u.Name, Username: u.Username, Language: u.Language, Unit: string(u.Unit), Visibility: u.Visibility, Picture: u.Picture,
 		Banned: u.BannedAt != nil, SessionsRevokedAt: u.SessionsRevokedAt}
+}
+
+// picture is a person's picture, for an app that may know them. Its version never changes: the app may keep it.
+func (h *apps) picture(w http.ResponseWriter, r *http.Request) {
+	client, _, _ := r.BasicAuth() // checked by ServeHTTP
+	if err := h.people.Knows(r.Context(), client, r.PathValue("subject")); err != nil {
+		h.fail(w, err)
+		return
+	}
+	data, err := h.api.auth.Picture(r.Context(), r.PathValue("subject"), r.PathValue("version"))
+	h.api.sendPicture(w, data, err, "no-store")
 }
 
 func toFriendship(f domain.Friendship) kipitid.Friendship {

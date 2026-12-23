@@ -8,7 +8,7 @@ import { Loading } from "@kipit-labs/kipitidy/loading";
 import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
 import { Section } from "@kipit-labs/kipitidy/section";
 
-import { useLink, useNamed, useSocial } from "./context.js";
+import { useLink, useNamed, usePicture, useSocial } from "./context.js";
 import { useErrorMessage } from "./errors.js";
 import { useComments, useDeleteComment, usePostComment } from "./hooks.js";
 import { PersonLink } from "./person-link.js";
@@ -90,12 +90,13 @@ function CommentRow({ comment: c, path, ownerId }: { comment: Comment; path: str
   const errorMessage = useErrorMessage();
   const remove = useDeleteComment(path);
   const author = useNamed()(c.author);
+  const picture = usePicture()(c.author);
   const canDelete = viewerId !== undefined && (c.author.id === viewerId || ownerId === viewerId);
   const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(c.createdAt));
   return (
     <li className="flex gap-3">
       <PersonLink person={c.author} tabIndex={-1} aria-hidden>
-        <PersonAvatar person={author} size="sm" />
+        <PersonAvatar person={author} src={picture} size="sm" />
       </PersonLink>
       <div className="min-w-0 flex-1">
         <p className="text-sm">
