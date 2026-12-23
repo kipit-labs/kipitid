@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -170,9 +171,13 @@ func newFitPeople() *fitPeople {
 
 func TestJourneyClientSync(t *testing.T) {
 	people := newFitPeople()
-	var puller *kipitid.Puller
+	var poked atomic.Pointer[kipitid.Puller] // kipitid pokes as it starts, before there is one
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST "+kipitid.PokePath, func(w http.ResponseWriter, r *http.Request) { puller.Poke(w, r) })
+	mux.HandleFunc("POST "+kipitid.PokePath, func(w http.ResponseWriter, r *http.Request) {
+		if p := poked.Load(); p != nil {
+			p.Poke(w, r)
+		}
+	})
 	appSrv := httptest.NewServer(mux)
 	t.Cleanup(appSrv.Close)
 
@@ -184,7 +189,8 @@ func TestJourneyClientSync(t *testing.T) {
 	c := kipitid.New(kipitid.Config{Issuer: issuer, ClientID: "fit", ClientSecret: appSecret, AppURL: appSrv.URL,
 		HTTPClient: &http.Client{Transport: app.transport()}}, &fitApp{})
 	// Before anyone joins: kipitid pokes the app from then on.
-	puller = c.Puller(locked{people}, lockedRepo{people.repo, &people.mu})
+	puller := c.Puller(locked{people}, lockedRepo{people.repo, &people.mu})
+	poked.Store(puller)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	if ok, err := c.IsKipitid(ctx); !ok || err != nil {
