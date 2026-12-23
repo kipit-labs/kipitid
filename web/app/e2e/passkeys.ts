@@ -31,7 +31,7 @@ export async function setupPasskeyAdmin(setupToken: string) {
   await page.getByLabel("Email").fill("admin@e2e.test");
   await page.getByRole("button", { name: "Create admin account" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "I saved them" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Account" })).toBeVisible();
   await page.context().storageState({ path: PASSKEY_ADMIN_STATE });
   await browser.close();
 }

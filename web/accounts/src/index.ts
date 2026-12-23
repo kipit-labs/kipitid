@@ -23,6 +23,7 @@ export {
   noteStepUp,
   stepUpCodes,
   useApi,
+  useAtKipitid,
   useAtProvider,
   useAuthState,
   useExternalError,

@@ -498,7 +498,7 @@ built on it and behaves as before: its e2e tests are unchanged.
   never a form the server would refuse.
 - **The account's standing comes from the state too**, never from a prop the app would have to guess: `atProvider`
   (`homeOnly`: an account of the home provider's, no password, passkey or authenticator app here, a link to its
-  account there instead) and `adminAccess` (`AdminAccess`'s code for this session, empty when it may act as admin).
+  account there instead), `atKipitid` (that provider is kipitid, so the name, language and friends are its too) and `adminAccess` (`AdminAccess`'s code for this session, empty when it may act as admin).
   `AdminGate` follows `adminAccess`, so it asks exactly what the admin routes would refuse: a home admin is never
   asked for a second factor here.
 - **Home admins.** `reauth_required` and `provider_mfa_required` turn the admin pages (and the second factors) to a

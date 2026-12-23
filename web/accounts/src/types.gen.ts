@@ -394,6 +394,11 @@ export interface State<U extends any> {
    */
   atProvider?: boolean;
   /**
+   * AtKipitid is AtProvider with kipitid as the home provider: it keeps the account's name, language and friendships
+   * too, for every app.
+   */
+  atKipitid?: boolean;
+  /**
    * AdminAccess is why this session may not act as admin yet (AdminAccess's code: mfa_setup_required,
    * step_up_required, provider_mfa_required, reauth_required), for an admin; "" when it may, or for a member.
    */

@@ -8,23 +8,25 @@ import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 import { useAccounts } from "../context.js";
 import { codeOf, useErrorMessage } from "../errors.js";
 import { hold } from "../signin/hold.js";
-import { useApi, useAtProvider, useHasPassword } from "../state.js";
+import { useApi, useAtKipitid, useAtProvider, useHasPassword } from "../state.js";
 import { useT } from "../t.js";
 import { HomeSignInAgain } from "./step-up.js";
 
 /**
  * Deletes the account, once the password is typed (or, with none, once confirmed at a provider). An account the home
- * provider signs in only leaves the app (the app's Repo.DeleteUser), so it says "leave": the account stays there.
+ * provider signs in only leaves the app (the app's Repo.DeleteUser), so it says "leave": the account stays there, and
+ * with kipitid the profile and the friends too (leaveKeepsKipitid, after the app's own words).
  */
 export function DeleteAccount() {
   const { t } = useT();
   const { home } = useAccounts();
   const leave = useAtProvider();
+  const keeps = useAtKipitid() ? ` ${t("account.leaveKeepsKipitid")}` : "";
   const name = home?.name ?? "";
   return (
     <DangerZone
       title={leave ? t("account.leaveTitle") : t("account.deleteTitle")}
-      description={leave ? t("account.leaveDescription", { name }) : t("account.deleteDescription")}
+      description={leave ? t("account.leaveDescription", { name }) + keeps : t("account.deleteDescription")}
     >
       <Dialog>
         <DialogTrigger asChild>
@@ -48,6 +50,7 @@ function DeleteForm() {
   const hasPassword = useHasPassword();
   const { home } = useAccounts();
   const atProvider = useAtProvider();
+  const keeps = useAtKipitid() ? ` ${t("account.leaveKeepsKipitid")}` : "";
   const remove = useMutation({
     meta: { error: false },
     // The home provider still has its session: going straight back there would make the account again.
@@ -68,7 +71,7 @@ function DeleteForm() {
         <DialogTitle>{atProvider ? t("account.leaveConfirmTitle") : t("account.deleteConfirmTitle")}</DialogTitle>
         <DialogDescription>
           {atProvider
-            ? t("account.leaveConfirmHome", { name: home?.name ?? "" })
+            ? t("account.leaveConfirmHome", { name: home?.name ?? "" }) + keeps
             : hasPassword
               ? t("account.deleteConfirmDescription")
               : t("account.deleteConfirmProvider")}

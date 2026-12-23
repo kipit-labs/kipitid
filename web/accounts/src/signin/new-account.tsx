@@ -28,7 +28,7 @@ function useNewAccount() {
   };
 }
 
-/** Creates the first admin, who goes on to the admin pages: they ask for a second factor first (a passkey is one). */
+/** Creates the first admin, who goes on to the app's home, as any sign-in. */
 export function Setup() {
   const { t } = useT();
   const api = useApi();
@@ -43,7 +43,7 @@ export function Setup() {
   return (
     <Shell title={t("auth.setupTitle")} subtitle={account.off ? t("auth.setupSubtitlePasskey") : t("auth.setupSubtitle")}>
       <Form
-        onSubmit={() => setup.mutate(f, { onSuccess: () => go(paths.admin, { replace: true }) })}
+        onSubmit={() => setup.mutate(f, { onSuccess: () => go(paths.home, { replace: true }) })}
         pending={setup.isPending}
         error={account.error(setup.error)}
         submit={t("auth.setupSubmit")}

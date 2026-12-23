@@ -248,6 +248,7 @@ func (s *Service[U]) State(ctx context.Context, sessionToken string) (State[U], 
 	if st.AtProvider, err = s.homeOnly(ctx, s.acct(&u).ID); err != nil {
 		return State[U]{}, err
 	}
+	st.AtKipitid = st.AtProvider && s.opts.Kipitid != nil
 	var denied *Error
 	if err := s.AdminAccess(u, sess); !errors.Is(err, ErrNotAdmin) && errors.As(err, &denied) {
 		st.AdminAccess = denied.Code

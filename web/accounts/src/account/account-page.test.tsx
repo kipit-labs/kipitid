@@ -35,6 +35,27 @@ describe("AccountPage", () => {
     expect(screen.getByRole("button", { name: "Delete my account" })).toBeInTheDocument();
   });
 
+  it("shows the name and language kipitid keeps, to change there", async () => {
+    mockApi(routes);
+    const home = { name: "kipitid", start: "/x", account: "https://id.example.com/" };
+    renderAccounts(<AccountPage profile={<Setting label="Units">metric</Setting>} />, { auth: state({ user: me, atProvider: true, atKipitid: true }), config: { home } });
+    const row = (name: string) => screen.getByRole("group", { name });
+    expect(row("Name")).toHaveTextContent("Me");
+    expect(row("Language")).toHaveTextContent("English");
+    expect(screen.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Français" })).not.toBeInTheDocument();
+    expect(screen.getByText("kipitid keeps your name and language, for all your apps: change them there.")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Open your kipitid account" })[0]).toHaveAttribute("href", home.account);
+    expect(row("Units")).toBeInTheDocument();
+  });
+
+  it("leaves them to edit for another home provider", async () => {
+    mockApi(routes);
+    renderAccounts(<AccountPage />, { auth: state({ user: me, atProvider: true }), config: { home: { name: "Acme", start: "/x" } } });
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Me");
+    expect(screen.getByRole("radio", { name: "Français" })).toBeInTheDocument();
+  });
+
   it("lays out through the app's page, when it has one", async () => {
     mockApi(routes);
     renderAccounts(<AccountPage before={<a href="/back">Back</a>} />, {

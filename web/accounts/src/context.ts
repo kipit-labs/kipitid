@@ -8,10 +8,8 @@ export type AccountsPaths = {
   signIn: string;
   register: string;
   forgotPassword: string;
-  /** Where a sign-in lands: the account page, or the app's home. */
+  /** Where a sign-in, a sign-up and the first admin's setup land: the account page, or the app's home. */
   home: string;
-  /** Where the first admin lands once the setup made them. */
-  admin: string;
   invites: string;
   /** A person's events in the app's audit log; none, no link. */
   audit?: (email: string) => string;
@@ -22,7 +20,6 @@ export const defaultPaths: AccountsPaths = {
   register: "/register",
   forgotPassword: "/forgot-password",
   home: "/",
-  admin: "/admin",
   invites: "/admin/invites",
 };
 
@@ -39,7 +36,7 @@ export type AccountsConfig = {
   appName: string;
   /** Over the signed-out pages' card: the app's logo and name; its name alone without. */
   logo?: ReactNode;
-  /** The app's pages, where they aren't the defaults (/, /register, /forgot-password, /admin, /admin/invites). */
+  /** The app's pages, where they aren't the defaults (/, /register, /forgot-password, /admin/invites). */
   paths?: Partial<AccountsPaths>;
   /** The router's navigate: links and the pages after a sign-in change page without a reload. */
   navigate?: (href: string, options?: { replace?: boolean }) => void;

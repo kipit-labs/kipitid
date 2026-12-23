@@ -35,8 +35,8 @@ for (const [lng, bundle] of Object.entries(accountsResources)) i18n.addResourceB
 
 **What the app provides**: a `QueryClientProvider` around it, i18next with the package's bundle added, kipitidy's
 `TooltipProvider` and its `Toaster` mounted (errors and confirmations are sonner toasts), a route per page below, and
-the server's `accountshttp` routes under `/api`. `paths` defaults to `/` (sign-in and home), `/register`,
-`/forgot-password`, `/admin` and `/admin/invites`; without `audit`, a member's sheet has no link to the audit log.
+the server's `accountshttp` routes under `/api`. `paths` defaults to `/` (sign-in, and `home`,
+where a sign-in, a sign-up and the setup land), `/register`, `/forgot-password` and `/admin/invites`; without `audit`, a member's sheet has no link to the audit log.
 
 **What the server says** comes from `GET /api/auth/state`, read once under `["auth"]`:
 
@@ -52,6 +52,10 @@ the server's `accountshttp` routes under `/api`. `paths` defaults to `/` (sign-i
   (`account.leave*`: "Leave {{app}}", its account at the home provider stays), as the module's apps do: their
   `Repo.DeleteUser` takes such an account off the app only. To say what goes, reword `account.leaveDescription` and
   `account.leaveConfirmHome`.
+- `atKipitid`: that home provider is kipitid (`accounts.Options.Kipitid`), which keeps the account's name, language and
+  friends for every app. So `ProfileSection` shows the name and language with a link to `home.account`, instead of
+  fields the app would refuse to save, and leaving the app says they stay (`account.leaveKeepsKipitid`, after your
+  own `leave*` texts: don't repeat it there). `useAtKipitid` says it for the app's own fields kipitid keeps.
 - `adminAccess`: why this admin's session can't act as admin yet, as `AdminAccess` says. `AdminGate` follows it:
   `mfa_setup_required` adds a second factor, `step_up_required` confirms it's them, `reauth_required` and
   `provider_mfa_required` give a button to `home.start?prompt=login`, back to the page.
@@ -69,7 +73,7 @@ the server's `accountshttp` routes under `/api`. `paths` defaults to `/` (sign-i
 | `AdminGate` | the admin pages' gate, as the state's `adminAccess` says, or as an admin request refused |
 | `Members`, `Invites` | the admin's people (search, filters, who is pending, ban, admin and groups, password and recovery links, where they are signed in with a way to sign them out of one device or everywhere, deleting their account, details; for someone the home provider signs in, only what applies to this app) and invites |
 | `Shell`, `Form`, `ProofForm`, `ProviderButtons`, `OrDivider`, `Switch`, `PasswordInput`, `UsernameInput`, `Setting`, `ListState` | the pieces, for the app's own signed-out pages and settings |
-| `useAuthState`, `useAtProvider`, `useMe`, `useSetMe`, `useUpdateMe`, `useSignOut` (on to the home provider's sign-out when the server answers a `redirect`), `useMFA`, `useIdentities`, `useStepUp`, `useApi`, `useFormat`, `useErrorMessage`, `useErrorToast` | the hooks behind them; `accountsKeys` for invalidating |
+| `useAuthState`, `useAtProvider`, `useAtKipitid`, `useMe`, `useSetMe`, `useUpdateMe`, `useSignOut` (on to the home provider's sign-out when the server answers a `redirect`), `useMFA`, `useIdentities`, `useStepUp`, `useApi`, `useFormat`, `useErrorMessage`, `useErrorToast` | the hooks behind them; `accountsKeys` for invalidating |
 | `ApiError`, `isHttpError`, `codeOf`, `noteStepUp`, `noteSignedOut`, `describeUserAgent`, `isAdmin` | helpers for the app's global error handler, so its own requests do what the package's do |
 | `Account`, `State`, `Invite`, `SessionView`, `MFAState`, … and every `Code*` | the JSON and error codes, generated from `accounts/wire.go` and `accountshttp/wire.go` |
 
