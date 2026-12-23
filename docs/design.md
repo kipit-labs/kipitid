@@ -659,20 +659,23 @@ type BlockRepo interface {
 
 ### Visibility per app
 
-`users.visibility` stays the value every query of the app reads. Two columns beside it: `visibility_own` (false) and
-`kipitid_visibility`, the last one synced.
+`users.visibility` stays the value every query of the app reads. Two columns beside it: `kipitid_visibility`,
+the last one synced, and `visibility_from`, whose choice it is: `kipitid`, `link` or `app`.
 
-- Following kipitid (the default), a sync sets both. With their own value, a sync only updates `kipitid_visibility`.
-  Choosing "Same as kipitid" copies it back at once.
+- Following kipitid (the default), a sync sets both. With one they picked in the app (`app`), a sync only updates
+  `kipitid_visibility`. Choosing "Same as kipitid" copies it back at once.
 - **Never wider unasked.** Upgrading: everyone synced already follows, as today. An existing account whose visibility
-  differs from what the first sync after its link brings keeps its own (`visibility_own`), so nothing it shows changes,
-  and no hike needs pinning: `kipitid_visibility` is NULL until that sync, as the copy of the person may be out of date.
-  Leaving kipitid keeps the value in force and forgets the rest, so coming back can't widen what was narrowed
+  differs from what the first sync after its link brings doesn't start following (`link`): it keeps its own, or takes
+  kipitid's if stricter, and no hike needs pinning. `kipitid_visibility` is NULL until that sync, as the copy of the
+  person may be out of date.
+  Leaving kipitid keeps the value in force and forgets kipitid's, so coming back can't widen what was narrowed
   meanwhile. kipitrek's per-hike visibility is untouched, but the tags a link moves onto the account are capped at the
   person's. Tried on a copy of kipitrek, on every mix of visibilities, caps and tags: what shows to a friend, a stranger
   and someone signed out before and after each step.
-- The price: someone whose account kept its own at a link, and who later picks stricter at kipitid, stays as they were
-  in that app until they change it there.
+- **Stricter reaches what was only kept.** Someone who kept `friends` at a link and later picks `private` at kipitid
+  means it for this app too: kipitrek hides those hikes today, and they never said otherwise in the app. Wider never
+  does, so after `private` such an account stays there until they pick. The app's page says which of the three applies.
+  A default the user hasn't confirmed: it can be loosened later, a wider one couldn't be taken back.
 - Nothing changes in the sync: kipitid isn't told, and its account page says that an app may have its own.
 - `@kipit-labs/social`'s `AppVisibility` is the choice, naming what kipitid's is ("Same as kipitid (Friends)").
 
@@ -703,7 +706,7 @@ kipitid stores them in S3, re-encoded small (never the file uploaded), under a r
 
 `social` v0.4.0, `client` v0.6.0, `@kipit-labs/social` 0.2.0, `@kipit-labs/accounts` if the account page needs it, then
 kipitid's server, released together once the three are built. Each app then takes one migration (the `blocks` table,
-`users.picture`, `users.visibility_own`, `users.kipitid_visibility`), the new `Repo` methods, its SQL and `RunBlocked`,
+`users.picture`, `users.visibility_from`, `users.kipitid_visibility`), the new `Repo` methods, its SQL and `RunBlocked`,
 in one release. Order for a world: kipitid first, then the apps, then opening it.
 
 ## Standards

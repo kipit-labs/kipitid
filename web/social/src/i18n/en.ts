@@ -47,6 +47,8 @@ export const en = {
     legend: "Who can see it",
     follow: "Same as kipitid ({{value}})",
     own: "{{app}} has its own setting. A change at kipitid doesn't alter it.",
+    kept: "{{app}} shows no more than before you linked your account. Something stricter at kipitid applies here too, something wider doesn't.",
+    keep: "Always use “{{value}}” here",
     private: "Only me",
     friends: "Friends",
     public: "Everyone",

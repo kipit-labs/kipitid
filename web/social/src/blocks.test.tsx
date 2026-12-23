@@ -76,4 +76,16 @@ describe("AppVisibility", () => {
     await userEvent.click(screen.getByRole("switch"));
     expect(onChange).toHaveBeenLastCalledWith(null);
   });
+
+  it("says kipitid can still make stricter what a link kept, until the person picks it", async () => {
+    const onChange = vi.fn();
+    const { unmount } = renderSocial(<AppVisibility value="friends" kipitid="public" own kept onChange={onChange} />);
+    expect(screen.getByRole("switch")).toHaveAccessibleDescription(/Something stricter at kipitid applies here too/);
+    await userEvent.click(screen.getByRole("button", { name: "Always use “Friends” here" }));
+    expect(onChange).toHaveBeenLastCalledWith("friends");
+    unmount();
+    renderSocial(<AppVisibility value="friends" kipitid="public" own onChange={onChange} />);
+    expect(screen.getByRole("switch")).toHaveAccessibleDescription(/A change at kipitid doesn't alter it/);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
 });
