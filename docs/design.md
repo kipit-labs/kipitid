@@ -659,15 +659,17 @@ type BlockRepo interface {
 
 ### Visibility per app
 
-`users.visibility` stays the value every query of the app reads. Two columns beside it: `kipitid_visibility`,
-the last one synced, and `visibility_from`, whose choice it is: `kipitid`, `link` or `app`.
+`users.visibility` stays the value every query of the app reads. Three columns beside it: `kipitid_visibility`,
+the last one synced, `visibility_from`, whose choice it is: `kipitid`, `link` or `app`, and `link_visibility`, below.
 
 - Following kipitid (the default), a sync sets both. With one they picked in the app (`app`), a sync only updates
   `kipitid_visibility`. Choosing "Same as kipitid" copies it back at once.
 - **Never wider unasked.** Upgrading: everyone synced already follows, as today. An existing account whose visibility
   differs from what the first sync after its link brings doesn't start following (`link`): it keeps its own, or takes
   kipitid's if stricter, and no hike needs pinning. `kipitid_visibility` is NULL until that sync, as the copy of the
-  person may be out of date.
+  person may be out of date. No event may come for long, so the copy waits in `link_visibility`, and settling the link,
+  after a whole sync, takes it as the first one if none came. Tried on kipitfit 0.17.0, on every mix of visibilities,
+  with kipitid's change before, during and after the link.
   Leaving kipitid keeps the value in force and forgets kipitid's, so coming back can't widen what was narrowed
   meanwhile. kipitrek's per-hike visibility is untouched, but the tags a link moves onto the account are capped at the
   person's. Tried on a copy of kipitrek, on every mix of visibilities, caps and tags: what shows to a friend, a stranger
@@ -706,7 +708,7 @@ kipitid stores them in S3, re-encoded small (never the file uploaded), under a r
 
 `social` v0.4.0, `client` v0.6.0, `@kipit-labs/social` 0.2.0, `@kipit-labs/accounts` if the account page needs it, then
 kipitid's server, released together once the three are built. Each app then takes one migration (the `blocks` table,
-`users.picture`, `users.visibility_from`, `users.kipitid_visibility`), the new `Repo` methods, its SQL and `RunBlocked`,
+`users.picture`, `users.visibility_from`, `users.kipitid_visibility`, `users.link_visibility`), the new `Repo` methods, its SQL and `RunBlocked`,
 in one release. Order for a world: kipitid first, then the apps, then opening it.
 
 ## Standards
