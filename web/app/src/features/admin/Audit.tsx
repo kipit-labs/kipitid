@@ -1,71 +1,20 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { SearchX } from "lucide-react";
-import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router";
-import { Button } from "@kipit-labs/kipitidy/button";
-import { EmptyState } from "@kipit-labs/kipitidy/empty-state";
-import { PageHeader } from "@kipit-labs/kipitidy/page-header";
-import { Section } from "@kipit-labs/kipitidy/section";
-import { useIsMobile } from "@kipit-labs/kipitidy/use-mobile";
-import { ListState } from "@kipit-labs/accounts";
+import { useLocation } from "react-router";
+import { AuditLog, type AuditKindInfo } from "@kipit-labs/accounts";
 
-import { api, type AuditEvent } from "@/lib/api";
+/** The kinds kipitid logs besides the accounts module's (domain.AuditKinds), by what they are about. */
+const kinds = {
+  failure: ["token_refused", "provision_refused"],
+  admin: ["group_created", "group_deleted", "branding_changed"],
+  provider: ["provider_added", "provider_removed", "provider_sign_in_off", "provider_sign_in_on"],
+  app: ["app_signed_out", "key_rotated", "consent_granted", "consent_revoked", "app_refused", "client_created", "client_updated", "client_secret_rotated", "client_deleted", "refresh_reused"],
+} as const;
 
-import { AuditDays, AuditTable, type AddFilter } from "./AuditEntries";
-import { AuditFilterBar, AuditFilterSheet } from "./AuditFilters";
-import { activeFilters, apiQuery, noFilters, readFilters, writeFilters, type AuditFilters } from "./auditLog";
-
-/** The server's page size: a shorter page is the last. */
-const PAGE = 100;
-
-/** The security events, newest first, filtered by the page's query string (so a view is a link). */
 export function AdminAudit() {
   const { t } = useTranslation();
-  const mobile = useIsMobile();
-  const [params, setParams] = useSearchParams();
-  const filters = useMemo(() => readFilters(params), [params]);
-  const set = useCallback((f: AuditFilters) => setParams(writeFilters(f), { replace: true }), [setParams]);
-  const add: AddFilter = (f) => set({ ...filters, ...f, kind: f.kind ? [...new Set([...filters.kind, ...f.kind])] : filters.kind });
-  const audit = useInfiniteQuery({
-    queryKey: ["admin", "audit", writeFilters(filters).toString()],
-    queryFn: ({ pageParam }) => api.audit(apiQuery(filters, pageParam)),
-    initialPageParam: "",
-    getNextPageParam: (last: AuditEvent[]) => (last.length < PAGE ? undefined : last[last.length - 1].id),
-  });
-  const events = audit.data?.pages.flat() ?? [];
-  const Filters = mobile ? AuditFilterSheet : AuditFilterBar;
-  const Entries = mobile ? AuditDays : AuditTable;
-  const filtered = activeFilters(filters) > 0;
-  return (
-    <div className="space-y-6">
-      <PageHeader title={t("admin.audit")} description={t("admin.auditDescription")} />
-      <Section>
-        <Filters filters={filters} set={set} />
-        {audit.isError || audit.isPending ? (
-          <ListState query={audit} rows={6} />
-        ) : events.length === 0 ? (
-          <EmptyState
-            icon={SearchX}
-            title={filtered ? t("audit.nothingMatches") : t("audit.nothingYet")}
-            description={filtered ? t("audit.nothingMatchesHint") : undefined}
-            action={
-              filtered && (
-                <Button variant="outline" onClick={() => set(noFilters)}>
-                  {t("audit.clear")}
-                </Button>
-              )
-            }
-          />
-        ) : (
-          <Entries events={events} label={t("admin.audit")} add={add} />
-        )}
-        {audit.hasNextPage && (
-          <Button variant="outline" className="w-full" loading={audit.isFetchingNextPage} onClick={() => audit.fetchNextPage()}>
-            {t("admin.more")}
-          </Button>
-        )}
-      </Section>
-    </div>
+  const { search } = useLocation();
+  const own = (Object.keys(kinds) as (keyof typeof kinds)[]).flatMap((category) =>
+    kinds[category].map((kind): AuditKindInfo => ({ kind, category, label: t(`audit.kinds.${kind}`), alarming: category === "failure" })),
   );
+  return <AuditLog search={search} kinds={own} />;
 }

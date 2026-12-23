@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
+import { cn } from "cn";
 import { ChevronsUpDown, ListFilter, Search, TriangleAlert, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
-import { cn } from "cn";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@kipit-labs/kipitidy/command";
 import { Input } from "@kipit-labs/kipitidy/input";
@@ -11,15 +10,18 @@ import { Popover, PopoverContent, PopoverTrigger } from "@kipit-labs/kipitidy/po
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@kipit-labs/kipitidy/sheet";
 import { Toggle } from "@kipit-labs/kipitidy/toggle";
 
-import { api, auditCategories, type AuditCategory, type AuditKind } from "@/lib/api";
-
-import { activeFilters, alarming, categoryDot, isAlarmingOnly, noFilters, type AuditFilters } from "./auditLog";
+import { accountsKeys, useApi } from "../state.js";
+import { useT } from "../t.js";
+import type { AuditKind } from "../types.gen.js";
+import { auditCategories, categoryDot, categoryLabel, useAuditKinds } from "./audit-kinds.js";
+import { countFilters, isAlarmingOnly, noFilters, type AuditFilters } from "./audit.js";
 
 type Props = { filters: AuditFilters; set: (f: AuditFilters) => void };
 
 /** The filters above the log on a desktop: each control in a row, and a chip for the account's admin. */
 export function AuditFilterBar({ filters, set }: Props) {
-  const { t } = useTranslation();
+  const { t } = useT();
+  const { alarming } = useAuditKinds();
   return (
     <div className="space-y-2">
       <div role="group" aria-label={t("audit.filters")} className="flex flex-wrap items-center gap-2">
@@ -29,7 +31,7 @@ export function AuditFilterBar({ filters, set }: Props) {
         <AccountPicker filters={filters} set={set} className="max-w-64" />
         <IPInput filters={filters} set={set} className="w-40" />
         <Dates filters={filters} set={set} />
-        {activeFilters(filters) > 0 && (
+        {countFilters(filters, alarming) > 0 && (
           <Button variant="ghost" onClick={() => set(noFilters)}>
             {t("audit.clear")}
           </Button>
@@ -42,8 +44,9 @@ export function AuditFilterBar({ filters, set }: Props) {
 
 /** The filters on a phone: search, and a button opening the others in a sheet; chips say which are on. */
 export function AuditFilterSheet({ filters, set }: Props) {
-  const { t } = useTranslation();
-  const n = activeFilters({ ...filters, q: "" });
+  const { t } = useT();
+  const { alarming } = useAuditKinds();
+  const n = countFilters({ ...filters, q: "" }, alarming);
   return (
     <div className="space-y-2">
       <div className="flex gap-2">
@@ -70,7 +73,7 @@ export function AuditFilterSheet({ filters, set }: Props) {
               <Dates filters={filters} set={set} stacked />
             </div>
             <SheetFooter className="flex-row">
-              <Button variant="outline" className="flex-1" disabled={!activeFilters(filters)} onClick={() => set(noFilters)}>
+              <Button variant="outline" className="flex-1" disabled={!countFilters(filters, alarming)} onClick={() => set(noFilters)}>
                 {t("audit.clear")}
               </Button>
               <SheetClose asChild>
@@ -87,7 +90,7 @@ export function AuditFilterSheet({ filters, set }: Props) {
 
 /** The search, sent once typing pauses. */
 function SearchInput({ filters, set, className }: Props & { className?: string }) {
-  const { t } = useTranslation();
+  const { t } = useT();
   const [text, setText] = useState(filters.q);
   // Cleared or set from elsewhere (a link, Clear): show it, unless it is what was typed.
   const [shown, setShown] = useState(filters.q);
@@ -112,14 +115,15 @@ function SearchInput({ filters, set, className }: Props & { className?: string }
 
 /** Pick the kinds of event, by category. */
 function KindPicker({ filters, set, className }: Props & { className?: string }) {
-  const { t } = useTranslation();
+  const { t } = useT();
+  const { kinds, info } = useAuditKinds();
   const toggle = (k: AuditKind) => set({ ...filters, kind: filters.kind.includes(k) ? filters.kind.filter((x) => x !== k) : [...filters.kind, k] });
   const n = filters.kind.length;
   return (
     <Popover>
       <PopoverTrigger asChild>
         <Button variant="outline" className={cn("justify-between", className)}>
-          {n === 1 ? t(`audit.kinds.${filters.kind[0]}`) : n ? t("audit.eventsCount", { count: n }) : t("audit.events")}
+          {n === 1 ? info(filters.kind[0]).label : n ? t("audit.eventsCount", { count: n }) : t("audit.events")}
           <ChevronsUpDown className="opacity-50" />
         </Button>
       </PopoverTrigger>
@@ -128,23 +132,28 @@ function KindPicker({ filters, set, className }: Props & { className?: string })
           <CommandInput placeholder={t("audit.findEvent")} />
           <CommandList className="max-h-80">
             <CommandEmpty>{t("audit.noEvent")}</CommandEmpty>
-            {(Object.entries(auditCategories) as [AuditCategory, readonly AuditKind[]][]).map(([c, kinds]) => (
-              <CommandGroup
-                key={c}
-                heading={
-                  <span className="flex items-center gap-2">
-                    <span aria-hidden className={cn("size-2 rounded-full", categoryDot[c])} />
-                    {t(`audit.categories.${c}`)}
-                  </span>
-                }
-              >
-                {kinds.map((k) => (
-                  <CommandItem key={k} value={k} keywords={[t(`audit.kinds.${k}`), t(`audit.categories.${c}`)]} data-checked={filters.kind.includes(k)} onSelect={() => toggle(k)}>
-                    {t(`audit.kinds.${k}`)}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            ))}
+            {auditCategories.map((c) => {
+              const inCategory = kinds.filter((k) => k.category === c);
+              if (!inCategory.length) return null;
+              const heading = categoryLabel(c, t);
+              return (
+                <CommandGroup
+                  key={c}
+                  heading={
+                    <span className="flex items-center gap-2">
+                      <span aria-hidden className={cn("size-2 rounded-full", categoryDot[c])} />
+                      {heading}
+                    </span>
+                  }
+                >
+                  {inCategory.map(({ kind, label }) => (
+                    <CommandItem key={kind} value={kind} keywords={[label, heading]} data-checked={filters.kind.includes(kind)} onSelect={() => toggle(kind)}>
+                      {label}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              );
+            })}
           </CommandList>
         </Command>
       </PopoverContent>
@@ -153,12 +162,13 @@ function KindPicker({ filters, set, className }: Props & { className?: string })
 }
 
 function AlarmingToggle({ filters, set }: Props) {
-  const { t } = useTranslation();
+  const { t } = useT();
+  const { alarming } = useAuditKinds();
   return (
     <Toggle
       variant="outline"
       size="lg"
-      pressed={isAlarmingOnly(filters.kind)}
+      pressed={isAlarmingOnly(filters.kind, alarming)}
       onPressedChange={(on) => set({ ...filters, kind: on ? [...alarming] : [] })}
       className="aria-pressed:border-destructive/40 aria-pressed:bg-destructive/10 aria-pressed:text-destructive"
     >
@@ -170,10 +180,11 @@ function AlarmingToggle({ filters, set }: Props) {
 
 /** Pick the account: one of the users, or any email typed (a failed sign-in's, a deleted account's). */
 function AccountPicker({ filters, set, className }: Props & { className?: string }) {
-  const { t } = useTranslation();
+  const { t } = useT();
+  const api = useApi();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const users = useQuery({ queryKey: ["admin", "users"], queryFn: api.users, enabled: open });
+  const users = useQuery({ queryKey: accountsKeys.users, queryFn: () => api.users(), enabled: open });
   const pick = (email: string) => {
     set({ ...filters, email });
     setOpen(false);
@@ -227,7 +238,7 @@ function AccountPicker({ filters, set, className }: Props & { className?: string
 
 /** The IP, applied on Enter or leaving the field: one half typed would be refused. */
 function IPInput({ filters, set, className }: Props & { className?: string }) {
-  const { t } = useTranslation();
+  const { t } = useT();
   const [text, setText] = useState(filters.ip);
   const [shown, setShown] = useState(filters.ip);
   if (shown !== filters.ip) {
@@ -252,12 +263,12 @@ function IPInput({ filters, set, className }: Props & { className?: string }) {
 }
 
 function Dates({ filters, set, stacked }: Props & { stacked?: boolean }) {
-  const { t } = useTranslation();
+  const { t } = useT();
   return (
     <div className={cn("gap-2", stacked ? "grid grid-cols-2" : "flex items-center")}>
       {(["from", "to"] as const).map((k) => (
         <label key={k} className={cn("flex min-w-0 gap-2 text-sm text-muted-foreground", stacked ? "flex-col" : "items-center")}>
-          {t(`audit.${k}`)}
+          {k === "from" ? t("audit.from") : t("audit.to")}
           <Input
             type="date"
             value={filters[k]}
@@ -274,10 +285,11 @@ function Dates({ filters, set, stacked }: Props & { stacked?: boolean }) {
 
 /** Each filter on, with a button taking it off. */
 function Chips({ filters, set }: Props) {
-  const { t } = useTranslation();
+  const { t } = useT();
+  const { alarming, info } = useAuditKinds();
   const chips: { label: string; off: AuditFilters }[] = [];
-  if (isAlarmingOnly(filters.kind)) chips.push({ label: t("audit.alarmingOnly"), off: { ...filters, kind: [] } });
-  else for (const k of filters.kind) chips.push({ label: t(`audit.kinds.${k}`), off: { ...filters, kind: filters.kind.filter((x) => x !== k) } });
+  if (isAlarmingOnly(filters.kind, alarming)) chips.push({ label: t("audit.alarmingOnly"), off: { ...filters, kind: [] } });
+  else for (const k of filters.kind) chips.push({ label: info(k).label, off: { ...filters, kind: filters.kind.filter((x) => x !== k) } });
   if (filters.email) chips.push({ label: filters.email, off: { ...filters, email: "" } });
   if (filters.actor) chips.push({ label: t("audit.byActor", { actor: filters.actor }), off: { ...filters, actor: "" } });
   if (filters.ip) chips.push({ label: filters.ip, off: { ...filters, ip: "" } });

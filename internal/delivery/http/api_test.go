@@ -12,12 +12,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"testing/iotest"
 	"time"
 
+	"github.com/kipit-labs/kipitid/accounts"
 	"github.com/kipit-labs/kipitid/accounts/accountshttp"
 	"github.com/kipit-labs/kipitid/internal/config"
 	"github.com/kipit-labs/kipitid/internal/domain"
@@ -198,7 +200,8 @@ func TestErrorCodesTranslated(t *testing.T) {
 			}
 		}
 		for _, k := range domain.AuditKinds {
-			if cat.Audit.Kinds[string(k)] == "" {
+			// The accounts package names its module's own kinds.
+			if !slices.Contains(accounts.AuditKinds, k) && cat.Audit.Kinds[string(k)] == "" {
 				t.Errorf("%s/admin.json: missing audit.kinds.%s", lang, k)
 			}
 		}

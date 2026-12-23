@@ -1,3 +1,4 @@
+import { frAudit } from "./fr-audit.js";
 import type { Catalog } from "./en.js";
 
 export const fr: Catalog = {
@@ -11,6 +12,8 @@ export const fr: Catalog = {
   },
   time: {
     justNow: "à l'instant",
+    today: "Aujourd'hui",
+    yesterday: "Hier",
   },
   auth: {
     linkTitle: "Liez votre compte existant",
@@ -387,6 +390,7 @@ export const fr: Catalog = {
     invitedBy: "Invité par {{name}} {{when}}",
     invitedWhen: "Invité {{when}}",
   },
+  audit: frAudit,
   errors: {
     generic: "Une erreur est survenue",
     network: "Serveur injoignable. Vérifiez votre connexion.",

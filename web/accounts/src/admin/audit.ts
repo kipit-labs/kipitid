@@ -1,36 +1,6 @@
 import type { TFunction } from "i18next";
 
-import { auditCategories, type AuditCategory, type AuditEvent, type AuditKind } from "@/lib/api";
-
-/** Events worth a look: failures, locks, bans, copied passkeys, refused apps and providers. */
-export const alarming: readonly AuditKind[] = [
-  "sign_in_failed",
-  "password_check_failed",
-  "locked",
-  "mfa_failed",
-  "passkey_cloned",
-  "token_refused",
-  "provision_refused",
-  "external_refused",
-  "banned",
-];
-
-const categoryOfKind = new Map<AuditKind, AuditCategory>(
-  Object.entries(auditCategories).flatMap(([c, kinds]) => kinds.map((k) => [k, c as AuditCategory] as const)),
-);
-export const categoryOf = (k: AuditKind) => categoryOfKind.get(k) ?? "app";
-
-/** Each category's colour: a dot before the event. */
-export const categoryDot: Record<AuditCategory, string> = {
-  signIn: "bg-emerald-500",
-  failure: "bg-red-500",
-  secondFactor: "bg-violet-500",
-  account: "bg-sky-500",
-  admin: "bg-amber-500",
-  invite: "bg-teal-500",
-  provider: "bg-indigo-500",
-  app: "bg-slate-400",
-};
+import type { AuditEvent, AuditKind } from "../types.gen.js";
 
 /** The filters of the audit log as the page's query string holds them; from and to are local days (YYYY-MM-DD). */
 export type AuditFilters = { kind: AuditKind[]; email: string; actor: string; ip: string; from: string; to: string; q: string };
@@ -40,12 +10,12 @@ export const noFilters: AuditFilters = { kind: [], email: "", actor: "", ip: "",
 const textFilters = ["email", "actor", "ip", "from", "to", "q"] as const;
 const isDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(new Date(`${s}T00:00:00`).getTime());
 
-/** The filters in params, without what the server would refuse (an unknown kind, a day that isn't one). */
-export function readFilters(params: URLSearchParams): AuditFilters {
+/** The filters in params, without what the server would refuse (a kind it doesn't know, a day that isn't one). */
+export function readFilters(params: URLSearchParams, known: readonly AuditKind[]): AuditFilters {
   const f = { ...noFilters };
   for (const k of textFilters) f[k] = params.get(k)?.trim() ?? "";
   for (const k of ["from", "to"] as const) if (!isDay(f[k])) f[k] = "";
-  f.kind = (params.get("kind") ?? "").split(",").filter((k): k is AuditKind => categoryOfKind.has(k as AuditKind));
+  f.kind = (params.get("kind") ?? "").split(",").filter((k) => known.includes(k));
   return f;
 }
 
@@ -57,10 +27,10 @@ export function writeFilters(f: AuditFilters): URLSearchParams {
   return params;
 }
 
-export const isAlarmingOnly = (kinds: AuditKind[]) => kinds.length === alarming.length && alarming.every((k) => kinds.includes(k));
+export const isAlarmingOnly = (kinds: AuditKind[], alarming: readonly AuditKind[]) => kinds.length === alarming.length && alarming.every((k) => kinds.includes(k));
 
 /** How many filters are on, as their chips show them: "Alarming only" is one. */
-export const activeFilters = (f: AuditFilters) => (isAlarmingOnly(f.kind) ? 1 : f.kind.length) + textFilters.filter((k) => f[k]).length;
+export const countFilters = (f: AuditFilters, alarming: readonly AuditKind[]) => (isAlarmingOnly(f.kind, alarming) ? 1 : f.kind.length) + textFilters.filter((k) => f[k]).length;
 
 /** What to ask the server for: f, its days as their first and last instant here, and the page after before. */
 export function apiQuery(f: AuditFilters, before: string): URLSearchParams {
@@ -73,17 +43,26 @@ export function apiQuery(f: AuditFilters, before: string): URLSearchParams {
 
 // The kinds whose detail is how someone signed in: amr values (RFC 8176), "ext <provider>", "reset" or "passkey".
 const signIns = new Set<AuditKind>(["sign_in", "step_up", "sign_in_pending", "sign_in_failed"]);
-const methods = new Set(["pwd", "otp", "hwk", "swk", "ext", "reset", "passkey"]);
+const methodsIn = (t: TFunction): Record<string, string> => ({
+  pwd: t("audit.methods.pwd"),
+  otp: t("audit.methods.otp"),
+  hwk: t("audit.methods.hwk"),
+  swk: t("audit.methods.swk"),
+  ext: t("audit.methods.ext"),
+  reset: t("audit.methods.reset"),
+  passkey: t("audit.methods.passkey"),
+});
 
 /** An event's detail in words: how a sign-in went, translated; anything else (a ban reason, a group) as logged. */
 export function describeDetail(e: AuditEvent, t: TFunction): string {
   const detail = e.detail ?? "";
   if (!signIns.has(e.kind) || !detail) return detail;
   if (detail.startsWith("ext ")) return capitalize(t("audit.methods.with", { name: detail.slice(4) }));
+  const methods = methodsIn(t);
   const words = detail
     .split(" ")
     .filter((w) => w !== "mfa") // it says a second factor passed, which the others show
-    .map((w) => (methods.has(w) ? t(`audit.methods.${w}`) : w));
+    .map((w) => methods[w] ?? w);
   return capitalize(words.join(" + "));
 }
 

@@ -108,38 +108,12 @@ export type AppSettings = {
 /** A group that belongs to no app, and the names of the apps letting it in. */
 export type SharedGroup = { name: string; members: number; apps: string[]; createdAt: string };
 
-/** Every kind of security event, by what it is about; domain.AuditKinds on the server. */
-export const auditCategories = {
-  signIn: ["sign_in", "sign_in_pending", "step_up", "session_revoked", "other_sessions_revoked", "sessions_revoked"],
-  failure: ["sign_in_failed", "password_check_failed", "locked", "mfa_failed", "passkey_cloned", "external_refused", "token_refused", "provision_refused"],
-  secondFactor: ["totp_enabled", "totp_disabled", "recovery_code_used", "passkey_added", "passkey_recovered", "second_factors_removed", "passkey_renamed", "passkey_removed"],
-  account: ["registered", "password_changed", "password_reset", "external_linked", "external_unlinked", "username_changed", "email_changed", "left_kipitid", "account_deleted"],
-  admin: ["setup", "banned", "unbanned", "group_added", "group_removed", "group_created", "group_deleted", "password_link", "recovery_link", "branding_changed"],
-  invite: ["invite_created", "invite_opened", "invite_deleted", "invite_accepted"],
-  provider: ["provider_added", "provider_removed", "provider_sign_in_off", "provider_sign_in_on"],
-  app: ["app_signed_out", "key_rotated", "consent_granted", "consent_revoked", "app_refused", "client_created", "client_updated", "client_secret_rotated", "client_deleted", "refresh_reused"],
-} as const;
-
-export type AuditCategory = keyof typeof auditCategories;
-export type AuditKind = (typeof auditCategories)[AuditCategory][number];
-
 /** An app the person let sign them in: what it may know, since when; one that skips consent records it at each
  * sign-in, so revoking it lasts until the next. */
 export type GrantedApp = { id: string; name: string; scopes: string[]; grantedAt: string; skipsConsent: boolean };
 
 /** The way back to the app that opened the account page: its name and the page registered for it. */
 export type Back = { name: string; url: string };
-
-export type AuditEvent = {
-  id: string;
-  at: string;
-  kind: AuditKind;
-  email: string;
-  actor?: string;
-  ip: string;
-  userAgent: string;
-  detail?: string;
-};
 
 export const api = {
   authState: () => request<AuthState>("/auth/state"),
@@ -165,6 +139,4 @@ export const api = {
   addSharedGroup: (name: string) => send<void>("POST", "/admin/shared-groups", { name }),
   removeSharedGroup: (name: string) => send<void>("DELETE", `/admin/shared-groups/${encodeURIComponent(name)}`),
   removeClient: (id: string) => send<void>("DELETE", `/admin/clients/${encodeURIComponent(id)}`),
-  /** A page of the audit log; query holds the filters (kind, email, actor, ip, from, to, q) and before. */
-  audit: (query: URLSearchParams) => request<AuditEvent[]>(`/admin/audit?${query}`),
 };

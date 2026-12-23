@@ -78,6 +78,8 @@ export { HomeSignInAgain, StepUp } from "./account/step-up.js";
 export { AdminGate } from "./admin/admin-gate.js";
 export { Members } from "./admin/members.js";
 export { Invites } from "./admin/invites.js";
+export { AuditLog, type AuditLogProps } from "./admin/audit-log.js";
+export type { AuditCategory, AuditKindInfo } from "./admin/audit-kinds.js";
 export { isAdmin } from "./people.js";
 export { accountsNamespace, accountsResources, languages } from "./i18n/index.js";
 export type { Catalog } from "./i18n/en.js";

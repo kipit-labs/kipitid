@@ -46,7 +46,7 @@ nothing else:
 - Security is the product: tokens (sessions, invites, resets) are stored as SHA-256 only and shown once; a wrong
   email and a wrong password look the same; every security event (sign-ins, failures, locks, password changes, bans,
   group changes, deletions, invites, session revokes) goes to `audit_events`. A new one is an `AuditKind` with a
-  translation. Free text going into the log is capped (`Service.Record`). Links carry tokens in the fragment (`#token=`).
+  translation: the module's in `web/accounts` (`admin/audit-kinds.ts`), kipitid's in `web/app` (`features/admin/Audit.tsx`). Free text going into the log is capped (`Service.Record`). Links carry tokens in the fragment (`#token=`).
   Unauthenticated routes answer the same whatever the account: mail they trigger goes out in the background.
   Rules about the last admin are conditions of the write itself (SQL), never a check before it.
 - Every route is behind `accountshttp`'s `Protect` (session, CSRF, `no-store`) unless public in `accountshttp`
@@ -63,8 +63,8 @@ nothing else:
   software passkey for adapter and journey tests. Time comes from `wire(..., now, ...)`: journeys advance it (TOTP
   codes work once per 30-second step).
 - UI components come from `@kipit-labs/kipitidy` (imported per file), the social ones from `@kipit-labs/social`, the
-  account ones (sign-in, account page, members, invites) from `@kipit-labs/accounts`: a change to those screens goes
-  there, for every app, and `web/app` keeps only what is kipitid's (OIDC screens, apps, branding, providers, audit).
+  account ones (sign-in, account page, members, invites, audit log) from `@kipit-labs/accounts`: a change to those screens goes
+  there, for every app, and `web/app` keeps only what is kipitid's (OIDC screens, apps, branding, providers).
 - Every UI string goes through react-i18next, in both `web/app/src/locales/en/` and `fr/` (`app`, `auth`, `admin`, `errors`.json, merged into one namespace; French plurals need
   `_many` too); API errors carry a `code` with a translation (`errors.<code>`). Tests enforce both
   (`TestErrorCodesTranslated`, `catalogs.test.ts`). The accounts package's strings are in its `accounts` namespace;

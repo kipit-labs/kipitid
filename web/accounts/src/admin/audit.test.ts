@@ -1,33 +1,42 @@
 import { describe, expect, it } from "vitest";
 
-import i18n from "@/i18n";
-import { auditCategories, type AuditEvent } from "@/lib/api";
-import en from "@/locales/en";
+import { testT } from "../test/t.js";
+import * as wire from "../types.gen.js";
+import type { AuditEvent } from "../types.gen.js";
+import { moduleAuditKinds } from "./audit-kinds.js";
+import { apiQuery, byDay, countFilters, describeDetail, noFilters, readFilters, writeFilters } from "./audit.js";
 
-import { activeFilters, alarming, apiQuery, byDay, describeDetail, noFilters, readFilters, writeFilters } from "./auditLog";
+const known = ["banned", "locked"];
 
-describe("auditCategories", () => {
-  it("holds every kind the server logs, once", () => {
-    const kinds = Object.values(auditCategories).flat();
-    expect([...kinds].sort()).toEqual(Object.keys(en.audit.kinds).sort());
+describe("moduleAuditKinds", () => {
+  it.each(["en", "fr"])("names every kind the Go module logs, once, in %s", (lng) => {
+    // The Audit* consts of accounts/wire.go, generated.
+    const logged = Object.entries(wire).flatMap(([name, value]) => (name.startsWith("Audit") && typeof value === "string" ? [value] : []));
+    const kinds = moduleAuditKinds(testT(lng), true);
+    expect(kinds.map((k) => k.kind).sort()).toEqual([...logged].sort());
+    expect(kinds.filter((k) => k.label.startsWith("audit."))).toEqual([]);
+  });
+
+  it("leaves the agents' out of an app without any", () => {
+    expect(moduleAuditKinds(testT(), false).some((k) => k.category === "app")).toBe(false);
   });
 });
 
 describe("filters in the query string", () => {
   it("reads what it wrote", () => {
-    const f = { ...noFilters, kind: ["banned" as const, "locked" as const], email: "ana@b.c", from: "2026-11-01", q: "50%" };
+    const f = { ...noFilters, kind: ["banned", "locked"], email: "ana@b.c", from: "2026-11-01", q: "50%" };
     expect(writeFilters(f).toString()).toBe("kind=banned%2Clocked&email=ana%40b.c&from=2026-11-01&q=50%25");
-    expect(readFilters(writeFilters(f))).toEqual(f);
+    expect(readFilters(writeFilters(f), known)).toEqual(f);
   });
 
   it("drops what it can't use", () => {
-    expect(readFilters(new URLSearchParams("kind=banned,nope&from=yesterday&to=2026-11-31x&ip=%20"))).toEqual({ ...noFilters, kind: ["banned"] });
+    expect(readFilters(new URLSearchParams("kind=banned,nope&from=yesterday&to=2026-11-31x&ip=%20"), known)).toEqual({ ...noFilters, kind: ["banned"] });
   });
 
   it("counts the filters on, Alarming only as one", () => {
-    expect(activeFilters(noFilters)).toBe(0);
-    expect(activeFilters({ ...noFilters, kind: [...alarming], ip: "192.0.2.1" })).toBe(2);
-    expect(activeFilters({ ...noFilters, kind: ["banned", "locked"] })).toBe(2);
+    expect(countFilters(noFilters, known)).toBe(0);
+    expect(countFilters({ ...noFilters, kind: ["locked", "banned"], ip: "192.0.2.1" }, known)).toBe(2);
+    expect(countFilters({ ...noFilters, kind: ["banned"], q: "a" }, known)).toBe(2);
   });
 
   it("asks the server for whole local days", () => {
@@ -55,14 +64,11 @@ describe("describeDetail", () => {
     [event("banned", "pwd spam"), "pwd spam"],
     [event("sign_in"), ""],
   ])("%o", (e, want) => {
-    void i18n.changeLanguage("en");
-    expect(describeDetail(e, i18n.t)).toBe(want);
+    expect(describeDetail(e, testT())).toBe(want);
   });
 
   it("follows the language", () => {
-    void i18n.changeLanguage("fr");
-    expect(describeDetail(event("sign_in", "pwd otp mfa"), i18n.t)).toBe("Mot de passe + code d'authentification");
-    void i18n.changeLanguage("en");
+    expect(describeDetail(event("sign_in", "pwd otp mfa"), testT("fr"))).toBe("Mot de passe + code d'authentification");
   });
 });
 
