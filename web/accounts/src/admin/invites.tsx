@@ -90,7 +90,7 @@ export function Invites() {
         </p>
       )}
       {made && (
-        <Section title={t("admin.inviteMade", { email: made.email })}>
+        <Section title={<span className="wrap-anywhere">{t("admin.inviteMade", { email: made.email })}</span>}>
           <LinkResult link={made} email={made.email} />
         </Section>
       )}

@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@kipit-labs/accounts": "file:../accounts",
-    "@kipit-labs/kipitidy": "^0.13.0",
+    "@kipit-labs/kipitidy": "^0.16.0",
     "@kipit-labs/social": "^0.1.1",
     "@tanstack/react-query": "^5.108.4",
     "cn": "^0.4.0",

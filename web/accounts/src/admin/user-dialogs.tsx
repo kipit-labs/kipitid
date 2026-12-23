@@ -134,7 +134,7 @@ export function LinkResult({ link, email }: { link: Link; email: string }) {
   return (
     <div className="space-y-2">
       {link.link && <CopyField value={link.link} label={t("admin.copyLink")} />}
-      <p role="status" className="text-sm text-muted-foreground">
+      <p role="status" className="text-sm wrap-anywhere text-muted-foreground">
         {!link.emailSent ? t("admin.linkShownOnce") : link.link ? t("admin.linkEmailed", { email }) : t("admin.linkSent", { email })}
       </p>
     </div>

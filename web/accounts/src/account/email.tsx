@@ -40,7 +40,7 @@ export function EmailSection() {
         </Dialog>
       }
     >
-      <p role="status" className="text-sm empty:hidden">
+      <p role="status" className="text-sm wrap-anywhere empty:hidden">
         {sentTo && t("account.emailSent", { email: sentTo })}
       </p>
     </Section>
