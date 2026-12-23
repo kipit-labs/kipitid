@@ -3,10 +3,24 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { me, mockApi, renderAccounts, state } from "../test/render.js";
-import { AcceptInvite, Register } from "./new-account.js";
+import { AcceptInvite, Register, Setup } from "./new-account.js";
 import { ForgotPassword } from "./password.js";
 
 const signedOut = (s = {}) => ({ auth: state(s) });
+
+describe("Setup", () => {
+  it("goes on to the app's home", async () => {
+    const calls = mockApi({ "POST /api/auth/setup": { json: me }, "GET /api/auth/state": { json: state({ user: me }) } });
+    const { navigate } = renderAccounts(<Setup />, { ...signedOut({ setupRequired: true }), config: { usernames: false, paths: { home: "/me" } } });
+    await userEvent.type(screen.getByLabelText("Setup token"), "t");
+    await userEvent.type(screen.getByLabelText("Name"), "Me");
+    await userEvent.type(screen.getByLabelText("Email"), "me@example.com");
+    await userEvent.type(screen.getByLabelText("Password", { selector: "input" }), "correct horse");
+    await userEvent.click(screen.getByRole("button", { name: "Create admin account" }));
+    await expect.poll(() => navigate.mock.calls).toContainEqual(["/me", { replace: true }]);
+    expect(calls[0].body).toMatchObject({ setupToken: "t" });
+  });
+});
 
 describe("Register", () => {
   it("makes the account and goes home, without email", async () => {

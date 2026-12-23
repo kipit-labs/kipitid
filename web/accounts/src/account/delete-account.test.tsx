@@ -30,6 +30,15 @@ describe("DeleteAccount", () => {
     await expect.poll(() => calls).toContainEqual({ method: "DELETE", url: "/api/me", body: { password: "" } });
   });
 
+  it("says what kipitid keeps too, after the app's own words", async () => {
+    mockApi({});
+    renderAccounts(<DeleteAccount />, { auth: state({ user: me, atProvider: true, atKipitid: true }), config: { home } });
+    const keeps = "Your name, language and friends stay there too, for your other apps.";
+    expect(screen.getByText(`What you have on kipitfit goes for good. Your kipitid account stays. ${keeps}`)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Leave kipitfit" }));
+    expect(screen.getByRole("dialog", { name: "Leave kipitfit?" })).toHaveTextContent(keeps);
+  });
+
   it("says it in French too", async () => {
     mockApi({});
     renderAccounts(<DeleteAccount />, { lng: "fr", auth: state({ user: me, atProvider: true }), config: { home } });

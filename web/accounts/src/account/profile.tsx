@@ -1,24 +1,23 @@
+import { LogIn } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { Button } from "@kipit-labs/kipitidy/button";
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
 import { Section } from "@kipit-labs/kipitidy/section";
 import { Segmented, SegmentedItem } from "@kipit-labs/kipitidy/segmented";
 
+import { useAccounts } from "../context.js";
 import { useErrorToast } from "../errors.js";
-import { useMe, useUpdateMe } from "../state.js";
+import { useAtKipitid, useMe, useUpdateMe } from "../state.js";
 import { languages } from "../i18n/index.js";
 import { useT } from "../t.js";
 
-/** The person's name and language, saved as they change (PATCH /api/me); the app's own fields under them
- * (children), saved with useUpdateMe. */
+/** The person's name and language, saved as they change (PATCH /api/me), or to read alone when kipitid keeps them, with
+ * the way there; the app's own fields under them (children), saved with useUpdateMe. */
 export function ProfileSection({ children }: { children?: ReactNode }) {
-  const { t, i18n } = useT();
+  const { t } = useT();
   const me = useMe();
-  const toastError = useErrorToast();
-  const [name, setName] = useState(me.name);
-  const update = useUpdateMe(toastError(t("account.saveFailed")));
-  const saveName = () => name.trim() !== me.name && update.mutate({ name });
-  const current = Object.hasOwn(languages, i18n.language) ? i18n.language : "en";
+  const atKipitid = useAtKipitid();
   return (
     <Section
       title={
@@ -29,6 +28,50 @@ export function ProfileSection({ children }: { children?: ReactNode }) {
       }
       description={me.email}
     >
+      {atKipitid ? <KipitidProfile /> : <ProfileFields />}
+      {children}
+    </Section>
+  );
+}
+
+function KipitidProfile() {
+  const { t } = useT();
+  const me = useMe();
+  const { home } = useAccounts();
+  const name = home?.name ?? "kipitid";
+  return (
+    <>
+      <Setting label={t("auth.name")}>
+        <span className="min-w-0 truncate text-sm">{me.name}</span>
+      </Setting>
+      {me.language && (
+        <Setting label={t("account.language")}>
+          <span className="text-sm">{languages[me.language as keyof typeof languages] ?? me.language}</span>
+        </Setting>
+      )}
+      <p className="text-sm text-muted-foreground">{t("account.profileAtKipitid", { name })}</p>
+      {home?.account && (
+        <Button variant="outline" className="w-full" asChild>
+          <a href={home.account}>
+            <LogIn data-icon="inline-start" />
+            {t("account.atProviderOpen", { name })}
+          </a>
+        </Button>
+      )}
+    </>
+  );
+}
+
+function ProfileFields() {
+  const { t, i18n } = useT();
+  const me = useMe();
+  const toastError = useErrorToast();
+  const [name, setName] = useState(me.name);
+  const update = useUpdateMe(toastError(t("account.saveFailed")));
+  const saveName = () => name.trim() !== me.name && update.mutate({ name });
+  const current = Object.hasOwn(languages, i18n.language) ? i18n.language : "en";
+  return (
+    <>
       <FloatingInput
         label={t("auth.name")}
         autoComplete="name"
@@ -46,8 +89,7 @@ export function ProfileSection({ children }: { children?: ReactNode }) {
           ))}
         </Segmented>
       </Setting>
-      {children}
-    </Section>
+    </>
   );
 }
 

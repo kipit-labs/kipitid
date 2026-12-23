@@ -346,6 +346,9 @@ type State[U any] struct {
 	// AtProvider is whether the signed-in account signs in at the home provider alone: its password and second
 	// factors are there, and the module refuses them here (ErrAtProvider).
 	AtProvider bool `json:"atProvider,omitempty"`
+	// AtKipitid is AtProvider with kipitid as the home provider: it keeps the account's name, language and friendships
+	// too, for every app.
+	AtKipitid bool `json:"atKipitid,omitempty"`
 	// AdminAccess is why this session may not act as admin yet (AdminAccess's code: mfa_setup_required,
 	// step_up_required, provider_mfa_required, reauth_required), for an admin; "" when it may, or for a member.
 	AdminAccess string `json:"adminAccess,omitempty"`

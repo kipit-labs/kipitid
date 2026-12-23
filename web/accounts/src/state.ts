@@ -168,6 +168,12 @@ export function useAtProvider(): boolean {
   return own ?? said;
 }
 
+/** Whether kipitid is that home provider (State.atKipitid): it keeps the account's name, language and friendships, and
+ * the server refuses to change them here. */
+export function useAtKipitid(): boolean {
+  return !!useAuthState().data?.atKipitid;
+}
+
 /** Whether the account has a password to confirm changes with; one without confirms at a provider instead. */
 export function useHasPassword(): boolean {
   const { providers = true } = useAccounts();
