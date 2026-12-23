@@ -189,6 +189,41 @@ func runAudit[U any](t *testing.T, fx Fixture[U]) {
 	if a := fx.Account(&list[0]); err != nil || a.ID != bo.ID || a.LastSignInAt == nil || !a.LastSignInAt.Equal(now) {
 		t.Errorf("LastSignInAt = %v, %v", a.LastSignInAt, err)
 	}
+	runPruneAudit(t, fx, record, now)
+}
+
+// runPruneAudit checks what goes when the log is pruned, and that an account keeps its last sign-in.
+func runPruneAudit[U any](t *testing.T, fx Fixture[U], record func(accounts.AuditKind, string, string, time.Time), now time.Time) {
+	create(t, fx, "cy@example.com", "Cy")
+	record(accounts.AuditRegistered, "cy@example.com", "", now.Add(-72*time.Hour))
+	record(accounts.AuditSignIn, "cy@example.com", "", now.Add(-48*time.Hour))
+	record(accounts.AuditPasswordChanged, "cy@example.com", "", now.Add(-47*time.Hour))
+	record(accounts.AuditSignIn, "deleted@example.com", "", now.Add(-48*time.Hour))
+	before := now.Add(-time.Hour)
+	record(accounts.AuditBanned, "edge@example.com", "", before)
+	if err := fx.Repo.PruneAudit(ctx, before); err != nil {
+		t.Fatal(err)
+	}
+	left, err := fx.Repo.ListAudit(ctx, accounts.AuditFilter{}, "", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var old, recent []string
+	for _, e := range left {
+		if e.At.Before(before) {
+			old = append(old, string(e.Kind)+" "+e.Email)
+		} else {
+			recent = append(recent, string(e.Kind)+" "+e.Email)
+		}
+	}
+	if !slices.Equal(old, []string{"sign_in cy@example.com"}) || len(recent) != 7 || !slices.Contains(recent, "banned edge@example.com") {
+		t.Errorf("PruneAudit left %v from before, %v since", old, recent)
+	}
+	list, err := fx.Repo.ListUsers(ctx)
+	i := slices.IndexFunc(list, func(u U) bool { return fx.Account(&u).Email == "cy@example.com" })
+	if err != nil || i < 0 || fx.Account(&list[i]).LastSignInAt == nil || !fx.Account(&list[i]).LastSignInAt.Equal(now.Add(-48*time.Hour)) {
+		t.Errorf("last sign-in once pruned: %+v, %v", list, err)
+	}
 }
 
 func runMFA[U any](t *testing.T, fx Fixture[U]) {

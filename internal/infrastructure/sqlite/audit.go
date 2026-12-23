@@ -11,7 +11,6 @@ import (
 	"github.com/kipit-labs/kipitid/internal/ids"
 )
 
-// shortcut: events are kept forever; prune old ones (keeping the lockout window) if the table grows too big.
 func (s *Store) Record(ctx context.Context, e domain.AuditEvent) error {
 	row := auditRow{ID: ids.New(), At: ts(e.At), Kind: e.Kind, Email: e.Email, Actor: e.Actor, IP: e.IP, Net: e.Net,
 		UserAgent: e.UserAgent, Detail: e.Detail}
@@ -48,7 +47,7 @@ func (s *Store) ListAudit(ctx context.Context, f domain.AuditFilter, before stri
 	}
 	if f.Q != "" {
 		// shortcut: LIKE '%…%' reads every row the other filters leave, a full scan that grows with the log; move to
-		// FTS5, or keep the log for a set time, when it gets big.
+		// FTS5 when it gets big.
 		like := "%" + likeEscape.Replace(f.Q) + "%"
 		q = q.Where(`(email LIKE ?0 ESCAPE '\' OR actor LIKE ?0 ESCAPE '\' OR detail LIKE ?0 ESCAPE '\' OR ip LIKE ?0 ESCAPE '\'
 			OR user_agent LIKE ?0 ESCAPE '\')`, like)
@@ -59,6 +58,15 @@ func (s *Store) ListAudit(ctx context.Context, f domain.AuditFilter, before stri
 		out[i] = r.domain()
 	}
 	return out, mapErr(err)
+}
+
+// PruneAudit reads the whole log: once a day, it needs no index on at.
+func (s *Store) PruneAudit(ctx context.Context, before time.Time) error {
+	_, err := s.db.NewDelete().Model((*auditRow)(nil)).Where("at < ?", ts(before)).
+		Where(`NOT (kind IN (?0) AND email IN (SELECT email FROM users)
+			AND at = (SELECT max(at) FROM audit_events AS last WHERE last.email = audit.email AND last.kind IN (?0)))`,
+			bun.List(domain.SignInKinds)).Exec(ctx)
+	return mapErr(err)
 }
 
 func (s *Store) Failures(ctx context.Context, kind domain.AuditKind, email, net string, since time.Time) (int, error) {

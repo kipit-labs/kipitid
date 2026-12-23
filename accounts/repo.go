@@ -131,6 +131,9 @@ type AuditRepo interface {
 	// password reset or password change (back to its last sign-in only for AuditMFAFailed: a new password doesn't
 	// clear wrong codes).
 	Failures(ctx context.Context, kind AuditKind, email, net string, since time.Time) (int, error)
+	// PruneAudit deletes the events from before before, but the last of SignInKinds of each account there is (by its
+	// email), which Account.LastSignInAt comes from.
+	PruneAudit(ctx context.Context, before time.Time) error
 }
 
 // MFARepo keeps the second factors: TOTP, recovery codes and passkeys.

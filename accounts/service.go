@@ -70,6 +70,9 @@ type Options[U any] struct {
 	Secrets Secrets
 	// AuditKinds are the kinds an admin may filter the audit log by: the module's and the app's. AuditKinds when nil.
 	AuditKinds []AuditKind
+	// AuditRetention is how long the audit log is kept, at least a day: DefaultAuditRetention when 0, for ever when
+	// negative (KeepAudit). Older events are deleted for good, once a day.
+	AuditRetention time.Duration
 	// Providers keeps the outside providers an admin adds, Federation runs the protocol at them (the app's go-oidc),
 	// and ProviderCallback is the path on AppURL they send the browser back to. Their flows need the three, and
 	// Secrets to open the providers' client secrets.
@@ -128,6 +131,9 @@ type Service[U any] struct {
 	// verifying counts the second-factor checks under way, by account ID (verify).
 	verifyMu  sync.Mutex
 	verifying map[string]int
+	// pruned is when the audit log was last pruned, under pruneMu.
+	pruneMu sync.Mutex
+	pruned  time.Time
 	// bg runs what a request starts but doesn't wait for: emails.
 	bg sync.WaitGroup
 }
@@ -173,11 +179,16 @@ func New[U any](repo Repo[U], opts Options[U]) *Service[U] {
 		panic("accounts.New: Options.Name is required: the app's name, in the emails and authenticator apps")
 	case opts.Agents != nil && (len(opts.AgentScopes) == 0 || opts.AgentDocument == nil):
 		panic("accounts.New: Options.Agents needs AgentScopes and AgentDocument")
+	case opts.AuditRetention > 0 && opts.AuditRetention < pruneInterval: // days given as a plain number, say
+		panic("accounts.New: Options.AuditRetention is under a day: it deletes the audit log, give it in time.Hour")
 	}
 	opts.AppURL = strings.TrimRight(opts.AppURL, "/")
 	if len(opts.DeviceKey) == 0 {
 		opts.DeviceKey = make([]byte, 32)
 		_, _ = rand.Read(opts.DeviceKey)
+	}
+	if opts.AuditRetention == 0 {
+		opts.AuditRetention = DefaultAuditRetention
 	}
 	if opts.NewID == nil {
 		opts.NewID = func() string { return randomToken(16) }
