@@ -52,7 +52,7 @@ func (c *Client) apiBase(ctx context.Context) (string, error) {
 }
 
 // call sends in (JSON, when not nil) to kipitid's path under /api/v1 with the app's client credentials, and reads
-// the answer into out. kipitid refusing is an *APIError, or social's error of that kind.
+// the answer into out (JSON, or as it is into a *[]byte). kipitid refusing is an *APIError, or social's error of that kind.
 func (c *Client) call(ctx context.Context, method, path string, in, out any) error {
 	base, err := c.apiBase(ctx)
 	if err != nil {
@@ -93,7 +93,13 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 		}
 		return e
 	}
-	if out == nil {
+	switch raw := out.(type) {
+	case nil:
+		return nil
+	case *[]byte:
+		if *raw, err = io.ReadAll(answer); err != nil {
+			return fmt.Errorf("%w: %s %s: %w", ErrUnavailable, method, path, err)
+		}
 		return nil
 	}
 	if err := json.NewDecoder(answer).Decode(out); err != nil {

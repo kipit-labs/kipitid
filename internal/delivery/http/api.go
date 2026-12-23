@@ -59,6 +59,10 @@ func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
 	mux.HandleFunc("GET /api/me/apps", a.myApps)
 	mux.HandleFunc("DELETE /api/me/apps/{id}", a.revokeApp)
 	mux.HandleFunc("GET /api/me/back/{id}", a.back)
+	mux.HandleFunc("GET /api/me/picture", a.myPicture)
+	mux.HandleFunc("PUT /api/me/picture", a.setPicture)
+	mux.HandleFunc("DELETE /api/me/picture", a.removePicture)
+	mux.HandleFunc("GET /api/pictures/{token}", a.publicPicture)
 	mux.HandleFunc("PUT /api/admin/branding", a.setBranding)
 	mux.HandleFunc("PUT /api/admin/branding/logo", a.setLogo)
 	mux.HandleFunc("DELETE /api/admin/branding/logo", a.removeLogo)
@@ -92,7 +96,8 @@ func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
 // publicRoutes are kipitid's own routes reachable without a session, beside the account routes' (accountshttp.Public).
 var publicRoutes = []string{
 	"GET /api/health",
-	"GET /api/branding/logo", // the sign-in pages show it
+	"GET /api/branding/logo",    // the sign-in pages show it
+	"GET /api/pictures/{token}", // the picture claim: whoever has the address
 	// a tool holding kipitid's environment (kipitiny): KIPITID_PROVISION_SECRET is the credential
 	"POST /api/provision/clients", "GET /api/provision/clients/{id}", "DELETE /api/provision/clients/{id}",
 	"PUT /api/provision/clients/{id}/access", "GET /api/provision/groups",

@@ -197,6 +197,9 @@ type Claims struct {
 	EmailVerified bool
 	// Name, Username (preferred_username) and Locale, each "" until picked, come with the profile scope.
 	Name, Username, Locale string
+	// Picture is the address of their picture, with the profile scope too, for an oidc app only: a kipit app has the
+	// picture through the sync. Whoever has the address sees the picture, until it is changed or removed.
+	Picture string
 	// Groups come with the groups scope: "admin" and the app's own ("<client>:admin"), never another app's. Admin
 	// groups need a sign-in that passed a second factor: without one, an admin is a member in the apps; but with
 	// AdminMFAOptional, one who has no second factor is an admin there too.
@@ -218,6 +221,15 @@ func (s *Service) Claims(ctx context.Context, clientID, id string, scopes, amr [
 	}
 	if slices.Contains(scopes, "profile") {
 		c.Name, c.Username, c.Locale = u.Name, u.Username, u.Language
+		if s.pictureURL != "" && u.PictureToken != "" {
+			app, err := s.Client(ctx, clientID)
+			if err != nil {
+				return Claims{}, err
+			}
+			if !ProfileOf(app).API {
+				c.Picture = s.pictureURL + u.PictureToken
+			}
+		}
 	}
 	if slices.Contains(scopes, ScopeGroups) {
 		mfa := slices.Contains(amr, "mfa") || s.adminMFAOptional && !u.MFA

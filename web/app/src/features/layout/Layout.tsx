@@ -18,6 +18,7 @@ import { useIsMobile } from "@kipit-labs/kipitidy/use-mobile";
 
 import { api, isAdmin } from "@/lib/api";
 import { useMe } from "@/lib/auth";
+import { pictureURL } from "@/lib/picture";
 
 import { Brand } from "./Logo";
 
@@ -95,14 +96,14 @@ function UserMenu({ sidebar }: { sidebar?: boolean }) {
   );
   if (sidebar)
     return (
-      <SidebarUser person={me} detail={me.email} label={`${me.name}, ${t("nav.menu")}`}>
+      <SidebarUser person={me} src={pictureURL(me)} detail={me.email} label={`${me.name}, ${t("nav.menu")}`}>
         {items}
       </SidebarUser>
     );
   return (
     <DropdownMenu>
       <DropdownMenuTrigger aria-label={t("nav.menu")} className="rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-        <PersonAvatar person={me} className="size-8" />
+        <PersonAvatar person={me} src={pictureURL(me)} className="size-8" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56">
         <DropdownMenuLabel className="font-normal">

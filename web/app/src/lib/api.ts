@@ -42,8 +42,8 @@ const send = <T>(method: string, path: string, body?: unknown) =>
 
 export type Unit = "kg" | "lb";
 
-/** An account, with what kipit apps share of it: unit and visibility. */
-export type User = Account & { language: "" | "en" | "fr"; unit: Unit; visibility: Visibility };
+/** An account, with what kipit apps share of it: unit and visibility; picture is its version. */
+export type User = Account & { language: "" | "en" | "fr"; unit: Unit; visibility: Visibility; picture?: string };
 
 /** The instance's name, its light and dark accents (#rrggbb) and its logo's hash; kipitid's own where unset. */
 export type Radius = "none" | "small" | "medium" | "large" | "full";
@@ -57,6 +57,8 @@ export type AuthState = AccountsState<User> & {
   /** Whether kipit apps share this kipitid: unit and visibility mean something only then. */
   world?: boolean;
   branding?: Branding;
+  /** Whether people can have a picture (KIPITID_S3_ENDPOINT). */
+  pictures?: boolean;
 };
 
 /** What a provider's sign-in does for someone no account is linked to: refuse them, or make them an account. */
@@ -123,6 +125,8 @@ export const api = {
   apps: () => request<GrantedApp[]>("/me/apps"),
   revokeApp: (id: string) => send<void>("DELETE", `/me/apps/${encodeURIComponent(id)}`),
   back: (id: string) => request<Back>(`/me/back/${encodeURIComponent(id)}`),
+  setPicture: (jpeg: Blob) => request<User>("/me/picture", { method: "PUT", body: jpeg }),
+  removePicture: () => send<User>("DELETE", "/me/picture"),
   users: () => request<User[]>("/admin/users"),
   setBranding: (b: Branding) => send<Branding>("PUT", "/admin/branding", b),
   setLogo: (file: File) => request<Branding>("/admin/branding/logo", { method: "PUT", body: file }),

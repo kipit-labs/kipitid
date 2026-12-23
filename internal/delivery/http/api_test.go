@@ -88,8 +88,12 @@ func newAPI(t *testing.T, cfg config.Config, m *mails) *API {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var store domain.PictureStore
+	if cfg.S3 != nil {
+		store = bucket{}
+	}
 	svc := auth.NewService(st, security.NewBcryptHasher(4), mailer,
-		auth.Options{SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled, PasswordsOff: cfg.PasswordsOff, Passkeys: pk, Secrets: secrets, Federation: federation.New(nil)}, log)
+		auth.Options{Pictures: store, SetupToken: cfg.SetupToken, AppURL: cfg.AppURL, Registration: cfg.RegistrationEnabled, PasswordsOff: cfg.PasswordsOff, Passkeys: pk, Secrets: secrets, Federation: federation.New(nil)}, log)
 	if err := svc.InitAuth(context.Background()); err != nil {
 		t.Fatal(err)
 	}

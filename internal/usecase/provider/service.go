@@ -86,7 +86,12 @@ type Service struct {
 	provisionSecret string                     // KIPITID_PROVISION_SECRET: the provision API is off without it
 
 	adminMFAOptional bool // KIPITID_ADMIN_MFA=false (Claims)
+	// pictureURL starts the picture claim; "" while kipitid keeps no pictures.
+	pictureURL string
 }
+
+// PicturesAt has oidc apps told where people's pictures are: at url and the picture's token.
+func (s *Service) PicturesAt(url string) { s.pictureURL = url }
 
 // AdminMFAOptional has the apps hear of an admin without a second factor (KIPITID_ADMIN_MFA=false).
 func (s *Service) AdminMFAOptional() { s.adminMFAOptional = true }

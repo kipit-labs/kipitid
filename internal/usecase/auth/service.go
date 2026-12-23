@@ -18,6 +18,7 @@ type Repos interface {
 	UpdateProfile(ctx context.Context, u domain.User) error
 	domain.ExternalRepository
 	domain.BrandingRepository
+	domain.PictureRepository
 	// GetAuthRequest reads an app's sign-in request, for how recent a sign-in it wants (provider owns the rest).
 	GetAuthRequest(ctx context.Context, id string) (domain.AuthRequest, error)
 }
@@ -47,6 +48,8 @@ type Options struct {
 	Secrets domain.Encryption
 	// Federation signs people in at external providers.
 	Federation domain.Federation
+	// Pictures keeps the people's pictures (KIPITID_S3_*); nil turns them off.
+	Pictures domain.PictureStore
 	// World is whether a kipit app is among the clients: only then do unit and default visibility mean something.
 	// Asked each time, as a kipit app made in the panel or provisioned turns it on. Nil is never.
 	World func() bool
@@ -91,6 +94,8 @@ type AuthState struct {
 	World bool `json:"world"`
 	// Branding is the instance's name and accents, kipitid's own where empty.
 	Branding domain.Branding `json:"branding"`
+	// Pictures is whether people can have a picture.
+	Pictures bool `json:"pictures"`
 	// Providers are the external providers to sign in with.
 	Providers []ProviderButton `json:"providers,omitempty"`
 }
@@ -105,7 +110,7 @@ func (s *Service) AuthState(ctx context.Context, sessionToken string) (AuthState
 
 // WithKipitid is the module's state with what kipitid adds: whether apps share it, its branding, its providers.
 func (s *Service) WithKipitid(ctx context.Context, st accounts.State[domain.User]) AuthState {
-	out := AuthState{State: st, World: s.opts.World != nil && s.opts.World(), Branding: s.Branding(ctx)}
+	out := AuthState{State: st, World: s.opts.World != nil && s.opts.World(), Branding: s.Branding(ctx), Pictures: s.opts.Pictures != nil}
 	if !st.SetupRequired {
 		out.Providers = s.buttons(ctx)
 	}

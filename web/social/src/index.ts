@@ -1,5 +1,5 @@
 export { SocialProvider } from "./provider.js";
-export { useNotJoined, useSocial, type SocialChange, type SocialConfig } from "./context.js";
+export { useNotJoined, usePicture, useSocial, type SocialChange, type SocialConfig } from "./context.js";
 export { ApiError } from "./api.js";
 export { useErrorMessage } from "./errors.js";
 export {

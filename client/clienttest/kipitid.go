@@ -70,15 +70,16 @@ func NewKipitid(t testing.TB, clientID, clientSecret string) *Kipitid {
 	k.changes = k.URL + "/api/v1/changes"
 	k.mu.Unlock()
 	for pattern, h := range map[string]func(http.ResponseWriter, *http.Request){
-		"GET /api/v1/changes":             k.serveChanges,
-		"GET /api/v1/snapshot":            func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, k.snapshot()) },
-		"POST /api/v1/friendships":        k.addFriend,
-		"POST /api/v1/friendships/accept": k.acceptFriend,
-		"DELETE /api/v1/friendships":      k.removeFriend,
-		"PUT /api/v1/blocks":              k.block,
-		"DELETE /api/v1/blocks":           k.unblock,
-		"POST /api/v1/import/friendships": k.importFriendships,
-		"/api/v1/":                        func(w http.ResponseWriter, _ *http.Request) { k.fail(w, social.ErrNotFound) },
+		"GET /api/v1/changes":                           k.serveChanges,
+		"GET /api/v1/snapshot":                          func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, k.snapshot()) },
+		"POST /api/v1/friendships":                      k.addFriend,
+		"POST /api/v1/friendships/accept":               k.acceptFriend,
+		"DELETE /api/v1/friendships":                    k.removeFriend,
+		"PUT /api/v1/blocks":                            k.block,
+		"DELETE /api/v1/blocks":                         k.unblock,
+		"POST /api/v1/import/friendships":               k.importFriendships,
+		"GET /api/v1/users/{subject}/picture/{version}": k.picture,
+		"/api/v1/": func(w http.ResponseWriter, _ *http.Request) { k.fail(w, social.ErrNotFound) },
 	} {
 		k.mux.HandleFunc(pattern, k.guard(h))
 	}

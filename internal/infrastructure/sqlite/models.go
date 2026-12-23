@@ -26,6 +26,8 @@ type userRow struct {
 	Language        string
 	Unit            domain.Unit
 	Visibility      social.Visibility
+	Picture         string
+	PictureToken    string
 	BannedAt        *time.Time
 	BanReason       string
 	// SessionsRevokedAt is written by revoke only.
@@ -61,7 +63,7 @@ func (r userRow) domain() domain.User {
 		Username: r.Username, PasswordHash: r.PasswordHash, Groups: groups, Language: r.Language, BannedAt: r.BannedAt,
 		BanReason: r.BanReason, CreatedAt: r.CreatedAt, TOTPSecret: r.TOTPSecret, MFA: r.MFA, LastSignInAt: r.LastSignInAt,
 		LinkOwed: r.LinkOwed},
-		Unit: r.Unit, Visibility: r.Visibility, SessionsRevokedAt: r.SessionsRevokedAt}
+		Unit: r.Unit, Visibility: r.Visibility, Picture: r.Picture, PictureToken: r.PictureToken, SessionsRevokedAt: r.SessionsRevokedAt}
 }
 
 type sessionRow struct {

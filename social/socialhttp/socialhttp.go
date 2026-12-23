@@ -17,6 +17,9 @@ type Options struct {
 	// WriteError answers with the app's error JSON. Errors are social's
 	// (*social.Error and its kinds) or what the app's own code returned.
 	WriteError func(w http.ResponseWriter, r *http.Request, err error)
+	// Picture is a person's picture of that version (social.Person.Picture), a
+	// JPEG: client.Puller's. nil when the app has none.
+	Picture func(ctx context.Context, id, version string) ([]byte, error)
 }
 
 // ItemFunc resolves an app's item by its id; social.ErrNotFound when there
@@ -27,6 +30,7 @@ type ItemFunc func(ctx context.Context, id string) (social.Item, error)
 var Routes = []string{
 	"GET /api/social/connections",
 	"GET /api/social/people/{id}",
+	"GET /api/social/people/{id}/picture",
 	"PUT /api/social/friends/{id}",
 	"DELETE /api/social/friends/{id}",
 	"GET /api/social/blocks",
@@ -74,6 +78,7 @@ func Mount(mux *http.ServeMux, svc Service, o Options) {
 			p, err := svc.Profile(r.Context(), o.viewer(r), r.PathValue("id"))
 			o.reply(w, r, http.StatusOK, p, err)
 		},
+		"GET /api/social/people/{id}/picture": o.picture,
 		"PUT /api/social/friends/{id}": func(w http.ResponseWriter, r *http.Request) {
 			rel, err := svc.AddFriend(r.Context(), o.viewer(r), r.PathValue("id"))
 			o.reply(w, r, http.StatusOK, social.RelationReply{Relation: rel}, err)
@@ -161,6 +166,26 @@ func (o Options) viewer(r *http.Request) string {
 		return ""
 	}
 	return id
+}
+
+// picture answers the version ?v= of a person's picture, to the signed-in. The
+// address changes with the picture, so the browser may keep it.
+func (o Options) picture(w http.ResponseWriter, r *http.Request) {
+	err := social.ErrUnauthorized
+	var jpeg []byte
+	if o.viewer(r) != "" {
+		if err = social.ErrNotFound; o.Picture != nil && r.FormValue("v") != "" {
+			jpeg, err = o.Picture(r.Context(), r.PathValue("id"), r.FormValue("v"))
+		}
+	}
+	if err != nil {
+		o.WriteError(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	_, _ = w.Write(jpeg)
 }
 
 func (o Options) reply(w http.ResponseWriter, r *http.Request, status int, v any, err error) {

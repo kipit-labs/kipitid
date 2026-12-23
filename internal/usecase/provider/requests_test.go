@@ -377,3 +377,35 @@ func TestMethodsAndACR(t *testing.T) {
 		}
 	}
 }
+
+// Any other app is told where the picture is, by its token, with the profile scope; a kipit app has its version from
+// the sync and asks for it with its secret.
+func TestPictureClaim(t *testing.T) {
+	s, repos, _ := newService(t)
+	repos.clients["wiki"] = domain.OIDCClient{ID: "wiki", Profile: "oidc"}
+	u := repos.users["u1"]
+	u.Picture, u.PictureToken = "NAME", "TOKEN"
+	repos.users["u1"] = u
+	for _, c := range []struct {
+		on           bool
+		client, want string
+		scopes       []string
+	}{
+		{false, "wiki", "", []string{"openid", "profile"}},
+		{true, "wiki", "https://id.example/api/pictures/TOKEN", []string{"openid", "profile"}},
+		{true, "wiki", "", []string{"openid", "email"}},
+		{true, "trek", "", []string{"openid", "profile"}},
+	} {
+		if s.pictureURL = ""; c.on {
+			s.PicturesAt("https://id.example/api/pictures/")
+		}
+		if got, err := s.Claims(ctx, c.client, "u1", c.scopes, nil); err != nil || got.Picture != c.want {
+			t.Errorf("%+v: picture %q, %v", c, got.Picture, err)
+		}
+	}
+	u.Picture, u.PictureToken = "", ""
+	repos.users["u1"] = u
+	if got, err := s.Claims(ctx, "wiki", "u1", []string{"openid", "profile"}, nil); err != nil || got.Picture != "" {
+		t.Errorf("without one: %q, %v", got.Picture, err)
+	}
+}

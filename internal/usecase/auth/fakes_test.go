@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/kipit-labs/kipitid/accounts/accountstest"
@@ -17,12 +18,16 @@ type fakeRepos struct {
 	requests map[string]domain.AuthRequest
 	brand    domain.Branding
 	logo     []byte
+	// stale are the pictures to delete, by when; the sweep runs beside the requests.
+	staleMu sync.Mutex
+	stale   map[string]time.Time
 }
 
 var errStorage = accountstest.ErrStorage
 
 func newFakeRepos(now func() time.Time) *fakeRepos {
-	return &fakeRepos{Fake: accountstest.NewFake(domain.Account, now), now: now, requests: map[string]domain.AuthRequest{}}
+	return &fakeRepos{Fake: accountstest.NewFake(domain.Account, now), now: now, requests: map[string]domain.AuthRequest{},
+		stale: map[string]time.Time{}}
 }
 
 func (f *fakeRepos) err(method string) error {
