@@ -816,6 +816,11 @@ handler := accountshttp.RealIP(accountshttp.Proxies{Header: cfg.RealIPHeader, Tr
   the app's MCP handler, served at `/mcp` to agents' tokens alone, `accountshttp.AgentUser[User](ctx)` telling whose
   and with which scopes. Send `accountshttp.AgentPaths` (`/mcp` and the OAuth metadata, outside `/api/`) to the same
   handler, and show `ConnectAgent` at `/connect-agent`.
+- **Something open for a session** (a WebSocket, a call): `accounts.Options.OnSessionsEnded(ctx, userID)` is called once
+  sessions of an account ended here: signed out by them or an admin, password or ways in changed, banned, deleted. Ask
+  `CheckSession(ctx, token)` of each one open, then and now and then: it refuses whom `Authenticate` does, but isn't a
+  use, so it neither keeps an idle session alive nor records an address. What kipitid ends (its ban, its sign-out)
+  comes with the app's sync: check there too.
 - `accounts.Options.ProviderCallback` is `accountshttp.CallbackPath` for outside providers.
 - `Options.Routes()` lists what is served; a route an option turns off answers as an unknown one.
 

@@ -140,6 +140,24 @@ func (s *Service[U]) deviceMAC(userID, exp string) string {
 // Authenticate returns the account a session token belongs to, and the session. Anything but a live session of an
 // unbanned account is ErrSignedOut.
 func (s *Service[U]) Authenticate(ctx context.Context, token string) (U, Session, error) {
+	u, sess, err := s.CheckSession(ctx, token)
+	if err != nil {
+		return u, sess, err
+	}
+	if now := s.now(); now.Sub(sess.LastUsedAt) >= touchInterval {
+		ip := ClientFrom(ctx).IP
+		// Only informs the sessions list: not worth failing the request.
+		if err := s.repo.TouchSession(ctx, sess.TokenHash, now, ip); err != nil {
+			s.log.Warn("touch session", "err", err)
+		}
+		sess.LastUsedAt, sess.IP = now, ip
+	}
+	return u, sess, nil
+}
+
+// CheckSession is Authenticate for the app itself asking whether a session still holds (an open WebSocket's), not the
+// person: the same refusals, but it isn't a use, so it neither keeps an idle session alive nor records an address.
+func (s *Service[U]) CheckSession(ctx context.Context, token string) (U, Session, error) {
 	var none U
 	if token == "" {
 		return none, Session{}, ErrSignedOut
@@ -169,14 +187,6 @@ func (s *Service[U]) Authenticate(ctx context.Context, token string) (U, Session
 		_ = s.repo.ExpireSession(ctx, sess.TokenHash)
 		return none, Session{}, ErrSignedOut
 	}
-	if now := s.now(); now.Sub(sess.LastUsedAt) >= touchInterval {
-		ip := ClientFrom(ctx).IP
-		// Only informs the sessions list: not worth failing the request.
-		if err := s.repo.TouchSession(ctx, sess.TokenHash, now, ip); err != nil {
-			s.log.Warn("touch session", "err", err)
-		}
-		sess.LastUsedAt, sess.IP = now, ip
-	}
 	return u, sess, nil
 }
 
@@ -184,7 +194,22 @@ func (s *Service[U]) Logout(ctx context.Context, token string) error {
 	if token == "" {
 		return nil
 	}
-	return s.repo.DeleteSession(ctx, HashToken(token))
+	sess, err := s.repo.GetSession(ctx, HashToken(token)) // whose; nobody's when it is over already
+	if err := s.repo.DeleteSession(ctx, HashToken(token)); err != nil {
+		return err
+	}
+	if err == nil {
+		s.sessionsEnded(ctx, sess.UserID)
+	}
+	return nil
+}
+
+// sessionsEnded tells the app (Options.OnSessionsEnded) that sessions of userID are gone, whatever becomes of the
+// request.
+func (s *Service[U]) sessionsEnded(ctx context.Context, userID string) {
+	if s.opts.OnSessionsEnded != nil {
+		s.opts.OnSessionsEnded(context.WithoutCancel(ctx), userID)
+	}
 }
 
 // newSession starts a session signed in with a password.
@@ -258,6 +283,7 @@ func (s *Service[U]) RevokeSession(ctx context.Context, me U, current Session, i
 	if err := s.repo.DeleteSessionByID(ctx, a.ID, id); err != nil {
 		return err
 	}
+	s.sessionsEnded(ctx, a.ID)
 	s.Record(ctx, AuditEvent{Kind: AuditSessionRevoked, Email: a.Email})
 	return nil
 }
