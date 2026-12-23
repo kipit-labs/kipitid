@@ -799,7 +799,8 @@ or its own. kipitid isn't told, and its account page says an app can have its ow
 
 - `kipitid_visibility`: the last one synced, NULL until the first sync after the account is linked;
 - `visibility_from` (`kipitid`): whose choice `visibility` is. `kipitid`: it follows kipitid. `link`: the account kept its
-  own when it was linked, and nobody picked it here since. `app`: the person picked it here.
+  own when it was linked, and nobody picked it here since. `app`: the person picked it here;
+- `link_visibility`: kipitid's for the person the sync had made, from the link until it is settled, NULL otherwise.
 
 Nobody's posts may show to more people than before unless they ask. A stricter choice at kipitid also applies to an
 account that only kept its own at the link, and a wider one never does, not even after a stricter one. What the person
@@ -821,18 +822,34 @@ UPDATE users SET kipitid_visibility = @v,
 
 A `@v` the app doesn't know is `private`.
 
+An account that takes the place of a person the sync had made gets no event for it: without `link_visibility`, someone
+private at kipitid would stay public in the app until they next edit their profile. `HandOver` keeps the person's
+`kipitid_visibility` there, read in the transaction that deletes them, and `SettleLink` takes it as the first sync when
+no sync wrote one since. In one transaction, with the account's row locked:
+
+```sql
+-- Unless link_visibility is NULL. @v is link_visibility, and SET is the statement's above.
+UPDATE users SET … WHERE id = @id AND kipitid_visibility IS NULL;
+UPDATE users SET link_visibility = NULL WHERE id = @id; -- and the link is owed no more
+```
+
+It may be out of date at the link, not once a whole sync ended after it: any change since has then reached the account.
+So the app's `Linked` must call `Puller.Sync` after `Puller.Linked`, which pulls only when it merged something, and fail
+when it fails: a stale value would make the account follow kipitid, and the change behind it widen what it shows.
+
 | When | `visibility` | `kipitid_visibility` | `visibility_from` |
 |---|---|---|---|
 | the app upgrades to this, the account synced already | as it is | the same | `kipitid` |
 | the app upgrades, the account isn't linked or its first sync is still awaited | as it is | NULL | `kipitid` |
 | the sync makes a person | kipitid's | kipitid's | `kipitid` |
-| an existing account is linked | as it is | NULL, even when the sync made a person with one: it may be out of date | as it is |
+| an existing account is linked | as it is | NULL; the one of the person the sync had made goes to `link_visibility` | as it is |
+| the link is settled, no sync having written it since | as a first sync of `link_visibility` | `link_visibility`, NULL without one | as a first sync |
 | its first sync, kipitid's the same | as it is | kipitid's | `kipitid` |
 | its first sync, kipitid's another | the stricter | kipitid's | `link` |
 | a later sync | by `visibility_from`: `kipitid`, kipitid's; `link`, the stricter; `app`, as it is | kipitid's | as it is |
 | the person picks one here, the one in force included | that one | as it is | `app` |
 | they pick "Same as kipitid" (offered once it isn't NULL) | `kipitid_visibility` | as it is | `kipitid` |
-| the account is unlinked, or the app leaves kipitid | as it is | NULL: coming back is a first sync again | as it is |
+| the account is unlinked, or the app leaves kipitid | as it is | NULL, `link_visibility` too: coming back is a first sync again | as it is |
 | they leave the app and stay a person of kipitid's world | `kipitid_visibility`, `private` for NULL | as it is | `kipitid` |
 
 Two more for an app where someone shows in another's post (kipitrek's hikes with tagged friends). Linking moves the tags
