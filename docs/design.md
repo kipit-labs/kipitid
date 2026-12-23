@@ -552,23 +552,27 @@ one adoption per app (last part of this section).
 
 ### Blocks: the rule
 
-A block goes one way (who blocked, who is blocked) and works both ways: neither finds the other, sees their profile,
-posts, comments or kudos, asks to be friends or writes to them, in any app. A friendship or request between them ends.
-Two people may block each other; one unblocking leaves the other's block.
+A block goes one way (who blocked, who is blocked) and works both ways: neither sees the other's posts, comments or
+kudos, or writes to them, in any app. A friendship or request between them ends. Two people may block each other; one
+unblocking leaves the other's block.
 
-- **The person blocked gets the answer for someone who doesn't exist**, everywhere: the same status, code and body, and
-  the same absence from a list and its count. `social.Service` returns `ErrNotFound`, never an error of its own, and no
-  route says "blocked" to them. Blocking and unblocking notify no one.
+- **To the person blocked, the other is someone who isn't their friend and keeps everything private**: a state every
+  app has already, with its pages and answers, and what unfriending someone private looks like. So nothing is new to
+  them: no error, status or text of its own, anywhere. The profile gives the name, `private` and no relation; an item is
+  not found; a friend request goes out and stays pending, as one nobody answers. Only who blocked never sees it.
+  "Nobody by that id" was the other candidate, and gives the block away wherever the name still shows (an old
+  conversation, a community, a shared hike): there, a person who isn't there is a third state.
 - **Who blocked sees that they did**: the profile answers with the name and the relation `blocked`, nothing else, so it
-  can offer to unblock; and `GET /api/social/blocks` lists the people they blocked. Someone who blocked a person who
-  blocked them too still gets this, and learns nothing of the other block.
-- **Unblocking brings nothing back**: the friendship is gone, and a store deletes any left when it deletes the block
-  (one made at the same moment as the block). Comments and kudos, only hidden, show again.
+  can offer to unblock (a friend request of theirs is `unblock_first`); and `GET /api/social/blocks` lists the people
+  they blocked. Someone who blocked a person who blocked them too still gets this, and learns nothing of the other
+  block.
+- **Unblocking brings nothing back**: the friendship is gone, and a request sent meanwhile is deleted with the block, as
+  if declined. Comments and kudos, only hidden, show again.
 - **Admins**: the admin pages list and manage accounts, not posts: blocks don't apply there. Blocks are the business of
   whoever made them: not in the audit log, nor shown to admins.
-- **Known limits.** What is public is public: signed out, a public profile or a public link still opens, for the person
-  blocked too, and comparing the two tells them. Only a private or friends' profile avoids it. A friendship that ends
-  can be noticed, and looks like being removed.
+- **Known limits.** What is public is public (decided): signed out, a public profile or a public link still opens, for
+  the person blocked too, and comparing the two tells them. The dialog that blocks says so. A friendship that ends can
+  be noticed, and looks like being removed.
 
 Where a read filters: an item (a hike, a workout) is hidden when there is a block between the viewer and its **owner**,
 unless the viewer is on it too (below); being tagged by someone else doesn't open a way round. A comment or kudos is
@@ -584,12 +588,15 @@ Names show there as before. Nothing new starts between the two: neither can add 
 |---|---|---|
 | kipitchat, a community both are in | the other's messages folded ("Message from someone you blocked", with Show), no notification, mention or unread mark from them; the member list keeps them | notices nothing: messages, names, presence and replies as before |
 | kipitchat, a voice channel | both may be in it and hear each other: kipitchat can't mute one person for oneself yet | the same |
-| kipitchat, their direct conversation | the history stays, writing and calling are off, as when a friendship ends | the same: what they see is what being unfriended shows |
+| kipitchat, their direct conversation | the history and the name stay, writing and calling are off, as when a friendship ends, with Unblock | exactly what being unfriended shows: the history, the name, writing off, and a friend request they may send |
 | kipitspend, a shared space | everything stays: entries, balances, settling up, recurring entries | the same |
-| kipitspend, picking someone to add to a space | the other isn't listed, and adding them by id is "not found" | the same |
+| kipitspend, picking someone to add to a space | the other isn't listed, and can't be added by id | the same answer as for an id nobody has |
 | kipitrek, a hike both are on (owner or tagged) | the hike, its track, and who was there stay; comments and kudos of the other are hidden | the same |
 | kipitrek and kipitfit, everything else (feed, profile, items, notifications past and new, cards, exports, similar items, MCP tools) | hidden | hidden |
 | kipitshare | no people in it: a link opens for whoever has it | the same |
+
+One gap: kipitspend lists everyone of the world to pick from, so someone missing there is noticed. Listing friends
+only would close it, and is a decision of its own.
 
 Folding is comfort, not protection: the message was written to a room both chose, and "Show" opens it. So kipitchat's
 page folds, by the reader's own list of blocks, while the server keeps back what reaches out to them: the notification,
@@ -604,9 +611,9 @@ the mention and the unread mark.
 - **Events**: `block.upserted` and `block.deleted` (subject: who blocked; other: who is blocked), written by the table's
   triggers. The `friendship.deleted` of the pair comes in the same transaction. The snapshot has `blocks`. A restricted
   app gets those between its own people.
-- **An app that doesn't know blocks yet** ignores the events. It still sees the friendship end and can't start another:
-  kipitid refuses the request as for someone unknown. But it goes on showing the two each other's public posts, so a
-  world is opened to strangers only once its apps are up to date. kipitid logs at start, and on the admin's apps page,
+- **An app that doesn't know blocks yet** ignores the events. It still sees the friendship end, and no request reaches
+  who blocked: kipitid keeps back from it the requests of people blocked, which it would show. But it goes on showing
+  the two each other's public posts, so a world is opened to strangers only once its apps are up to date. kipitid logs at start, and on the admin's apps page,
   which first-party apps haven't said they know blocks.
 - **When such an app upgrades**, the blocks made before are behind its cursor. So the client says what it understands
   (`GET /api/v1/changes?…&with=blocks`), and the epoch kipitid answers it depends on that, as it does on who may sign in
@@ -625,7 +632,7 @@ the mention and the unread mark.
 type BlockRepo interface {
 	// CreateBlock stores the block, a no-op when it is there, and deletes the friendship of the pair, in one transaction.
 	CreateBlock(ctx context.Context, b Block) error
-	// DeleteBlock deletes blocker's block of blocked, and any friendship of the pair; ErrNotFound without the block.
+	// DeleteBlock deletes blocker's block of blocked, and the pair's pending request; ErrNotFound without the block.
 	DeleteBlock(ctx context.Context, blocker, blocked string) error
 	// BlocksBetween says who of a and b blocked the other.
 	BlocksBetween(ctx context.Context, a, b string) (aBlocked, bBlocked bool, err error)
@@ -637,14 +644,17 @@ type BlockRepo interface {
 - `ListComments` takes the viewer, as `InteractionCounts` does already. `Relation` gains `blocked`, given to who blocked
   only; `CanView` is false for it. `Service` checks blocks before anything else in `Profile`, `CanView`, `CanViewItem`,
   `AddFriend` and the interactions.
-- `CreateFriendship` and `AcceptFriendship` are `ErrNotFound` when the pair has a block, checked in the same statement.
+- `ListConnections` leaves out the requests of people its user blocked. An app that notifies of requests asks the same
+  first.
+- An app whose people have no visibility (kipitchat) gives everyone's profile as `private`, or a public one would tell
+  a block from none.
 - Apps filter their SQL with one condition, kept beside their visibility rule:
   `NOT EXISTS (SELECT 1 FROM blocks WHERE (blocker_id = :a AND blocked_id = :b) OR (blocker_id = :b AND blocked_id = :a))`.
 - **Proof, in `socialtest`**: `Run` and `RunInteractions` cover the methods; `VisibilityCases` gains blocked pairs, which
   see nothing whatever the visibility, so every feed test covers them. And `RunBlocked` takes the app's reads of other
-  people as functions (each list, page, count, notification and MCP tool), blocks a pair, and checks that each read says
-  the same about the other as about an id nobody has. An app's test lists its routes, so a new read missing from it
-  fails, as `routeAccess` does for sessions.
+  people as functions (each list, page, count, notification and MCP tool), blocks a pair, and checks that who blocked
+  finds nothing of the other, and that the person blocked gets, read by read, the very answer they get about someone
+  private who isn't their friend. An app's test lists its routes, so a new read missing from it fails, as `routeAccess` does for sessions.
 - An app without friendships keeps blocks all the same if it lists people (kipitspend); kipitshare lists none and
   stores none.
 
