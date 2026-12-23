@@ -1,3 +1,5 @@
+import { enAudit } from "./en-audit.js";
+
 export const en = {
   common: {
     cancel: "Cancel",
@@ -9,6 +11,8 @@ export const en = {
   },
   time: {
     justNow: "just now",
+    today: "Today",
+    yesterday: "Yesterday",
   },
   auth: {
     linkTitle: "Link your existing account",
@@ -380,6 +384,7 @@ export const en = {
     invitedBy: "Invited by {{name}} {{when}}",
     invitedWhen: "Invited {{when}}",
   },
+  audit: enAudit,
   errors: {
     generic: "Something went wrong",
     network: "Can't reach the server. Check your connection.",
@@ -473,4 +478,5 @@ export const en = {
 };
 
 /** The shape of a catalog: every key of the English one. */
-export type Catalog = { [K in keyof typeof en]: Record<string, string> };
+export type Catalog = { [K in keyof typeof en]: Strings };
+type Strings = { [key: string]: string | Strings };

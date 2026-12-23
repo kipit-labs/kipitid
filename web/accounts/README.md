@@ -1,8 +1,8 @@
 # @kipit-labs/accounts
 
-The account UI on the `accountshttp` routes: the signed-out pages, the account page, the admin's members and invites,
-as React components and TanStack Query hooks, with an `en`/`fr` catalog. kipitid's own UI is built on it. No router:
-the app routes, and hands the package its `navigate` and its paths.
+The account UI on the `accountshttp` routes: the signed-out pages, the account page, the admin's members, invites
+and audit log, as React components and TanStack Query hooks, with an `en`/`fr` catalog. kipitid's own UI is built on
+it. No router: the app routes, and hands the package its `navigate` and its paths.
 
 ```sh
 pnpm add @kipit-labs/accounts @kipit-labs/kipitidy @tanstack/react-query i18next react-i18next sonner
@@ -36,7 +36,8 @@ for (const [lng, bundle] of Object.entries(accountsResources)) i18n.addResourceB
 **What the app provides**: a `QueryClientProvider` around it, i18next with the package's bundle added, kipitidy's
 `TooltipProvider` and its `Toaster` mounted (errors and confirmations are sonner toasts), a route per page below, and
 the server's `accountshttp` routes under `/api`. `paths` defaults to `/` (sign-in, and `home`,
-where a sign-in, a sign-up and the setup land), `/register`, `/forgot-password` and `/admin/invites`; without `audit`, a member's sheet has no link to the audit log.
+where a sign-in, a sign-up and the setup land), `/register`, `/forgot-password` and `/admin/invites`; without `audit`, a
+member's sheet has no link to the audit log.
 
 **What the server says** comes from `GET /api/auth/state`, read once under `["auth"]`:
 
@@ -72,6 +73,7 @@ where a sign-in, a sign-up and the setup land), `/register`, `/forgot-password` 
 | `ConnectAgent` | the page at `/connect-agent`, signed in, where an AI agent asks to connect (an app with an MCP server): signed out, show the sign-in there, which comes back |
 | `AdminGate` | the admin pages' gate, as the state's `adminAccess` says, or as an admin request refused |
 | `Members`, `Invites` | the admin's people (search, filters, who is pending, ban, admin and groups, password and recovery links, where they are signed in with a way to sign them out of one device or everywhere, deleting their account, details; for someone the home provider signs in, only what applies to this app) and invites |
+| `AuditLog` `{search, kinds?}` | the admin's audit log, newest first, with its filters. `search` is the page's query string from the app's router (`<AuditLog search={useLocation().search} />`), which holds the filters: point `paths.audit` at it. `kinds` names the kinds the app logs itself (`accounts.Options.AuditKinds`): `{kind, category, label, alarming?}`. Behind `AdminGate`, as the others |
 | `Shell`, `Form`, `ProofForm`, `ProviderButtons`, `OrDivider`, `Switch`, `PasswordInput`, `UsernameInput`, `Setting`, `ListState` | the pieces, for the app's own signed-out pages and settings |
 | `useAuthState`, `useAtProvider`, `useAtKipitid`, `useMe`, `useSetMe`, `useUpdateMe`, `useSignOut` (on to the home provider's sign-out when the server answers a `redirect`), `useMFA`, `useIdentities`, `useStepUp`, `useApi`, `useFormat`, `useErrorMessage`, `useErrorToast` | the hooks behind them; `accountsKeys` for invalidating |
 | `ApiError`, `isHttpError`, `codeOf`, `noteStepUp`, `noteSignedOut`, `describeUserAgent`, `isAdmin` | helpers for the app's global error handler, so its own requests do what the package's do |

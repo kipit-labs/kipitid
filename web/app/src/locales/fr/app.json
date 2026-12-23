@@ -11,11 +11,6 @@
     "label": "Principale",
     "skip": "Aller au contenu"
   },
-  "time": {
-    "justNow": "à l'instant",
-    "today": "Aujourd'hui",
-    "yesterday": "Hier"
-  },
   "account": {
     "unit": "Poids",
     "unitHint": "Dans toutes les applis qui en affichent.",

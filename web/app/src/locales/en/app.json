@@ -11,11 +11,6 @@
     "label": "Main",
     "skip": "Skip to content"
   },
-  "time": {
-    "justNow": "just now",
-    "today": "Today",
-    "yesterday": "Yesterday"
-  },
   "account": {
     "unit": "Weights",
     "unitHint": "In every app that shows them.",

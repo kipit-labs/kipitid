@@ -479,7 +479,7 @@ built on it and behaves as before: its e2e tests are unchanged.
 |---|---|
 | sign-in with its second step, passkey and provider buttons; setup, sign-up, email verification; invite acceptance; forgotten and reset password; recovery link | the OIDC screens: consent, no access, an app's sign-out, an app asking for a second factor |
 | the account page: profile (name, language), username, email and its link's page, password, passkeys, authenticator app and recovery codes, linked providers, sessions, deletion | its account page's own parts, in the package's slots: the way back to an app (`before`), unit and visibility (`profile`), the apps let in (`aside`), the username warning naming them |
-| the admin's members (search, filters, ban, admin and groups, password and recovery links, details) and invites; the admin gate (second factor first, then step-up) | branding, OIDC clients and apps, outside providers' admin, the audit log, the layout and its navigation, the wordmark |
+| the admin's members (search, filters, ban, admin and groups, password and recovery links, details), invites and audit log; the admin gate (second factor first, then step-up) | branding, OIDC clients and apps, outside providers' admin, the layout and its navigation, the wordmark |
 | TanStack Query hooks over the `accountshttp` routes; an `en`/`fr` catalog in the `accounts` namespace | kipitid's wording where it differs, as overrides in that namespace (`locales/*/accounts.json`) |
 
 - **Types from Go.** tygo generates `src/types.gen.ts` from `accounts/wire.go` and `src/http.gen.ts` from
@@ -497,10 +497,11 @@ built on it and behaves as before: its e2e tests are unchanged.
   server turned off shows "not available here" (`Unavailable`), with the home provider's sign-in when there is one,
   never a form the server would refuse.
 - **The account's standing comes from the state too**, never from a prop the app would have to guess: `atProvider`
-  (`homeOnly`: an account of the home provider's, no password, passkey or authenticator app here, a link to its
-  account there instead), `atKipitid` (that provider is kipitid, so the name, language and friends are its too) and `adminAccess` (`AdminAccess`'s code for this session, empty when it may act as admin).
-  `AdminGate` follows `adminAccess`, so it asks exactly what the admin routes would refuse: a home admin is never
-  asked for a second factor here.
+  (`homeOnly`: an account of the home provider's, no password, passkey or authenticator app here, a link to its account
+  there instead), `atKipitid` (that provider is kipitid, so the name, language and friends are its too) and
+  `adminAccess` (`AdminAccess`'s code for this session, empty when it may act as admin). `AdminGate` follows
+  `adminAccess`, so it asks exactly what the admin routes would refuse: a home admin is never asked for a second factor
+  here.
 - **Home admins.** `reauth_required` and `provider_mfa_required` turn the admin pages (and the second factors) to a
   button to `home.start?prompt=login&next=<page>`; `step_up_required` and `confirm_required` to the step-up form. The
   package's requests set the `["stepUp"]` query themselves; `noteStepUp` lets the app's error handler do it for its
@@ -523,9 +524,11 @@ built on it and behaves as before: its e2e tests are unchanged.
   `make ui-deps`, the Dockerfile and CI build it before `web/app`'s install copies it in. A `shortcut:` until the
   first version is on npm (published by hand: trusted publishing needs the package to exist; until then the release
   workflow tags nothing).
-- **The audit log stays in kipitid.** Its categories and kinds are kipitid's (branding, providers, OIDC clients and
-  consent among them), its filters live in react-router's query, and no app has one yet. The route is shared, so it
-  can move once an app wants it; the members' sheet links to the app's page for it (`paths.audit`).
+- **The audit log** (`AuditLog`) names and groups the module's kinds; an app hands it its own (`Options.AuditKinds`) with
+  their category and label, as kipitid does for branding, providers, OIDC clients and consent. Its filters are the
+  page's query string, which the app's router gives it (`search`), so a view is a link; the members' sheet links to it
+  (`paths.audit`). It shows a table where its container has the room, else a list per day: an app's sidebar and page
+  width decide, not the screen.
 - **The link step** (`LinkAccount`): an account made here before the app joined kipitid, linked with its password or
   passkey (`link_required`, `/api/auth/oidc/link*`), or not (cancel drops the held sign-in). Ported from kipitfit's and
   kipitrek's own pages, with their accessible names, so the three apps share one.
