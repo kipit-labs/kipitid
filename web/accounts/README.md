@@ -22,7 +22,7 @@ for (const [lng, bundle] of Object.entries(accountsResources)) i18n.addResourceB
   appName="kipitfit" // {{app}} in the strings: "Welcome back to kipitfit."
   logo={<Logo />} // over the signed-out pages' card; the name alone without
   navigate={(href, o) => navigate(href, o)} // react-router's: links change page without a reload
-  paths={{ forgotPassword: "/forgot", audit: (email) => `/admin/audit?email=${encodeURIComponent(email)}` }} // where they aren't the defaults
+  paths={{ forgotPassword: "/forgot", audit: (email) => `/admin/audit?${new URLSearchParams(email ? { email } : {})}` }} // where they aren't the defaults
   fetcher={(url, init) => api(url, init)} // optional: the app's request function, throwing its own error class
   home={{ name: "kipitid", start: "/api/auth/oidc/start", account: "https://id.example.com/" }} // the home provider
   providers={false} // accountshttp.Options.ProvidersOff: no linked providers
@@ -36,8 +36,8 @@ for (const [lng, bundle] of Object.entries(accountsResources)) i18n.addResourceB
 **What the app provides**: a `QueryClientProvider` around it, i18next with the package's bundle added, kipitidy's
 `TooltipProvider` and its `Toaster` mounted (errors and confirmations are sonner toasts), a route per page below, and
 the server's `accountshttp` routes under `/api`. `paths` defaults to `/` (sign-in, and `home`,
-where a sign-in, a sign-up and the setup land), `/register`, `/forgot-password` and `/admin/invites`; without `audit`, a
-member's sheet has no link to the audit log.
+where a sign-in, a sign-up and the setup land), `/register`, `/forgot-password` and `/admin/invites`; without `audit`,
+the people page and a member's sheet have no link to the audit log.
 
 **What the server says** comes from `GET /api/auth/state`, read once under `["auth"]`:
 

@@ -48,7 +48,9 @@ export function startMail(): Promise<Server> {
 
 /** The link in the last email to address, once one has come. */
 export async function linkMailedTo(address: string): Promise<string> {
-  const link = () => readFile(`${MAILBOX}/${address}`, "utf8").then((m) => /https?:\/\/\S+/.exec(m)?.[0] ?? "", () => "");
+  // Quoted-printable: a soft line break is "=" at the line's end, "=3D" an equals sign.
+  const decode = (mail: string) => mail.replaceAll("=\n", "").replace(/=([0-9A-F]{2})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+  const link = () => readFile(`${MAILBOX}/${address}`, "utf8").then((m) => /https?:\/\/\S+/.exec(decode(m))?.[0] ?? "", () => "");
   await expect.poll(link, { message: `an email to ${address}` }).not.toBe("");
   return link();
 }

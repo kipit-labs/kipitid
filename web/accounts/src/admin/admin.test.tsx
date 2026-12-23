@@ -103,9 +103,11 @@ describe("Members", () => {
 
   it("links to the invites and the person's audit through the app's pages", async () => {
     mockApi({ "GET /api/admin/users": { json: [me, ana] }, "GET /api/admin/groups": { json: ["admin"] } });
-    const { navigate } = renderAccounts(<Members />, { config: { paths: { invites: "/people/invite", audit: (email) => `/log?email=${email}` } } });
+    const { navigate } = renderAccounts(<Members />, { config: { paths: { invites: "/people/invite", audit: (email) => (email ? `/log?email=${email}` : "/log") } } });
     await userEvent.click(screen.getByRole("link", { name: "Invite someone" }));
     expect(navigate).toHaveBeenCalledWith("/people/invite");
+    await userEvent.click(screen.getByRole("link", { name: "Audit log" }));
+    expect(navigate).toHaveBeenCalledWith("/log");
     await userEvent.click((await screen.findAllByRole("button", { name: "Ana" }))[0]);
     expect(await screen.findByRole("link", { name: "See in the audit log" })).toHaveAttribute("href", "/log?email=ana@example.com");
   });
@@ -120,6 +122,7 @@ describe("Members, local login off", () => {
     expect(screen.queryByRole("menuitem", { name: "Password link" })).not.toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Recovery link" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Invite someone" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Audit log" })).not.toBeInTheDocument();
   });
 });
 

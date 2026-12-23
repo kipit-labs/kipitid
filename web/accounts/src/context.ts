@@ -11,8 +11,8 @@ export type AccountsPaths = {
   /** Where a sign-in, a sign-up and the first admin's setup land: the account page, or the app's home. */
   home: string;
   invites: string;
-  /** A person's events in the app's audit log; none, no link. */
-  audit?: (email: string) => string;
+  /** The app's audit log, and a person's events in it; none, no link. */
+  audit?: (email?: string) => string;
 };
 
 export const defaultPaths: AccountsPaths = {
