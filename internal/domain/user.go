@@ -34,6 +34,11 @@ type User struct {
 	accounts.Account
 	Unit       Unit              `json:"unit"`
 	Visibility social.Visibility `json:"visibility"`
+	// Picture is the name of their picture in the bucket, new with each picture: the apps have it as its version. ""
+	// without one.
+	Picture string `json:"picture,omitempty"`
+	// PictureToken is what the picture's public address has, for the apps that aren't kipit's.
+	PictureToken string `json:"-"`
 	// SessionsRevokedAt is the last sign-out the apps copy: they sign out what was signed in before it.
 	SessionsRevokedAt *time.Time `json:"-"`
 }

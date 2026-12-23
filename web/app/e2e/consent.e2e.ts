@@ -9,7 +9,7 @@ test("an app asks before its first sign-in; refused, then allowed, then listed o
   await expect(screen()).toBeVisible();
   await expect(page.getByText(`It sends you back to ${new URL(RP).host}.`)).toBeVisible();
   const scopes = page.getByRole("list", { name: "What Gallery would know" });
-  await expect(scopes.getByRole("listitem")).toHaveText(["Who you are on kipitid, to recognise you", "Your name and language", "Your email address"]);
+  await expect(scopes.getByRole("listitem")).toHaveText(["Who you are on kipitid, to recognise you", "Your name, picture and language", "Your email address"]);
   await page.getByRole("button", { name: "Don't allow" }).click();
   await expect(page.getByText("kipitid answered access_denied.")).toBeVisible();
 

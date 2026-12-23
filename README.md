@@ -97,6 +97,9 @@ The image is `ghcr.io/kipit-labs/kipitid`, distroless, running as a non-root use
 | `KIPITID_SMTP_INSECURE` | `false` | `true` sends in the clear to a server without STARTTLS; never needed on localhost |
 | `KIPITID_SMTP_USERNAME`, `KIPITID_SMTP_PASSWORD` | | sent only over TLS, or to localhost |
 | `KIPITID_SMTP_FROM` | | the sender, e.g. `kipitid <id@example.com>`; required with a host |
+| `KIPITID_S3_ENDPOINT` | | an S3-compatible server (RustFS, MinIO, R2, AWS…), e.g. `http://rustfs:9000`: people can then have a [picture](#pictures). Empty turns pictures off |
+| `KIPITID_S3_BUCKET`, `KIPITID_S3_REGION` | `kipitid`, `us-east-1` | the bucket, which kipitid doesn't create; keep it private |
+| `KIPITID_S3_ACCESS_KEY_ID`, `KIPITID_S3_SECRET_ACCESS_KEY` | | required with an endpoint; they need to put, get and delete objects under `pictures/`, nothing else |
 | `KIPITID_CLIENTS` | | the apps signing in through kipitid, JSON (see [Apps](#apps-openid-connect)); admins can add more in the panel |
 | `KIPITID_SECRET_KEY` | | an age secret key (`AGE-SECRET-KEY-1…`, uppercase as age prints it), or the same key's 32 bytes as 64 hex characters (all lowercase or all uppercase, e.g. `openssl rand -hex 32`); both forms are one key, so either replaces the other. Wrong lengths, other characters, mixed case and all zeros stop kipitid at start. It seals the token signing keys and the authenticator apps' secrets in the database; required with clients and turns OpenID Connect on (without it, no app signs in through kipitid), for authenticator apps (without it only passkeys are second factors) and for [sign-in providers](#sign-in-providers) (their client secrets). Keep it: a lost key strands them |
 | `KIPITID_PROVISION_SECRET` | | at least 32 characters (`openssl rand -hex 32`), with `KIPITID_SECRET_KEY`: turns on the [provision API](#provisioning-apps), by which kipitiny links its apps to kipitid. Unset, its routes answer 404 |
@@ -205,6 +208,23 @@ the page left. Every page has the saved one (from `/api/auth/state`, signed in o
   and **density** (`comfortable`, `compact`): one of the choices each, refused otherwise (`invalid_theme`).
 - Every change is audited (`branding_changed`).
 
+### Pictures
+
+With `KIPITID_S3_ENDPOINT` set, people add, change and remove a picture on their account page, and every app shows it.
+Without it nobody is offered one, and everyone has the avatar generated from their id.
+
+- **What is kept**: never the file sent. The browser cuts the photo to its middle square and shrinks it; kipitid takes a
+  PNG or JPEG of at most 1 MB and 1024×1024 pixels, checked before it decodes the image, and encodes it again as a JPEG
+  of 256×256 pixels at most. That drops the metadata, such as where the photo was taken.
+- **Who sees it**: like the name, everyone signed in to an app of the world, whatever the visibility, someone blocked
+  included. Kipit apps serve it themselves, to signed-in people only. An `oidc` app allowed the `profile` scope gets a
+  secret address in the `picture` claim, new with each picture, which opens for whoever has it. Nobody gets an address
+  in the bucket.
+- **Deleting**: a picture replaced or removed, or whose account is deleted, stops being served at once and leaves the
+  bucket within a minute, or once the bucket answers again. A browser or an app that loaded it may keep its copy.
+- **Turning it off later** (no endpoint): the generated avatars come back everywhere. The pictures stay in the bucket;
+  empty it yourself. The database's backup doesn't hold them.
+
 ### Sign-in providers
 
 People can sign in to kipitid through an OpenID Connect provider (Google, Authentik, Pocket ID…), kipitid being its
@@ -275,7 +295,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | Route | Who | Answer |
 |---|---|---|
 | `GET /api/health` | anyone | 204 |
-| `GET /api/auth/state` | anyone | `{setupRequired, registrationOpen, emailEnabled, passkeys, passwordsOff?, world, branding, mfa?, providers?, user?}`: `branding`, the instance's [branding](#branding); `passkeys` when they work here; `passwordsOff` on a passkey-only server; `world` when a `kipit` client is configured (the account page shows unit and visibility only then); `mfa`, the methods a sign-in from this browser waits for; `providers`, `[{id, name}]` to sign in with |
+| `GET /api/auth/state` | anyone | `{setupRequired, registrationOpen, emailEnabled, passkeys, passwordsOff?, world, branding, pictures, mfa?, providers?, user?}`: `branding`, the instance's [branding](#branding); `passkeys` when they work here; `passwordsOff` on a passkey-only server; `world` when a `kipit` client is configured (the account page shows unit and visibility only then); `pictures` when people can have [one](#pictures); `mfa`, the methods a sign-in from this browser waits for; `providers`, `[{id, name}]` to sign in with |
 | `POST /api/auth/setup` | anyone, once | `{setupToken, email, name, username, password}` → the admin, signed in. Or, instead of `password`, a [new account's passkey](#new-accounts-passkey), and the user comes with `recoveryCodes` (shown once) |
 | `POST /api/auth/new-account/options` | anyone | `{label, name}` → `{ceremony, options}`: a ceremony making a passkey for the account the next request makes (setup, sign-up, its emailed link, an invite); `label` is how the device lists it (the email; the name, else `kipitid`, when empty) |
 | `POST /api/auth/login` | anyone | `{email, password}` → the user, signed in, or `202 {mfa}`: the [second step](#second-factors); locks under [sign-in protection](#sign-in-protection) |
@@ -296,6 +316,9 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `POST /api/auth/external/{id}/invite` | anyone with a link | `{token, name, username}` → `{url}`: accepts the invite with the provider instead of a password |
 | `GET /api/auth/external/callback` | the browser back from the provider | 303: signed in, to `page` (or on to the app's request); to `page` with the cookie of the [second step](#second-factors) when the account has a second factor; to `page?external_error=<code>` when refused |
 | `GET` / `PATCH /api/me` | signed in | the user (`emailVerifiedAt` once the email is verified, `username` once picked); `{name?, language?, unit?, visibility?}` |
+| `GET /api/me/picture?v={picture}` | signed in | their [picture](#pictures) of that version (the user's `picture`), a JPEG |
+| `PUT` / `DELETE /api/me/picture` | signed in | an image file as the body → the user, with a new `picture`: `invalid_picture`, `picture_too_large`, `pictures_off`; removes it |
+| `GET /api/pictures/{token}` | anyone with the address | the picture the `picture` claim names |
 | `DELETE /api/me` | signed in | `{password}` → 204; never the last admin |
 | `PUT /api/me/password` | signed in | `{currentPassword, password}` → 204, the other sessions signed out |
 | `PUT /api/me/username` | signed in | `{username}` → the user. Every new account is made with one (setup, sign-up, invite); accounts from before pick theirs here. 3 to 32 lowercase ASCII letters, digits, `.`, `-`, `_`, a letter or digit at each end, no two punctuation marks in a row; typed upper case is folded (`invalid_username`). A short list (`admin`, `root`, `kipitid`, `support`…) is `username_reserved`. A name stays with the account that held it, after a rename or its deletion too: `username_taken` for anyone else. Audited (`username_changed`, old → new) |
@@ -498,7 +521,7 @@ or delete them there too.
 |---|---|---|
 | `sub` | `openid` | the user id: stable, never reused; key local users on it |
 | `email`, `email_verified` | `email` | `email_verified` is `true` once kipitid knows the email reaches its owner: an invite sent by email and accepted, a sign-up's emailed link opened, or a provider's verified email making the account. A copied invite link and the first admin's setup verify nothing. Link accounts by email only when it is `true` |
-| `name`, `preferred_username`, `locale` | `profile` | `preferred_username` is the person's username (lower case, theirs for good, but it changes when they rename themselves: key on `sub`), `locale` `en` or `fr`; each absent until picked |
+| `name`, `preferred_username`, `locale`, `picture` | `profile` | `picture`, for an `oidc` app only, is the address of the person's [picture](#pictures); `preferred_username` is the person's username (lower case, theirs for good, but it changes when they rename themselves: key on `sub`), `locale` `en` or `fr`; each absent until picked |
 | `groups` | `groups` | `admin` (admin everywhere) and the app's own `<client>:…` groups, never another app's. `admin` and `<client>:admin` only when the sign-in passed a second factor (`amr` holds `mfa`): an admin who signs in without one is a member in the apps. With `KIPITID_ADMIN_MFA=false`, an admin who has no second factor is an admin there too |
 | `kipitid_unit` | `kipit` | `kg` or `lb` |
 | `amr`, `auth_time` | | how and when the user signed in, RFC 8176: `pwd`, `otp` (authenticator app or recovery code), `hwk` / `swk` (a passkey on one device / synced), `mfa` once a second factor passed, `ext` for a [sign-in provider](#sign-in-providers) (not registered in RFC 8176); e.g. `["pwd","otp","mfa"]`, `["hwk","mfa"]`, `["ext"]` |
@@ -547,6 +570,7 @@ and out, `Cache-Control: no-store`; the types are the `client` module's (`client
 |---|---|---|
 | `GET /api/v1/snapshot?with=blocks` | | `{epoch, cursor, users, friendships, blocks, deleted}`: everyone (for a `restricted` app, who may sign in to it), as of `cursor`, and every subject ever deleted |
 | `GET /api/v1/changes?after={cursor}&with=blocks` | | `{epoch, cursor, more, events}`, 500 at most; `410 cursor_gone` when kipitid no longer has that cursor |
+| `GET /api/v1/users/{subject}/picture/{version}` | | the person's [picture](#pictures), a JPEG; `version` is their `picture` in the sync, new with each one. `404 no_picture` once it isn't theirs |
 | `POST /api/v1/friendships` | `{from, to}` | `{relation}`: `from` asks `to`, or accepts `to`'s request |
 | `POST /api/v1/friendships/accept` | `{from, to}` | 204: `from` accepts `to`'s request; 404 without one |
 | `DELETE /api/v1/friendships` | `{from, to}` | 204: unfriends, cancels or declines; 404 without a friendship |
@@ -785,7 +809,7 @@ to more people than before unless they ask:
 
 `clienttest.NewKipitid(t, id, secret)` is the fake provider (`*clienttest.Provider` embedded: `SignIn`, `URL`…) whose
 discovery names `kipitid_changes_endpoint`, so `IsKipitid` is true, serving `/api/v1` on a world the test sets up:
-`SetUser(client.User)` (`user.upserted`, or `user.banned` when it bans them), `DeleteUser` (their friendships and blocks, a
+`SetUser(client.User)` (`user.upserted`, or `user.banned` when it bans them; with a `Picture`, `clienttest.Picture(version)` is what its route answers), `DeleteUser` (their friendships and blocks, a
 tombstone in `deleted`, `user.deleted`), `SignOutEverywhere` (`sessionsRevokedAt`, `user.sessions_revoked`), `SignOut(subject, sid)` (the same, naming
 one kipitid session: give `clienttest.User` that `SID` to sign in with),
 `Befriend(requester, addressee, accepted)`, `Block(blocker, blocked)`, `Unblock`, `NewEpoch` (kipitid restored: the app snapshots), and `User`,
@@ -917,9 +941,13 @@ world who never did, and the UI says "not on <app> yet"); left `nil`, the JSON l
 them as joined. kipitid's own store leaves it `nil`: everyone there has an account. `socialtest.Run` checks it when the
 fixture's `NewNotJoined` adds such people; `Fake.SetJoined` sets it.
 
+A `Person`'s `Picture` is the version of their picture, `client.User.Picture` from the sync, which the store keeps in a
+column and fills everywhere it makes a `Person`; "" shows the generated avatar. `Options.Picture` serves it, from kipitid:
+`puller.Picture`. Leave it nil without kipitid.
+
 ```go
 svc := social.NewService(store, time.Now)
-socialhttp.Mount(mux, svc, socialhttp.Options{CurrentUser: currentUser, WriteError: writeError})
+socialhttp.Mount(mux, svc, socialhttp.Options{CurrentUser: currentUser, WriteError: writeError, Picture: puller.Picture})
 socialhttp.MountItems(mux, "/api/hikes/{id}", social.NewInteractions(svc, store), hikeItem, opts)
 ```
 
@@ -927,6 +955,7 @@ socialhttp.MountItems(mux, "/api/hikes/{id}", social.NewInteractions(svc, store)
 |---|---|---|
 | `GET /api/social/connections` | 401 | `{friends, incoming, outgoing}` |
 | `GET /api/social/people/{id}` | public profiles only | `{user, visibility, relation, canView}` |
+| `GET /api/social/people/{id}/picture?v={version}` | 401 | their picture, a JPEG the browser keeps; 404 for any other version than theirs |
 | `PUT /api/social/friends/{id}` | 401 | `{relation}`: sends a request, or accepts theirs |
 | `DELETE /api/social/friends/{id}` | 401 | 204: unfriends, cancels or declines |
 | `GET /api/social/blocks` | 401 | `[person]`: who they blocked, newest first |
@@ -1214,6 +1243,7 @@ Inside kipitidy's `TooltipProvider` and with its `Toaster` mounted (errors and c
 | `KudosButton` `{path, kudos, kudoed}` | the item's kudos toggle, its owner's too; counts come from the app's item |
 | `CommentsPanel` `{path, ownerId, id?, plain?, className?}` | the item's comments and a box to add one (Enter sends); `plain` drops the card and title for the app's own container, where a `className` height keeps the box below a scrolling thread |
 | `useNotJoined` | `(person) => "Not on <appName> yet"` when `person.joined === false`, else `undefined`: `ConnectionsList` and `ProfileHeader` show it, the app's own pickers of people too (`PersonRow`'s `meta`) |
+| `usePicture` | `(person) => src`: where a person's picture is, for the app's own `PersonAvatar` and `PersonRow`; `undefined` without one. The package's components show it already |
 | `useConnections`, `useProfile(id)`, `useAddFriend`, `useRemoveFriend`, `useBlocks`, `useBlock`, `useUnblock`, `useKudos(path)`, `useComments(path)`, `usePostComment(path)`, `useDeleteComment(path)` | the hooks behind them; `socialKeys` for invalidating |
 | `ApiError`, `useErrorMessage` | the app's error JSON (`{error, code, params}`) and its message: the `social` catalog's, else the app's `errors.<code>` |
 | `Person`, `Profile`, `Connections`, `Comment`, `Counts`, `Visibility`, `Relation`, `MaxComment` | the JSON, generated from the Go structs |
@@ -1267,6 +1297,7 @@ for (const [lng, bundle] of Object.entries(accountsResources)) i18n.addResourceB
   usernames={false} // accounts.Options.Usernames off
   onLanguage={(lng) => setLanguage(lng)} // the language picked on the account page, once saved
   agentScopes={{ read: t("agents.read"), write: t("agents.write") }} // accountshttp.Options.Agents: what each scope lets an AI agent do
+  picture={(me) => me.picture && `/api/social/people/${me.id}/picture?v=${me.picture}`} // where the account's picture is, for the account page; without it, the generated avatar
   afterSignIn={() => null} // optional: a page to load once signed in, instead of staying in the app
 >
 ```

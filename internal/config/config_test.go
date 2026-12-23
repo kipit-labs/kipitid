@@ -25,7 +25,7 @@ func TestPrefixes(t *testing.T) {
 func TestLoad(t *testing.T) {
 	t.Setenv("KIPITID_ADDR", ":9090")
 	c, err := Load()
-	if err != nil || c.AppURL != "http://localhost:9090" || c.SMTP != nil || c.RegistrationEnabled || c.DBPath() != "/data/kipitid.db" {
+	if err != nil || c.AppURL != "http://localhost:9090" || c.SMTP != nil || c.S3 != nil || c.RegistrationEnabled || c.DBPath() != "/data/kipitid.db" {
 		t.Errorf("defaults = %+v (%v)", c, err)
 	}
 	t.Setenv("KIPITID_REAL_IP_HEADER", "CF-Connecting-IP")
@@ -152,5 +152,18 @@ func TestLoadProvisionSecret(t *testing.T) {
 		if c.ok && cfg.ProvisionSecret != strings.TrimSpace(c.secret) {
 			t.Errorf("%s: secret = %q", c.name, cfg.ProvisionSecret)
 		}
+	}
+}
+
+func TestLoadS3(t *testing.T) {
+	t.Setenv("KIPITID_S3_ENDPOINT", "http://rustfs:9000/")
+	if _, err := Load(); err == nil {
+		t.Error("a bucket without its keys was accepted")
+	}
+	t.Setenv("KIPITID_S3_ACCESS_KEY_ID", "id")
+	t.Setenv("KIPITID_S3_SECRET_ACCESS_KEY", "secret")
+	c, err := Load()
+	if err != nil || c.S3 == nil || *c.S3 != (S3{Endpoint: "http://rustfs:9000", Bucket: "kipitid", AccessKeyID: "id", SecretAccessKey: "secret", Region: "us-east-1"}) {
+		t.Errorf("s3 = %+v, %v", c.S3, err)
 	}
 }

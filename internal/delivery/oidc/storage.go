@@ -136,6 +136,7 @@ func (s *storage) userinfo(ctx context.Context, info *zoidc.UserInfo, clientID, 
 		info.Name = c.Name
 	}
 	info.PreferredUsername = c.Username
+	info.Picture = c.Picture
 	if c.Locale != "" {
 		info.AppendClaims("locale", c.Locale)
 	}

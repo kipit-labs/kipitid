@@ -1,6 +1,7 @@
 import { createContext, useContext, type MouseEvent, type ReactNode } from "react";
 
 import type { Fetcher } from "./api.js";
+import type { Account } from "./types.gen.js";
 
 /** The app's pages the package links to or goes to. */
 export type AccountsPaths = {
@@ -59,6 +60,9 @@ export type AccountsConfig = {
   /** What each scope lets an AI agent do, in the person's language, for an app with an MCP server
    * (accountshttp.Options.Agents): { read: "See your spending" }. None: no connected agents on the account page. */
   agentScopes?: Record<string, string>;
+  /** Where the signed-in account's picture is, undefined without one: on the account page, over the generated avatar.
+   * me is the app's own user JSON, picture the version it gives there. */
+  picture?: (me: Account & { picture?: string }) => string | undefined;
   /** Lays out the signed-in pages, e.g. under the app's top bar with the title in it. Default: the kit's PageHeader
    * over the content. */
   page?: (parts: AccountsPageParts) => ReactNode;

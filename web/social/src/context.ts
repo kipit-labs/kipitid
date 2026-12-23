@@ -61,6 +61,14 @@ export function useNamed() {
   return (p: Person): Person => ({ ...p, name: displayName ? displayName(p) : p.name || t("person.noName") });
 }
 
+/** Where a person's picture is (`PersonAvatar`'s and `PersonRow`'s `src`), undefined without one: for the app's own
+ * lists too. The app serves it with socialhttp.Options.Picture. */
+export function usePicture() {
+  const { apiBase } = useSocial();
+  return (p: Person): string | undefined =>
+    p.picture ? `${apiBase}/people/${encodeURIComponent(p.id)}/picture?v=${encodeURIComponent(p.picture)}` : undefined;
+}
+
 /** "Not on <appName> yet" for a person of the world who hasn't joined the app, else undefined: for the app's pickers too. */
 export function useNotJoined() {
   const { t } = useTranslation("social");

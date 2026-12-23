@@ -34,7 +34,7 @@ func newApps(t *testing.T, wait ...func()) (http.Handler, *sqlite.Store) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	a := New(auth.NewService(st, security.NewBcryptHasher(4), nil, auth.Options{}, log), config.Config{}, log)
+	a := New(auth.NewService(st, security.NewBcryptHasher(4), nil, auth.Options{Pictures: bucket{"NAME": []byte("jpeg")}}, log), config.Config{}, log)
 	svc := people.NewService(st, people.Options{Clients: func(context.Context) ([]domain.OIDCClient, error) {
 		return []domain.OIDCClient{{ID: "trek"}, {ID: "fit"}}, nil
 	}, Now: time.Now, Log: log})

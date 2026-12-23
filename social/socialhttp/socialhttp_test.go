@@ -109,7 +109,7 @@ func (w world) run(t *testing.T, calls []call) {
 		if rec.Code != c.status || !ok {
 			t.Errorf("%s: %s %s = %d %s; want %d %s", c.name, c.method, c.path, rec.Code, body, c.status, c.want)
 		}
-		if c.status == http.StatusOK && rec.Header().Get("Content-Type") != "application/json" {
+		if c.status == http.StatusOK && rec.Header().Get("Content-Type") != "application/json" && !strings.Contains(c.path, "/picture") {
 			t.Errorf("%s: Content-Type %q", c.name, rec.Header().Get("Content-Type"))
 		}
 	}
@@ -185,7 +185,7 @@ func TestItems(t *testing.T) {
 func TestRoutes(t *testing.T) {
 	w := newWorld(t)
 	routes := slices.Concat(socialhttp.Routes, socialhttp.ItemRoutes("/api/hikes/{id}"))
-	if len(routes) != 12 {
+	if len(routes) != 13 {
 		t.Fatalf("%d routes: %v", len(routes), routes)
 	}
 	for _, route := range routes {

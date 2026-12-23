@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -33,6 +33,21 @@ describe("AccountPage", () => {
     expect(screen.getByRole("button", { name: "Change password" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Change email" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delete my account" })).toBeInTheDocument();
+  });
+
+  it("shows the picture where the app has it", async () => {
+    mockApi(routes);
+    const urls: string[] = [];
+    // jsdom loads no image.
+    class FakeImage extends EventTarget {
+      set src(url: string) {
+        urls.push(url);
+      }
+    }
+    vi.stubGlobal("Image", FakeImage);
+    renderAccounts(<AccountPage />, { auth: state({ user: { ...me, picture: "V1" } as typeof me }), config: { picture: (u) => `/pictures/${u.picture}` } });
+    await waitFor(() => expect(urls).toContain("/pictures/V1"));
+    vi.unstubAllGlobals();
   });
 
   it("shows the name and language kipitid keeps, to change there", async () => {

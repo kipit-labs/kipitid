@@ -64,6 +64,19 @@ func (a access) event(e domain.Event) bool {
 	}
 }
 
+// Knows is nil when app clientID may know of user id: anyone, or, for a restricted app, who may sign in to it.
+func (s *Service) Knows(ctx context.Context, clientID, id string) error {
+	c, err := s.client(ctx, clientID)
+	if err != nil {
+		return err
+	}
+	in, err := s.access(ctx, c)
+	if err == nil && !in.has(id) {
+		err = ErrUnknownUser
+	}
+	return err
+}
+
 // client is the app clientID, whose credentials were checked.
 func (s *Service) client(ctx context.Context, clientID string) (domain.OIDCClient, error) {
 	clients, err := s.opts.Clients(ctx)

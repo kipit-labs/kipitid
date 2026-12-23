@@ -5,7 +5,7 @@ import { Section } from "@kipit-labs/kipitidy/section";
 
 import { BlockedList } from "./blocked-list.js";
 import { useErrorMessage } from "./errors.js";
-import { useNamed, useNotJoined } from "./context.js";
+import { useNamed, useNotJoined, usePicture } from "./context.js";
 import { FriendButton } from "./friend-button.js";
 import { useConnections } from "./hooks.js";
 import { PersonLink } from "./person-link.js";
@@ -42,6 +42,7 @@ export function ConnectionsList() {
 function People({ title, people, relation, empty }: { title: string; people: Person[]; relation: Relation; empty?: string }) {
   const named = useNamed();
   const notJoined = useNotJoined();
+  const picture = usePicture();
   return (
     <Section title={title}>
       {people.length === 0 ? (
@@ -52,7 +53,7 @@ function People({ title, people, relation, empty }: { title: string; people: Per
             <li key={p.id} className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5 py-1.5">
               {/* The width "Not on <app> yet" needs: with less beside them, the buttons go below. */}
               <PersonLink person={p} className="min-w-0 flex-[1_1_12rem] rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-                <PersonRow person={named(p)} meta={notJoined(p)} />
+                <PersonRow person={named(p)} src={picture(p)} meta={notJoined(p)} />
               </PersonLink>
               <FriendButton person={p} relation={relation} />
             </li>

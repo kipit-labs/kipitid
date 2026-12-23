@@ -29,6 +29,7 @@ for (const [lng, bundle] of Object.entries(accountsResources)) i18n.addResourceB
   usernames={false} // accounts.Options.Usernames off
   agentScopes={{ read: t("agents.read"), write: t("agents.write") }} // accountshttp.Options.Agents: what each scope lets an AI agent do
   onLanguage={(lng) => setLanguage(lng)} // the language picked on the account page, once saved
+  picture={(me) => me.picture && `/api/social/people/${me.id}/picture?v=${me.picture}`} // where the account's picture is, for the account page; without it, the generated avatar
   afterSignIn={() => null} // optional: a page to load once signed in, instead of staying in the app
 >
 ```

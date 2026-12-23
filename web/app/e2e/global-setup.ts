@@ -1,6 +1,7 @@
 import { request, type FullConfig } from "@playwright/test";
 
 import { SETUP_TOKEN } from "../playwright.config";
+import { startBucket } from "./bucket";
 import { ADMIN, ADMIN_STATE, PASSWORD } from "./fixtures";
 import { startIdP } from "./idp";
 import { MAIL_APP, startMail } from "./mail";
@@ -10,8 +11,8 @@ import { totp } from "./totp";
 
 // Creates the admin on the run's fresh database, with an authenticator app as admins must, and signs them in with
 // password and code; tests share that session (ADMIN_STATE) and get their accounts from the admin's invites. Serves
-// the app that signs in through kipitid, the provider kipitid signs people in through, and the mail server, for the
-// whole run.
+// the app that signs in through kipitid, the provider kipitid signs people in through, the mail server and the
+// pictures' bucket, for the whole run.
 // shortcut: admin pages need the second factor within 15 minutes, so a run longer than that fails its admin tests;
 // sign the admin in per test (each with a code of its own step) if runs get that long.
 export default async function globalSetup(config: FullConfig) {
@@ -36,6 +37,6 @@ export default async function globalSetup(config: FullConfig) {
   await ok("setup, sending email", mailing.post("/api/auth/setup", { data: { setupToken: SETUP_TOKEN, email: ADMIN, name: "Admin", username: "admin.e2e", password: PASSWORD } }));
   await mailing.dispose();
   await setupPasskeyAdmin(SETUP_TOKEN);
-  const servers = [await startRP(baseURL), await startIdP(), await startMail()];
+  const servers = [await startRP(baseURL), await startIdP(), await startMail(), await startBucket()];
   return () => Promise.all(servers.map((s) => new Promise<void>((resolve) => s.close(() => resolve()))));
 }

@@ -55,6 +55,15 @@ func TestRestrictedSync(t *testing.T) {
 		}
 	}
 
+	for app, want := range map[string]error{"open": nil, "chat": ErrUnknownUser, "gone": domain.ErrNotFound} {
+		if err := s.Knows(ctx, app, "cy"); !errors.Is(err, want) {
+			t.Errorf("%s knows Cy: %v, want %v", app, err, want)
+		}
+	}
+	if err := s.Knows(ctx, "chat", "ana"); err != nil {
+		t.Errorf("chat knows Ana: %v", err)
+	}
+
 	epoch := func() string {
 		t.Helper()
 		ch, err := s.Changes(ctx, "chat", 0, false)

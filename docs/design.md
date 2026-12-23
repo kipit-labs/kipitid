@@ -153,7 +153,7 @@ user's subject:
 
 The app then applies the change from the event, like any other, so there is one path for data.
 
-The global settings (name, language, unit, visibility; an avatar later) are edited on kipitid's account page only,
+The global settings (name, language, unit, visibility, picture) are edited on kipitid's account page only,
 for every app: an app has no write for them (`PATCH /api/v1/users/{subject}` and `Puller.UpdateProfile` went in
 `client` v0.4.0, once kipitrek and kipitfit stopped calling them), and gets them from the sync. Its settings page
 links to `<issuer>/account?from=<client_id>`; kipitid resolves `from` to the app's first `postLogoutRedirectURIs`
@@ -547,7 +547,7 @@ built on it and behaves as before: its e2e tests are unchanged.
 
 ## Blocks, visibility per app and pictures (#141, #142, #139)
 
-Not built. The three change what apps store and receive, so their contracts are settled together and released once:
+Built in kipitid, its modules and its packages; the apps adopt them next. The three change what apps store and receive, so their contracts are settled together and released once:
 one adoption per app (last part of this section).
 
 ### Blocks: the rule
@@ -678,11 +678,18 @@ kipitid stores them in S3, re-encoded small (never the file uploaded), under a r
   `social.Person` too. The app serves `GET /api/social/people/{id}/picture?v=<version>` to its signed-in people from
   `client`'s handler, which fetches it from kipitid with the app's credentials. It costs an app one option of
   `socialhttp.Mount` and a column, and in return: no page loads anything from another origin (the apps' CSP stays
-  `img-src 'self'`), no picture is public, the bucket is never seen, and a block hides the picture as the rest. A public
-  page seen signed out shows the generated avatar.
+  `img-src 'self'`), no kipit app shows a picture to someone signed out, and the bucket is never seen. A public page
+  seen signed out shows the generated avatar.
+- **A block doesn't hide it**, as it doesn't hide the name: the person blocked sees someone private who isn't their
+  friend, and those have a picture. One that disappears would be the third state that gives the block away.
 - The standard `picture` claim is for `oidc` apps, which can only take a URL: a random one, given only to an app the
   person signs in to with the `profile` scope, open to whoever has it.
-- Without S3, or once it is turned off, `picture` is empty everywhere and the generated avatar shows.
+- Without S3 nobody has one. Once S3 is turned off, the versions the apps have answer 404 and the claim is gone: the
+  generated avatar shows, as whenever a picture doesn't load.
+- **None is left behind**: a trigger writes down the name of a picture replaced, removed or whose account is deleted,
+  and a sweep each minute deletes those from the bucket, trying again while it is down. A name is written down before
+  its upload too, due an hour later unless someone ends up with it.
+- Admins have no way to see or remove someone's picture: they can ban the account or delete it.
 
 ### One adoption
 
@@ -834,7 +841,7 @@ Decided:
   The standard way to do this is OpenID Connect Back-Channel Logout 1.0 (kipitid POSTs a signed logout token naming
   `sub` and `sid` to each client's `backchannel_logout_uri`). It isn't built: kipit apps already pull the event log.
   It is the route for generic clients (#7), which don't.
-- **Avatars** (decided, #31; not built, #139). Pictures in S3, as kipitfit's, and optional: without it everyone has a
+- **Avatars** (decided, #31; built, #139). Pictures in S3, as kipitfit's, and optional: without it everyone has a
   generated one.
 - **Language is kipitid's for every app** (decided, #31): an app shows it and links to kipitid to change it.
 - **Visibility can be an app's own** (decided, #31; not built, #142): kipitid's is the default, an app may let its
