@@ -308,7 +308,8 @@ A client that isn't `kipit` can never:
 - get the `kipit` scope or its claims;
 - get tokens for a user without a grant: one they accepted, or, with `skipConsent`, one recorded at their sign-in
   that they can see and revoke;
-- see another app's groups, or `admin` and `<client>:admin` from a sign-in without a second factor;
+- see another app's groups, or `admin` and `<client>:admin` from a sign-in without a second factor (unless
+  `KIPITID_ADMIN_MFA=false` and the admin has none);
 - get a code from a sign-in without a second factor when it is `mfa`;
 - sign in someone outside its groups when it is `restricted`;
 - keep a refresh token past a ban, a deletion, a new password, a `user.sessions_revoked` (signing out, signing out

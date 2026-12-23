@@ -84,7 +84,12 @@ type Service struct {
 	mu              sync.Mutex
 	keys            map[string]*rsa.PrivateKey // opened signing keys, by id
 	provisionSecret string                     // KIPITID_PROVISION_SECRET: the provision API is off without it
+
+	adminMFAOptional bool // KIPITID_ADMIN_MFA=false (Claims)
 }
+
+// AdminMFAOptional has the apps hear of an admin without a second factor (KIPITID_ADMIN_MFA=false).
+func (s *Service) AdminMFAOptional() { s.adminMFAOptional = true }
 
 // NewService serves clients (validated by config); crypt seals the signing keys.
 func NewService(repos Repos, crypt domain.Encryption, clients []domain.OIDCClient, log *slog.Logger) *Service {

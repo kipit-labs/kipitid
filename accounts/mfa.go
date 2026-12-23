@@ -52,17 +52,24 @@ func (s *Service[U]) openTOTP(a *Account) (string, error) {
 }
 
 // AdminAccess lets an admin's session act as admin: the account has a second factor, and the session passed it within
-// AdminMFAWindow, so a stolen session alone can't. Checked before anything else, so a member learns nothing.
+// AdminMFAWindow, so a stolen session alone can't. With Options.AdminMFAOptional one without a second factor may too: for
+// a session of the home provider's, one whose sign-in there passed none, as the provider asks for it when there is one.
+// Checked before anything else, so a member learns nothing.
 func (s *Service[U]) AdminAccess(me U, sess Session) error {
 	m := s.acct(&me)
 	switch {
 	case !m.IsAdmin():
 		return ErrNotAdmin
 	case s.atHome(sess) && !slices.Contains(sess.AMR, amrMFA):
+		if s.opts.AdminMFAOptional {
+			return nil
+		}
 		return ErrProviderMFARequired
 	case s.atHome(sess) && s.stale(sess):
 		return ErrReauthRequired
 	case s.atHome(sess):
+		return nil
+	case !m.MFA && s.opts.AdminMFAOptional:
 		return nil
 	case !m.MFA:
 		return ErrMFASetupRequired

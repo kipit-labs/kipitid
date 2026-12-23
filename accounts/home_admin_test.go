@@ -47,6 +47,23 @@ func TestHomeAdminThroughProviderMFA(t *testing.T) {
 	is(t, "window over", e.svc.AdminAccess(u, sess), accounts.ErrReauthRequired)
 }
 
+// The app's own setting says whether a home admin needs one: with AdminMFAOptional one the provider asked none of is
+// admin, and one it asked still comes back once it is past the window.
+func TestHomeAdminMFAOptional(t *testing.T) {
+	e := newHomeEnv(t, true, false)
+	e.svc.SetOptions(func(o *accounts.Options[user]) { o.AdminMFAOptional = true })
+	id := boss
+	id.AuthTime = e.clock.Now()
+	_, _, token := e.signIn(t, id)
+	u, sess := e.session(t, token)
+	is(t, "none at the provider", e.svc.AdminAccess(u, sess), nil)
+	id.MFA = true
+	_, _, token = e.signIn(t, id)
+	e.clock.Advance(accounts.AdminMFAWindow)
+	u, sess = e.session(t, token)
+	is(t, "one there, past the window", e.svc.AdminAccess(u, sess), accounts.ErrReauthRequired)
+}
+
 // The provider's word on a second factor counts for the home provider alone: an app's own way in still can't claim a second factor.
 func TestOnlyHomeSignInTakesMFA(t *testing.T) {
 	e := newHomeEnv(t, true, false)

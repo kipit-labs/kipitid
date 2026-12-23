@@ -28,7 +28,7 @@ export function Members() {
   const qc = useQueryClient();
   const toastError = useErrorToast();
   const invitesLink = useLink(usePaths().invites);
-  const localOff = useAuthState().data?.localOff;
+  const { localOff, adminMfaOptional } = useAuthState().data ?? {};
   const homeName = useAccounts().home?.name ?? t("admin.mfaProvider");
   const users = useQuery({ queryKey: accountsKeys.users, queryFn: () => api.users() });
   const [search, setSearch] = useState("");
@@ -36,7 +36,7 @@ export function Members() {
   const [shown, setShown] = useState<Account | null>(null);
   const [pending, setPending] = useState<{ user: Account; action: Action } | null>(null);
   const list = useMemo(() => filterPeople(users.data ?? [], search, filter), [users.data, search, filter]);
-  const noMFA = adminsWithoutMFA(users.data ?? []);
+  const noMFA = adminMfaOptional ? [] : adminsWithoutMFA(users.data ?? []);
   const close = () => setPending(null);
   const changed = (message: string) => {
     toast.success(message);

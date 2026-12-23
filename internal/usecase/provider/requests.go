@@ -198,7 +198,8 @@ type Claims struct {
 	// Name, Username (preferred_username) and Locale, each "" until picked, come with the profile scope.
 	Name, Username, Locale string
 	// Groups come with the groups scope: "admin" and the app's own ("<client>:admin"), never another app's. Admin
-	// groups need a sign-in that passed a second factor: without one, an admin is a member in the apps.
+	// groups need a sign-in that passed a second factor: without one, an admin is a member in the apps; but with
+	// AdminMFAOptional, one who has no second factor is an admin there too.
 	Groups []string
 	// Unit (kipitid_unit) comes with the kipit scope.
 	Unit string
@@ -219,7 +220,7 @@ func (s *Service) Claims(ctx context.Context, clientID, id string, scopes, amr [
 		c.Name, c.Username, c.Locale = u.Name, u.Username, u.Language
 	}
 	if slices.Contains(scopes, ScopeGroups) {
-		mfa := slices.Contains(amr, "mfa")
+		mfa := slices.Contains(amr, "mfa") || s.adminMFAOptional && !u.MFA
 		c.Groups = slices.DeleteFunc(slices.Clone(u.Groups), func(g string) bool {
 			own := g == domain.GroupAdmin || strings.HasPrefix(g, clientID+":")
 			return !own || !mfa && (g == domain.GroupAdmin || g == clientID+":admin")

@@ -718,7 +718,13 @@ Plan for:
 - **An IdP is a target.** Rate limits and lockout on every sign-in path (the second step included), an audit log.
   Done: admins must have a second factor (passkey or authenticator app) before any admin route answers
   (`mfa_setup_required`), and admin actions (bans, groups, password links) need it passed within the last 15 minutes
-  (`step_up_required`, then `POST /api/me/mfa`): a stolen admin session is good for minutes, not until it ends. TOTP
+  (`step_up_required`, then `POST /api/me/mfa`): a stolen admin session is good for minutes, not until it ends. A
+  hoster can drop the first rule (`KIPITID_ADMIN_MFA=false`, `accounts.Options.AdminMFAOptional` in an app), never the
+  second: whoever has a second factor passes it. It is an environment setting, not a button: a stolen admin session
+  must not turn it off. Kipitid's setting says whether an admin without a second factor is an admin for the apps (the
+  `groups` claim), each app's whether its own admin pages take one, so the stricter of the two holds and turning one
+  off never weakens the other. An app can't tell "has none" from "wasn't asked", and needn't: kipitid asks everyone
+  who has one. Known limit: someone who adds a second factor at kipitid keeps the app sessions from before it. TOTP
   secrets are sealed with `KIPITID_SECRET_KEY`, as the signing keys (no key, no authenticator apps). Still open: an
   admin can't reset the second factors of someone who lost them (they disable the app with their password; passkeys
   alone, they need a recovery path).

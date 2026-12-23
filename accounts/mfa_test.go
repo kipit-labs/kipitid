@@ -2,6 +2,7 @@ package accounts_test
 
 import (
 	"fmt"
+	"log/slog"
 	"regexp"
 	"slices"
 	"strings"
@@ -163,6 +164,35 @@ func TestTOTPSetupExpires(t *testing.T) {
 	e.repos.Fail["SetTOTP"] = true
 	_, err = e.svc.EnableTOTP(ctx, ana, sess, accounts.TOTPCode(setup.Secret, e.clock.Now()))
 	is(t, "storage down", err, accountstest.ErrStorage)
+}
+
+// With AdminMFAOptional an admin without a second factor acts as admin; once they have one it is asked for as ever.
+func TestAdminMFAOptional(t *testing.T) {
+	var logs strings.Builder
+	e := newEnv(t, false, accounts.Options[user]{AdminMFAOptional: true, Log: slog.New(slog.NewTextHandler(&logs, nil))})
+	if !strings.Contains(logs.String(), "admins need no second factor here") {
+		t.Errorf("log %q", logs.String())
+	}
+	e.admin(t)
+	admin, token, err := e.svc.Login(ctx, "admin@example.com", pw, "")
+	is(t, "login", err, nil)
+	ana, anaToken := e.member(t, admin, "ana@b.c", "Ana")
+	is(t, "a member", e.svc.AdminAccess(ana, accounts.Session{}), accounts.ErrNotAdmin)
+	if st, err := e.svc.State(ctx, anaToken); err != nil || st.AdminMFAOptional {
+		t.Errorf("a member hears of it: %+v, %v", st, err)
+	}
+	_, sess, _ := e.svc.Authenticate(ctx, token)
+	is(t, "no second factor", e.svc.AdminAccess(admin, sess), nil)
+	if st, err := e.svc.State(ctx, token); err != nil || st.AdminAccess != "" || !st.AdminMFAOptional {
+		t.Errorf("state %+v, %v", st, err)
+	}
+	e.enroll(t, token)
+	admin, sess, _ = e.svc.Authenticate(ctx, token)
+	is(t, "just enrolled", e.svc.AdminAccess(admin, sess), nil)
+	is(t, "a password session of one with a second factor", e.svc.AdminAccess(admin, accounts.Session{}), accounts.ErrStepUpRequired)
+	e.clock.Advance(accounts.AdminMFAWindow)
+	admin, sess, _ = e.svc.Authenticate(ctx, token)
+	is(t, "stale", e.svc.AdminAccess(admin, sess), accounts.ErrStepUpRequired)
 }
 
 // Admin actions need a second factor set up, passed by the session within AdminMFAWindow; a step-up passes it again.

@@ -32,6 +32,8 @@ type Options struct {
 	Registration bool
 	// PasswordsOff makes the instance passkey-only: no password signs in, is set or is asked for.
 	PasswordsOff bool
+	// AdminMFAOptional lets admins without a second factor act as admins.
+	AdminMFAOptional bool
 	// DeviceKey signs the device cookies (DeviceToken); a random one when empty, forgotten on restart.
 	DeviceKey []byte
 	// Passkeys runs the WebAuthn ceremonies; nil turns passkeys off (kipitid isn't at a domain name).
@@ -71,7 +73,8 @@ func NewService(repos Repos, hasher domain.PasswordHasher, mailer domain.Mailer,
 		Mailer: mailer, Log: log, Now: s.now, NewID: ids.New, Name: DefaultBrandName, Brand: s.brandName,
 		SetupToken: opts.SetupToken, SetupTokenName: "KIPITID_SETUP_TOKEN", KeyName: "KIPITID_SECRET_KEY",
 		RecoveryCommand: "kipitid recovery-link", Pitch: pitch, AppURL: opts.AppURL, Registration: opts.Registration, PasswordsOff: opts.PasswordsOff,
-		Usernames: true, ReservedUsernames: []string{"kipitid", "kipit"}, Groups: s.groups, DeviceKey: opts.DeviceKey, Passkeys: opts.Passkeys, Secrets: opts.Secrets,
+		AdminMFAOptional: opts.AdminMFAOptional,
+		Usernames:        true, ReservedUsernames: []string{"kipitid", "kipit"}, Groups: s.groups, DeviceKey: opts.DeviceKey, Passkeys: opts.Passkeys, Secrets: opts.Secrets,
 		AuditKinds: domain.AuditKinds, Providers: repos, Federation: opts.Federation, ProviderCallback: ExternalCallbackPath,
 		NeedsFresh: s.needsFresh})
 	return s

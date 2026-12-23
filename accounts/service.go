@@ -53,6 +53,9 @@ type Options[U any] struct {
 	Registration bool
 	// PasswordsOff makes the app passkey-only: no password signs in, is set or is asked for.
 	PasswordsOff bool
+	// AdminMFAOptional lets an admin without a second factor act as admin; one with a second factor still passes it
+	// (AdminAccess). A setting of the server's alone, never of the admin pages: a stolen admin session would turn it on.
+	AdminMFAOptional bool
 	// Usernames has every account pick a username (Username) when it is made; else accounts have none.
 	// ReservedUsernames adds the app's own names to those no one may take (admin, root, support…).
 	Usernames         bool
@@ -258,6 +261,7 @@ func (s *Service[U]) State(ctx context.Context, sessionToken string) (State[U], 
 	if err := s.AdminAccess(u, sess); !errors.Is(err, ErrNotAdmin) && errors.As(err, &denied) {
 		st.AdminAccess = denied.Code
 	}
+	st.AdminMFAOptional = s.opts.AdminMFAOptional && s.acct(&u).IsAdmin()
 	return st, nil
 }
 
@@ -265,6 +269,9 @@ func (s *Service[U]) State(ctx context.Context, sessionToken string) (State[U], 
 // can't claim it without access to the server logs. An app that left kipitid and is set up with it again connects here:
 // call it before the first sync, and not from a command.
 func (s *Service[U]) InitAuth(ctx context.Context) error {
+	if s.opts.AdminMFAOptional {
+		s.log.Warn("admins need no second factor here: the password of one without is all it takes to act as admin")
+	}
 	if err := s.rejoin(ctx); err != nil {
 		return err
 	}
