@@ -13,22 +13,22 @@ import (
 func TestSignUp(t *testing.T) {
 	off := newEnv(t, false, accounts.Options[user]{Registration: true})
 	off.admin(t)
-	is(t, "no mail server", off.svc.SignUp(ctx, "zoe@b.c", "Zoé", fresh(), pw), accounts.ErrEmailDisabled)
+	is(t, "no mail server", off.svc.SignUp(ctx, "zoe@b.c", "Zoé", fresh(), pw, ""), accounts.ErrEmailDisabled)
 
 	e := newEnv(t, true, accounts.Options[user]{Registration: true})
-	is(t, "before setup", e.svc.SignUp(ctx, "zoe@b.c", "Zoé", fresh(), pw), accounts.ErrRegistrationClosed)
+	is(t, "before setup", e.svc.SignUp(ctx, "zoe@b.c", "Zoé", fresh(), pw, ""), accounts.ErrRegistrationClosed)
 	e.admin(t)
 	_, _, err := e.svc.Register(ctx, "zoe@b.c", "Zoé", fresh(), pw)
 	is(t, "Register with a mail server", err, accounts.ErrVerifyFirst)
-	is(t, "bad email", e.svc.SignUp(ctx, "nope", "Zoé", fresh(), pw), accounts.ErrInvalidEmail)
-	is(t, "short password", e.svc.SignUp(ctx, "zoe@b.c", "Zoé", fresh(), "short"), accounts.ErrPasswordShort)
+	is(t, "bad email", e.svc.SignUp(ctx, "nope", "Zoé", fresh(), pw, ""), accounts.ErrInvalidEmail)
+	is(t, "short password", e.svc.SignUp(ctx, "zoe@b.c", "Zoé", fresh(), "short", ""), accounts.ErrPasswordShort)
 
-	is(t, "no username", e.svc.SignUp(ctx, "zoe@b.c", "Zoé", "", pw), accounts.ErrInvalidUsername)
+	is(t, "no username", e.svc.SignUp(ctx, "zoe@b.c", "Zoé", "", pw, ""), accounts.ErrInvalidUsername)
 
 	username := "zoe"
 	signUp := func(email string) {
 		t.Helper()
-		if err := e.svc.SignUp(ctx, email, " Zoé ", username, pw); err != nil {
+		if err := e.svc.SignUp(ctx, email, " Zoé ", username, pw, ""); err != nil {
 			t.Fatal(err)
 		}
 		e.svc.Wait()
@@ -109,14 +109,14 @@ func TestSignUpFailing(t *testing.T) {
 	e.admin(t)
 	for _, method := range []string{"ReplaceSignUp", "GetUserByEmail"} {
 		e.repos.Fail[method] = true
-		if err := e.svc.SignUp(ctx, "zoe@b.c", "Zoé", fresh(), pw); err != nil {
+		if err := e.svc.SignUp(ctx, "zoe@b.c", "Zoé", fresh(), pw, ""); err != nil {
 			t.Fatal(err)
 		}
 		e.svc.Wait()
 		e.repos.Fail[method] = false
 	}
 	e.mailer.Failing = true
-	if err := e.svc.SignUp(ctx, "zoe@b.c", "Zoé", fresh(), pw); err != nil {
+	if err := e.svc.SignUp(ctx, "zoe@b.c", "Zoé", fresh(), pw, ""); err != nil {
 		t.Fatal(err)
 	}
 	e.svc.Wait()
@@ -126,4 +126,44 @@ func TestSignUpFailing(t *testing.T) {
 	e.repos.Fail["ConsumeSignUp"] = true
 	_, _, err := e.svc.VerifySignUp(ctx, "x")
 	is(t, "ConsumeSignUp", err, accountstest.ErrStorage)
+}
+
+// The sign-up email is in the page's language, or the first of the browser's there are emails in, else in English; an
+// account that picked a language is told in that one that it exists.
+func TestSignUpEmailLanguage(t *testing.T) {
+	en, fr := "Confirm your email for kipitid", "Confirmez votre e-mail pour kipitid"
+	e := newEnv(t, true, accounts.Options[user]{Registration: true})
+	e.admin(t)
+	sent := func(email, language string) string {
+		t.Helper()
+		if err := e.svc.SignUp(ctx, email, "Zoé", fresh(), pw, language); err != nil {
+			t.Fatal(err)
+		}
+		e.svc.Wait()
+		return e.mailer.Sent[len(e.mailer.Sent)-1].Subject
+	}
+	for language, want := range map[string]string{"fr": fr, "FR-ca": fr, "fr-FR,fr;q=0.9,en;q=0.8": fr, "de-DE, fr;q=0.5": fr, "en,fr": en,
+		"": en, "de": en, "*": en, ",;-": en, "%s": en} {
+		if got := sent("zoe@b.c", language); got != want {
+			t.Errorf("in %q: %q, want %q", language, got, want)
+		}
+	}
+
+	_, token, err := e.svc.VerifySignUp(ctx, tokenOf(t, linkIn(e.mailer.Sent[len(e.mailer.Sent)-1].Body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	en, fr = "You already have a kipitid account", "Vous avez déjà un compte kipitid"
+	if got := sent("zoe@b.c", "fr"); got != fr {
+		t.Errorf("an account with no language, asked in French: %q", got)
+	}
+	u, _, err := e.svc.Authenticate(ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Language = "en"
+	e.repos.Put(u)
+	if got := sent("zoe@b.c", "fr"); got != en {
+		t.Errorf("an account in English, asked in French: %q", got)
+	}
 }

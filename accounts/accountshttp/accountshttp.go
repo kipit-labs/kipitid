@@ -31,7 +31,7 @@ type Service[U any] interface {
 	Logout(ctx context.Context, token string) error
 	Register(ctx context.Context, email, name, username, password string) (U, string, error)
 	RegisterWithPasskey(ctx context.Context, email, name, username string, p accounts.PasskeyAnswer) (U, string, []string, error)
-	SignUp(ctx context.Context, email, name, username, password string) error
+	SignUp(ctx context.Context, email, name, username, password, language string) error
 	VerifySignUp(ctx context.Context, token string) (U, string, error)
 	VerifySignUpWithPasskey(ctx context.Context, token string, p accounts.PasskeyAnswer) (U, string, []string, error)
 	PreviewInvite(ctx context.Context, token string) (string, error)

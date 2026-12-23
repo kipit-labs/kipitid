@@ -21,15 +21,16 @@ describe("Register", () => {
     expect(calls[0].body).toMatchObject({ email: "me@example.com", name: "Me", password: "correct horse" });
   });
 
-  it("mails a link first when the server sends email", async () => {
-    mockApi({ "POST /api/auth/register": { json: { verify: true } } });
-    renderAccounts(<Register />, signedOut());
-    await userEvent.type(screen.getByLabelText("Name"), "Me");
-    await userEvent.type(screen.getByLabelText("Username"), "me");
-    await userEvent.type(screen.getByLabelText("Email"), "me@example.com");
-    await userEvent.type(screen.getByLabelText("Password", { selector: "input" }), "correct horse");
-    await userEvent.click(screen.getByRole("button", { name: "Create account" }));
+  it("mails a link first, in the page's language, when the server sends email", async () => {
+    const calls = mockApi({ "POST /api/auth/register": { json: { verify: true } } });
+    renderAccounts(<Register />, { ...signedOut(), lng: "fr" });
+    await userEvent.type(screen.getByLabelText("Nom"), "Me");
+    await userEvent.type(screen.getByLabelText("Nom d'utilisateur"), "me");
+    await userEvent.type(screen.getByLabelText("E-mail"), "me@example.com");
+    await userEvent.type(screen.getByLabelText("Mot de passe", { selector: "input" }), "correct horse");
+    await userEvent.click(screen.getByRole("button", { name: "Créer le compte" }));
     expect(await screen.findByRole("status")).toHaveTextContent("me@example.com");
+    expect(calls[0].body).toMatchObject({ email: "me@example.com", language: "fr" });
   });
 });
 

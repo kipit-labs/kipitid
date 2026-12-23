@@ -95,8 +95,8 @@ export function accountsApi(fetch: Fetcher) {
     passkeySignIn: (p: Proof) => send<Account>("POST", "/auth/passkey", p),
     passkeySignInOptions: () => send<Ceremony & { options: RequestOptions }>("POST", "/auth/passkey/options", {}),
     register: (b: { email: string } & NewAccount) => send<SignedIn>("POST", "/auth/register", b),
-    /** With email, the same route mails a link instead of making the account. */
-    signUp: (b: { email: string; name: string; username: string; password: string }) => send<{ verify: true }>("POST", "/auth/register", b),
+    /** With email, the same route mails a link instead of making the account, in language. */
+    signUp: (b: { email: string; name: string; username: string; password: string; language: string }) => send<{ verify: true }>("POST", "/auth/register", b),
     verifySignUp: (b: { token: string } & NewPasskeyFields) => send<SignedIn>("POST", "/auth/register/verify", b),
     /** redirect: the home provider's sign-out, for a session it signed in. */
     logout: () => send<{ redirect: string } | undefined>("POST", "/auth/logout"),

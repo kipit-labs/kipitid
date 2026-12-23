@@ -1,6 +1,7 @@
 package accountshttp
 
 import (
+	"cmp"
 	"errors"
 	"net/http"
 
@@ -69,7 +70,11 @@ func (s *Server[U]) login(w http.ResponseWriter, r *http.Request) {
 // whatever the address. Every sign-up made counts against the network, ten an hour; one refused (a typo, a taken
 // username) doesn't, its failure counting as a credential check's does.
 func (s *Server[U]) register(w http.ResponseWriter, r *http.Request) {
-	var b credentials
+	var b struct {
+		credentials
+		// Language is the one the page is in, for the email; the browser's without it.
+		Language string `json:"language"`
+	}
 	ip := clientNet(r)
 	if !s.signups.allow(r.Context(), ip) {
 		s.fail(w, r, ErrTooMany)
@@ -94,7 +99,7 @@ func (s *Server[U]) register(w http.ResponseWriter, r *http.Request) {
 	if !s.decode(w, r, &b) {
 		return
 	}
-	if err := s.svc.SignUp(r.Context(), b.Email, b.Name, b.Username, b.Password); err != nil {
+	if err := s.svc.SignUp(r.Context(), b.Email, b.Name, b.Username, b.Password, cmp.Or(b.Language, r.Header.Get("Accept-Language"))); err != nil {
 		s.fail(w, r, err)
 		return
 	}

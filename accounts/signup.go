@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/url"
@@ -28,8 +29,9 @@ func (s *Service[U]) registrationOpen(ctx context.Context) error {
 // SignUp starts a sign-up on a server sending email: the account is made when the link mailed to the address is
 // opened (VerifySignUp), so its email is verified. It answers at once and does the rest in the background, the same
 // whatever the address: one with an account gets an email saying so instead of a link. With passwords off there is
-// none: the passkey is made when the link is opened (VerifySignUpWithPasskey).
-func (s *Service[U]) SignUp(ctx context.Context, email, name, username, password string) error {
+// none: the passkey is made when the link is opened (VerifySignUpWithPasskey). The email is in language, as emailsIn
+// reads it; one to an account that picked a language, in that one.
+func (s *Service[U]) SignUp(ctx context.Context, email, name, username, password, language string) error {
 	if err := s.localOff(); err != nil {
 		return err
 	}
@@ -55,18 +57,18 @@ func (s *Service[U]) SignUp(ctx context.Context, email, name, username, password
 		}
 	}
 	ctx = context.WithoutCancel(ctx)
-	s.background("sign-up email", func() error { return s.sendSignUp(ctx, u) })
+	s.background("sign-up email", func() error { return s.sendSignUp(ctx, u, language) })
 	return nil
 }
 
-func (s *Service[U]) sendSignUp(ctx context.Context, a Account) error {
+func (s *Service[U]) sendSignUp(ctx context.Context, a Account, language string) error {
 	owner, err := s.repo.GetUserByEmail(ctx, a.Email)
 	o := s.acct(&owner)
 	switch {
 	case err == nil && o.BannedAt != nil:
 		return nil
 	case err == nil:
-		subject, body := emailsIn(o.Language).signUpTaken.render(s.brand(ctx), "", s.opts.AppURL+"/forgot-password")
+		subject, body := emailsIn(cmp.Or(o.Language, language)).signUpTaken.render(s.brand(ctx), "", s.opts.AppURL+"/forgot-password")
 		return s.opts.Mailer.Send(ctx, o.Email, subject, body)
 	case !errors.Is(err, ErrNotFound):
 		return err
@@ -76,7 +78,7 @@ func (s *Service[U]) sendSignUp(ctx context.Context, a Account) error {
 		Username: a.Username, PasswordHash: a.PasswordHash, CreatedAt: now, ExpiresAt: now.Add(SignUpTTL)}); err != nil {
 		return err
 	}
-	subject, body := emailsIn("").signUp.render(s.brand(ctx), "", s.opts.AppURL+"/verify-email#token="+url.QueryEscape(token))
+	subject, body := emailsIn(language).signUp.render(s.brand(ctx), "", s.opts.AppURL+"/verify-email#token="+url.QueryEscape(token))
 	return s.opts.Mailer.Send(ctx, a.Email, subject, body)
 }
 
