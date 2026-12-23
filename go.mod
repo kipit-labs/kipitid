@@ -7,7 +7,7 @@ require (
 	github.com/coreos/go-oidc/v3 v3.21.0
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/kipit-labs/kipitid/client v0.0.0-00010101000000-000000000000
-	github.com/kipit-labs/kipitid/social v0.4.0-rc.1
+	github.com/kipit-labs/kipitid/social v0.4.0
 	github.com/minio/minio-go/v7 v7.4.1
 	github.com/oklog/ulid/v2 v2.1.2
 	github.com/pressly/goose/v3 v3.28.0
