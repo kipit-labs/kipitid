@@ -30,9 +30,9 @@ export function AuditTable({ events, label, add }: EntriesProps) {
       <TableHeader>
         <TableRow className="hover:bg-transparent">
           <TableHead className="w-[10%]">{t("audit.columns.time")}</TableHead>
-          <TableHead className="w-[18%]">{t("audit.columns.event")}</TableHead>
-          <TableHead className="w-[20%]">{t("audit.columns.account")}</TableHead>
-          <TableHead className="w-[14%]">{t("audit.columns.by")}</TableHead>
+          <TableHead className="w-[16%]">{t("audit.columns.event")}</TableHead>
+          <TableHead className="w-[19%]">{t("audit.columns.account")}</TableHead>
+          <TableHead className="w-[19%]">{t("audit.columns.by")}</TableHead>
           <TableHead className="w-[13%]">{t("audit.columns.ip")}</TableHead>
           <TableHead className="w-[10%]">{t("audit.columns.device")}</TableHead>
           <TableHead>{t("audit.columns.detail")}</TableHead>
@@ -49,9 +49,9 @@ export function AuditTable({ events, label, add }: EntriesProps) {
             <TableCell className="whitespace-normal">
               <Kind kind={e.kind} add={add} />
             </TableCell>
-            <TableCell className="truncate">{e.email && <Value onClick={() => add({ email: e.email })}>{e.email}</Value>}</TableCell>
-            <TableCell className="truncate">{e.actor && <Value onClick={() => add({ actor: e.actor })}>{e.actor}</Value>}</TableCell>
-            <TableCell className="truncate font-mono text-xs">{e.ip && <Value onClick={() => add({ ip: e.ip })}>{e.ip}</Value>}</TableCell>
+            <TableCell className="whitespace-normal">{e.email && <Value onClick={() => add({ email: e.email })}>{e.email}</Value>}</TableCell>
+            <TableCell className="whitespace-normal">{e.actor && <Value onClick={() => add({ actor: e.actor })}>{e.actor}</Value>}</TableCell>
+            <TableCell className="font-mono text-xs whitespace-normal">{e.ip && <Value onClick={() => add({ ip: e.ip })}>{e.ip}</Value>}</TableCell>
             <TableCell className="whitespace-normal text-muted-foreground">{e.userAgent && device(e.userAgent)}</TableCell>
             <TableCell className="whitespace-normal text-muted-foreground [overflow-wrap:anywhere]" title={e.detail}>
               {describeDetail(e, t)}
@@ -90,13 +90,13 @@ export function AuditDays({ events, label, add }: EntriesProps) {
                     </time>
                   </div>
                   {(e.email || detail) && (
-                    <p className="truncate pl-4 text-sm">
+                    <p className="pl-4 text-sm [overflow-wrap:anywhere]">
                       {e.email && <Value onClick={() => add({ email: e.email })}>{e.email}</Value>}
                       {e.email && detail && <span className="text-muted-foreground"> · </span>}
                       {detail && <span className="text-muted-foreground">{detail}</span>}
                     </p>
                   )}
-                  <p className="truncate pl-4 text-xs text-muted-foreground">
+                  <p className="pl-4 text-xs text-muted-foreground [overflow-wrap:anywhere]">
                     {e.actor && (
                       <>
                         {t("audit.byPrefix")} <Value onClick={() => add({ actor: e.actor })}>{e.actor}</Value>
@@ -141,11 +141,11 @@ function Kind({ kind, add }: { kind: AuditKind; add: AddFilter }) {
   );
 }
 
-/** A value of a row that filters the log on itself. */
+/** A value of a row that filters the log on itself; whole, on as many lines as it takes. */
 function Value({ onClick, children }: { onClick: () => void; children: string }) {
   const { t } = useT();
   return (
-    <button type="button" onClick={onClick} title={t("audit.filterOn", { value: children })} className="max-w-full truncate align-bottom hover:underline">
+    <button type="button" onClick={onClick} title={t("audit.filterOn", { value: children })} className="max-w-full text-left align-bottom [overflow-wrap:anywhere] hover:underline">
       {children}
     </button>
   );
