@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, heading, navLink, PASSWORD, test } from "./fixtures";
+import { expect, heading, navTo, PASSWORD, test } from "./fixtures";
 
 // A name and an email with nowhere to break are cut or wrapped: they never push a page or a dialog past the screen.
 const name = "Maximilianealexandrinawolfeschlegelsteinhausenbergerdorffwelchevoralternwaren";
@@ -61,7 +61,7 @@ test("a long name and email fit the admin's people and invites, and their dialog
     await route.fulfill({ json: users.map((u) => (u.email === member.account.email ? { ...u, name, email } : u)) });
   });
   await admin.route("**/api/admin/invites", (route) => route.fulfill({ json: route.request().method() === "POST" ? { id: "y", email, link: "https://id.example.com/invite#token=t", emailSent: true } : [{ id: "x", email, invitedBy: name, createdAt: "2026-12-01T00:00:00Z", expiresAt: "2099-01-01T00:00:00Z" }] }));
-  await navLink(admin, "People").click();
+  await navTo(admin, "People");
   await expect(admin.getByRole("button", { name, exact: true })).toBeVisible();
   await fits(admin);
   for (const action of ["Password link", "Recovery link", "Make admin", "Signed-in devices", "Ban", "Delete account"]) {
@@ -76,7 +76,7 @@ test("a long name and email fit the admin's people and invites, and their dialog
   await expect(admin.getByRole("dialog", { name })).toBeVisible();
   await fits(admin);
   await admin.keyboard.press("Escape");
-  await navLink(admin, "Invites").click();
+  await navTo(admin, "Invites");
   await expect(admin.getByRole("list", { name: "Pending invites" })).toContainText(email);
   await fits(admin);
   await admin.getByLabel("Email", { exact: true }).fill("bo@example.com");

@@ -1,4 +1,4 @@
-import { auditEntries, expect, heading, inviteLink, navLink, people, test } from "./fixtures";
+import { auditEntries, expect, heading, inviteLink, navLink, navTo, people, test } from "./fixtures";
 import { addProvider } from "./idp";
 
 // Every page opens, with data in it: a component that throws while rendering blanks its page, and fails only a test
@@ -31,25 +31,27 @@ test("opens every admin page", async ({ admin, baseURL, isMobile }) => {
   await expect(admin.getByRole("navigation", { name: "Main" })).toHaveCount(1);
   await expect(admin.getByRole("navigation")).toHaveCount(1);
   await expect(people(admin, isMobile).filter({ hasText: "admin@e2e.test" })).toBeVisible();
-  await navLink(admin, "Invites").click();
-  await expect(navLink(admin, "Invites")).toHaveAttribute("aria-current", "page");
+  await navTo(admin, "Invites");
+  // A phone has no tab for the invites: they are under More.
+  if (isMobile) await expect(admin.getByRole("navigation").getByRole("link")).toHaveText(["Account", "People", "Apps"]);
+  else await expect(navLink(admin, "Invites")).toHaveAttribute("aria-current", "page");
   await expect(navLink(admin, "People")).toHaveAttribute("aria-current", "false");
   await expect(admin.getByRole("list", { name: "Pending invites" })).toContainText(email);
   await admin.getByRole("button", { name: `Revoke the invite of ${email}` }).click();
   await admin.getByRole("alertdialog").getByRole("button", { name: "Revoke" }).click();
   await expect(admin.getByText("Invite revoked.")).toBeVisible();
   const idp = await addProvider(baseURL, "link");
-  await navLink(admin, "Providers").click();
+  await navTo(admin, "Providers");
   await expect(admin.getByRole("list", { name: "Sign-in providers" })).toContainText(idp.name);
   await idp.remove();
-  await navLink(admin, "Apps").click();
+  await navTo(admin, "Apps");
   await expect(admin.getByRole("list", { name: "Apps" })).toContainText("Gallery");
-  await navLink(admin, "Groups").click();
+  await navTo(admin, "Groups");
   await expect(heading(admin, "Groups")).toBeVisible();
-  await navLink(admin, "Branding").click();
+  await navTo(admin, "Branding");
   await expect(heading(admin, "Branding")).toBeVisible();
   await expect(admin.getByRole("group", { name: "Accent, dark theme" })).toBeVisible();
-  await navLink(admin, "Audit log").click();
+  await navTo(admin, "Audit log");
   await expect(auditEntries(admin, isMobile).filter({ hasText: email }).filter({ hasText: "Invite revoked" })).toBeVisible();
 });
 

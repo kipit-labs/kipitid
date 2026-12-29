@@ -1,6 +1,6 @@
 import { type Page } from "@playwright/test";
 
-import { expect, heading, navLink, test, toast } from "./fixtures";
+import { expect, heading, navTo, test, toast } from "./fixtures";
 import { PROVISION_SECRET, RP, registerClient } from "./rp";
 
 /** The secret the dialog shows once, which it then closes. */
@@ -22,7 +22,7 @@ test("an admin adds an app that signs people in, changes it, gives it a new secr
     await expect(signedIn).toBeVisible();
   };
 
-  await navLink(admin, "Apps").click();
+  await navTo(admin, "Apps");
   await expect(heading(admin, "Apps")).toBeVisible();
   const apps = admin.getByRole("list", { name: "Apps" });
   // Set in KIPITID_CLIENTS: shown, changed only there.

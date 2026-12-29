@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-import { expect, heading, navLink, test, toast } from "./fixtures";
+import { expect, heading, navTo, test, toast } from "./fixtures";
 import { PASSKEY_ADMIN_STATE, PASSKEY_APP } from "./passkeys";
 
 // Branding is the whole server's, so it is set on the passkey-only one, where no other test looks at it. Runs side
@@ -9,7 +9,7 @@ test("the admin brands the server: its name, theme and logo show on every page, 
   const { cookies } = JSON.parse(await readFile(PASSKEY_ADMIN_STATE, "utf8"));
   await page.context().addCookies(cookies);
   await page.goto(`${PASSKEY_APP}/admin`);
-  await navLink(page, "Branding").click();
+  await navTo(page, "Branding");
   await expect(heading(page, "Branding")).toBeVisible();
   const name = `Acme ${crypto.randomUUID().slice(0, 8)}`;
   const hex = (colour: string) => page.getByRole("group", { name: colour }).getByLabel("Hex");

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 
-import { adminAPI, enrollApp, expect, heading, navLink, PASSWORD, path, test } from "./fixtures";
+import { adminAPI, enrollApp, expect, heading, navTo, PASSWORD, path, test } from "./fixtures";
 
 // Chromium only: the virtual authenticator is a Chrome DevTools Protocol feature, which WebKit lacks.
 test("a lost passkey: the reset link adds a new one once a recovery code passes", async ({ page, account, baseURL, browserName }) => {
@@ -74,7 +74,7 @@ test("the reset link adds a first passkey to an account without a second factor,
 test("a recovery link from the server removes every second factor", async ({ admin, member, guest, baseURL }) => {
   const { account } = member;
   await enrollApp(member.page);
-  await navLink(admin, "People").click();
+  await navTo(admin, "People");
   await admin.getByRole("button", { name: `Actions for ${account.name}` }).click();
   await admin.getByRole("menuitem", { name: "Recovery link" }).click();
   await admin.getByRole("dialog", { name: `Email ${account.name} a recovery link?` }).getByRole("button", { name: "Email them the link" }).click();

@@ -174,6 +174,18 @@ export const heading = (page: Page, name: string) => page.getByRole("heading", {
 /** A link of the app's navigation: the sidebar on a desktop, the tab bar on a phone (only the shown one counts). */
 export const navLink = (page: Page, name: string) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true });
 
+/** Opens a page from the navigation: its link, or on a phone the More sheet for the pages without a tab. */
+export async function navTo(page: Page, name: string) {
+  // The nav first: isVisible doesn't wait, and a page still loading has none yet.
+  await expect(navLink(page, "Account")).toBeVisible();
+  if (!(await navLink(page, name).isVisible())) {
+    await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "More" }).click();
+    await expect(page.getByRole("dialog", { name: "More" })).toBeVisible();
+  }
+  await navLink(page, name).click();
+  await expect(page.getByRole("dialog", { name: "More" })).toBeHidden();
+}
+
 /** The people on the admin's first page: the rows of its table on a desktop, the items of its list on a phone. */
 export const people = (page: Page, isMobile: boolean) =>
   isMobile

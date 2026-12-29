@@ -1,4 +1,4 @@
-import { ADMIN, auditEntries, expect, heading, navLink, PASSWORD, path, people, signIn, test, type Account } from "./fixtures";
+import { ADMIN, auditEntries, expect, heading, navLink, navTo, PASSWORD, path, people, signIn, test, type Account } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 /** Opens the admin's menu for someone and picks an action. */
@@ -11,7 +11,7 @@ const person = (admin: Page, isMobile: boolean, who: Account) => people(admin, i
 
 test("invites someone, who joins; a pending invite can be revoked", async ({ admin, guest, isMobile }) => {
   const email = `e2e-${crypto.randomUUID()}@e2e.test`;
-  await navLink(admin, "Invites").click();
+  await navTo(admin, "Invites");
   // The People page's search is labelled with "email" too: wait for this page, and match the label exactly.
   await expect(heading(admin, "Invites")).toBeVisible();
   await admin.getByLabel("Email", { exact: true }).fill(email);
@@ -33,12 +33,12 @@ test("invites someone, who joins; a pending invite can be revoked", async ({ adm
 
   await admin.reload();
   await expect(admin.getByText(email)).toHaveCount(0);
-  await navLink(admin, "People").click();
+  await navTo(admin, "People");
   await expect(people(admin, isMobile).filter({ hasText: email })).toBeVisible();
   expect((await guest.request.delete("/api/me", { data: { password: PASSWORD } })).status()).toBe(204);
 
   // A second invite, revoked before it is used.
-  await navLink(admin, "Invites").click();
+  await navTo(admin, "Invites");
   await expect(heading(admin, "Invites")).toBeVisible();
   const other = `e2e-${crypto.randomUUID()}@e2e.test`;
   await admin.getByLabel("Email", { exact: true }).fill(other);
@@ -52,7 +52,7 @@ test("invites someone, who joins; a pending invite can be revoked", async ({ adm
 
 test("finds someone, opens their details and their audit log", async ({ admin, member, isMobile }) => {
   const { name, email } = member.account;
-  await navLink(admin, "People").click();
+  await navTo(admin, "People");
   await admin.getByRole("searchbox", { name: "Search by name or email" }).fill(name);
   await expect(people(admin, isMobile)).toHaveCount(1);
   await expect(admin.getByRole("status").filter({ hasText: "1 person" })).toBeVisible();
@@ -80,7 +80,7 @@ test("keeps each person's menu in view beside the sidebar, however long the row"
     const long = { name: "A very long name that goes on and on", atProvider: true, bannedAtProvider: true, bannedAt: "2026-12-01T00:00:00Z", banReason: "Spam in every one of the comments" };
     await route.fulfill({ json: users.map((u) => (u.email === member.account.email ? { ...u, ...long } : u)) });
   });
-  await navLink(admin, "People").click();
+  await navTo(admin, "People");
   for (const width of [768, 1024, 1280]) {
     await admin.setViewportSize({ width, height: 800 });
     await expect(admin.getByRole("button", { name: "Actions for A very long name" })).toBeInViewport({ ratio: 1 });
@@ -93,7 +93,7 @@ test("someone without a name is their email at every width", async ({ admin, mem
     const users = (await (await route.fetch()).json()) as { email: string }[];
     await route.fulfill({ json: users.map((u) => (u.email === member.account.email ? { ...u, name: "" } : u)) });
   });
-  await navLink(admin, "People").click();
+  await navTo(admin, "People");
   for (const width of isMobile ? [390] : [1024, 1280, 1440]) {
     await admin.setViewportSize({ width, height: 800 });
     const name = admin.getByRole("button", { name: member.account.email, exact: true });
@@ -102,7 +102,7 @@ test("someone without a name is their email at every width", async ({ admin, mem
 });
 
 test("bans someone with a reason, then lifts it; both are in the audit log", async ({ admin, member, isMobile }) => {
-  await navLink(admin, "People").click();
+  await navTo(admin, "People");
   await act(admin, member.account, "Ban");
   const dialog = admin.getByRole("dialog", { name: `Ban ${member.account.name}?` });
   await dialog.getByLabel("Reason").fill("Spam in the comments");
@@ -123,7 +123,7 @@ test("bans someone with a reason, then lifts it; both are in the audit log", asy
   await signIn(member.page, member.account.email, PASSWORD);
   await expect(heading(member.page, "Account")).toBeVisible();
 
-  await navLink(admin, "Audit log").click();
+  await navTo(admin, "Audit log");
   const entries = auditEntries(admin, isMobile).filter({ hasText: member.account.email });
   await expect(entries.filter({ hasText: "Banned" })).toContainText("admin@e2e.test");
   await expect(entries.filter({ hasText: "Spam in the comments" })).toContainText("Banned");
@@ -131,7 +131,7 @@ test("bans someone with a reason, then lifts it; both are in the audit log", asy
 });
 
 test("makes someone admin, then not", async ({ admin, member, isMobile }) => {
-  await navLink(admin, "People").click();
+  await navTo(admin, "People");
   await act(admin, member.account, "Make admin");
   await admin.getByRole("dialog").getByRole("button", { name: "Make admin" }).click();
   await expect(admin.getByText(`${member.account.name} is now admin.`)).toBeVisible();
@@ -148,7 +148,7 @@ test("makes someone admin, then not", async ({ admin, member, isMobile }) => {
 });
 
 test("hands out a password link, which signs out everywhere", async ({ admin, member, guest }) => {
-  await navLink(admin, "People").click();
+  await navTo(admin, "People");
   await act(admin, member.account, "Password link");
   const dialog = admin.getByRole("dialog", { name: `A password link for ${member.account.name}` });
   await dialog.getByRole("button", { name: "Make the link" }).click();
@@ -170,7 +170,7 @@ test("hands out a password link, which signs out everywhere", async ({ admin, me
 
 test("signs someone out of a device, then everywhere, without a ban", async ({ admin, member }) => {
   const { name } = member.account;
-  await navLink(admin, "People").click();
+  await navTo(admin, "People");
   await act(admin, member.account, "Signed-in devices");
   const dialog = admin.getByRole("dialog", { name: `Where ${name} is signed in` });
   const devices = dialog.getByRole("list", { name: `Where ${name} is signed in` });
@@ -194,7 +194,7 @@ test("signs someone out of a device, then everywhere, without a ban", async ({ a
 
 test("deletes someone's account once confirmed; it is in the audit log", async ({ admin, member, isMobile }) => {
   const { name, email } = member.account;
-  await navLink(admin, "People").click();
+  await navTo(admin, "People");
   await act(admin, member.account, "Delete account");
   const confirm = admin.getByRole("dialog", { name: `Delete ${name}'s account?` });
   await expect(confirm).toContainText("every connected app deletes what they have there");
@@ -207,6 +207,6 @@ test("deletes someone's account once confirmed; it is in the audit log", async (
   await signIn(member.page, email, PASSWORD);
   await expect(member.page.getByRole("alert")).toBeVisible();
 
-  await navLink(admin, "Audit log").click();
+  await navTo(admin, "Audit log");
   await expect(auditEntries(admin, isMobile).filter({ hasText: email }).filter({ hasText: "Account deleted" })).toContainText(ADMIN);
 });
