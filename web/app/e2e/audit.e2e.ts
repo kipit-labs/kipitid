@@ -1,6 +1,6 @@
 import { request, type Page } from "@playwright/test";
 
-import { auditEntries, expect, navLink, test } from "./fixtures";
+import { auditEntries, expect, navTo, test } from "./fixtures";
 
 /** Where the filters other than the search are: the bar on a desktop, a sheet the Filters button opens on a phone (which
  * hides the log while open). */
@@ -22,7 +22,7 @@ test("filters the audit log from the bar and from its rows, in a link that keeps
   }
   await intruder.dispose();
 
-  await navLink(admin, "Audit log").click();
+  await navTo(admin, "Audit log");
   await admin.getByRole("searchbox", { name: "Search" }).fill(email);
   await expect.poll(() => param(admin, "q")).toBe(email);
   const entries = auditEntries(admin, isMobile);
@@ -69,7 +69,7 @@ test("shows a long email and IP address whole, the admin's too", async ({ admin,
   const ip = "2001:0db8:85a3:0000:0000:8a2e:0370:7334";
   const event = { id: "1", at: new Date().toISOString(), kind: "banned", email, actor: email, ip, userAgent: "", detail: "" };
   await admin.route("**/api/admin/audit?*", (route) => route.fulfill({ json: [event] }));
-  await navLink(admin, "Audit log").click();
+  await navTo(admin, "Audit log");
   const entry = auditEntries(admin, isMobile).first();
   await expect(entry.getByRole("button", { name: email })).toHaveCount(2);
   await expect(entry.getByRole("button", { name: ip })).toBeVisible();

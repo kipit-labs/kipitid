@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { adminAPI, expect, heading, navLink, PASSWORD, path, test } from "./fixtures";
+import { adminAPI, expect, heading, navTo, PASSWORD, path, test } from "./fixtures";
 import { addProvider, IDP_CLIENT, issuer } from "./idp";
 import { RP } from "./rp";
 
@@ -93,7 +93,7 @@ async function removePasswordless(page: Page, baseURL: string | undefined) {
 test("an admin adds a provider, shown on the sign-in page, turns its sign-in off and on, and removes it", async ({ admin, guest }) => {
   const name = `IdP ${crypto.randomUUID().slice(0, 6)}`;
   await admin.goto("/admin");
-  await navLink(admin, "Providers").click();
+  await navTo(admin, "Providers");
   await admin.getByRole("button", { name: "Add a provider" }).click();
   // Each known provider has its own guide; Other is any OpenID Connect provider.
   await admin.getByRole("button", { name: /^Google/ }).click();

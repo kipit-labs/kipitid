@@ -30,22 +30,24 @@ export function Layout() {
   const mobile = useIsMobile();
   const admin = isAdmin(me);
   // Each link is current on its own page only; "/" and "/admin" are prefixes of the others, so never active by prefix.
-  const item = (label: string, icon: AppShellItem["icon"], href: string): AppShellItem => ({
+  // On a phone the tab bar has room for a few: the rest, `tab: false`, is under More.
+  const item = (label: string, icon: AppShellItem["icon"], href: string, tab = false): AppShellItem => ({
     label,
     icon,
     href,
     active: href === "/" || href === "/admin" ? pathname === href : pathname.startsWith(href),
     current: pathname === href,
+    tab,
   });
-  const nav: AppShellGroup[] = [{ items: [item(t("nav.account"), UserRound, "/")] }];
+  const nav: AppShellGroup[] = [{ items: [item(t("nav.account"), UserRound, "/", true)] }];
   if (admin)
     nav.push({
       label: t("nav.admin"),
       items: [
-        item(t("admin.users"), Users, "/admin"),
+        item(t("admin.users"), Users, "/admin", true),
         item(t("admin.invites"), MailPlus, "/admin/invites"),
         item(t("admin.providers"), KeyRound, "/admin/providers"),
-        item(t("admin.apps"), AppWindow, "/admin/apps"),
+        item(t("admin.apps"), AppWindow, "/admin/apps", true),
         item(t("admin.groups"), UsersRound, "/admin/groups"),
         item(t("admin.branding"), Paintbrush, "/admin/branding"),
         item(t("admin.audit"), ScrollText, "/admin/audit"),
@@ -53,7 +55,7 @@ export function Layout() {
     });
   return (
     <AppShell
-      // A phone shows the brand and the menu in its own top bar: no "More" tab, and no tab bar at all for one page.
+      // A phone shows the brand and the menu in its own top bar: More holds pages only, and there is no tab bar at all for one page.
       nav={mobile && !admin ? [] : nav}
       header={!mobile && <Brand />}
       footer={!mobile && <UserMenu sidebar />}

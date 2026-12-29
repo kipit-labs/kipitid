@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { auditEntries, expect, navLink, people, test } from "./fixtures";
+import { auditEntries, expect, navTo, people, test } from "./fixtures";
 import { RP } from "./rp";
 
 /** A photo 1600 pixels wide, more than the server takes: its middle square is red over green, its sides are black. */
@@ -81,7 +81,7 @@ test("an admin sees someone's picture and removes it; they can add another", asy
   };
   const row = people(admin, isMobile).filter({ hasText: member.account.email });
   await add();
-  await navLink(admin, "People").click();
+  await navTo(admin, "People");
   await expect(row.locator("img[data-slot=avatar-image]")).toBeVisible();
   await row.getByRole("button", { name: member.account.name, exact: true }).click();
   const sheet = admin.getByRole("dialog", { name: member.account.name });

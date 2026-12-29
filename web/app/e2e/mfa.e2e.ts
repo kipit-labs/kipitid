@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { adminAPI, auditEntries, enrollApp, expect, heading, navLink, PASSWORD, people, signIn, test } from "./fixtures";
+import { adminAPI, auditEntries, enrollApp, expect, heading, navTo, PASSWORD, people, signIn, test } from "./fixtures";
 import { totp } from "./totp";
 
 const signOut = async (page: Page) => {
@@ -56,7 +56,7 @@ test("an admin without a second factor adds one before the admin pages open", as
   await expect(people(page, isMobile)).toHaveCount(0);
   await enrollApp(page);
   await expect(people(page, isMobile).filter({ hasText: account.email })).toBeVisible();
-  await navLink(page, "Audit log").click();
+  await navTo(page, "Audit log");
   await expect(auditEntries(page, isMobile).filter({ hasText: account.email }).filter({ hasText: "Authenticator app added" })).toBeVisible();
 });
 

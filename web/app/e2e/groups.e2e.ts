@@ -1,4 +1,4 @@
-import { expect, heading, navLink, PASSWORD, signIn, test, toast } from "./fixtures";
+import { expect, heading, navTo, PASSWORD, signIn, test, toast } from "./fixtures";
 import { registerClient, RP } from "./rp";
 
 // The RP signs in as Vault, a restricted oidc client: only members of its group e2e-vault:user get in.
@@ -11,7 +11,7 @@ test("a restricted app turns away who is in none of its groups, until an admin a
   await again.click();
   await expect(heading(page, "No access to Vault")).toBeVisible();
 
-  await navLink(admin, "People").click();
+  await navTo(admin, "People");
   await admin.getByRole("searchbox", { name: "Search by name or email" }).fill(account.name);
   await admin.getByRole("button", { name: account.name, exact: true }).click();
   const sheet = admin.getByRole("dialog", { name: account.name });
@@ -40,7 +40,7 @@ test("a group made by an admin opens a restricted app to who is in it, and close
   const { page, account } = member;
   const tag = crypto.randomUUID().slice(0, 8);
   const [group, id, name] = [`e2e-family-${tag}`, `e2e-album-${tag}`, `Album ${tag}`];
-  await navLink(admin, "Groups").click();
+  await navTo(admin, "Groups");
   await admin.getByRole("button", { name: "Add a group" }).click();
   await admin.getByRole("dialog", { name: "Add a group" }).getByLabel("Name").fill(group);
   await admin.getByRole("button", { name: "Add the group" }).click();
@@ -52,7 +52,7 @@ test("a group made by an admin opens a restricted app to who is in it, and close
   await admin.keyboard.press("Escape");
   await expect(row).toContainText("1 person · No app lets it in");
 
-  await navLink(admin, "Apps").click();
+  await navTo(admin, "Apps");
   await admin.getByRole("button", { name: "Add an app" }).click();
   const form = admin.getByRole("dialog", { name: "Add an app" });
   await form.getByLabel("Client ID").fill(id);
@@ -71,7 +71,7 @@ test("a group made by an admin opens a restricted app to who is in it, and close
   await expect(page.getByText(`Signed in as ${account.name} (${account.email})`)).toBeVisible();
 
   // In use by the app, the group stays; once they are out of it, the app is closed to them.
-  await navLink(admin, "Groups").click();
+  await navTo(admin, "Groups");
   await expect(row).toContainText(`Let in by ${name}`);
   await admin.getByRole("button", { name: `Delete ${group}` }).click();
   await admin.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
@@ -84,10 +84,10 @@ test("a group made by an admin opens a restricted app to who is in it, and close
   await page.goto(`${RP}/login?as=${id}`);
   await expect(heading(page, `No access to ${name}`)).toBeVisible();
 
-  await navLink(admin, "Apps").click();
+  await navTo(admin, "Apps");
   await admin.getByRole("button", { name: `Remove ${name}` }).click();
   await admin.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
-  await navLink(admin, "Groups").click();
+  await navTo(admin, "Groups");
   await admin.getByRole("button", { name: `Delete ${group}` }).click();
   await admin.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(row).toHaveCount(0);
