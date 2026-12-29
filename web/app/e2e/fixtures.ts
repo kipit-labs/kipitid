@@ -207,8 +207,7 @@ export async function enrollApp(page: Page): Promise<{ secret: string; codes: st
   await dialog.getByRole("button", { name: "Continue" }).click();
   await expect(dialog.getByRole("img", { name: "QR code for the authenticator app" })).toBeVisible();
   const secret = (await dialog.locator("code").textContent())!.replace(/\s/g, "");
-  await dialog.getByLabel("Code", { exact: true }).fill(totp(secret));
-  await dialog.getByRole("button", { name: "Turn on" }).click();
+  await dialog.getByLabel("Code", { exact: true }).fill(totp(secret)); // the sixth digit sends it
   const list = dialog.getByRole("list", { name: "Recovery codes" });
   await expect(list.getByRole("listitem")).toHaveCount(10);
   const codes = await list.getByRole("listitem").allTextContents();

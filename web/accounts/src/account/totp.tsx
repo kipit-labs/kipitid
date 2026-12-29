@@ -6,9 +6,10 @@ import { encode } from "uqr";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { CopyField } from "@kipit-labs/kipitidy/copy-button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@kipit-labs/kipitidy/dialog";
-import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
+import { OtpInput } from "@kipit-labs/kipitidy/otp-input";
 import { Section } from "@kipit-labs/kipitidy/section";
 
+import { CodeField } from "../code-field.js";
 import { useErrorMessage } from "../errors.js";
 import { useApi, useMFAChanged } from "../state.js";
 import { useT } from "../t.js";
@@ -64,7 +65,7 @@ function EnableTOTP({ onDone }: { onDone: () => void }) {
   const errorMessage = useErrorMessage();
   const [code, setCode] = useState("");
   const begin = useMutation({ meta: { error: false }, mutationFn: api.beginTOTP });
-  const enable = useMutation({ meta: { error: false }, mutationFn: () => api.enableTOTP(code), onSettled: () => setCode("") });
+  const enable = useMutation({ meta: { error: false }, mutationFn: api.enableTOTP, onSettled: () => setCode("") });
   if (enable.data) return <RecoveryCodes codes={enable.data.recoveryCodes} onDone={onDone} />;
   if (!begin.data)
     return (
@@ -82,7 +83,7 @@ function EnableTOTP({ onDone }: { onDone: () => void }) {
       className="contents"
       onSubmit={(e) => {
         e.preventDefault();
-        enable.mutate();
+        enable.mutate(code);
       }}
     >
       <DialogHeader>
@@ -94,19 +95,15 @@ function EnableTOTP({ onDone }: { onDone: () => void }) {
         <p className="text-xs text-muted-foreground">{t("mfa.manualKey")}</p>
         <CopyField value={begin.data.secret.replace(/(.{4})/g, "$1 ").trim()} label={t("mfa.copyKey")} />
       </div>
-      <FloatingInput
+      <OtpInput
         name="otp"
         label={t("mfa.code")}
         required
         autoFocus
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        maxLength={7}
         value={code}
-        onChange={(e) => setCode(e.target.value)}
-        inputClassName="font-mono tracking-widest"
-        aria-invalid={enable.isError || undefined}
-        description={enable.isError ? errorMessage(enable.error) : undefined}
+        onValueChange={setCode}
+        onComplete={(c) => !enable.isPending && enable.mutate(c)}
+        error={enable.isError && errorMessage(enable.error)}
       />
       <DialogFooter>
         <Button type="submit" loading={enable.isPending}>
@@ -179,19 +176,7 @@ function DisableTOTP({ onDone }: { onDone: () => void }) {
         <DialogTitle>{t("mfa.disableTitle")}</DialogTitle>
         <DialogDescription>{t("mfa.disableDescription")}</DialogDescription>
       </DialogHeader>
-      <FloatingInput
-        name="otp"
-        label={t("mfa.code")}
-        description={error ?? t("mfa.codeHint")}
-        aria-invalid={!!error || undefined}
-        required
-        autoFocus
-        autoComplete="one-time-code"
-        maxLength={19}
-        value={code}
-        onChange={(e) => setCode(e.target.value)}
-        inputClassName="font-mono tracking-widest"
-      />
+      <CodeField app recovery value={code} onChange={setCode} error={error} />
       {switchTo}
       <DialogFooter>
         <Button type="submit" variant="destructive" loading={disable.isPending}>

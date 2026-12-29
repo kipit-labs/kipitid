@@ -1,12 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { KeyRound } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { CardContent } from "@kipit-labs/kipitidy/card";
-import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 
 import type { Method } from "../api.js";
+import { CodeField } from "../code-field.js";
 import { useErrorMessage, useErrorToast } from "../errors.js";
 import { usePasskeyError } from "../passkeys.js";
 import { useApi, useSignIn, useSignOut } from "../state.js";
@@ -29,6 +29,10 @@ export type ProofFormProps = {
 export function ProofForm({ methods, options, onProof, pending, error, submit }: ProofFormProps) {
   const { t } = useT();
   const [value, setValue] = useState("");
+  // A refused code goes, for the next one.
+  useEffect(() => {
+    if (error != null) setValue("");
+  }, [error]);
   const errorMessage = useErrorMessage();
   const passkeyError = usePasskeyError();
   const passkey = useMutation({ meta: { error: false }, mutationFn: async () => passkeyProof(await options()), onSuccess: onProof });
@@ -40,24 +44,15 @@ export function ProofForm({ methods, options, onProof, pending, error, submit }:
       onSubmit={(e) => {
         e.preventDefault();
         onProof({ code: value });
-        setValue("");
       }}
     >
       {code && (
-        <FloatingInput
-          // Proton Pass can take the field for a username, in French at least, unless both say otp.
-          id="otp"
-          name="otp"
-          label={t("mfa.code")}
-          description={methods.includes("totp") ? t("mfa.codeHint") : t("mfa.recoveryHint")}
-          required
-          autoFocus
-          autoComplete="one-time-code"
-          spellCheck={false}
-          maxLength={19}
+        <CodeField
+          app={methods.includes("totp")}
+          recovery={methods.includes("recovery")}
           value={value}
-          onChange={(e) => setValue(e.target.value)}
-          inputClassName="font-mono tracking-widest"
+          onChange={setValue}
+          onComplete={(code) => !pending && onProof({ code })}
         />
       )}
       {message && (

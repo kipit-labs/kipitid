@@ -41,6 +41,7 @@ function ConfirmItsYou({ description }: { description: string }) {
   const confirm = useStartExternal(api.confirm);
   const methods: Method[] = [];
   if (mfa.data?.totp) methods.push("totp");
+  if (mfa.data?.totp && mfa.data.recoveryCodes > 0) methods.push("recovery");
   if (mfa.data?.passkeys.length) methods.push("passkey");
   const providers = ids.data?.password === false ? ids.data.identities.filter((i) => i.providerId) : [];
   return (

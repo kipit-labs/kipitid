@@ -15,16 +15,15 @@ test("turns on an authenticator app, then signs in with a code and with a recove
 
   await signIn(page, account.email, PASSWORD);
   await expect(heading(page, "Two-step sign-in")).toBeVisible();
-  await page.getByLabel("Code", { exact: true }).fill("000000");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByLabel("Code", { exact: true }).fill("000000"); // the sixth digit sends it
   await expect(page.getByRole("alert")).toHaveText("Wrong code.");
   // The enrolment used this step's code.
   await page.getByLabel("Code", { exact: true }).fill(totp(secret, 1));
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(heading(page, "Account")).toBeVisible();
 
   await signOut(page);
   await signIn(page, account.email, PASSWORD);
+  await page.getByRole("button", { name: "Use a recovery code" }).click();
   await page.getByLabel("Code", { exact: true }).fill(codes[0]);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(heading(page, "Account")).toBeVisible();
