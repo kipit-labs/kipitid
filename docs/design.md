@@ -456,13 +456,13 @@ error writer and codes, and `SecureHeaders`. They are kipitid's admin, not every
 
 ## Shared social UI
 
-kipitrek (`features/social`, `UserAvatar` with blobatar) and kipitfit (`features/friends`, no blobatar yet) each have
+kipitrek (`features/social`) and kipitfit (`features/friends`) each have
 their own friends pages, on the same stack: React 19, TanStack Query, i18next, react-router, kipitidy. Two places,
 split by kipitidy's rule (kit-level only: no API, routes or wording):
 
 | Where | What |
 |---|---|
-| kipitidy | `PersonAvatar`: image when there is one, else a blobatar seeded by the person's id (kipitrek's `UserAvatar` moves here, with the blobatar dependency); `PersonRow`: avatar, name, a meta line and an action slot |
+| kipitidy | `PersonAvatar`: image when there is one, else a critter drawn from the person's id; `PersonRow`: avatar, name, a meta line and an action slot |
 | `@kipit-labs/social`, `web/social/` in the kipitid repo | the friends feature: `FriendButton`, `PeopleSearch`, `ConnectionsList`, `ProfileHeader`, `VisibilityPicker`, their TanStack Query hooks on `/api/social/*`, and an `en`/`fr` catalog in its own `social` i18next namespace |
 
 - The app wraps its tree in `<SocialProvider apiBase="/api/social" appName="kipitrek" />` and adds the `social` bundle
