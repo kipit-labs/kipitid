@@ -14,6 +14,12 @@ test("the admin brands the server: its name, theme and logo show on every page, 
   const name = `Acme ${crypto.randomUUID().slice(0, 8)}`;
   const hex = (colour: string) => page.getByRole("group", { name: colour }).getByLabel("Hex");
   const primary = (p = page) => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--primary").trim());
+  // Save is there only while something is unsaved; discarding goes back to what was.
+  await page.getByRole("button", { name: "Forest" }).click();
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
+  await page.getByRole("button", { name: "Discard" }).click();
+  await expect(page.getByRole("button", { name: "Forest" })).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
   await page.getByLabel("Name", { exact: true }).fill(name);
   // A preset fills the whole theme, and the page shows it before it's saved.
   await page.getByRole("button", { name: "Nord" }).click();
