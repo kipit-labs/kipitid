@@ -47,6 +47,11 @@ export interface Person {
    * Picture names the version of their picture, which its address carries; "" without one.
    */
   picture?: string;
+  /**
+   * AvatarID is their id at kipitid, which their generated avatar is drawn from so it is the same in every app;
+   * "" for an account that isn't kipitid's, drawn from ID. Never another provider's subject: it may be an email.
+   */
+  avatarId?: string;
 }
 /**
  * Connections are the viewer's friends and pending requests.
