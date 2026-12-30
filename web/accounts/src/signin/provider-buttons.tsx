@@ -26,14 +26,14 @@ export function ProviderButtons({ start, withHome = true }: { start: (id: string
         <Button variant="outline" size="lg" className="h-11 w-full rounded-xl" asChild>
           <a href={`${home.start}?next=${encodeURIComponent(window.location.pathname + window.location.search)}`}>
             <LogIn data-icon="inline-start" />
-            {t("auth.continueWith", { name: home.name })}
+            <span className="truncate">{t("auth.continueWith", { name: home.name })}</span>
           </a>
         </Button>
       )}
       {providers.map((p) => (
         <Button key={p.id} variant="outline" size="lg" className="h-11 w-full rounded-xl" loading={go.isPending && go.variables === p.id} onClick={() => go.mutate(p.id)}>
           <LogIn data-icon="inline-start" />
-          {t("auth.continueWith", { name: p.name })}
+          <span className="truncate">{t("auth.continueWith", { name: p.name })}</span>
         </Button>
       ))}
       {error && (

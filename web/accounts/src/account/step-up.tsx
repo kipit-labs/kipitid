@@ -69,7 +69,7 @@ function ConfirmItsYou({ description }: { description: string }) {
               onClick={() => confirm.mutate(i.providerId!)}
             >
               <LogIn data-icon="inline-start" />
-              {t("external.confirmWith", { name: i.provider })}
+              <span className="truncate">{t("external.confirmWith", { name: i.provider })}</span>
             </Button>
           ))}
           {confirm.isError && (
@@ -95,7 +95,7 @@ export function HomeSignInAgain({ reason }: { reason: "reauth_required" | "provi
       <Button variant="outline" className="w-full" asChild>
         <a href={`${home.start}?prompt=login&next=${next}`}>
           <LogIn data-icon="inline-start" />
-          {t("mfa.homeSignIn", { name: home.name })}
+          <span className="truncate">{t("mfa.homeSignIn", { name: home.name })}</span>
         </a>
       </Button>
     </Section>

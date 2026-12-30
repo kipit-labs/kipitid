@@ -21,7 +21,7 @@ export function Unavailable() {
           <Button variant="outline" size="lg" className="h-11 w-full rounded-xl" asChild>
             <a href={`${home.start}?next=${encodeURIComponent(paths.home)}`}>
               <LogIn data-icon="inline-start" />
-              {t("auth.continueWith", { name: home.name })}
+              <span className="truncate">{t("auth.continueWith", { name: home.name })}</span>
             </a>
           </Button>
         )}

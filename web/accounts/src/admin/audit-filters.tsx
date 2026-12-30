@@ -108,7 +108,7 @@ function SearchInput({ filters, set, className }: Props & { className?: string }
       <InputGroupAddon>
         <Search />
       </InputGroupAddon>
-      <InputGroupInput type="search" aria-label={t("audit.search")} placeholder={t("audit.searchPlaceholder")} maxLength={100} value={text} onChange={(e) => setText(e.target.value)} />
+      <InputGroupInput type="search" className="text-ellipsis" aria-label={t("audit.search")} placeholder={t("audit.searchPlaceholder")} maxLength={100} value={text} onChange={(e) => setText(e.target.value)} />
     </InputGroup>
   );
 }

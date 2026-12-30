@@ -114,7 +114,7 @@ export function Members({ details }: { details?: (user: Account) => ReactNode })
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="relative sm:max-w-xs sm:flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <Input type="search" aria-label={t("admin.searchPeople")} placeholder={t("admin.searchPeople")} className="pl-8" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Input type="search" aria-label={t("admin.searchPeople")} placeholder={t("admin.searchPeople")} className="pl-8 text-ellipsis" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
           <Segmented aria-label={t("admin.show")} value={filter} onValueChange={(v) => setFilter(v as PeopleFilter)}>
             <SegmentedItem value="all">{t("admin.filterAll")}</SegmentedItem>
