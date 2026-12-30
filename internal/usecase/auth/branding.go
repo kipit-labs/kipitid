@@ -111,7 +111,7 @@ func (s *Service) SetBranding(ctx context.Context, me domain.User, b domain.Bran
 	}
 	set := slices.DeleteFunc([]string{b.Name, b.Accent, b.AccentDark, b.Tint, b.Radius, b.Font, b.Density}, func(v string) bool { return v == "" })
 	s.Record(ctx, domain.AuditEvent{Kind: domain.AuditBrandingChanged, Actor: me.Email, Detail: strings.Join(set, " ")})
-	return b, nil
+	return s.Branding(ctx), nil
 }
 
 // contrast is WCAG's contrast ratio of two #rrggbb colours.

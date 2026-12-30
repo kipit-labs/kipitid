@@ -17,6 +17,7 @@ func (f *fakeRepos) SetBranding(_ context.Context, b domain.Branding) error {
 	if err := f.err("SetBranding"); err != nil {
 		return err
 	}
+	b.Logo = f.brand.Logo // kept, as the port says
 	f.brand = b
 	return nil
 }
