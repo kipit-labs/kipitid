@@ -22,7 +22,7 @@ profile on a client**, and nothing else.
 | Passwords | on by default; `KIPITID_PASSWORDS=false` makes a passkey-only instance |
 | Usernames | every account gets one (`preferred_username`): unique, case-insensitive, changeable, audited, never given to another account |
 | Branding | name, logo (PNG or JPEG, re-encoded) and accent colour, in the admin panel |
-| "family", "homelab" templates | not code: setup recipes in the docs, on the generic features (groups, restricted clients) |
+| "family", "self-hosting" templates | not code: setup recipes in the docs, on the generic features (groups, restricted clients) |
 | Custom claims, mappers, attribute store | no: standard claims, fixed in code |
 
 ## What is kipit-specific today
@@ -129,7 +129,7 @@ Additive, as design.md promised: unknown fields stay refused.
 
 ### Examples
 
-A plain kipitid for a homelab:
+A plain kipitid for the apps you host:
 
 ```sh
 KIPITID_APP_URL=https://id.example.com
