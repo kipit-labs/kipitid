@@ -44,6 +44,8 @@ type fakeKipitid struct {
 	flappy    bool
 	stuck     bool
 	changesAt string
+	// snapped runs once a snapshot is taken, before the app has it.
+	snapped func()
 	// writes are the bodies the app wrote, by route.
 	writes []string
 	calls  int
@@ -162,6 +164,9 @@ func (k *fakeKipitid) api(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, f := range k.friendships {
 			snap.Friendships = append(snap.Friendships, f)
+		}
+		if k.snapped != nil {
+			k.snapped()
 		}
 		_ = json.NewEncoder(w).Encode(snap)
 	case "GET /api/v1/changes":
