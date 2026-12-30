@@ -25,8 +25,8 @@ all: build
 ui: ui-deps
 	cd web/app && pnpm build
 
-# shortcut: web/app takes @kipit-labs/accounts from web/accounts (file:../accounts) until it is published to npm: the
-# package is built first, then pnpm install copies its dist in. Depend on the published version once there is one.
+# web/app takes @kipit-labs/accounts from web/accounts (file:../accounts), not from npm, so one PR can change both: the
+# package is built first, then pnpm install copies its dist in.
 ui-accounts:
 	cd web/accounts && pnpm install --frozen-lockfile && pnpm build
 

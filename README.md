@@ -1435,7 +1435,7 @@ Peers: kipitidy 0.24 or later (`SettingsGroup`, `SettingRow`), React 19, TanStac
 
 Development, in `web/accounts/`: `pnpm install`, then `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`.
 `pnpm types` regenerates `src/types.gen.ts` and `src/http.gen.ts` from the Go structs (tygo); CI fails when they are
-stale (`pnpm types:check`). kipitid's `web/app` takes it from `web/accounts` (`file:../accounts`) until it is on npm:
+stale (`pnpm types:check`). kipitid's `web/app` takes it from `web/accounts` (`file:../accounts`), not from npm:
 `make ui-deps` builds it and installs it there.
 
 Releases: a PR titled `chore(release): accounts-ui X.Y.Z` bumping `version` in `web/accounts/package.json`; merging it
