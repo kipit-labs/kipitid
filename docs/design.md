@@ -714,8 +714,9 @@ in one release. Order for a world: kipitid first, then the apps, then opening it
 
 ## Shared theme
 
-Not built yet. Admin › Branding sets how kipitid looks. A world has several apps, so an admin may have them wear the
-same theme: kipitid's is the default an app can take, and an app with a theme of its own keeps it.
+Built in kipitid and `client`; the apps take it up one by one. Admin › Branding sets how kipitid looks. A world has
+several apps, so an admin may have them wear the same theme: kipitid's is the default an app can take, and an app with
+a theme of its own keeps it.
 
 **What is shared:** the accents, tint, corners, font and density. Never the name or the logo: people have to tell the
 apps apart, and a kipitspend named after the server would say nothing.

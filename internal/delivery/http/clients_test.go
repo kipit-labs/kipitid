@@ -28,6 +28,7 @@ func TestClientsOff(t *testing.T) {
 	for _, r := range []req{
 		{method: "PUT", path: "/api/admin/clients/wiki", body: `{}`},
 		{method: "DELETE", path: "/api/admin/clients/wiki"},
+		{method: "PUT", path: "/api/admin/clients/wiki/theme", body: `{"on":true}`},
 		{method: "POST", path: "/api/admin/clients/wiki/secret", body: `{}`},
 		{method: "DELETE", path: "/api/admin/clients/wiki/old-secret"},
 		{method: "DELETE", path: "/api/admin/shared-groups/family"},

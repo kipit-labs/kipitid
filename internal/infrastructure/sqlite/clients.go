@@ -85,6 +85,24 @@ func (s *Store) DeleteClient(ctx context.Context, id string) error {
 				return mapErr(err)
 			}
 		}
+		if _, err := tx.NewDelete().Table("client_themes").Where("client_id = ?", id).Exec(ctx); err != nil {
+			return mapErr(err)
+		}
 		return affected(tx.NewDelete().Model((*clientRow)(nil)).Where("id = ?", id).Exec(ctx))
 	})
+}
+
+func (s *Store) ListThemed(ctx context.Context) ([]string, error) {
+	var ids []string
+	err := s.db.NewSelect().Table("client_themes").Column("client_id").Order("client_id").Scan(ctx, &ids)
+	return ids, mapErr(err)
+}
+
+func (s *Store) SetThemed(ctx context.Context, id string, on bool) error {
+	q := "DELETE FROM client_themes WHERE client_id = ?"
+	if on {
+		q = "INSERT INTO client_themes (client_id) VALUES (?) ON CONFLICT DO NOTHING"
+	}
+	_, err := s.db.NewRaw(q, id).Exec(ctx)
+	return mapErr(err)
 }

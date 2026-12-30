@@ -28,6 +28,7 @@ type fakeRepos struct {
 	grants   map[string]domain.Grant // by user and client
 	clients  map[string]domain.OIDCClient
 	shared   map[string]domain.SharedGroup
+	themed   []string
 	refresh  map[string]domain.RefreshToken // by hash
 	audit    []domain.AuditEvent
 	// fail makes the named method fail, to test storage errors.

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kipit-labs/kipitid/social"
@@ -71,6 +72,8 @@ type Puller struct {
 	after func(time.Duration) <-chan time.Time
 	// mu makes the syncs one at a time.
 	mu sync.Mutex
+	// theme is the last one pulled, nil before.
+	theme atomic.Pointer[Theme]
 }
 
 // Puller keeps people's copy, and the friendships in repo, the app's social.Repo. Connected, the sync is the only
@@ -128,10 +131,18 @@ func (p *Puller) Run(ctx context.Context, failed func(error)) {
 // Sync brings the app's copy up to date: a snapshot when it has none, when kipitid's epoch changed (it was restored)
 // or when kipitid no longer has its cursor, then every change after the cursor, which is saved page by page. The
 // first sync of all (no cursor saved yet) pushes the app's friendships and blocks between linked users first, which kipitid
-// merges. ErrNotKipitid when the provider isn't kipitid.
+// merges. ErrNotKipitid when the provider isn't kipitid. Then it gets the app's Theme.
 func (p *Puller) Sync(ctx context.Context) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if err := p.syncPeople(ctx); err != nil {
+		return err
+	}
+	p.pullTheme(ctx)
+	return nil
+}
+
+func (p *Puller) syncPeople(ctx context.Context) error {
 	cur, err := p.people.Cursor(ctx)
 	if err != nil {
 		return err

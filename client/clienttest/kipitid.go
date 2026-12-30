@@ -55,6 +55,7 @@ type Kipitid struct {
 	svc        *social.Service
 	acceptedAt map[[2]string]time.Time
 	blocks     []client.Block
+	theme      client.Theme
 	// imported are the users whose friendships the app imported (ImportRequest.Done).
 	imported map[string]bool
 }
@@ -79,7 +80,8 @@ func NewKipitid(t testing.TB, clientID, clientSecret string) *Kipitid {
 		"DELETE /api/v1/blocks":                         k.unblock,
 		"POST /api/v1/import/friendships":               k.importFriendships,
 		"GET /api/v1/users/{subject}/picture/{version}": k.picture,
-		"/api/v1/": func(w http.ResponseWriter, _ *http.Request) { k.fail(w, social.ErrNotFound) },
+		"GET /api/v1/theme":                             func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, k.theme) },
+		"/api/v1/":                                      func(w http.ResponseWriter, _ *http.Request) { k.fail(w, social.ErrNotFound) },
 	} {
 		k.mux.HandleFunc(pattern, k.guard(h))
 	}
@@ -105,6 +107,13 @@ func (k *Kipitid) SetUser(u client.User) {
 	k.users[u.Subject] = u
 	k.repo.AddPersonWithID(u.Subject, u.Name, u.Visibility)
 	k.event(kind, u.Subject, "")
+}
+
+// SetTheme is the look an admin has the app take from now on; the zero Theme is none.
+func (k *Kipitid) SetTheme(t client.Theme) {
+	k.apiMu.Lock()
+	defer k.apiMu.Unlock()
+	k.theme = t
 }
 
 // DeleteUser deletes subject's account: their friendships and blocks go first (friendship.deleted, block.deleted), then user.deleted, and a

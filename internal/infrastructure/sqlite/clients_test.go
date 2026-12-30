@@ -94,3 +94,35 @@ func TestClients(t *testing.T) {
 		t.Errorf("another app's request: %v", err)
 	}
 }
+
+// The apps wearing this server's theme are kept by id, whether made in the panel or not; an app deleted from the
+// panel leaves no switch on for the next one of its id.
+func TestThemed(t *testing.T) {
+	s := newStore(t)
+	themed := func(want ...string) {
+		t.Helper()
+		if got, err := s.ListThemed(ctx); err != nil || !slices.Equal(got, want) {
+			t.Errorf("themed = %v, %v, want %v", got, err, want)
+		}
+	}
+	themed()
+	if err := s.CreateClient(ctx, domain.OIDCClient{ID: "chat", Profile: "kipit", CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"trek", "chat", "trek"} {
+		if err := s.SetThemed(ctx, id, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	themed("chat", "trek")
+	if err := s.DeleteClient(ctx, "chat"); err != nil {
+		t.Fatal(err)
+	}
+	themed("trek")
+	for range 2 {
+		if err := s.SetThemed(ctx, "trek", false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	themed()
+}

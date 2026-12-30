@@ -16,6 +16,7 @@ type Clients interface {
 	RotateClientSecret(ctx context.Context, me domain.User, id string) (string, error)
 	EndClientRotation(ctx context.Context, me domain.User, id string) error
 	DeleteClient(ctx context.Context, me domain.User, id string) error
+	SetTheme(ctx context.Context, me domain.User, id string, on bool) error
 	SharedGroups(ctx context.Context, me domain.User) ([]provider.AdminGroup, error)
 	CreateSharedGroup(ctx context.Context, me domain.User, name string) error
 	DeleteSharedGroup(ctx context.Context, me domain.User, name string) error
@@ -100,6 +101,20 @@ func (a *API) deleteClient(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	noContent(a, w, a.clients.DeleteClient(r.Context(), a.user(r), r.PathValue("id")))
+}
+
+func (a *API) setClientTheme(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		On bool `json:"on"`
+	}
+	if !decode(w, r, &b) {
+		return
+	}
+	if a.clients == nil {
+		a.fail(w, domain.ErrNotFound)
+		return
+	}
+	noContent(a, w, a.clients.SetTheme(r.Context(), a.user(r), r.PathValue("id"), b.On))
 }
 
 func (a *API) sharedGroups(w http.ResponseWriter, r *http.Request) {

@@ -58,9 +58,13 @@ type ClientRepository interface {
 	CreateClient(ctx context.Context, c OIDCClient) error
 	// UpdateClient replaces everything but the id and creation time; ErrNotFound when gone.
 	UpdateClient(ctx context.Context, c OIDCClient) error
-	// DeleteClient deletes the client with its grants, pending sign-in requests and refresh tokens; ErrNotFound when
+	// DeleteClient deletes the client with its grants, pending sign-in requests, refresh tokens and theme switch; ErrNotFound when
 	// gone.
 	DeleteClient(ctx context.Context, id string) error
+	// ListThemed returns the ids of the apps that wear this server's theme, wherever they are set.
+	ListThemed(ctx context.Context) ([]string, error)
+	// SetThemed adds the app to them, or takes it out; setting it twice is no error.
+	SetThemed(ctx context.Context, id string, on bool) error
 }
 
 // Group is the app's group called name.

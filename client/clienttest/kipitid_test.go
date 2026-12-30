@@ -276,3 +276,14 @@ func TestKipitidPoke(t *testing.T) {
 		}
 	}
 }
+
+// The fake gives the app the theme the test sets.
+func TestKipitidTheme(t *testing.T) {
+	k, _ := newKipitid(t)
+	want := client.Theme{Accent: "#0b5394", Radius: "large"}
+	k.SetTheme(want)
+	var got client.Theme
+	if status := get(t, k, "/theme", "fit-secret", &got); status != http.StatusOK || got != want {
+		t.Errorf("theme = %d %+v", status, got)
+	}
+}

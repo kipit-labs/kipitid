@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -43,6 +42,8 @@ type AdminClient struct {
 	Provisioned bool `json:"provisioned"`
 	// NoBlocks is a kipit app whose version doesn't know blocks (people.Service.Unaware).
 	NoBlocks bool `json:"noBlocks"`
+	// Theme is a kipit app wearing this server's theme (SetTheme). Like NoBlocks, only the list says.
+	Theme bool `json:"theme"`
 	// Secrets is how many secrets work: two during a rotation.
 	Secrets   int        `json:"secrets"`
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
@@ -91,12 +92,19 @@ func (s *Service) AdminClients(ctx context.Context, me domain.User) ([]AdminClie
 	if err != nil {
 		return nil, err
 	}
+	themed, err := s.repos.ListThemed(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := []AdminClient{}
 	for _, id := range slices.Sorted(maps.Keys(s.clients)) {
 		out = append(out, adminClient(s.clients[id], true))
 	}
 	for _, c := range panel {
 		out = append(out, adminClient(c, false))
+	}
+	for i := range out {
+		out[i].Theme = slices.Contains(themed, out[i].ID)
 	}
 	return out, nil
 }
@@ -249,11 +257,18 @@ func changes(old, c domain.OIDCClient) string {
 	}
 	for name, on := range map[string][2]bool{"skipConsent": {old.SkipConsent, c.SkipConsent}, "mfa": {old.MFA, c.MFA}, "restricted": {old.Restricted, c.Restricted}} {
 		if on[0] != on[1] {
-			out = append(out, fmt.Sprintf("%s %s", name, map[bool]string{true: "on", false: "off"}[on[1]]))
+			out = append(out, name+" "+onOff(on[1]))
 		}
 	}
 	slices.Sort(out)
 	return strings.Join(out, ", ")
+}
+
+func onOff(on bool) string {
+	if on {
+		return "on"
+	}
+	return "off"
 }
 
 // orEmpty is l, [] rather than null in JSON.

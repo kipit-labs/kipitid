@@ -86,6 +86,8 @@ export type AdminApp = AppSettings & {
   provisioned: boolean;
   /** A kipit app too old to know blocks. */
   noBlocks: boolean;
+  /** A kipit app that takes this server's theme. */
+  theme: boolean;
   /** How many secrets work: two during a rotation. */
   secrets: number;
   createdAt?: string;
@@ -138,6 +140,7 @@ export const api = {
   updateClient: (id: string, b: AppSettings) => send<AdminApp>("PUT", `/admin/clients/${encodeURIComponent(id)}`, b),
   rotateClientSecret: (id: string) => send<{ secret: string }>("POST", `/admin/clients/${encodeURIComponent(id)}/secret`, {}),
   endClientRotation: (id: string) => send<void>("DELETE", `/admin/clients/${encodeURIComponent(id)}/old-secret`),
+  setClientTheme: (id: string, on: boolean) => send<void>("PUT", `/admin/clients/${encodeURIComponent(id)}/theme`, { on }),
   sharedGroups: () => request<SharedGroup[]>("/admin/shared-groups"),
   addSharedGroup: (name: string) => send<void>("POST", "/admin/shared-groups", { name }),
   removeSharedGroup: (name: string) => send<void>("DELETE", `/admin/shared-groups/${encodeURIComponent(name)}`),
