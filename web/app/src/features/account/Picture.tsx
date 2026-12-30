@@ -37,11 +37,11 @@ export function Picture() {
           }}
         />
         {me.picture && (
-          <Button variant="outline" loading={remove.isPending} disabled={upload.isPending} onClick={() => remove.mutate()}>
+          <Button size="sm" variant="outline" loading={remove.isPending} disabled={upload.isPending} onClick={() => remove.mutate()}>
             {t("account.pictureRemove")}
           </Button>
         )}
-        <Button variant="outline" loading={upload.isPending} disabled={remove.isPending} onClick={() => input.current?.click()}>
+        <Button size="sm" variant="outline" loading={upload.isPending} disabled={remove.isPending} onClick={() => input.current?.click()}>
           {t(me.picture ? "account.pictureChange" : "account.pictureAdd")}
         </Button>
       </div>

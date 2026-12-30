@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@kipit-labs/kipitidy/button";
-import { DangerZone } from "@kipit-labs/kipitidy/danger-zone";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@kipit-labs/kipitidy/dialog";
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 
@@ -24,10 +23,8 @@ export function DeleteAccount() {
   const keeps = useAtKipitid() ? ` ${t("account.leaveKeepsKipitid")}` : "";
   const name = home?.name ?? "";
   return (
-    <DangerZone
-      title={leave ? t("account.leaveTitle") : t("account.deleteTitle")}
-      description={leave ? t("account.leaveDescription", { name }) + keeps : t("account.deleteDescription")}
-    >
+    <section aria-label={leave ? t("account.leaveTitle") : t("account.deleteTitle")} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5">
+      <p className="min-w-0 flex-1 basis-60 text-sm text-muted-foreground">{leave ? t("account.leaveDescription", { name }) + keeps : t("account.deleteDescription")}</p>
       <Dialog>
         <DialogTrigger asChild>
           <Button variant="destructive">{leave ? t("account.leaveAccount") : t("account.deleteAccount")}</Button>
@@ -37,7 +34,7 @@ export function DeleteAccount() {
           <DeleteForm />
         </DialogContent>
       </Dialog>
-    </DangerZone>
+    </section>
   );
 }
 

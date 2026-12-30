@@ -1,16 +1,16 @@
-import { expect, heading, PASSWORD, signIn, test, toast } from "./fixtures";
+import { changeName, expect, heading, PASSWORD, signIn, test, toast } from "./fixtures";
 import { RP, RP_OIDC_CLIENT, RP_RESTRICTED_CLIENT } from "./rp";
 
 test("edits the profile, kept across reloads", async ({ page, account }) => {
-  const name = page.getByRole("textbox", { name: "Name", exact: true });
-  await expect(name).toHaveValue(account.name);
+  const name = page.getByRole("group", { name: "Name", exact: true });
+  await expect(name).toContainText(account.name);
   const saved = () => page.waitForResponse((r) => r.url().endsWith("/api/me") && r.request().method() === "PATCH" && r.ok());
 
   let save = saved();
-  await name.fill(`${account.name} Q`);
-  await name.press("Enter");
+  await changeName(page, `${account.name} Q`);
   await save;
   account.name = `${account.name} Q`;
+  await expect(name).toContainText(account.name);
 
   save = saved();
   await page.getByRole("radio", { name: "lb" }).click();
@@ -27,7 +27,7 @@ test("edits the profile, kept across reloads", async ({ page, account }) => {
 
   await page.reload();
   await expect(heading(page, "Compte")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Nom", exact: true })).toHaveValue(account.name);
+  await expect(page.getByRole("group", { name: "Nom", exact: true })).toContainText(account.name);
   await expect(page.getByRole("radio", { name: "lb" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "Moi seul" })).toBeChecked();
 
@@ -46,20 +46,23 @@ test("shows unit and visibility only in a kipit world", async ({ page, account }
     await route.fulfill({ response: res, json: { ...(await res.json()), world: false } });
   });
   await page.reload();
-  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(account.name);
+  await expect(page.getByRole("group", { name: "Name", exact: true })).toContainText(account.name);
   await expect(page.getByRole("group", { name: "Language" })).toBeVisible();
   await expect(page.getByRole("group", { name: "Weights" })).toHaveCount(0);
   await expect(page.getByRole("radio", { name: "Only me" })).toHaveCount(0);
 });
 
 test("changes the password and signs in with the new one", async ({ page, account }) => {
-  await page.getByLabel("Current password").fill("not the password");
-  await page.getByLabel("New password").fill("a brand new password");
   await page.getByRole("button", { name: "Change password" }).click();
+  const dialog = page.getByRole("dialog", { name: "Change password" });
+  await dialog.getByLabel("Current password").fill("not the password");
+  await dialog.getByLabel("New password").fill("a brand new password");
+  await dialog.getByRole("button", { name: "Change password" }).click();
   await expect(page.getByRole("alert")).toHaveText("Wrong password.");
 
-  await page.getByLabel("Current password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Change password" }).click();
+  await dialog.getByLabel("Current password").fill(PASSWORD);
+  await dialog.getByRole("button", { name: "Change password" }).click();
+  await expect(dialog).toHaveCount(0);
   // Sign out may be under it on a phone.
   await toast(page, "Password changed.");
   account.password = "a brand new password";

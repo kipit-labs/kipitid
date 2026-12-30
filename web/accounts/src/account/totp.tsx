@@ -1,5 +1,4 @@
 import { useMutation } from "@tanstack/react-query";
-import { ShieldCheck, ShieldOff } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { encode } from "uqr";
@@ -7,7 +6,7 @@ import { Button } from "@kipit-labs/kipitidy/button";
 import { CopyField } from "@kipit-labs/kipitidy/copy-button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@kipit-labs/kipitidy/dialog";
 import { OtpInput } from "@kipit-labs/kipitidy/otp-input";
-import { Section } from "@kipit-labs/kipitidy/section";
+import { SettingRow } from "@kipit-labs/kipitidy/settings-group";
 
 import { CodeField } from "../code-field.js";
 import { useErrorMessage } from "../errors.js";
@@ -16,6 +15,7 @@ import { useT } from "../t.js";
 import type { MFAState } from "../types.gen.js";
 import { ConfirmPassword } from "./confirm-password.js";
 import { RecoveryCodes } from "./recovery-codes.js";
+import { Rows } from "./rows.js";
 
 /** The authenticator app (TOTP): turned on with a code it shows, with recovery codes for when it is lost. */
 export function AuthenticatorApp({ state }: { state: MFAState }) {
@@ -28,26 +28,16 @@ export function AuthenticatorApp({ state }: { state: MFAState }) {
     void changed();
   };
   return (
-    <Section
-      title={t("mfa.appTitle")}
-      description={t("mfa.appDescription")}
-      actions={
-        state.totp ? (
-          <Button size="sm" variant="destructive" onClick={() => setOpen("disable")}>
-            <ShieldOff data-icon="inline-start" />
-            {t("mfa.turnOff")}
-          </Button>
-        ) : (
-          <Button size="sm" onClick={() => setOpen("enable")}>
-            <ShieldCheck data-icon="inline-start" />
-            {t("mfa.turnOn")}
-          </Button>
-        )
-      }
-    >
-      {state.totp && (
-        <p className={state.recoveryCodes <= 3 ? "text-sm text-warning" : "text-sm text-muted-foreground"}>{t("mfa.appOn", { count: state.recoveryCodes })}</p>
-      )}
+    <Rows>
+      <SettingRow
+        label={t("mfa.appTitle")}
+        value={state.totp && <span className={state.recoveryCodes <= 3 ? "text-warning" : "text-success"}>{t("mfa.appOn", { count: state.recoveryCodes })}</span>}
+        hint={!state.totp && t("mfa.appDescription")}
+      >
+        <Button size="sm" variant="outline" onClick={() => setOpen(state.totp ? "disable" : "enable")}>
+          {state.totp ? t("mfa.turnOff") : t("mfa.turnOn")}
+        </Button>
+      </SettingRow>
       <Dialog open={open !== null} onOpenChange={(o) => !o && close()}>
         <DialogContent className="sm:max-w-md">
           {/* Remounted on every open, so a secret or the codes never show again. */}
@@ -55,7 +45,7 @@ export function AuthenticatorApp({ state }: { state: MFAState }) {
           {open === "disable" && <DisableTOTP onDone={close} />}
         </DialogContent>
       </Dialog>
-    </Section>
+    </Rows>
   );
 }
 

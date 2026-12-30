@@ -147,7 +147,8 @@ async function remove(page: Page, account: Account) {
 
 /** Signs in on the sign-in page. */
 export async function signIn(page: Page, email: string, password: string) {
-  await page.getByLabel("Email").fill(email);
+  // The field: right after a sign-out, the account page and its Email row may still show.
+  await page.getByRole("textbox", { name: "Email" }).fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
@@ -170,6 +171,14 @@ export async function toast(page: Page, text: string) {
 }
 
 export const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
+
+/** Changes the name on the account page, open. */
+export async function changeName(page: Page, name: string) {
+  await page.getByRole("button", { name: "Change your name" }).click();
+  const field = page.getByRole("dialog").getByRole("textbox", { name: "Name" });
+  await field.fill(name);
+  await field.press("Enter");
+}
 
 /** A link of the app's navigation: the sidebar on a desktop, the tab bar on a phone (only the shown one counts). */
 export const navLink = (page: Page, name: string) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true });

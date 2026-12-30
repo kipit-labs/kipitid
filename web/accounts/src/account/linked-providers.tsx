@@ -4,7 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@kipit-labs/kipitidy/dialog";
-import { Section } from "@kipit-labs/kipitidy/section";
+import { SettingRow } from "@kipit-labs/kipitidy/settings-group";
 
 import type { ProviderButton } from "../api.js";
 import { useErrorMessage } from "../errors.js";
@@ -13,6 +13,7 @@ import { accountsKeys, useApi, useAuthState, useExternalError, useIdentities, us
 import { useT } from "../t.js";
 import type { IdentityView } from "../types.gen.js";
 import { ConfirmPassword } from "./confirm-password.js";
+import { Rows } from "./rows.js";
 
 type Open = { action: "link"; provider: ProviderButton } | { action: "unlink"; identity: IdentityView };
 
@@ -31,53 +32,57 @@ export function LinkedProviders() {
   if (!ids.data || (!providers.length && !ids.data.identities.length)) return null;
   const { password, identities } = ids.data;
   return (
-    <Section
-      title={t("external.title")}
-      description={t("external.description")}
-      actions={providers.map((p) => (
-        <Button
-          key={p.id}
-          size="sm"
-          variant="outline"
-          loading={link.isPending && link.variables.provider === p.id}
-          onClick={() => (password ? setOpen({ action: "link", provider: p }) : link.mutate({ provider: p.id, password: "" }))}
-        >
-          <Link2 data-icon="inline-start" />
-          {t("external.link", { name: p.name })}
-        </Button>
-      ))}
-    >
-      {identities.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("external.none")}</p>
-      ) : (
-        <ul aria-label={t("external.title")} className="divide-y rounded-lg border">
-          {identities.map((i) => (
-            <li key={i.id} className="flex items-center gap-3 px-3 py-2.5">
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{i.provider}</p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {i.email && `${i.email} · `}
-                  {i.lastUsedAt ? t("external.used", { when: format.relative(i.lastUsedAt) }) : t("external.linked", { when: format.relative(i.createdAt) })}
-                </p>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("external.unlinkOf", { name: i.provider })}
-                className="text-muted-foreground hover:text-destructive"
-                onClick={() => setOpen({ action: "unlink", identity: i })}
-              >
-                <Unlink />
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {(returned ?? (open === null && link.error)) && (
-        <p role="alert" className="text-sm text-destructive">
-          {errorMessage(returned ?? link.error)}
-        </p>
-      )}
+    <Rows>
+      <div className="space-y-3">
+        <SettingRow label={t("external.title")} value={identities.length === 0 && t("external.none")} hint={t("external.description")}>
+          {providers.length > 0 && (
+            <div className="flex max-w-44 flex-col items-end gap-2">
+              {providers.map((p) => (
+                <Button
+                  key={p.id}
+                  size="sm"
+                  variant="outline"
+                  className="max-w-full"
+                  loading={link.isPending && link.variables.provider === p.id}
+                  onClick={() => (password ? setOpen({ action: "link", provider: p }) : link.mutate({ provider: p.id, password: "" }))}
+                >
+                  <Link2 data-icon="inline-start" />
+                  <span className="truncate">{t("external.link", { name: p.name })}</span>
+                </Button>
+              ))}
+            </div>
+          )}
+        </SettingRow>
+        {identities.length > 0 && (
+          <ul aria-label={t("external.title")} className="divide-y rounded-lg border">
+            {identities.map((i) => (
+              <li key={i.id} className="flex items-center gap-3 px-3 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{i.provider}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {i.email && `${i.email} · `}
+                    {i.lastUsedAt ? t("external.used", { when: format.relative(i.lastUsedAt) }) : t("external.linked", { when: format.relative(i.createdAt) })}
+                  </p>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("external.unlinkOf", { name: i.provider })}
+                  className="text-muted-foreground hover:text-destructive"
+                  onClick={() => setOpen({ action: "unlink", identity: i })}
+                >
+                  <Unlink />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {(returned ?? (open === null && link.error)) && (
+          <p role="alert" className="text-sm text-destructive">
+            {errorMessage(returned ?? link.error)}
+          </p>
+        )}
+      </div>
       <Dialog open={open !== null} onOpenChange={(o) => !o && setOpen(null)}>
         <DialogContent className="sm:max-w-md">
           {open?.action === "link" && (
@@ -93,7 +98,7 @@ export function LinkedProviders() {
           {open?.action === "unlink" && <UnlinkIdentity identity={open.identity} password={password} onDone={() => setOpen(null)} />}
         </DialogContent>
       </Dialog>
-    </Section>
+    </Rows>
   );
 }
 

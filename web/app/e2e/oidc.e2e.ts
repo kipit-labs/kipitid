@@ -1,4 +1,4 @@
-import { expect, heading, PASSWORD, signIn, test } from "./fixtures";
+import { changeName, expect, heading, PASSWORD, signIn, test } from "./fixtures";
 import { RP } from "./rp";
 
 const trail = (page: import("@playwright/test").Page) => page.getByRole("heading", { name: "Trail", exact: true });
@@ -85,10 +85,8 @@ test("a name changed on kipitid reaches the app, which kipitid pokes to pull it"
   await expect(page.getByText(`Signed in as ${account.name} (${account.email})`)).toBeVisible();
 
   await page.goto("/");
-  const name = page.getByRole("textbox", { name: "Name", exact: true });
   const saved = page.waitForResponse((r) => r.url().endsWith("/api/me") && r.request().method() === "PATCH" && r.ok());
-  await name.fill(`${account.name} R`);
-  await name.press("Enter");
+  await changeName(page, `${account.name} R`);
   await saved;
   account.name = `${account.name} R`;
 

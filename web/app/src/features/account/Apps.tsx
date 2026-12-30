@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "@kipit-labs/kipitidy/button";
-import { Section } from "@kipit-labs/kipitidy/section";
+import { SettingsGroup } from "@kipit-labs/kipitidy/settings-group";
 
 import { api, type GrantedApp } from "@/lib/api";
 import { appsQuery } from "@/lib/auth";
@@ -23,7 +23,7 @@ export function Apps() {
   });
   if (!apps.data?.length) return null;
   return (
-    <Section title={t("apps.title")} description={t("apps.description")}>
+    <SettingsGroup title={t("apps.title")} description={t("apps.description")}>
       <ul aria-label={t("apps.title")} className="divide-y">
         {apps.data.map((a) => (
           <li key={a.id} className="flex items-center gap-3 py-2 first:pt-0 last:pb-0">
@@ -33,12 +33,12 @@ export function Apps() {
                 {[t("apps.since", { date: formatDateTime(a.grantedAt) }), a.skipsConsent && t("apps.skipsConsent")].filter(Boolean).join(" · ")}
               </p>
             </div>
-            <Button variant="destructive" size="sm" aria-label={t("apps.revokeOne", { app: a.name })} disabled={revoke.isPending} onClick={() => revoke.mutate(a)}>
+            <Button variant="outline" size="sm" aria-label={t("apps.revokeOne", { app: a.name })} disabled={revoke.isPending} onClick={() => revoke.mutate(a)}>
               {t("apps.revoke")}
             </Button>
           </li>
         ))}
       </ul>
-    </Section>
+    </SettingsGroup>
   );
 }

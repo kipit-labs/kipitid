@@ -5,14 +5,15 @@ import { Button } from "@kipit-labs/kipitidy/button";
 import { useAccounts } from "../context.js";
 import { useErrorToast } from "../errors.js";
 import { Page } from "../page.js";
-import { useAtProvider, useAuthState, useSignOut } from "../state.js";
+import { useAtProvider, useAuthState, useMe, useSignOut } from "../state.js";
 import { useT } from "../t.js";
 import { Agents } from "./agents.js";
 import { DeleteAccount } from "./delete-account.js";
 import { EmailSection } from "./email.js";
 import { LinkedProviders } from "./linked-providers.js";
 import { PasswordSection } from "./password.js";
-import { ProfileSection } from "./profile.js";
+import { Identity, ProfileSection } from "./profile.js";
+import { Rows } from "./rows.js";
 import { AtProvider, SecondFactors } from "./second-factors.js";
 import { Sessions } from "./sessions.js";
 import { UsernameSection } from "./username.js";
@@ -20,9 +21,9 @@ import { UsernameSection } from "./username.js";
 export type AccountPageProps = {
   /** Above the page's title, e.g. a link back to where the person came from. */
   before?: ReactNode;
-  /** The app's own settings, in the profile under name and language: Setting rows saved with useUpdateMe. */
+  /** The app's own settings, in the profile's rows; Setting rows saved with useUpdateMe. */
   profile?: ReactNode;
-  /** The app's own sections, in the second column under the ways to sign in. */
+  /** The app's own sections, under the ways to sign in: a kit SettingsGroup looks like the page's. */
   aside?: ReactNode;
   /** The app's own sections, under the sessions and above the deletion. */
   children?: ReactNode;
@@ -30,21 +31,25 @@ export type AccountPageProps = {
   usernameWarning?: string;
 };
 
-/** The signed-in person's own account: profile, email and password, then the ways to sign in, side by side from lg; the
- * sessions and the deletion under them. Adding or turning something on sits in a card's header, a form's submit at
- * its foot. What the server turned off isn't shown. */
+/** The signed-in person's own account, one column: who they are, then their profile, their ways to sign in, their devices
+ * and the deletion. A row shows what is set; changing it opens a dialog. What the server turned off isn't shown. */
 export function AccountPage({ before, profile, aside, children, usernameWarning }: AccountPageProps) {
   const { t } = useT();
+  const me = useMe();
   const { usernames, providers, agentScopes } = useAccounts();
   const atProvider = useAtProvider();
   const toastError = useErrorToast();
   const logout = useSignOut(toastError());
   const { passwordsOff, localOff } = useAuthState().data ?? {};
+  const emailRow = !localOff && !atProvider;
   return (
     <Page
+      className="mx-auto w-full max-w-2xl space-y-8"
       before={before}
       title={t("account.title")}
       description={t("account.description")}
+      // The email has its row, unless it can't be changed here.
+      header={<Identity large line={[usernames !== false && me.username && `@${me.username}`, !emailRow && me.email].filter(Boolean).join(" · ")} />}
       actions={
         <Button variant="outline" loading={logout.isPending} onClick={() => logout.mutate()}>
           <LogOut data-icon="inline-start" />
@@ -52,19 +57,19 @@ export function AccountPage({ before, profile, aside, children, usernameWarning 
         </Button>
       }
     >
-      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
-        <div className="min-w-0 space-y-4">
-          <ProfileSection>{profile}</ProfileSection>
+      <Rows title={t("account.profile")}>
+        <ProfileSection>
           {usernames !== false && <UsernameSection warning={usernameWarning} />}
-          {!localOff && !atProvider && <EmailSection />}
-          {!passwordsOff && !localOff && !atProvider && <PasswordSection />}
-        </div>
-        <div className="min-w-0 space-y-4">
-          {atProvider ? <AtProvider /> : <SecondFactors />}
-          {providers !== false && !atProvider && <LinkedProviders />}
-          {aside}
-        </div>
-      </div>
+          {profile}
+        </ProfileSection>
+      </Rows>
+      <Rows title={t("account.signingIn")}>
+        {emailRow && <EmailSection />}
+        {!passwordsOff && emailRow && <PasswordSection />}
+        {atProvider ? <AtProvider /> : <SecondFactors />}
+        {providers !== false && !atProvider && <LinkedProviders />}
+      </Rows>
+      {aside}
       <Sessions />
       {agentScopes && <Agents />}
       {children}

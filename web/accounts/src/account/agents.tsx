@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@kipit-labs/kipitidy/button";
-import { Section } from "@kipit-labs/kipitidy/section";
+import { SettingsGroup } from "@kipit-labs/kipitidy/settings-group";
 
 import { useAccounts } from "../context.js";
 import { useErrorToast } from "../errors.js";
@@ -30,7 +30,7 @@ export function Agents() {
     onError: toastError(t("agents.disconnectFailed")),
   });
   return (
-    <Section title={t("agents.title")} description={t("agents.description", { app: appName })}>
+    <SettingsGroup title={t("agents.title")} description={t("agents.description", { app: appName })}>
       <ListState query={agents} rows={1} />
       {agents.data?.length === 0 && (
         <p className="text-sm break-words text-muted-foreground">{t("agents.none", { url: `${window.location.origin}/mcp` })}</p>
@@ -47,7 +47,7 @@ export function Agents() {
                 </p>
               </div>
               <Button
-                variant="destructive"
+                variant="outline"
                 size="sm"
                 aria-label={t("agents.disconnectOne", { name: a.name })}
                 disabled={disconnect.isPending}
@@ -59,6 +59,6 @@ export function Agents() {
           ))}
         </ul>
       )}
-    </Section>
+    </SettingsGroup>
   );
 }
