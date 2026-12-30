@@ -89,6 +89,10 @@ func TestSetLogo(t *testing.T) {
 	if ev := e.lastEvent(); ev.Kind != domain.AuditBrandingChanged || ev.Detail != "logo" || ev.Actor != admin.Email {
 		t.Errorf("audit %+v", ev)
 	}
+	// The page shows what a save answers, the logo too.
+	if b, err := e.svc.SetBranding(ctx, admin, domain.Branding{Name: "Acme", Logo: "not mine to set"}); err != nil || b.Name != "Acme" || b.Logo != e.svc.Branding(ctx).Logo || b.Logo == "not mine to set" {
+		t.Errorf("theme saved: %+v, %v", b, err)
+	}
 	if b, err := e.svc.RemoveLogo(ctx, admin); err != nil || b.Logo != "" {
 		t.Errorf("removed: %+v, %v", b, err)
 	}
