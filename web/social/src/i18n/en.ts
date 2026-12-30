@@ -1,5 +1,5 @@
 export const en = {
-  person: { noName: "No name", notJoined: "Not on {{app}} yet" },
+  person: { noName: "No name", notJoined: "Not on {{app}} yet", actions: "Actions for {{name}}" },
   friends: {
     add: "Add friend",
     accept: "Accept",
@@ -30,6 +30,7 @@ export const en = {
     list: "Blocked people",
   },
   connections: {
+    title: "Friends",
     requests: "Friend requests",
     count_one: "{{count}} friend",
     count_other: "{{count}} friends",
@@ -38,6 +39,7 @@ export const en = {
   },
   profile: {
     you: "This is you.",
+    friends: "You are friends.",
     blocked: "You blocked {{name}}.",
     hidden_private: "{{name}} keeps their posts private.",
     hidden_friends: "{{name}} shares posts with friends only.",

@@ -35,9 +35,9 @@ Inside kipitidy's `TooltipProvider` and with its `Toaster` mounted (errors and c
 | Export | What |
 |---|---|
 | `FriendButton` `{person, relation, size?}` | add, accept/decline, cancel, or unfriend after a confirmation |
-| `ConnectionsList` | the viewer's requests, friends and sent requests, then the people they blocked |
+| `ConnectionsList` | the viewer's requests, friends and sent requests, then the people they blocked; a friend's row leads to their profile, where unfriending is |
 | `BlockButton` `{person, relation, size?}`, `BlockedList` | block after a confirmation, or unblock; the people the viewer blocked (nothing while there are none). `ProfileHeader` and `ConnectionsList` have them already |
-| `ProfileHeader` `{profile, meta?, actions?, headingLevel?}` | avatar, name (an `h2` unless `headingLevel` says), friend action, Block, why the posts are hidden |
+| `ProfileHeader` `{profile, meta?, actions?, headingLevel?}` | avatar, name (an `h2` unless `headingLevel` says), friend action, a “⋯” menu to unfriend or block, why the posts are hidden |
 | `VisibilityPicker` `{value, onChange, of, legend?, disabled?, describe?}` | only me / friends / everyone, `describe="all"` to describe each option; saving is the app's |
 | `AppVisibility` `{value, kipitid, own, kept?, onChange, disabled?}` | who sees the person's posts in this app: "Same as kipitid", or the app's own choice (`onChange(null)` follows kipitid). `own` is any `visibility_from` but `kipitid`, `kept` is `link`: it then says kipitid can still make it stricter, and offers to keep it for good; saving is the app's. Show it only when connected to kipitid |
 | `KudosButton` `{path, kudos, kudoed}` | the item's kudos toggle, its owner's too; counts come from the app's item |

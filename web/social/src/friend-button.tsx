@@ -2,9 +2,9 @@ import { Check, UserMinus, UserPlus, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "@kipit-labs/kipitidy/button";
-import { ConfirmDialog } from "@kipit-labs/kipitidy/confirm-dialog";
 
-import { useLink, useNamed, useSocial } from "./context.js";
+import { ConfirmUnfriend } from "./confirm.js";
+import { useLink, useSocial } from "./context.js";
 import { useErrorMessage } from "./errors.js";
 import { useAddFriend, useRemoveFriend } from "./hooks.js";
 import type { Person, Relation } from "./types.gen.js";
@@ -21,7 +21,6 @@ export function FriendButton({ person, relation, size = "sm" }: FriendButtonProp
   const { t } = useTranslation("social");
   const { viewerId, signInHref, appName } = useSocial();
   const errorMessage = useErrorMessage();
-  const named = useNamed()(person);
   const add = useAddFriend();
   const remove = useRemoveFriend();
   const signIn = useLink(signInHref ?? "");
@@ -76,18 +75,14 @@ export function FriendButton({ person, relation, size = "sm" }: FriendButtonProp
       );
     case "friends":
       return (
-        <ConfirmDialog
+        <ConfirmUnfriend
+          person={person}
           trigger={
             <Button size={size} variant="outline" loading={remove.isPending}>
               <UserMinus data-icon="inline-start" />
               {t("friends.unfriend")}
             </Button>
           }
-          title={t("friends.unfriendTitle", { name: named.name })}
-          description={t("friends.unfriendDescription")}
-          confirmLabel={t("friends.unfriend")}
-          cancelLabel={t("friends.keep")}
-          destructive
           onConfirm={() => drop(t("friends.removed"))}
         />
       );

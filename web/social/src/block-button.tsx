@@ -2,8 +2,8 @@ import { Ban } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "@kipit-labs/kipitidy/button";
-import { ConfirmDialog } from "@kipit-labs/kipitidy/confirm-dialog";
 
+import { ConfirmBlock } from "./confirm.js";
 import { useNamed, useSocial } from "./context.js";
 import { useErrorMessage } from "./errors.js";
 import { useBlock, useUnblock } from "./hooks.js";
@@ -38,18 +38,14 @@ export function BlockButton({ person, relation, size = "sm" }: BlockButtonProps)
       </Button>
     );
   return (
-    <ConfirmDialog
+    <ConfirmBlock
+      person={person}
       trigger={
         <Button size={size} variant="outline" loading={block.isPending}>
           <Ban data-icon="inline-start" />
           {t("blocks.block")}
         </Button>
       }
-      title={t("blocks.title", { name })}
-      description={t("blocks.description")}
-      confirmLabel={t("blocks.block")}
-      cancelLabel={t("blocks.cancel")}
-      destructive
       onConfirm={() => block.mutate(person.id, { onSuccess: () => toast.success(t("blocks.done", { name })), onError })}
     />
   );

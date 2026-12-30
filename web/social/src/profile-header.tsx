@@ -5,6 +5,7 @@ import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
 import { BlockButton } from "./block-button.js";
 import { useNamed, useNotJoined, usePicture } from "./context.js";
 import { FriendButton } from "./friend-button.js";
+import { PersonMenu } from "./person-menu.js";
 import type { Profile } from "./types.gen.js";
 
 export type ProfileHeaderProps = {
@@ -17,7 +18,7 @@ export type ProfileHeaderProps = {
   headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
 };
 
-/** A person's avatar, name, friend action and Block, and why their posts don't show when they don't. */
+/** A person's avatar, name, friend action and a menu to unfriend or block, and why their posts don't show when they don't. */
 export function ProfileHeader({ profile, meta, actions, headingLevel = 2 }: ProfileHeaderProps) {
   const Heading = `h${headingLevel}` as const;
   const { t } = useTranslation("social");
@@ -47,11 +48,13 @@ export function ProfileHeader({ profile, meta, actions, headingLevel = 2 }: Prof
         </div>
         <div className="flex flex-wrap gap-2">
           {actions}
-          <FriendButton person={profile.user} relation={profile.relation} size="default" />
-          <BlockButton person={profile.user} relation={profile.relation} size="default" />
+          {profile.relation !== "friends" && <FriendButton person={profile.user} relation={profile.relation} size="default" />}
+          {profile.relation === "blocked" && <BlockButton person={profile.user} relation="blocked" size="default" />}
+          <PersonMenu person={profile.user} relation={profile.relation} />
         </div>
       </div>
       {self && <p className="text-sm text-muted-foreground">{t("profile.you")}</p>}
+      {profile.relation === "friends" && <p className="text-sm text-muted-foreground">{t("profile.friends")}</p>}
       {hidden && <p className="text-sm text-muted-foreground">{hidden}</p>}
     </header>
   );
