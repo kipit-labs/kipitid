@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut a kipitid release — the server (`VERSION`), a UI package (`@kipit-labs/accounts`, `@kipit-labs/social`) or a Go module (`accounts`, `social`, `client`). Use when the user says "release", "cut a release", "deploy", or invokes /release [server|accounts-ui|social-ui|accounts|social|client] [version|major|minor|patch].
+description: Cut a kipitid release — the server (`VERSION`), a UI package (`@kipit-labs/accounts`, `@kipit-labs/social`) or a Go module (`accounts`, `social`, `client`). Use when the user says "release", "cut a release", or invokes /release [server|accounts-ui|social-ui|accounts|social|client] [version|major|minor|patch].
 argument-hint: "[server|accounts-ui|social-ui|accounts|social|client] [patch|minor|major|X.Y.Z]"
 disable-model-invocation: true
 ---
@@ -48,20 +48,5 @@ One part per PR. `release-pr.yml` refuses a version change without its title.
    ghcr.io/kipit-labs/kipitid:X.Y.Z`; a package: `npm view @kipit-labs/<name>@X.Y.Z version` (can lag a few minutes); a
    module: `go list -m github.com/kipit-labs/kipitid/<module>@vX.Y.Z` from outside the repo.
 
-7. **Deploy** (server only, ask first: every app signs in through it). Prod runs on the homelab k3s cluster: ArgoCD
-   auto-syncs `main` of `~/work/homelab/ops`, so the push is the deploy.
-   ```sh
-   cd ~/work/homelab/ops
-   git status --porcelain            # must be empty, else stop
-   git checkout main && git pull --ff-only
-   docker buildx imagetools inspect ghcr.io/kipit-labs/kipitid:X.Y.Z --format '{{.Manifest.Digest}}'
-   ```
-   In `clusters/homelab/infrastructure/kipitid/deployment.yaml`, set the image to
-   `ghcr.io/kipit-labs/kipitid:X.Y.Z@<digest>` (exact version and digest, never `latest`); `git diff` shows only that
-   line. Then `git commit -am "chore(kipitid): bump image to X.Y.Z" && git push origin main`. ArgoCD can take a while to
-   notice: `ssh mat@morpheus 'sudo -n kubectl -n argocd annotate application kipitid argocd.argoproj.io/refresh=hard
-   --overwrite'`. Check the rollout there (`sudo -n kubectl -n kipitid rollout status deploy/kipitid`), then the public
-   URL's `/api/health` answers 204 and one app still signs in. To roll back, pin the previous tag and digest the same way.
-
-8. **Report**: part, version, release URL, what was published or deployed and the checks' results, and which apps should
+7. **Report**: part, version, release URL, what was published and the checks' results, and which apps should
    now bump it. Bumping an app is a PR in its repo, only when asked.
