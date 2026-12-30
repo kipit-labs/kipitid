@@ -72,6 +72,21 @@ func (f *fakeRepos) DeleteClient(_ context.Context, id string) error {
 	return nil
 }
 
+func (f *fakeRepos) ListThemed(context.Context) ([]string, error) {
+	return f.themed, f.err("ListThemed")
+}
+
+func (f *fakeRepos) SetThemed(_ context.Context, id string, on bool) error {
+	if err := f.err("SetThemed"); err != nil {
+		return err
+	}
+	f.themed = slices.DeleteFunc(f.themed, func(t string) bool { return t == id })
+	if on {
+		f.themed = append(f.themed, id)
+	}
+	return nil
+}
+
 func (f *fakeRepos) ListSharedGroups(context.Context) ([]domain.SharedGroup, error) {
 	if err := f.err("ListSharedGroups"); err != nil {
 		return nil, err

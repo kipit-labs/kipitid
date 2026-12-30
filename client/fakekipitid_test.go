@@ -44,6 +44,9 @@ type fakeKipitid struct {
 	flappy    bool
 	stuck     bool
 	changesAt string
+	// theme is the app's; nil from a kipitid that doesn't know them. themeStatus answers it with that status.
+	theme       *client.Theme
+	themeStatus int
 	// snapped runs once a snapshot is taken, before the app has it.
 	snapped func()
 	// writes are the bodies the app wrote, by route.
@@ -169,6 +172,15 @@ func (k *fakeKipitid) api(w http.ResponseWriter, r *http.Request) {
 			k.snapped()
 		}
 		_ = json.NewEncoder(w).Encode(snap)
+	case "GET /api/v1/theme":
+		switch {
+		case k.themeStatus != 0:
+			writeErr(w, k.themeStatus, "internal")
+		case k.theme == nil:
+			writeErr(w, http.StatusNotFound, "not_found")
+		default:
+			_ = json.NewEncoder(w).Encode(k.theme)
+		}
 	case "GET /api/v1/changes":
 		if k.gone {
 			k.gone = false

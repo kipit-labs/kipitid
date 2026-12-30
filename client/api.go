@@ -104,6 +104,18 @@ type Snapshot struct {
 	Deleted []string `json:"deleted"`
 }
 
+// Theme answers GET /api/v1/theme: the look the app takes from kipitid, every field empty when it takes none. The
+// fields are kipitidy's AppTheme, for its themeCSS; an empty one is the app's own.
+type Theme struct {
+	// Accent and AccentDark are the #rrggbb accents of the light and dark themes, Tint one mixed into backgrounds.
+	Accent     string `json:"accent,omitempty"`
+	AccentDark string `json:"accentDark,omitempty"`
+	Tint       string `json:"tint,omitempty"`
+	Radius     string `json:"radius,omitempty"`
+	Font       string `json:"font,omitempty"`
+	Density    string `json:"density,omitempty"`
+}
+
 // FriendshipRequest is the body of the friendship and block writes: From is who acts, To the other person (subjects).
 type FriendshipRequest struct {
 	From string `json:"from"`

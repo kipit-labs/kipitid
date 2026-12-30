@@ -98,6 +98,31 @@ test("an app's id and redirect URIs are checked", async ({ admin }) => {
   await expect(form.getByRole("alert")).toHaveText("A redirect URI is a full https address (http only on localhost, or a public app's own scheme such as com.example.app:/callback), without # or a user.");
 });
 
+test("an admin has a kipit app take this server's theme", async ({ admin, baseURL, request }) => {
+  // Of its own, not the shared e2e-rp: the two browsers run this side by side.
+  const id = `e2e-chat-${crypto.randomUUID().slice(0, 8)}`;
+  const made = await request.post(`${baseURL}/api/provision/clients`, {
+    headers: { Authorization: `Bearer ${PROVISION_SECRET}` },
+    data: { profile: "kipit", clientId: id, appUrl: RP },
+  });
+  expect(made.status()).toBe(201);
+  await admin.goto("/admin/apps");
+  const theme = admin.getByRole("switch", { name: `Use this server's theme in ${id}` });
+  await expect(theme).not.toBeChecked();
+  await theme.click();
+  await toast(admin, `${id} takes this server's theme within 5 minutes, if its version can.`);
+  await admin.reload();
+  await expect(theme).toBeChecked();
+  await theme.click();
+  await toast(admin, `${id} goes back to its own look within 5 minutes.`);
+  await expect(theme).not.toBeChecked();
+  // Only kipit apps can take it.
+  await expect(admin.getByRole("switch", { name: "Use this server's theme in Gallery" })).toHaveCount(0);
+  await admin.getByRole("button", { name: `Remove ${id}` }).click();
+  await admin.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await toast(admin, `${id} removed.`);
+});
+
 test("a public app has no secret, and signs people in with PKCE alone", async ({ admin, member }) => {
   const id = `e2e-notes-${crypto.randomUUID().slice(0, 8)}`;
   const name = `Notes ${id.slice(-8)}`;

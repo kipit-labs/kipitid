@@ -10,6 +10,7 @@ import { Dialog, DialogContent } from "@kipit-labs/kipitidy/dialog";
 import { EmptyState } from "@kipit-labs/kipitidy/empty-state";
 import { PageHeader } from "@kipit-labs/kipitidy/page-header";
 import { Section } from "@kipit-labs/kipitidy/section";
+import { Switch } from "@kipit-labs/kipitidy/switch";
 import { ListState } from "@kipit-labs/accounts";
 
 import { api, type AdminApp } from "@/lib/api";
@@ -52,6 +53,14 @@ export function AdminApps() {
       void changed();
     },
   });
+  const theme = useMutation({
+    meta: { error: t("admin.saveFailed") },
+    mutationFn: ({ a, on }: { a: AdminApp; on: boolean }) => api.setClientTheme(a.id, on),
+    onSuccess: (_, { a, on }) => {
+      toast.success(t(on ? "admin.appThemeOn" : "admin.appThemeOff", { name: a.name }));
+      return qc.invalidateQueries({ queryKey: appsKey });
+    },
+  });
   const addButton = (
     <Button onClick={() => setForm("new")}>
       <Plus data-icon="inline-start" />
@@ -87,6 +96,17 @@ export function AdminApps() {
                     </p>
                     {a.noBlocks && <p className="text-xs text-muted-foreground">{t("admin.noBlocksHint")}</p>}
                   </div>
+                  {a.profile === "kipit" && (
+                    <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <Switch
+                        aria-label={t("admin.appThemeOf", { name: a.name })}
+                        checked={a.theme}
+                        disabled={theme.isPending}
+                        onCheckedChange={(on) => theme.mutate({ a, on })}
+                      />
+                      {t("admin.appTheme")}
+                    </label>
+                  )}
                   {!a.env && (
                     <div className="flex flex-wrap gap-2">
                       <Button size="sm" variant="outline" aria-label={t("admin.editAppOf", { name: a.name })} onClick={() => setForm(a)}>

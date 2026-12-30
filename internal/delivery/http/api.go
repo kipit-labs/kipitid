@@ -73,6 +73,7 @@ func New(authSvc *auth.Service, cfg config.Config, log *slog.Logger) *API {
 	mux.HandleFunc("POST /api/admin/clients", a.createClient)
 	mux.HandleFunc("PUT /api/admin/clients/{id}", a.updateClient)
 	mux.HandleFunc("DELETE /api/admin/clients/{id}", a.deleteClient)
+	mux.HandleFunc("PUT /api/admin/clients/{id}/theme", a.setClientTheme)
 	mux.HandleFunc("POST /api/admin/clients/{id}/secret", a.rotateClientSecret)
 	mux.HandleFunc("DELETE /api/admin/clients/{id}/old-secret", a.endClientRotation)
 	mux.HandleFunc("GET /api/admin/shared-groups", a.sharedGroups)

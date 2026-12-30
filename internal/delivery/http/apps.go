@@ -27,6 +27,8 @@ type apps struct {
 	check func(ctx context.Context, id, secret string) error
 	// world is whether a kipit app is among the clients (provider.Service.World): without one, /api/v1 doesn't exist.
 	world func() bool
+	// themed is whether an app wears this server's theme (provider.Service.Themed).
+	themed func(ctx context.Context, id string) (bool, error)
 	// limiter counts wrong secrets only, apart from the users' sign-ins: an app's own traffic, however busy, never
 	// locks it or the people behind its address out.
 	limiter accountshttp.Limiter
@@ -34,12 +36,14 @@ type apps struct {
 }
 
 // Apps serves /api/v1 for the clients check accepts. Wrong secrets count against the address, 10 in 15 minutes.
-func (a *API) Apps(svc *people.Service, check func(ctx context.Context, id, secret string) error, world func() bool) http.Handler {
+func (a *API) Apps(svc *people.Service, check func(ctx context.Context, id, secret string) error, world func() bool,
+	themed func(ctx context.Context, id string) (bool, error)) http.Handler {
 	a.people = svc
-	h := &apps{api: a, people: svc, check: check, world: world, limiter: accountshttp.NewLimiter(10, 15*time.Minute), mux: http.NewServeMux()}
+	h := &apps{api: a, people: svc, check: check, world: world, themed: themed, limiter: accountshttp.NewLimiter(10, 15*time.Minute), mux: http.NewServeMux()}
 	h.mux.HandleFunc("GET /api/v1/changes", h.changes)
 	h.mux.HandleFunc("GET /api/v1/snapshot", h.snapshot)
 	h.mux.HandleFunc("GET /api/v1/users/{subject}/picture/{version}", h.picture)
+	h.mux.HandleFunc("GET /api/v1/theme", h.theme)
 	h.mux.HandleFunc("POST /api/v1/friendships", h.addFriend)
 	h.mux.HandleFunc("POST /api/v1/friendships/accept", h.acceptFriend)
 	h.mux.HandleFunc("DELETE /api/v1/friendships", h.removeFriend)
@@ -123,6 +127,18 @@ func (h *apps) changes(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// theme is the look the app takes from this server, never its name or logo: people tell the apps apart by theirs.
+func (h *apps) theme(w http.ResponseWriter, r *http.Request) {
+	client, _, _ := r.BasicAuth() // checked by ServeHTTP
+	on, err := h.themed(r.Context(), client)
+	var t kipitid.Theme
+	if err == nil && on {
+		b := h.api.auth.Branding(r.Context())
+		t = kipitid.Theme{Accent: b.Accent, AccentDark: b.AccentDark, Tint: b.Tint, Radius: b.Radius, Font: b.Font, Density: b.Density}
+	}
+	reply(h.api, w, http.StatusOK, t, err)
 }
 
 // knowsBlocks is whether the app says so: an older one doesn't, and gets no blocks.

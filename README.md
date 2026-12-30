@@ -208,6 +208,14 @@ the page left. Every page has the saved one (from `/api/auth/state`, signed in o
   and **density** (`comfortable`, `compact`): one of the choices each, refused otherwise (`invalid_theme`).
 - Every change is audited (`branding_changed`).
 
+### Shared theme
+
+"Use this server's theme", on each kipit app in Admin › Apps, has that app take the theme above: accents, tint, corners,
+font and density, never the name or the logo, so people can still tell the apps apart. It is off until an admin turns it
+on, works for the apps of `KIPITID_CLIENTS` too, and is audited (`client_updated`). A change reaches the app within
+5 minutes, its next [sync](#syncing-people-friendships-and-blocks). An app whose version doesn't read the theme shows no
+change, and an app with a theme of its own keeps it.
+
 ### Pictures
 
 With `KIPITID_S3_ENDPOINT` set, people add, change and remove a picture on their account page, and every app shows it.
@@ -364,8 +372,9 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `GET /api/admin/groups` | admin | the groups an admin may put people in: `admin`, the shared groups, then each app's `<client>:<name>` for the names its client declares (`groups`) |
 | `GET` / `POST /api/admin/shared-groups` | admin | the groups that belong to no app, `[{name, members, apps, createdAt}]` (`apps`: the names of those letting it in) / `{name}` → 204: written as a client's `id`, not `admin` (`invalid_shared_group`); `409 group_taken` |
 | `DELETE /api/admin/shared-groups/{name}` | admin | 204: takes everyone out of it; `409 group_used` while an app lets it in |
-| `GET` / `POST /api/admin/clients` | admin | the apps, `[{id, name, profile, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, allowedGroups, public, poke, env, provisioned, secrets, createdAt?}]`, those of `KIPITID_CLIENTS` first (`env`, read-only) / `{id, name, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, allowedGroups, public}` → 201 `{client, secret}`: an `oidc` app, its secret shown this once (kipitid keeps its SHA-256); `public` is set here for good, and such an app has no secret (`""`, and `public_client` from `…/secret`). The same rules as `KIPITID_CLIENTS`; `client_taken` for an id in use, `oidc_off` without `KIPITID_SECRET_KEY` |
+| `GET` / `POST /api/admin/clients` | admin | the apps, `[{id, name, profile, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, allowedGroups, public, poke, env, provisioned, noBlocks, theme, secrets, createdAt?}]`, those of `KIPITID_CLIENTS` first (`env`, read-only but for `theme`) / `{id, name, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, allowedGroups, public}` → 201 `{client, secret}`: an `oidc` app, its secret shown this once (kipitid keeps its SHA-256); `public` is set here for good, and such an app has no secret (`""`, and `public_client` from `…/secret`). The same rules as `KIPITID_CLIENTS`; `client_taken` for an id in use, `oidc_off` without `KIPITID_SECRET_KEY` |
 | `PUT` / `DELETE /api/admin/clients/{id}` | admin | an app of the panel: `{name, redirectURIs, …}` (all but the id) → the app / 204, deleted with its grants and sign-ins in progress; `env_client` for one of `KIPITID_CLIENTS` |
+| `PUT /api/admin/clients/{id}/theme` | admin | `{on}` → 204: whether a `kipit` app, one of `KIPITID_CLIENTS` too, takes [this server's theme](#shared-theme); `400` for any other app |
 | `POST /api/admin/clients/{id}/secret` | admin | `{}` → `{secret}`: a new secret, shown once; the last one keeps working until `DELETE /api/admin/clients/{id}/old-secret` (204) |
 | `PUT` / `DELETE /api/admin/users/{id}/groups/{group}` | admin | 204: adds to or removes from one of those groups (`unknown_group` for another); an app's group it no longer declares can still be removed |
 | `GET` / `POST /api/admin/invites` | admin | pending invites / `{email, send}` → the invite with `{link, emailSent, emailed}`, valid 7 days; accepting an `emailed` one verifies the email |
@@ -577,6 +586,7 @@ and out, `Cache-Control: no-store`; the types are the `client` module's (`client
 | `GET /api/v1/snapshot?with=blocks` | | `{epoch, cursor, users, friendships, blocks, deleted}`: everyone (for a `restricted` app, who may sign in to it), as of `cursor`, and every subject ever deleted |
 | `GET /api/v1/changes?after={cursor}&with=blocks` | | `{epoch, cursor, more, events}`, 500 at most; `410 cursor_gone` when kipitid no longer has that cursor |
 | `GET /api/v1/users/{subject}/picture/{version}` | | the person's [picture](#pictures), a JPEG; `version` is their `picture` in the sync, new with each one. `404 no_picture` once it isn't theirs |
+| `GET /api/v1/theme` | | `{accent, accentDark, tint, radius, font, density}`, the [theme](#shared-theme) the app takes, without its empty fields; `{}` when it takes none |
 | `POST /api/v1/friendships` | `{from, to}` | `{relation}`: `from` asks `to`, or accepts `to`'s request |
 | `POST /api/v1/friendships/accept` | `{from, to}` | 204: `from` accepts `to`'s request; 404 without one |
 | `DELETE /api/v1/friendships` | `{from, to}` | 204: unfriends, cancels or declines; 404 without a friendship |
@@ -747,6 +757,9 @@ go puller.Run(ctx, func(err error) { log.Warn("kipitid sync", "err", err) })
   skipped. The client trusts kipitid no further than it must: it sends the app's secret only to a
   `kipitid_changes_endpoint` on the issuer's own scheme and host, reads 64 MiB of an answer at most, and stops with
   an error when a page says `more` without moving the cursor.
+- **The theme:** after each sync, `puller.Theme()` is the [theme](#shared-theme) an admin has the app take, the zero
+  `Theme` for none. An app with a theme of its own ignores it; the others put it in their `/api/auth/state` and its CSS
+  (kipitidy's `themeCSS`) in a `<style>`. When kipitid doesn't answer, the last one stays, in memory.
 - **The writes**, as the acting user's subject: `AddFriend(ctx, from, to)` (a `social.Relation`), `AcceptFriend`,
   `RemoveFriend`, `Block`, `Unblock`, `ImportFriendships(ctx, ImportRequest)` (it
   returns how many kipitid merged). The app applies the result from the sync, like any change. kipitid's refusals come back
@@ -863,7 +876,7 @@ discovery names `kipitid_changes_endpoint`, so `IsKipitid` is true, serving `/ap
 `SetUser(client.User)` (`user.upserted`, or `user.banned` when it bans them; with a `Picture`, `clienttest.Picture(version)` is what its route answers), `DeleteUser` (their friendships and blocks, a
 tombstone in `deleted`, `user.deleted`), `SignOutEverywhere` (`sessionsRevokedAt`, `user.sessions_revoked`), `SignOut(subject, sid)` (the same, naming
 one kipitid session: give `clienttest.User` that `SID` to sign in with),
-`Befriend(requester, addressee, accepted)`, `Block(blocker, blocked)`, `Unblock`, `NewEpoch` (kipitid restored: the app snapshots), and `User`,
+`SetTheme(client.Theme)` (what `GET /api/v1/theme` answers), `Befriend(requester, addressee, accepted)`, `Block(blocker, blocked)`, `Unblock`, `NewEpoch` (kipitid restored: the app snapshots), and `User`,
 `Friendships`, `Blocks` to check what the app wrote. The writes and the import run `social.Service` over `socialtest.Fake` and
 kipitid's checks (`unknown_user`, `user_banned`, the profile's fields, `import_too_large`). Every change is an event;
 pages are 500. It pokes only when the test calls `Poke()` (a POST to `PokeURL`), so the test decides when the app
