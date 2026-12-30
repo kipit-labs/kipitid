@@ -714,6 +714,47 @@ kipitid's server, released together once the three are built. Each app then take
 `users.picture`, `users.visibility_from`, `users.kipitid_visibility`, `users.link_visibility`), the new `Repo` methods, its SQL and `RunBlocked`,
 in one release. Order for a world: kipitid first, then the apps, then opening it.
 
+## Shared theme
+
+Not built yet. Admin › Branding sets how kipitid looks. A world has several apps, so an admin may have them wear the
+same theme: kipitid's is the default an app can take, and an app with a theme of its own keeps it.
+
+**What is shared:** the accents, tint, corners, font and density. Never the name or the logo: people have to tell the
+apps apart, and a kipitspend named after the server would say nothing.
+
+**Which one an app wears:** its own saved theme when it has one, else kipitid's when shared with it, else its built-in
+colours. One of them whole, never mixed: an app's accent over kipitid's tint is a look nobody chose. A field the chosen
+theme leaves empty is the app's built-in one, as it is kipitid's rose here.
+
+**Opt-in, one app at a time:** "Use this server's theme" on each kipit app in Admin › Apps, off by default, so
+upgrading changes no app. It is kipitid's setting and not the app's, so an app needs no page and no storage for it, and
+an admin sees them all in one place. Only `kipit` apps have it: the others can't call `/api/v1`, and dress themselves.
+
+| Where | What |
+|---|---|
+| kipitidy | `AppTheme`, `themeCSS` (a theme as the kit's tokens), the presets, `ThemeEditor`. No storage, no route; the words come as `labels`. kipitid and kipitiny each had a copy, and both had gone stale |
+| kipitid | the switch, and `GET /api/v1/theme` |
+| `client` | `Puller.Theme()`: the theme to wear, `{}` for none |
+| each app | adds it to its `/api/auth/state` (the `State` hook), and puts `themeCSS` in a `<style>` |
+
+Not in `accounts` or `@kipit-labs/accounts`: a theme isn't about accounts, and kipitiny, which has one, uses neither.
+
+- **Storage:** a table of the ids of the apps it is on for. Not a field of the client: kipit apps come from
+  `KIPITID_CLIENTS`, read-only in the panel. An id no longer configured is ignored.
+- **The switch:** `PUT /api/admin/clients/{id}/theme` `{on}`, behind `AdminAccess` as the other admin routes, audited as
+  `client_updated`. `GET /api/admin/clients` says whether it is on.
+- **`GET /api/v1/theme`**, with the app's client credentials: the theme's fields, `{}` when it is off for that app or
+  nothing is set. Nothing secret: `/api/auth/state` already shows it to anyone.
+- **Refreshed with each sync** (at start, on a poke, every 5 minutes), so a change reaches the apps within 5 minutes.
+  A change of theme sends no poke of its own; an event would, if that turns out to feel slow.
+- **When kipitid is down** the app keeps the last theme it got, in memory. An app restarted meanwhile wears its built-in
+  colours until kipitid answers. A kipitid too old to have the route (404) is no theme, not an error.
+- **Readable everywhere:** kipitid refuses an accent under 4.5:1 in its theme, and `themeCSS` sets the text on it too,
+  white or near black: the app's own could be the wrong one. It takes only `#rrggbb` colours and known choices, so
+  nothing a server sends becomes CSS.
+- **Order:** kipitidy, then kipitid and `client`, then the apps one by one, kipitspend first. kipitiny only swaps its
+  copy for the kit's.
+
 ## Standards
 
 kipitid follows the kipitfit/kipitrek `CLAUDE.md` rules from the first commit, copied from kipitfit and adapted:
@@ -793,6 +834,7 @@ the client (needs a kipitid admin API) and sets the env.
 8. **Shared accounts** (#74): the `accounts` module, `accountstest`, `accountshttp` and `@kipit-labs/accounts` (see
    [the module](#githubcomkipit-labskipitidaccounts-an-apps-own-accounts-74)); kipitfit moves onto them with its
    tests unchanged, then kipitchat starts on them.
+9. **Shared theme**: one look for the apps an admin picks (see [Shared theme](#shared-theme)).
 
 ## Risks to settle before building
 
