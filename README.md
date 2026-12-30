@@ -1383,7 +1383,7 @@ where a sign-in, a sign-up and the setup land), `/register`, `/forgot-password` 
 | `LinkAccount` | the link step: the home provider signed in someone with the email of an account made here (`link_required`); they link it with its password or one of its passkeys (`GET /api/auth/oidc/link` says whether it has one), or cancel. The page the app's callback sends a held sign-in to (the client module's `HoldLink`) |
 | `Unavailable` | the signed-out pages' "not available here", for the app's own |
 | `NewRecoveryCodes` | the recovery codes a sign-in's new passkey brought, over the page, before the sign-in goes on: mount it once |
-| `AccountPage` `{before?, profile?, aside?, children?, usernameWarning?}` | the account page: profile, username, email, password, passkeys, authenticator app and recovery codes, linked providers, sessions, connected AI agents (with `agentScopes`), deletion |
+| `AccountPage` `{before?, profile?, aside?, children?, usernameWarning?}` | the account page, one row per setting, changed in a dialog: profile, username, email, password, passkeys, authenticator app and recovery codes, linked providers, sessions, connected AI agents (with `agentScopes`), deletion |
 | `ProfileSection`, `UsernameSection`, `EmailSection`, `PasswordSection`, `SecondFactors`, `Passkeys`, `AuthenticatorApp`, `RecoveryCodes`, `LinkedProviders`, `Sessions`, `Agents`, `DeleteAccount`, `AtProvider`, `StepUp`, `HomeSignInAgain` | its sections, for a page of the app's own |
 | `ConnectAgent` | the page at `/connect-agent`, signed in, where an AI agent asks to connect (an app with an MCP server): signed out, show the sign-in there, which comes back |
 | `AdminGate` | the admin pages' gate, as the state's `adminAccess` says, or as an admin request refused |
@@ -1394,7 +1394,7 @@ where a sign-in, a sign-up and the setup land), `/register`, `/forgot-password` 
 | `Account`, `State`, `Invite`, `SessionView`, `MFAState`, … and every `Code*` | the JSON and error codes, generated from `accounts/wire.go` and `accountshttp/wire.go` |
 
 **The slots**: the app's own account fields go in `AccountPage`'s slots: `profile` under name and language (a
-`Setting` row per field, saved with `useUpdateMe` to the app's `UpdateMe` hook), `aside` beside the ways to sign in,
+`Setting` row per field, saved with `useUpdateMe` to the app's `UpdateMe` hook), `aside` under the ways to sign in,
 `children` above the deletion, `before` over the title; `usernameWarning` is a text under the username. `useMe<User>()` and
 `useUpdateMe<User>()` take the app's user type:
 
@@ -1412,6 +1412,9 @@ function Units() {
 <AccountPage profile={<Units />} aside={<Strava />} />
 ```
 
+The page is made of kipitidy's `SettingsGroup` and `SettingRow`: a slot built with them looks like the rest. Any other
+child of `profile` gets a row's padding and line. A section placed on a page of the app's own is a card by itself.
+
 **Strings** are in the `accounts` namespace (`accountsNamespace`); to reword one, add the same key there after the
 package's bundle (`addResourceBundle(lng, accountsNamespace, mine, true, true)`). An error shows the app's
 `errors.<code>` (default namespace) when it has one, else the package's, else the server's message.
@@ -1428,7 +1431,7 @@ answers itself:
 - **Confirm it's you**: `step_up_required`, `confirm_required`, `reauth_required` or `provider_mfa_required` sets
   `["stepUp"]`, so `AdminGate` asks for it. `noteStepUp(qc, err)` does the same for the app's own admin pages.
 
-Peers: kipitidy 0.5 to 0.8, React 19, TanStack Query 5, i18next 26 and react-i18next 17, sonner 2.
+Peers: kipitidy 0.24 or later (`SettingsGroup`, `SettingRow`), React 19, TanStack Query 5, i18next 26 and react-i18next 17, sonner 2.
 
 Development, in `web/accounts/`: `pnpm install`, then `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`.
 `pnpm types` regenerates `src/types.gen.ts` and `src/http.gen.ts` from the Go structs (tygo); CI fails when they are

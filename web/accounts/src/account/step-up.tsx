@@ -10,6 +10,7 @@ import { useErrorMessage } from "../errors.js";
 import { ProofForm } from "../signin/second-step.js";
 import { accountsKeys, useApi, useIdentities, useMFA, useStartExternal, type StepUpReason } from "../state.js";
 import { useT } from "../t.js";
+import { useGrouped } from "./grouped.js";
 
 /** Asks for the second factor again: admin actions, and changes to the second factors, need one passed within the
  * last minutes. description says which. An account without a password confirms it's them at one of its providers
@@ -22,6 +23,7 @@ export function StepUp({ description, reason }: { description: string; reason?: 
 
 function ConfirmItsYou({ description }: { description: string }) {
   const { t } = useT();
+  const grouped = useGrouped();
   const api = useApi();
   const qc = useQueryClient();
   const message = useErrorMessage();
@@ -45,7 +47,7 @@ function ConfirmItsYou({ description }: { description: string }) {
   if (mfa.data?.passkeys.length) methods.push("passkey");
   const providers = ids.data?.password === false ? ids.data.identities.filter((i) => i.providerId) : [];
   return (
-    <Section title={t("mfa.stepUpTitle")} description={methods.length ? description : t("external.confirmDescription")}>
+    <Section plain={grouped} title={t("mfa.stepUpTitle")} description={methods.length ? description : t("external.confirmDescription")}>
       {mfa.isPending || (ids.isPending && ids.fetchStatus !== "idle") ? (
         <Loading className="py-4" />
       ) : (
@@ -88,10 +90,11 @@ function ConfirmItsYou({ description }: { description: string }) {
 export function HomeSignInAgain({ reason }: { reason: "reauth_required" | "provider_mfa_required" }) {
   const { t } = useT();
   const { home } = useAccounts();
+  const grouped = useGrouped();
   if (!home) return null;
   const next = encodeURIComponent(window.location.pathname + window.location.search);
   return (
-    <Section title={t("mfa.stepUpTitle")} description={reason === "reauth_required" ? t("mfa.homeReauth", { name: home.name }) : t("mfa.homeMFA", { name: home.name })}>
+    <Section plain={grouped} title={t("mfa.stepUpTitle")} description={reason === "reauth_required" ? t("mfa.homeReauth", { name: home.name }) : t("mfa.homeMFA", { name: home.name })}>
       <Button variant="outline" className="w-full" asChild>
         <a href={`${home.start}?prompt=login&next=${next}`}>
           <LogIn data-icon="inline-start" />

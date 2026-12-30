@@ -4,9 +4,9 @@ import { RP } from "./rp";
 // An account is made with a username; changing it warns first, naming the apps the person uses. Usernames are never
 // freed, so each run takes new ones.
 test("changes the username after a warning naming the apps", async ({ page, account }) => {
-  const field = page.getByRole("textbox", { name: "Username" });
-  await expect(field).toHaveValue(/^u[0-9a-f]{8}$/);
-  const name = `${await field.inputValue()}.b`;
+  const row = page.getByRole("group", { name: "Username" });
+  await expect(row).toContainText(/u[0-9a-f]{8}/);
+  const name = `${(await row.textContent())!.match(/u[0-9a-f]{8}/)![0]}.b`;
 
   await page.goto(`${RP}/login?as=gallery`);
   await page.getByRole("button", { name: "Allow", exact: true }).click();
@@ -14,17 +14,16 @@ test("changes the username after a warning naming the apps", async ({ page, acco
   await page.goto("/");
   await expect(heading(page, "Account")).toBeVisible();
 
-  await field.fill("Admin");
   await page.getByRole("button", { name: "Change username" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Change username" }).click();
-  await expect(page.getByRole("alert")).toHaveText("This username is reserved: pick another.");
-
-  await field.fill(name.toUpperCase());
-  await page.getByRole("button", { name: "Change username" }).click();
-  const dialog = page.getByRole("alertdialog", { name: `Change your username to ${name}?` });
+  const dialog = page.getByRole("dialog", { name: "Change username" });
   await expect(dialog).toContainText("Your apps: Gallery.");
+  await dialog.getByLabel("Username").fill("Admin");
+  await dialog.getByRole("button", { name: "Change username" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("This username is reserved: pick another.");
+
+  await dialog.getByLabel("Username").fill(name.toUpperCase());
   await dialog.getByRole("button", { name: "Change username" }).click();
   await toast(page, "Username saved.");
   await page.reload();
-  await expect(field).toHaveValue(name);
+  await expect(row).toContainText(name);
 });

@@ -67,7 +67,8 @@ describe("AccountPage", () => {
   it("leaves them to edit for another home provider", async () => {
     mockApi(routes);
     renderAccounts(<AccountPage />, { auth: state({ user: me, atProvider: true }), config: { home: { name: "Acme", start: "/x" } } });
-    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Me");
+    expect(screen.getByRole("group", { name: "Name" })).toHaveTextContent("Me");
+    expect(screen.getByRole("button", { name: "Change your name" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Français" })).toBeInTheDocument();
   });
 

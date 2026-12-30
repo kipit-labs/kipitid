@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@kipit-labs/kipitidy/button";
-import { Section } from "@kipit-labs/kipitidy/section";
+import { SettingsGroup } from "@kipit-labs/kipitidy/settings-group";
 
 import { useErrorToast } from "../errors.js";
 import { useFormat } from "../format-hooks.js";
@@ -44,7 +44,7 @@ export function Sessions() {
   const groups = groupSessions(sessions.data ?? [], t);
   const shown = all ? groups : groups.slice(0, FIRST);
   return (
-    <Section
+    <SettingsGroup
       title={t("sessions.title")}
       description={t("sessions.description")}
       actions={
@@ -72,7 +72,7 @@ export function Sessions() {
                 </div>
                 {g.sessions.some((s) => !s.current) && (
                   <Button
-                    variant="destructive"
+                    variant="outline"
                     size="sm"
                     aria-label={t("sessions.signOutOne", { device: g.label })}
                     disabled={revoke.isPending}
@@ -91,6 +91,6 @@ export function Sessions() {
           {all ? t("sessions.showFewer") : t("sessions.showAll", { count: groups.length })}
         </Button>
       )}
-    </Section>
+    </SettingsGroup>
   );
 }
