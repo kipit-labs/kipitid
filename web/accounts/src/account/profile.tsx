@@ -55,7 +55,7 @@ function KipitidProfile() {
         <Button variant="outline" className="w-full" asChild>
           <a href={home.account}>
             <LogIn data-icon="inline-start" />
-            {t("account.atProviderOpen", { name })}
+            <span className="truncate">{t("account.atProviderOpen", { name })}</span>
           </a>
         </Button>
       )}
