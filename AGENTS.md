@@ -26,6 +26,18 @@ nothing else:
   apps' tests (`clienttest`). go-oidc and `golang.org/x/oauth2` only (depguard); the root module `replace`s it with
   `./client`, so `cmd/kipitid/journey_client_test.go` signs in to an app with it through the real `wire()`.
 
+## Read first
+Each module's rules are in its own file. Open it before you plan or change anything there: some agents load only this
+one.
+
+| Working on | Read |
+|---|---|
+| `social/`, `web/social/` | `social/AGENTS.md` |
+| `accounts/`, `web/accounts/`, `internal/usecase/auth`, or anything about sign-in, sessions, passkeys, second factors, invites, resets, bans, admins or the audit log, wherever the code is | `accounts/AGENTS.md` |
+
+Both modules are imported by the apps: a renamed or removed exported type, route or JSON field breaks them (`feat!:` /
+`fix!:`).
+
 ## Server rules
 - Clean architecture, dependencies point inward: `internal/domain` (entities, ports, errors) has no framework imports;
   `accounts` (the module), `internal/usecase/auth` and `internal/usecase/provider` hold every rule; `internal/infrastructure` the adapters
@@ -72,69 +84,6 @@ nothing else:
   package's.
 - Mobile first: the app must work on an iPhone (WebKit).
 
-## Social module rules
-- `social` is standard library only and stays on Go 1.22 (apps must not need a newer toolchain), enforced by depguard
-  in `.golangci.yml`; never `//nolint` it, fix the import. The rules (`social` itself) know nothing of HTTP or test
-  helpers.
-- The rules live in `social`; storage stays in each app (its SQL, migrations, feed query), behind `social.Repo` and
-  `social.InteractionRepo`. Adapters return or wrap `social.ErrNotFound` / `social.ErrConflict`.
-- JSON types, their consts and the error codes live in `social/wire.go` and nothing else does: the UI generates its
-  TypeScript from that file. The same goes for `accounts/wire.go` and `accounts/accountshttp/wire.go`
-  (`TestWireCodesAreCodes` checks their codes are the `Codes`).
-- User-facing errors are `*social.Error` with a stable `code`, listed in `social.Codes`; the apps map them to their
-  own error type and translate each code. A new code is a change the apps must follow.
-- Sessions and the error JSON stay the app's: `socialhttp.Options` brings `CurrentUser` and `WriteError`. App data
-  (hike counts, records…) never comes in.
-- A renamed or removed exported type, route or JSON field is `feat!:`/`fix!:`, and the PR says what each app must
-  change. Modules are tagged on their own (`social/v0.1.0`).
-
-## Accounts module rules
-- `accounts`, `accountshttp` and `accountstest` are standard library only (depguard): password hashing, mail, WebAuthn
-  and sealing TOTP secrets are ports. The rules know nothing of HTTP, of `accountstest` or of the adapters.
-- The adapters are packages of their own (`security`, `passkeys`, `smtp`), so an app builds only those it imports. What
-  they sealed or stored must stay readable: the tests holding the apps' old values never change.
-- It is kipitid's own account rules: `internal/usecase/auth` embeds `*accounts.Service[domain.User]` and keeps only
-  what is kipitid's (providers, branding, app groups, the profile). A rule about accounts, sessions, second factors or
-  the audit log goes into the module, with its test there.
-- Signing in at a provider is the module's, for kipitid's outside providers and an app's home provider (`Options.Home`)
-  alike; the protocol never is: the app verifies the ID token (go-oidc in `infrastructure/federation` behind the
-  `Federation` port, or the `client` module) and hands over an `accounts.Identity`. The module trusts no `amr` or admin
-  it didn't take from there: a provider's sessions are `ext`, their admin is `Session.Admin`, for that session only.
-  A home account's second factor is the provider's (`Identity.MFA`, at its `auth_time`): it adds none here
-  (`at_provider`), and `AdminAccess` takes the provider's (`provider_mfa_required`, `reauth_required` past the
-  window).
-  What is an app's goes through ports and hooks: `Kipitid[U]` (its synced people, bans, sign-outs, owed links),
-  `NeedsFresh` (kipitid's `GetAuthRequest`). Adding and removing providers stays in kipitid's server.
-- `LocalOff` turns off every local way in (password, passkey sign-in, setup, sign-up, invites, resets): a new one
-  checks it, with a case in `TestLocalLoginOff`.
-- AI agents (`agents.go`, `accountshttp/agents.go`; `docs/design.md`) are off without `Options.Agents`. Their storage is
-  `AgentRepo`, not `Repo` (contract: `accountstest.RunAgents`), and an account's agents end with its sessions in
-  `DeleteUserSessions`. The document a client names is fetched with `accountshttp.AgentDocument` only: anyone signed in
-  picks its URL.
-- The app's user type is the app's: it embeds `accounts.Account`, and `Service[U]`/`Repo[U]` are generic over it. The
-  module reads and writes only the embedded part; storage stays in each app behind `Repo[U]`, returning or wrapping
-  `accounts.ErrNotFound` / `ErrConflict`. kipitid's SQLite store passes `accountstest.Run`.
-- Admin is the `admin` group in `Account.Groups`; the groups an admin may give are `Options.Groups`. The module names
-  no app in what users see: emails, errors and logs take the app's words from `Options` (`Name`, `Brand`, `Pitch`,
-  `KeyName`, `RecoveryCommand`, `SetupTokenName`, `ReservedUsernames`), never as a format string.
-- Exported entry points keep the rules: only the module's second step (or the home provider's `Identity.MFA`) marks
-  a second factor passed (`NewSession` refuses accounts with one), every way in and token check fails closed without
-  `WithClient` (`TestNoClientEveryWayIn`), `New` panics without its required options.
-- `accountstest.Run` checks every field through every getter and the last admin under concurrent writes: a new
-  field the rules read, or a new getter, goes into it. Its `Fixture.Issuer` is a provider the store has (identities
-  need one). `RunKipitid` is the contract of an app's `Kipitid[U]` storage; `accountstest.Kipitid` its fake. Second
-  steps, ceremonies, provider flows and the setup token are in memory: one replica.
-- User-facing errors are `*accounts.Error` with a stable `code`, listed in `accounts.Codes` (`domain.Error` is the
-  same type). kipitid code telling error kinds apart uses `domain.IsKind`, which takes the modules' kinds too.
-- The account routes are `accountshttp`'s (standard library only, never `accountstest` outside its tests: depguard);
-  kipitid mounts them with its own error writer, `State` and `UpdateMe` hooks, and keeps only its own admin
-  (branding, OIDC clients and apps, outside providers) in `internal/delivery/http`. A route an app may lack is left
-  out by an `Options` flag (`routes.go`'s `needs`), with a case in `TestRoutesOff`; a new route goes into `routes`,
-  public only when a token or credential in the request is what it checks, and into kipitid's `routeAccess`. The
-  app's `U` goes out whole: its tests call `accountstest.NoSecrets`.
-- A renamed or removed exported type, route or JSON field is `feat!:`/`fix!:`, and the PR says what each app must
-  change. Tagged on its own (`accounts/v0.1.0`).
-
 ## Both
 - Files stay under 500 lines (revive, oxlint); split by concern, not by size. Comments only for the why.
 
@@ -142,7 +91,7 @@ nothing else:
 A change is done when `make cover`, `make e2e` and `make lint` pass, run, not assumed (they cover the server and the
 `social`, `client` and `accounts` modules; `web/social` and `web/accounts` have their own scripts).
 
-Server, five layers, each one required for what it covers:
+Server, five layers, each one required for what it covers (the modules' layers are in their own `AGENTS.md`):
 
 | Layer | Where | Covers |
 |---|---|---|
@@ -151,24 +100,6 @@ Server, five layers, each one required for what it covers:
 | HTTP contract | `internal/delivery/*/*_test.go`, `cmd/kipitid/routes_test.go` (`routeAccess`) | status codes, error codes, cookies, CSRF, headers, who may call each route |
 | API end to end | `cmd/kipitid/journey*_test.go`: the real `wire()` over HTTP on SQLite, only email faked; OIDC with zitadel's `rp` as the app, kipitid reached as `http://kipitid.test` | user journeys across every layer |
 | UI end to end | `web/app/e2e/*.e2e.ts` (Playwright): the real binary, WebKit at iPhone size and desktop Chromium; `e2e/rp.ts` is an app signing in through it | user journeys in a browser, phone layout, uncaught page errors |
-
-Social module:
-
-| Layer | Where | Covers |
-|---|---|---|
-| Unit | `social/*_test.go`, on `socialtest.Fake` | the rules, edge cases, storage failures |
-| Adapter contract | `socialtest.Run`, `socialtest.RunInteractions` (run here on the fake, in each app on its store) | what every `Repo` / `InteractionRepo` must do |
-| Feed visibility | `socialtest.VisibilityCases` (checked against `CanView` here, against each app's feed SQL there) | who sees what, in Go and in SQL alike |
-| HTTP contract | `social/socialhttp/*_test.go` (`httptest`) | routes, status, JSON bodies, signed-out access |
-
-Accounts module:
-
-| Layer | Where | Covers |
-|---|---|---|
-| Unit | `accounts/*_test.go`, on `accountstest.Fake` with an app-like user type, a hand-moved clock | the rules, edge cases, storage failures |
-| Adapter contract | `accountstest.Run` (run here on the fake, in each app on its store) | what every `Repo` must do |
-| Kipitid contract | `accountstest.RunKipitid` (here on the fake, in each app on its `Kipitid[U]` storage) | joining synced people, handing an account over, leaving kipitid and coming back |
-| HTTP contract | `accounts/accountshttp/*_test.go` (`httptest` on `accountstest.Fake`, an app-like user type and app routes) | status and error codes, cookies, CSRF, headers, signed-out and member access to every route, limiters, client IP, routes Options turn off, hooks |
 
 - A new route goes into `routeAccess`; a new user-facing flow adds or extends a journey in both end-to-end suites
   (API, and UI for what users click). A new page is opened by `e2e/pages.e2e.ts`, with data in it.
@@ -192,3 +123,5 @@ Accounts module:
 `make dev-mail` / `make dev-api` / `make dev-web` / `make test` / `make cover` / `make lint` / `make e2e` (Playwright in
 its Docker image; `ARGS=` passes options) / `make build` / `make docker`. Each of test, cover and lint has a `-server`,
 a `-social`, a `-client` and an `-accounts` part. `go:embed` needs `web/app/dist`: `make ui-stub` makes a placeholder.
+
+Skills (`.agents/skills/`): `feature`, `fix`, `release`.
