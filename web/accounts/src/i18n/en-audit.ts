@@ -92,10 +92,7 @@ export const enAudit = {
     time: "Time",
     event: "Event",
     account: "Account",
-    by: "By",
-    ip: "IP address",
     device: "Device",
-    detail: "Detail",
   },
   categories: {
     signIn: "Sign-ins",

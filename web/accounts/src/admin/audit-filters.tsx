@@ -25,7 +25,7 @@ export function AuditFilterBar({ filters, set }: Props) {
   return (
     <div className="space-y-2">
       <div role="group" aria-label={t("audit.filters")} className="flex flex-wrap items-center gap-2">
-        <SearchInput filters={filters} set={set} className="min-w-64 flex-[1_1_18rem]" />
+        <SearchInput filters={filters} set={set} className="basis-full" />
         <KindPicker filters={filters} set={set} />
         <AlarmingToggle filters={filters} set={set} />
         <AccountPicker filters={filters} set={set} className="max-w-64" />

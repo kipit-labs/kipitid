@@ -29,32 +29,39 @@ export function AuditTable({ events, label, add }: EntriesProps) {
     <Table aria-label={label} className="hidden table-fixed @[56rem]:table">
       <TableHeader>
         <TableRow className="hover:bg-transparent">
-          <TableHead className="w-[10%]">{t("audit.columns.time")}</TableHead>
-          <TableHead className="w-[16%]">{t("audit.columns.event")}</TableHead>
-          <TableHead className="w-[19%]">{t("audit.columns.account")}</TableHead>
-          <TableHead className="w-[19%]">{t("audit.columns.by")}</TableHead>
-          <TableHead className="w-[13%]">{t("audit.columns.ip")}</TableHead>
-          <TableHead className="w-[10%]">{t("audit.columns.device")}</TableHead>
-          <TableHead>{t("audit.columns.detail")}</TableHead>
+          <TableHead className="w-[25%]">{t("audit.columns.event")}</TableHead>
+          <TableHead className="w-[33%]">{t("audit.columns.account")}</TableHead>
+          <TableHead>{t("audit.columns.device")}</TableHead>
+          <TableHead className="w-[14%] text-right">{t("audit.columns.time")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {events.map((e) => (
-          <TableRow key={e.id}>
-            <TableCell className="whitespace-normal text-muted-foreground">
+          <TableRow key={e.id} className="*:align-top">
+            <TableCell className="whitespace-normal">
+              <Kind kind={e.kind} add={add} />
+              <p className="pl-4 text-xs text-muted-foreground [overflow-wrap:anywhere]">{describeDetail(e, t)}</p>
+            </TableCell>
+            <TableCell className="whitespace-normal">
+              {e.email && <Value onClick={() => add({ email: e.email })}>{e.email}</Value>}
+              {e.actor && (
+                <p className="text-xs text-muted-foreground">
+                  {t("audit.byPrefix")} <Value onClick={() => add({ actor: e.actor })}>{e.actor}</Value>
+                </p>
+              )}
+            </TableCell>
+            <TableCell className="whitespace-normal">
+              {e.userAgent && device(e.userAgent)}
+              {e.ip && (
+                <p className="font-mono text-xs text-muted-foreground">
+                  <Value onClick={() => add({ ip: e.ip })}>{e.ip}</Value>
+                </p>
+              )}
+            </TableCell>
+            <TableCell className="text-right whitespace-normal text-muted-foreground">
               <time dateTime={e.at} title={format.dateTime(e.at)}>
                 {format.relative(e.at)}
               </time>
-            </TableCell>
-            <TableCell className="whitespace-normal">
-              <Kind kind={e.kind} add={add} />
-            </TableCell>
-            <TableCell className="whitespace-normal">{e.email && <Value onClick={() => add({ email: e.email })}>{e.email}</Value>}</TableCell>
-            <TableCell className="whitespace-normal">{e.actor && <Value onClick={() => add({ actor: e.actor })}>{e.actor}</Value>}</TableCell>
-            <TableCell className="font-mono text-xs whitespace-normal">{e.ip && <Value onClick={() => add({ ip: e.ip })}>{e.ip}</Value>}</TableCell>
-            <TableCell className="whitespace-normal text-muted-foreground">{e.userAgent && device(e.userAgent)}</TableCell>
-            <TableCell className="whitespace-normal text-muted-foreground [overflow-wrap:anywhere]" title={e.detail}>
-              {describeDetail(e, t)}
             </TableCell>
           </TableRow>
         ))}
@@ -74,7 +81,7 @@ export function AuditDays({ events, label, add }: EntriesProps) {
     <section aria-label={label} className="space-y-4 @[56rem]:hidden">
       {byDay(events).map(({ day, events }) => (
         <div key={day.getTime()}>
-          <h3 className="sticky top-0 z-10 -mx-1 bg-card px-1 py-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          <h3 className="sticky top-0 z-10 bg-background py-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
             {dayLabel(day, lng, t)}
           </h3>
           <ul aria-label={dayLabel(day, lng, t)} className="divide-y">

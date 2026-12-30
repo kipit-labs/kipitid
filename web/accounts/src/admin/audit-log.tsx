@@ -54,7 +54,7 @@ export function AuditLog({ search, kinds: own }: AuditLogProps) {
   return (
     <AuditKindsContext value={kinds}>
       <Page title={t("audit.title")} description={t("audit.description")}>
-        <Section>
+        <Section plain>
           <Filters filters={filters} set={set} />
           {audit.isError || audit.isPending ? (
             <ListState query={audit} rows={6} />

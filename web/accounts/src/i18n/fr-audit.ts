@@ -94,10 +94,7 @@ export const frAudit = {
     time: "Heure",
     event: "Événement",
     account: "Compte",
-    by: "Par",
-    ip: "Adresse IP",
     device: "Appareil",
-    detail: "Détail",
   },
   categories: {
     signIn: "Connexions",
