@@ -1,5 +1,6 @@
 import type { Account, AuthState as AccountsState } from "@kipit-labs/accounts";
 export { isAdmin } from "@kipit-labs/accounts";
+import type { AppTheme } from "@kipit-labs/kipitidy/app-theme";
 import type { Visibility } from "@kipit-labs/social";
 
 export class ApiError extends Error {
@@ -45,13 +46,8 @@ export type Unit = "kg" | "lb";
 /** An account, with what kipit apps share of it: unit and visibility; picture is its version. */
 export type User = Account & { language: "" | "en" | "fr"; unit: Unit; visibility: Visibility; picture?: string };
 
-/** The instance's name, its light and dark accents (#rrggbb) and its logo's hash; kipitid's own where unset. */
-export type Radius = "none" | "small" | "medium" | "large" | "full";
-export type Font = "geist" | "system" | "serif" | "mono";
-export type Density = "comfortable" | "compact";
-/** The instance's look: each field unset is kipitid's own. */
-export type Theme = { accent?: string; accentDark?: string; tint?: string; radius?: Radius; font?: Font; density?: Density };
-export type Branding = Theme & { name?: string; logo?: string };
+/** The instance's theme, name and logo's hash; kipitid's own where unset. */
+export type Branding = AppTheme & { name?: string; logo?: string };
 
 export type AuthState = AccountsState<User> & {
   /** Whether kipit apps share this kipitid: unit and visibility mean something only then. */
