@@ -428,7 +428,7 @@ updated with it.
     Done: migration 00019 (`branding`, one row), `auth.SetBranding` (admins; the name and contrast checks; audited),
     `PUT /api/admin/branding`, `branding` in `/api/auth/state`; the emails say the name (`email.render`); the app
     sets the name in its strings (`{{brand}}`), the tab title and the wordmark, the accents on kipitidy's `--primary`
-    and `--ring` (`lib/branding.ts`); Admin › Branding. The accent is one per theme (see [Branding](#branding)).
+    and `--ring` (kipitidy's `themeCSS`); Admin › Branding. The accent is one per theme (see [Branding](#branding)).
 14. **Branding: logo.** Upload, decode, re-encode, limits, `/api/branding/logo`; the sign-in pages show it. Done:
     migration 00020 (`branding.logo`, `logo_hash`); `auth.SetLogo` checks the size from the header before decoding,
     shrinks (`shrink`, an average of the pixels each one covers) and encodes a PNG, all standard library;
