@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 import { PageHeader } from "@kipit-labs/kipitidy/page-header";
-import { Section } from "@kipit-labs/kipitidy/section";
+import { SettingRow, SettingsGroup } from "@kipit-labs/kipitidy/settings-group";
 
 import { api, type AuthState, type Branding, type Theme } from "@/lib/api";
 import { authQuery } from "@/lib/auth";
@@ -42,44 +42,45 @@ export function AdminBranding() {
     },
   });
   return (
-    <div className="max-w-4xl space-y-6">
+    <div className="mx-auto w-full max-w-3xl space-y-8">
       <PageHeader title={t("admin.branding")} description={t("admin.brandingDescription")} />
       <form
-        className="space-y-6"
+        className="space-y-8"
         onSubmit={(e) => {
           e.preventDefault();
           if (coloursOK(form)) save.mutate({ ...theme, name: name.trim() });
         }}
       >
-        <Section title={t("admin.themePresets")} description={t("admin.themePresetsHint")}>
+        <SettingsGroup title={t("admin.nameAndLogo")}>
+          <FloatingInput label={t("admin.brandName")} description={t("admin.brandNameHint")} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
+          <Logo />
+        </SettingsGroup>
+        <SettingsGroup title={t("admin.themePresets")} description={t("admin.themePresetsHint")}>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {presets.map((p) => (
               <PresetTile key={p.id} {...p} selected={sameTheme(theme, p.theme)} onClick={() => setForm(formTheme(p.theme))} />
             ))}
           </div>
-        </Section>
-        <Section title={t("admin.brandName")}>
-          <FloatingInput label={t("admin.brandName")} description={t("admin.brandNameHint")} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
-        </Section>
-        <Section title={t("admin.colours")}>
+        </SettingsGroup>
+        <SettingsGroup title={t("admin.colours")}>
           <Colours form={form} set={set} />
-        </Section>
-        <Section title={t("admin.shapeAndType")}>
+        </SettingsGroup>
+        <SettingsGroup title={t("admin.shapeAndType")}>
           <ShapeAndType form={form} set={set} />
-        </Section>
-        {save.isError && (
-          <p role="alert" className="text-sm text-destructive">
-            {errorMessage(save.error)}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" loading={save.isPending} disabled={!coloursOK(form)}>
-            {t("admin.brandingSave")}
-          </Button>
-          {dirty && (
+        </SettingsGroup>
+        {dirty && (
+          <div className="sticky bottom-[calc(var(--tab-bar-height,0px)+1rem)] z-20 flex flex-wrap items-center gap-2 rounded-xl border bg-popover py-2 pr-2 pl-4 text-sm shadow-lg">
+            {save.isError ? (
+              <p role="alert" className="min-w-0 flex-1 basis-48 text-destructive">
+                {errorMessage(save.error)}
+              </p>
+            ) : (
+              <p className="flex-auto">{t("admin.unsaved")}</p>
+            )}
             <Button
               type="button"
-              variant="outline"
+              size="sm"
+              variant="ghost"
               onClick={() => {
                 setForm(formTheme(saved));
                 setName(saved.name ?? "");
@@ -87,18 +88,21 @@ export function AdminBranding() {
             >
               {t("admin.brandingDiscard")}
             </Button>
-          )}
-        </div>
+            <Button type="submit" size="sm" loading={save.isPending} disabled={!coloursOK(form)}>
+              {t("admin.brandingSave")}
+            </Button>
+          </div>
+        )}
       </form>
-      <Logo />
     </div>
   );
 }
 
-/** The instance's logo: a PNG or JPEG, which the server shrinks and re-encodes. */
+/** The instance's logo: a PNG or JPEG, which the server shrinks and re-encodes. Saved as it is picked. */
 function Logo() {
   const { t } = useTranslation();
   const qc = useQueryClient();
+  const input = useRef<HTMLInputElement>(null);
   const branding = useQuery(authQuery).data?.branding ?? {};
   const saved = (b: Branding) => {
     qc.setQueryData(authQuery.queryKey, (old?: AuthState) => old && { ...old, branding: b });
@@ -107,34 +111,41 @@ function Logo() {
   const upload = useMutation({ meta: { error: false }, mutationFn: api.setLogo, onSuccess: saved });
   const remove = useMutation({ meta: { error: t("admin.saveFailed") }, mutationFn: api.removeLogo, onSuccess: saved });
   return (
-    <Section title={t("admin.logo")} description={t("admin.logoDescription")}>
-      <div className="flex flex-wrap items-center gap-4">
-        <img src={logoURL(branding)} alt={t("admin.logoPreview")} className="size-16 rounded-md border object-contain p-1" />
-        <label className="text-sm">
-          <span className="mb-1 block font-medium">{t("admin.logoFile")}</span>
-          <input
-            type="file"
-            accept="image/png,image/jpeg"
-            className="block max-w-full text-sm"
-            disabled={upload.isPending}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) upload.mutate(file);
-              e.target.value = "";
-            }}
-          />
-        </label>
+    <SettingRow
+      label={t("admin.logo")}
+      value={<img src={logoURL(branding)} alt={t("admin.logoPreview")} className="mb-1.5 size-14 rounded-md border object-contain p-1" />}
+      hint={
+        upload.isError ? (
+          <span role="alert" className="text-destructive">
+            {errorMessage(upload.error)}
+          </span>
+        ) : (
+          t("admin.logoDescription")
+        )
+      }
+    >
+      <div className="flex flex-wrap justify-end gap-2">
+        <input
+          ref={input}
+          type="file"
+          accept="image/png,image/jpeg"
+          aria-label={t("admin.logoFile")}
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) upload.mutate(file);
+            e.target.value = "";
+          }}
+        />
         {branding.logo && (
-          <Button variant="outline" loading={remove.isPending} onClick={() => remove.mutate()}>
-            {t("admin.logoRemove")}
+          <Button type="button" size="sm" variant="outline" aria-label={t("admin.logoRemove")} loading={remove.isPending} onClick={() => remove.mutate()}>
+            {t("account.pictureRemove")}
           </Button>
         )}
+        <Button type="button" size="sm" variant="outline" loading={upload.isPending} onClick={() => input.current?.click()}>
+          {t(branding.logo ? "account.pictureChange" : "account.pictureAdd")}
+        </Button>
       </div>
-      {upload.isError && (
-        <p role="alert" className="mt-2 text-sm text-destructive">
-          {errorMessage(upload.error)}
-        </p>
-      )}
-    </Section>
+    </SettingRow>
   );
 }

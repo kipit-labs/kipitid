@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { cn } from "cn";
 import { ColorField } from "@kipit-labs/kipitidy/color-field";
 import { Segmented, SegmentedItem } from "@kipit-labs/kipitidy/segmented";
+import { SettingRow } from "@kipit-labs/kipitidy/settings-group";
 
 import type { Theme } from "@/lib/api";
 import { fonts, radii } from "@/lib/branding";
@@ -49,9 +50,11 @@ export function PresetTile({ id, theme, selected, onClick }: { id: string; theme
 /** The three colours, each with swatches, the system picker and a hex field. */
 export function Colours({ form, set }: { form: FormTheme; set: (k: keyof FormTheme, v: string) => void }) {
   const { t } = useTranslation();
-  const common = { hexLabel: t("admin.hex"), pickLabel: t("admin.pickColour"), invalidMessage: t("admin.hexInvalid") };
+  // One line each where there is room: the name, the swatches, the hex field.
+  const className = "sm:grid sm:grid-cols-[minmax(0,1fr)_auto_8rem] sm:items-center sm:gap-x-5 sm:space-y-0";
+  const common = { className, hexLabel: t("admin.hex"), pickLabel: t("admin.pickColour"), invalidMessage: t("admin.hexInvalid") };
   return (
-    <div className="grid gap-6 md:grid-cols-3">
+    <>
       <ColorField
         {...common}
         label={t("admin.accent")}
@@ -79,7 +82,7 @@ export function Colours({ form, set }: { form: FormTheme; set: (k: keyof FormThe
         value={form.tint}
         onChange={(v) => set("tint", v)}
       />
-    </div>
+    </>
   );
 }
 
@@ -87,8 +90,7 @@ export function Colours({ form, set }: { form: FormTheme; set: (k: keyof FormThe
 export function ShapeAndType({ form, set }: { form: FormTheme; set: (k: keyof FormTheme, v: string) => void }) {
   const { t } = useTranslation();
   const choice = (k: "radius" | "font" | "density", options: string[], itemStyle?: (v: string) => CSSProperties) => (
-    <div className="space-y-3">
-      <p className="text-sm font-medium">{t(`admin.${k}`)}</p>
+    <SettingRow label={t(`admin.${k}`)}>
       <Segmented value={form[k] || defaults[k]!} onValueChange={(v) => set(k, v)} aria-label={t(`admin.${k}`)}>
         {options.map((v) => (
           <SegmentedItem key={v} value={v} style={itemStyle?.(v)}>
@@ -96,13 +98,13 @@ export function ShapeAndType({ form, set }: { form: FormTheme; set: (k: keyof Fo
           </SegmentedItem>
         ))}
       </Segmented>
-    </div>
+    </SettingRow>
   );
   return (
-    <div className="grid gap-6 md:grid-cols-3">
+    <>
       {choice("radius", Object.keys(radii))}
       {choice("font", Object.keys(fonts), (v) => ({ fontFamily: fonts[v as keyof typeof fonts] }))}
       {choice("density", ["comfortable", "compact"])}
-    </div>
+    </>
   );
 }
