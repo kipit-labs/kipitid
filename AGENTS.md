@@ -20,8 +20,8 @@ nothing else:
 - `web/accounts/`: `@kipit-labs/accounts`, the React UI on those routes (sign-in, sign-up, the account page, the
   admin's members and invites); its JSON types are generated from `accounts/wire.go` and `accounts/accountshttp/wire.go`
   (tygo), so a changed JSON field means `pnpm types` there. Done when its `typecheck`, `lint`, `test`, `build` and
-  `types:check` scripts pass. `web/app` takes it from there (`file:../accounts`, built first by `make ui-deps`) until
-  it is published.
+  `types:check` scripts pass. `web/app` takes it from there (`file:../accounts`, built first by `make ui-deps`), not
+  from npm; the other apps take the published one.
 - `client/`: connecting an app to kipitid: the sign-in handlers and sign-out URL (`client`), a fake provider for the
   apps' tests (`clienttest`). go-oidc and `golang.org/x/oauth2` only (depguard); the root module `replace`s it with
   `./client`, so `cmd/kipitid/journey_client_test.go` signs in to an app with it through the real `wire()`.

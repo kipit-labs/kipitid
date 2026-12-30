@@ -526,10 +526,8 @@ built on it and behaves as before: its e2e tests are unchanged.
   did with the same titles.
 - **The app's own fields** go through `AccountPage`'s slots and `useUpdateMe<U>()` (`PATCH /api/me`, the app's
   `UpdateMe` hook); `afterSignIn` says where a sign-in goes on to (kipitid: the app sign-in waiting, `/oidc/login`).
-- **kipitid takes it from `web/accounts`** (`file:../accounts`): it can't be published in the PR that makes it.
-  `make ui-deps`, the Dockerfile and CI build it before `web/app`'s install copies it in. A `shortcut:` until the
-  first version is on npm (published by hand: trusted publishing needs the package to exist; until then the release
-  workflow tags nothing).
+- **kipitid takes it from `web/accounts`** (`file:../accounts`), not from npm, so one PR can change both.
+  `make ui-deps`, the Dockerfile and CI build it before `web/app`'s install copies it in.
 - **The audit log** (`AuditLog`) names and groups the module's kinds; an app hands it its own (`Options.AuditKinds`) with
   their category and label, as kipitid does for branding, providers, OIDC clients and consent. Its filters are the
   page's query string, which the app's router gives it (`search`), so a view is a link; the members' sheet links to it
