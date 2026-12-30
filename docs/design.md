@@ -693,6 +693,9 @@ kipitid stores them in S3, re-encoded small (never the file uploaded), under a r
   seen signed out shows the generated avatar.
 - **A block doesn't hide it**, as it doesn't hide the name: the person blocked sees someone private who isn't their
   friend, and those have a picture. One that disappears would be the third state that gives the block away.
+- **The generated avatar is the same in every app**: each app has its own user ids, so `social.Person` carries
+  `avatarId`, the person's id at kipitid, and `PersonAvatar` draws from it. An app keeps it from the sync alone, as the
+  picture's version: the subject of another OpenID provider may be an email, and never goes to other people.
 - The standard `picture` claim is for `oidc` apps, which can only take a URL: a random one, given only to an app the
   person signs in to with the `profile` scope, open to whoever has it.
 - Without S3 nobody has one. Once S3 is turned off, the versions the apps have answer 404 and the claim is gone: the
