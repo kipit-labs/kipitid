@@ -10,6 +10,11 @@ import (
 // signed out, and logged: kipitid may be empty or restored from an old backup, and must not wipe the app. Friendships
 // with someone not in the snapshot (waiting to be imported, or missing) stay.
 func (p *Puller) snapshot(ctx context.Context) (Cursor, error) {
+	// Before the snapshot is taken: someone who signs in since isn't missing from it.
+	held, err := p.people.Subjects(ctx)
+	if err != nil {
+		return Cursor{}, err
+	}
 	var snap Snapshot
 	if err := p.c.call(ctx, http.MethodGet, "/snapshot?with="+WithBlocks, nil, &snap); err != nil {
 		return Cursor{}, err
@@ -23,10 +28,6 @@ func (p *Puller) snapshot(ctx context.Context) (Cursor, error) {
 			return Cursor{}, err
 		}
 		keep[u.Subject] = true
-	}
-	held, err := p.people.Subjects(ctx)
-	if err != nil {
-		return Cursor{}, err
 	}
 	deleted := map[string]bool{}
 	for _, s := range snap.Deleted {
