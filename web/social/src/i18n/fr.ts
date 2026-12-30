@@ -1,5 +1,5 @@
 export const fr = {
-  person: { noName: "Sans nom", notJoined: "Pas encore sur {{app}}" },
+  person: { noName: "Sans nom", notJoined: "Pas encore sur {{app}}", actions: "Actions pour {{name}}" },
   friends: {
     add: "Ajouter",
     accept: "Accepter",
@@ -30,6 +30,7 @@ export const fr = {
     list: "Personnes bloquées",
   },
   connections: {
+    title: "Amis",
     requests: "Demandes d'ami",
     count_one: "{{count}} ami",
     count_many: "{{count}} amis",
@@ -39,6 +40,7 @@ export const fr = {
   },
   profile: {
     you: "C'est vous.",
+    friends: "Vous êtes amis.",
     blocked: "Vous avez bloqué {{name}}.",
     hidden_private: "{{name}} garde ses publications privées.",
     hidden_friends: "{{name}} ne partage ses publications qu'avec ses amis.",

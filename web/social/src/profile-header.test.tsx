@@ -1,8 +1,9 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { ProfileHeader } from "./profile-header.js";
-import { renderSocial } from "./test/render.js";
+import { mockApi, renderSocial } from "./test/render.js";
 import type { Profile } from "./types.gen.js";
 
 const profile = (p: Partial<Profile>): Profile => ({
@@ -45,6 +46,36 @@ describe("ProfileHeader", () => {
       displayName: (p) => p.name || `hiker ${p.id}`,
     });
     expect(screen.getByRole("heading", { level: 1, name: "hiker ana" })).toBeInTheDocument();
+  });
+
+  it("keeps Unfriend and Block in a menu, each confirmed", async () => {
+    const calls = mockApi({ "DELETE /api/social/friends/ana": { status: 204 }, "PUT /api/social/blocks/ana": { status: 204 } });
+    renderSocial(<ProfileHeader profile={profile({ relation: "friends" })} />);
+    expect(screen.getByText("You are friends.")).toBeInTheDocument();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Ana" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Unfriend" }));
+    expect(calls).toEqual([]);
+    await userEvent.click(within(screen.getByRole("alertdialog", { name: "Unfriend Ana?" })).getByRole("button", { name: "Unfriend" }));
+    expect(await screen.findByText("Friend removed")).toBeInTheDocument();
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Ana" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Block" }));
+    await userEvent.click(within(screen.getByRole("alertdialog", { name: "Block Ana?" })).getByRole("button", { name: "Block" }));
+    expect(await screen.findByText("Ana is blocked")).toBeInTheDocument();
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(["DELETE /api/social/friends/ana", "PUT /api/social/blocks/ana"]);
+  });
+
+  it("offers a stranger only Block in the menu, and no menu when signed out", async () => {
+    const { unmount } = renderSocial(<ProfileHeader profile={profile({})} />);
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Ana" }));
+    expect(screen.getAllByRole("menuitem")).toHaveLength(1);
+    expect(screen.getByRole("menuitem", { name: "Block" })).toBeInTheDocument();
+    unmount();
+    renderSocial(<ProfileHeader profile={profile({})} />, { viewerId: undefined });
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("tells you it is you, without a friend action", () => {

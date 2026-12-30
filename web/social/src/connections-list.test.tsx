@@ -18,6 +18,8 @@ describe("ConnectionsList", () => {
     const friends = screen.getByRole("list", { name: "2 friends" });
     expect(within(friends).getAllByRole("listitem")).toHaveLength(2);
     expect(within(friends).getByRole("link", { name: /No name/ })).toHaveAttribute("href", "/u/cy");
+    // Unfriending is on their profile.
+    expect(within(friends).queryByRole("button")).not.toBeInTheDocument();
     const sent = screen.getByRole("list", { name: "Sent requests" });
     expect(within(sent).getByRole("button", { name: "Cancel request" })).toBeInTheDocument();
     await userEvent.click(within(friends).getByRole("link", { name: /Bo/ }));
@@ -53,6 +55,8 @@ describe("ConnectionsList", () => {
     mockApi({ "GET /api/social/connections": { json: { friends: [], incoming: [], outgoing: [] } } });
     renderSocial(<ConnectionsList />, {}, "fr");
     expect(await screen.findByText("Pas encore d'amis.")).toBeInTheDocument();
+    expect(screen.getByText("Amis")).toBeInTheDocument();
+    expect(screen.queryByText(/^0/)).not.toBeInTheDocument();
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
   });
 

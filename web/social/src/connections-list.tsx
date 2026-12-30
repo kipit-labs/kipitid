@@ -11,7 +11,7 @@ import { useConnections } from "./hooks.js";
 import { PersonLink } from "./person-link.js";
 import type { Person, Relation } from "./types.gen.js";
 
-/** The viewer's friend requests, friends and sent requests, each person with their action, then who they blocked. */
+/** The viewer's friend requests, friends and sent requests, each request with its action, then who they blocked. */
 export function ConnectionsList() {
   const { t } = useTranslation("social");
   const errorMessage = useErrorMessage();
@@ -28,7 +28,7 @@ export function ConnectionsList() {
     <div className="space-y-4">
       {c.incoming.length > 0 && <People title={t("connections.requests")} people={c.incoming} relation="incoming" />}
       <People
-        title={t("connections.count", { count: c.friends.length })}
+        title={c.friends.length > 0 ? t("connections.count", { count: c.friends.length }) : t("connections.title")}
         people={c.friends}
         relation="friends"
         empty={t("connections.none")}
@@ -55,7 +55,8 @@ function People({ title, people, relation, empty }: { title: string; people: Per
               <PersonLink person={p} className="min-w-0 flex-[1_1_12rem] rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
                 <PersonRow person={named(p)} src={picture(p)} meta={notJoined(p)} />
               </PersonLink>
-              <FriendButton person={p} relation={relation} />
+              {/* Unfriending is on their profile, one tap away. */}
+              {relation !== "friends" && <FriendButton person={p} relation={relation} />}
             </li>
           ))}
         </ul>
