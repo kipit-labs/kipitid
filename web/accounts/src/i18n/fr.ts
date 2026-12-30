@@ -151,7 +151,7 @@ export const fr: Catalog = {
     useApp: "Utiliser le code de l'application",
     recoveryHint: "Un code de secours, xxxx-xxxx-xxxx-xxxx.",
     usePasskey: "Utiliser une clé d'accès",
-    signInPasskey: "Se connecter avec une clé d'accès",
+    signInPasskey: "Utiliser une clé d'accès",
     passkeyFailed: "La clé d'accès n'a pas fonctionné. Réessayez.",
     appTitle: "Application d'authentification",
     appDescription: "La connexion par mot de passe demande aussi un code d'une application (1Password, Bitwarden, Google Authenticator…).",
