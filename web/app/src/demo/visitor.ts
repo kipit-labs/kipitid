@@ -1,11 +1,11 @@
 // The visitor's side of the demo, free of its server so other builds drop it: who they are signed in as, and the
 // made-up app that signs people in with kipitid.
-import type { Answer } from "./protocol";
-
 /** Everyone's password in the demo. */
 export const password = "demopassword";
 export const admin = "nora@example.com";
 export const member = "maya@example.com";
+
+export type Answer = { status: number; headers: [string, string][]; body: string };
 
 /** A browser's requests, straight to the demo's server. */
 export type Send = (method: string, path: string, init?: { headers?: Record<string, string>; body?: BodyInit }) => Promise<Answer>;
@@ -18,7 +18,6 @@ export const recipes = { id: "recipes", redirectURI: "https://recipes.example.co
 
 export type Claims = { sub: string; name?: string; email?: string; groups?: string[] };
 
-const text = (a: Answer) => new TextDecoder().decode(a.body);
 const base64url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 /** Where an app sends a browser to sign in, and what proves later that it was this app. */
@@ -36,7 +35,7 @@ export async function follow(send: Send, url: string): Promise<URL> {
     if (to.origin !== location.origin || !to.pathname.startsWith("/oidc/")) return to;
     const answer = await send("GET", to.pathname + to.search);
     const next = answer.headers.find(([k]) => k === "Location")?.[1];
-    if (!next) throw new Error(text(answer));
+    if (!next) throw new Error(answer.body);
     url = next;
   }
 }
@@ -45,9 +44,9 @@ export async function follow(send: Send, url: string): Promise<URL> {
 export async function redeem(send: Send, { id, redirectURI, secret }: Client, code: string, verifier: string): Promise<Claims> {
   const form = { grant_type: "authorization_code", code, redirect_uri: redirectURI, code_verifier: verifier, client_id: id, ...(secret && { client_secret: secret }) };
   const tokens = await send("POST", "/oidc/token", { body: new URLSearchParams(form) });
-  if (tokens.status !== 200) throw new Error(text(tokens));
-  const { access_token } = JSON.parse(text(tokens)) as { access_token: string };
-  return JSON.parse(text(await send("GET", "/oidc/userinfo", { headers: { Authorization: `Bearer ${access_token}` } }))) as Claims;
+  if (tokens.status !== 200) throw new Error(tokens.body);
+  const { access_token } = JSON.parse(tokens.body) as { access_token: string };
+  return JSON.parse((await send("GET", "/oidc/userinfo", { headers: { Authorization: `Bearer ${access_token}` } })).body) as Claims;
 }
 
 /** The made-up app in this tab: who it signed in, or why it couldn't. */
