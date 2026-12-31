@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot } from "lucide-react";
+import { Bot, Check } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@kipit-labs/kipitidy/button";
+import { Meta, MetaItem } from "@kipit-labs/kipitidy/meta";
 import { SettingsGroup } from "@kipit-labs/kipitidy/settings-group";
 
 import { useAccounts } from "../context.js";
@@ -38,13 +39,14 @@ export function Agents() {
       {!!agents.data?.length && (
         <ul aria-label={t("agents.title")} className="divide-y">
           {agents.data.map((a) => (
-            <li key={a.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+            <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5 first:pt-0 last:pb-0">
               <Bot className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{a.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {[a.host, ...a.scopes.map((s) => agentScopes[s] ?? s), a.lastUsedAt ? t("agents.active", { when: format.relative(a.lastUsedAt) }) : t("agents.never")].join("\u2003")}
-                </p>
+                <Meta>
+                  <MetaItem>{a.host}</MetaItem>
+                  <MetaItem>{a.lastUsedAt ? t("agents.active", { when: format.relative(a.lastUsedAt) }) : t("agents.never")}</MetaItem>
+                </Meta>
               </div>
               <Button
                 variant="outline"
@@ -55,6 +57,14 @@ export function Agents() {
               >
                 {t("agents.disconnect")}
               </Button>
+              <ul aria-label={t("agents.may")} className="basis-full space-y-1 pl-7 text-xs text-muted-foreground">
+                {a.scopes.map((s) => (
+                  <li key={s} className="flex gap-1.5">
+                    <Check className="mt-0.5 size-3 shrink-0" aria-hidden />
+                    {agentScopes[s] ?? s}
+                  </li>
+                ))}
+              </ul>
             </li>
           ))}
         </ul>
