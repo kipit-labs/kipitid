@@ -82,6 +82,8 @@ test("keeps each person's menu in view beside the sidebar, however long the row"
     await route.fulfill({ json: users.map((u) => (u.email === member.account.email ? { ...u, ...long } : u)) });
   });
   await navTo(admin, "People");
+  // Alone in the list: the other tests' people and invites would push the row below the screen.
+  await admin.getByRole("searchbox").fill(member.account.email);
   for (const width of [768, 1024, 1280]) {
     await admin.setViewportSize({ width, height: 800 });
     await expect(admin.getByRole("button", { name: "Actions for A very long name" })).toBeInViewport({ ratio: 1 });
@@ -95,6 +97,8 @@ test("someone without a name is their email at every width", async ({ admin, mem
     await route.fulfill({ json: users.map((u) => (u.email === member.account.email ? { ...u, name: "" } : u)) });
   });
   await navTo(admin, "People");
+  // Alone in the list: the other tests' people and invites would push the row below the screen.
+  await admin.getByRole("searchbox").fill(member.account.email);
   for (const width of isMobile ? [390] : [1024, 1280, 1440]) {
     await admin.setViewportSize({ width, height: 800 });
     const name = admin.getByRole("button", { name: member.account.email, exact: true });

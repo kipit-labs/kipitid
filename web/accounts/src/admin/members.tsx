@@ -110,11 +110,11 @@ export function Members({ details }: { details?: (user: Account) => ReactNode })
       </div>
       <ListState query={users} />
       {users.data && !list.length && !invited.length && <p className="py-6 text-center text-sm text-muted-foreground">{t("admin.noMatch")}</p>}
+      {/* First: they wait for something, and a new one shows without scrolling. One failure is said once. */}
+      {!users.isError && <PendingInvites query={invites} shown={invited} people={people} />}
       <PeopleGroup title={t("admin.admins")} description={t("admin.adminsDescription")} users={admins} {...props} />
       <PeopleGroup title={t("admin.members")} users={members} {...props} />
       <PeopleGroup title={t("admin.bannedPeople")} users={banned} {...props} />
-      {/* One failure is said once. */}
-      {!users.isError && <PendingInvites query={invites} shown={invited} people={people} />}
       {inviting && <InviteDialog onClose={() => setInviting(false)} />}
       <PersonSheet user={open} onClose={() => setShown(null)}>
         {open && details?.(open)}

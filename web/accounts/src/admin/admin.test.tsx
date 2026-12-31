@@ -192,6 +192,7 @@ describe("Members, invites", () => {
     renderAccounts(<Members />);
     const list = await screen.findByRole("list", { name: "Pending invites" });
     expect(await within(list).findByText("Invited by Me", { exact: false })).toBeInTheDocument();
+    expect(screen.getAllByRole("list").map((l) => l.getAttribute("aria-label")).slice(0, 2)).toEqual(["Pending invites", "Admins"]);
     await userEvent.type(screen.getByRole("searchbox"), "new@");
     expect(screen.getByRole("status")).toHaveTextContent("0 people");
     expect(screen.queryByText("Nobody matches.")).not.toBeInTheDocument();
