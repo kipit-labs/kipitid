@@ -16,7 +16,8 @@ import (
 )
 
 // The apps' API, /api/v1: server to server, with the app's client credentials (HTTP Basic), no session or cookie.
-// An app acts as the user it names: a kipit app's secret can act as any user on friendships, blocks and spaces, nothing else; the
+// An app acts as the user it names: a kipit app's secret can act as any user on friendships, blocks and spaces; in another
+// app, only as someone signed in to it, where an admin let it (passes.go); the
 // profile is edited on kipitid's account page only. Only kipit apps, which only the operator makes, are let in: any other app is first_party_only.
 
 type apps struct {
@@ -29,6 +30,7 @@ type apps struct {
 	world func() bool
 	// themed is whether an app wears this server's theme (provider.Service.Themed).
 	themed func(ctx context.Context, id string) (bool, error)
+	passes *passes
 	// limiter counts wrong secrets only, apart from the users' sign-ins: an app's own traffic, however busy, never
 	// locks it or the people behind its address out.
 	limiter accountshttp.Limiter
@@ -37,13 +39,15 @@ type apps struct {
 
 // Apps serves /api/v1 for the clients check accepts. Wrong secrets count against the address, 10 in 15 minutes.
 func (a *API) Apps(svc *people.Service, check func(ctx context.Context, id, secret string) error, world func() bool,
-	themed func(ctx context.Context, id string) (bool, error)) http.Handler {
+	themed func(ctx context.Context, id string) (bool, error), issuer string, calls Calls) http.Handler {
 	a.people = svc
-	h := &apps{api: a, people: svc, check: check, world: world, themed: themed, limiter: accountshttp.NewLimiter(10, 15*time.Minute), mux: http.NewServeMux()}
+	h := &apps{api: a, people: svc, check: check, world: world, themed: themed, passes: newPasses(issuer, calls), limiter: accountshttp.NewLimiter(10, 15*time.Minute), mux: http.NewServeMux()}
 	h.mux.HandleFunc("GET /api/v1/changes", h.changes)
 	h.mux.HandleFunc("GET /api/v1/snapshot", h.snapshot)
 	h.mux.HandleFunc("GET /api/v1/users/{subject}/picture/{version}", h.picture)
 	h.mux.HandleFunc("GET /api/v1/theme", h.theme)
+	h.mux.HandleFunc("GET /api/v1/apps", h.callable)
+	h.mux.HandleFunc("POST /api/v1/passes", h.pass)
 	h.mux.HandleFunc("POST /api/v1/friendships", h.addFriend)
 	h.mux.HandleFunc("POST /api/v1/friendships/accept", h.acceptFriend)
 	h.mux.HandleFunc("DELETE /api/v1/friendships", h.removeFriend)

@@ -132,6 +132,11 @@
     "invalid_shared_group": "Le nom d'un groupe prend des minuscules, des chiffres, - et _, jusqu'à 64, et ne peut pas être admin.",
     "group_taken": "Un groupe a déjà ce nom.",
     "group_used": "Ce groupe est admis par {{apps}} : modifiez d'abord cela.",
-    "unknown_shared_group": "Un de ces groupes n'existe plus : rechargez la page."
+    "unknown_shared_group": "Un de ces groupes n'existe plus : rechargez la page.",
+    "invalid_call": "Une appli kipit peut en utiliser une autre, pas elle-même.",
+    "call_refused": "Cette appli ne peut pas faire cela dans l'autre : demandez à un admin de kipitid.",
+    "session_over": "Votre connexion est terminée : reconnectez-vous.",
+    "no_access": "Vous ne pouvez pas utiliser cette appli.",
+    "mfa_required": "Cette appli demande une connexion avec un second facteur."
   }
 }

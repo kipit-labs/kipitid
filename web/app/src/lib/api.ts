@@ -88,12 +88,16 @@ export type AdminApp = AppSettings & {
   noBlocks: boolean;
   /** A kipit app that takes this server's theme. */
   theme: boolean;
+  /** The kipit apps this one may use, as the people signed in to it. */
+  calls: { app: string; write: boolean }[];
   /** The hash of the logo an admin gave it. */
   logo?: string;
   /** How many secrets work: two during a rotation. */
   secrets: number;
   createdAt?: string;
 };
+/** What a kipit app may do in another; write reads too. */
+export type CallAccess = "none" | "read" | "write";
 /** What an admin sets of an app made in the panel. */
 export type AppSettings = {
   name: string;
@@ -149,6 +153,8 @@ export const api = {
   rotateClientSecret: (id: string) => send<{ secret: string }>("POST", `/admin/clients/${encodeURIComponent(id)}/secret`, {}),
   endClientRotation: (id: string) => send<void>("DELETE", `/admin/clients/${encodeURIComponent(id)}/old-secret`),
   setClientTheme: (id: string, on: boolean) => send<void>("PUT", `/admin/clients/${encodeURIComponent(id)}/theme`, { on }),
+  setClientCall: (id: string, app: string, access: CallAccess) =>
+    send<void>("PUT", `/admin/clients/${encodeURIComponent(id)}/calls/${encodeURIComponent(app)}`, { access }),
   setClientLogo: (id: string, file: File) => request<void>(`/admin/clients/${encodeURIComponent(id)}/logo`, { method: "PUT", body: file }),
   removeClientLogo: (id: string) => send<void>("DELETE", `/admin/clients/${encodeURIComponent(id)}/logo`),
   sharedGroups: () => request<SharedGroup[]>("/admin/shared-groups"),

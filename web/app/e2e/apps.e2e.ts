@@ -179,3 +179,35 @@ test("an app provisioned over the API signs people in, shows in the panel, and i
   await expect(heading(admin, "Manage apps")).toBeVisible();
   await expect(row).toHaveCount(0);
 });
+
+test("an admin lets a kipit app use another one", async ({ admin, baseURL, request }) => {
+  const [caller, other] = ["plan", "money"].map((n) => `e2e-${n}-${crypto.randomUUID().slice(0, 8)}`);
+  for (const clientId of [caller, other]) {
+    const made = await request.post(`${baseURL}/api/provision/clients`, {
+      headers: { Authorization: `Bearer ${PROVISION_SECRET}` },
+      data: { profile: "kipit", clientId, appUrl: RP },
+    });
+    expect(made.status()).toBe(201);
+  }
+  await admin.goto("/admin/apps");
+  const row = admin.getByRole("listitem", { name: caller, exact: true });
+  await row.getByRole("button", { name: `What ${caller} may use` }).click();
+  const dialog = admin.getByRole("dialog");
+  const choice = dialog.getByRole("group", { name: `What ${caller} may do in ${other}` });
+  await expect(choice.getByRole("radio", { name: "Nothing" })).toBeChecked();
+  await expect(dialog.getByRole("group", { name: `What ${caller} may do in ${caller}` })).toHaveCount(0);
+  await choice.getByRole("radio", { name: "See", exact: true }).click();
+  await toast(admin, `${caller}: saved for ${other}.`);
+  await expect(choice.getByRole("radio", { name: "See", exact: true })).toBeChecked();
+  await admin.keyboard.press("Escape");
+  await expect(row).toContainText(`Uses ${other}`);
+  await admin.reload();
+  await expect(row).toContainText(`Uses ${other}`);
+  // An app removed takes its place in the others with it.
+  for (const id of [other, caller]) {
+    await admin.getByRole("button", { name: `Remove ${id}` }).click();
+    await admin.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+    await toast(admin, `${id} removed.`);
+    if (id === other) await expect(row).not.toContainText("Uses");
+  }
+});

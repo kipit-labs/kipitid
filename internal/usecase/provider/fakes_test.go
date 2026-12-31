@@ -29,6 +29,7 @@ type fakeRepos struct {
 	clients  map[string]domain.OIDCClient
 	shared   map[string]domain.SharedGroup
 	themed   []string
+	calls    []domain.AppCall
 	logos    map[string]fakeLogo
 	refresh  map[string]domain.RefreshToken // by hash
 	audit    []domain.AuditEvent

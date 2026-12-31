@@ -70,7 +70,17 @@ func (s *Store) GetClient(ctx context.Context, id string) (domain.OIDCClient, er
 
 func (s *Store) CreateClient(ctx context.Context, c domain.OIDCClient) error {
 	row := clientRowOf(c)
-	_, err := s.db.NewInsert().Model(&row).Exec(ctx)
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if _, err := tx.NewInsert().Model(&row).Exec(ctx); err != nil {
+			return mapErr(err)
+		}
+		return dropCalls(ctx, tx, c.ID) // an app of this id taken out of KIPITID_CLIENTS left its own
+	})
+}
+
+// dropCalls ends what the app id may do at others, and they at it.
+func dropCalls(ctx context.Context, tx bun.Tx, id string) error {
+	_, err := tx.NewDelete().Table("client_calls").Where("? IN (caller, callee)", id).Exec(ctx)
 	return mapErr(err)
 }
 
@@ -91,6 +101,9 @@ func (s *Store) DeleteClient(ctx context.Context, id string) error {
 				return mapErr(err)
 			}
 		}
+		if err := dropCalls(ctx, tx, id); err != nil {
+			return err
+		}
 		return affected(tx.NewDelete().Model((*clientRow)(nil)).Where("id = ?", id).Exec(ctx))
 	})
 }
@@ -107,6 +120,23 @@ func (s *Store) SetThemed(ctx context.Context, id string, on bool) error {
 		q = "INSERT INTO client_themes (client_id) VALUES (?) ON CONFLICT DO NOTHING"
 	}
 	_, err := s.db.NewRaw(q, id).Exec(ctx)
+	return mapErr(err)
+}
+
+func (s *Store) ListAppCalls(ctx context.Context) ([]domain.AppCall, error) {
+	var out []domain.AppCall
+	err := s.db.NewSelect().Table("client_calls").Column("caller", "callee", "write").Order("caller", "callee").Scan(ctx, &out)
+	return out, mapErr(err)
+}
+
+func (s *Store) SetAppCall(ctx context.Context, c domain.AppCall) error {
+	_, err := s.db.NewRaw("INSERT INTO client_calls (caller, callee, write) VALUES (?, ?, ?) "+
+		"ON CONFLICT (caller, callee) DO UPDATE SET write = excluded.write", c.Caller, c.Callee, c.Write).Exec(ctx)
+	return mapErr(err)
+}
+
+func (s *Store) DeleteAppCall(ctx context.Context, caller, callee string) error {
+	_, err := s.db.NewRaw("DELETE FROM client_calls WHERE caller = ? AND callee = ?", caller, callee).Exec(ctx)
 	return mapErr(err)
 }
 

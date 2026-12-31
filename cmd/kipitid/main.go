@@ -343,7 +343,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 		}
 		// Served whatever World says now: a kipit app made in the panel or provisioned turns it on (Apps answers as the API
 		// until then).
-		mux.Handle("/api/v1/", api.Apps(ppl, svc.CheckApp, svc.World, svc.Themed))
+		mux.Handle("/api/v1/", api.Apps(ppl, svc.CheckApp, svc.World, svc.Themed, cfg.AppURL, svc))
 		handler = httpdelivery.KickAfterWrites(mux, ppl.Kick)
 	}
 	return accountshttp.RealIP(accountshttp.Proxies{Header: cfg.RealIPHeader, Trusted: cfg.TrustedProxies,
