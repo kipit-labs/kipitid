@@ -79,6 +79,8 @@ type Options[U any] struct {
 	Providers        ProviderRepo
 	Federation       Federation
 	ProviderCallback string
+	// AccountPage is where linking a provider, or confirming at one, ends: the account page's path, "/" when empty.
+	AccountPage string
 	// NeedsFresh says whether a sign-in at an outside provider from page, in the browser of sessionToken ("" for
 	// none), must be a fresh one there: an app's request asking for a recent sign-in, in kipitid. Never when nil.
 	NeedsFresh func(ctx context.Context, page, sessionToken string) (bool, error)
