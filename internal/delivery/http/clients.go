@@ -16,6 +16,8 @@ type Clients interface {
 	RotateClientSecret(ctx context.Context, me domain.User, id string) (string, error)
 	EndClientRotation(ctx context.Context, me domain.User, id string) error
 	DeleteClient(ctx context.Context, me domain.User, id string) error
+	SetClientLogo(ctx context.Context, me domain.User, id string, data []byte) error
+	RemoveClientLogo(ctx context.Context, me domain.User, id string) error
 	SetTheme(ctx context.Context, me domain.User, id string, on bool) error
 	SharedGroups(ctx context.Context, me domain.User) ([]provider.AdminGroup, error)
 	CreateSharedGroup(ctx context.Context, me domain.User, name string) error
@@ -115,6 +117,27 @@ func (a *API) setClientTheme(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	noContent(a, w, a.clients.SetTheme(r.Context(), a.user(r), r.PathValue("id"), b.On))
+}
+
+// setClientLogo takes the logo as the request's body, an image file.
+func (a *API) setClientLogo(w http.ResponseWriter, r *http.Request) {
+	if a.clients == nil {
+		a.fail(w, domain.ErrNotFound)
+		return
+	}
+	data, ok := logoBody(w, r)
+	if !ok {
+		return
+	}
+	noContent(a, w, a.clients.SetClientLogo(r.Context(), a.user(r), r.PathValue("id"), data))
+}
+
+func (a *API) removeClientLogo(w http.ResponseWriter, r *http.Request) {
+	if a.clients == nil {
+		a.fail(w, domain.ErrNotFound)
+		return
+	}
+	noContent(a, w, a.clients.RemoveClientLogo(r.Context(), a.user(r), r.PathValue("id")))
 }
 
 func (a *API) sharedGroups(w http.ResponseWriter, r *http.Request) {

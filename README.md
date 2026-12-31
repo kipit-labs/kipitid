@@ -345,6 +345,8 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `GET /api/me/apps` | signed in | `[{id, name, scopes, grantedAt, skipsConsent}]`: the apps allowed, newest first |
 | `DELETE /api/me/apps/{id}` | signed in | 204: removes the grant, so the app's next sign-in asks again |
 | `GET /api/me/back/{id}` | signed in | `{name, url}`: the way back to app `id` from the account page, `url` the first of its `postLogoutRedirectURIs`; `404 not_found` for an app that isn't one, has none, or is `restricted` to groups the user isn't in |
+| `GET /api/me/open-apps` | signed in | `[{id, name, url, logo?}]`, by name: the [Apps page](#the-apps-page)'s, those the user may sign in to that have a page to open |
+| `GET /api/me/open-apps/{id}/logo` | signed in | the logo an admin gave the app, `image/png`; kept for good by browsers at `?v=<logo>`; `404 no_logo` without one, or for an app the user may not sign in to |
 | `DELETE /api/me/sessions/{id}` | signed in | 204: signs out one, not the current |
 | `GET /api/me/mfa` | signed in | `{totp, recoveryCodes, passkeys: [{id, name, synced, createdAt, lastUsedAt?}]}` (`recoveryCodes`: how many are left) |
 | `POST /api/me/mfa` | signed in | `{code}` or `{ceremony, credential}` → 204: the step-up admin actions and factor changes need |
@@ -376,9 +378,10 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `GET /api/admin/groups` | admin | the groups an admin may put people in: `admin`, the shared groups, then each app's `<client>:<name>` for the names its client declares (`groups`) |
 | `GET` / `POST /api/admin/shared-groups` | admin | the groups that belong to no app, `[{name, members, apps, createdAt}]` (`apps`: the names of those letting it in) / `{name}` → 204: written as a client's `id`, not `admin` (`invalid_shared_group`); `409 group_taken` |
 | `DELETE /api/admin/shared-groups/{name}` | admin | 204: takes everyone out of it; `409 group_used` while an app lets it in |
-| `GET` / `POST /api/admin/clients` | admin | the apps, `[{id, name, profile, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, allowedGroups, public, poke, env, provisioned, noBlocks, theme, secrets, createdAt?}]`, those of `KIPITID_CLIENTS` first (`env`, read-only but for `theme`) / `{id, name, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, allowedGroups, public}` → 201 `{client, secret}`: an `oidc` app, its secret shown this once (kipitid keeps its SHA-256); `public` is set here for good, and such an app has no secret (`""`, and `public_client` from `…/secret`). The same rules as `KIPITID_CLIENTS`; `client_taken` for an id in use, `oidc_off` without `KIPITID_SECRET_KEY` |
+| `GET` / `POST /api/admin/clients` | admin | the apps, `[{id, name, profile, url, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, allowedGroups, public, poke, env, provisioned, noBlocks, theme, logo?, secrets, createdAt?}]`, those of `KIPITID_CLIENTS` first (`env`, read-only but for `theme` and `logo`) / `{id, name, url, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, allowedGroups, public}` → 201 `{client, secret}`: an `oidc` app, its secret shown this once (kipitid keeps its SHA-256); `public` is set here for good, and such an app has no secret (`""`, and `public_client` from `…/secret`). The same rules as `KIPITID_CLIENTS`; `client_taken` for an id in use, `oidc_off` without `KIPITID_SECRET_KEY` |
 | `PUT` / `DELETE /api/admin/clients/{id}` | admin | an app of the panel: `{name, redirectURIs, …}` (all but the id) → the app / 204, deleted with its grants and sign-ins in progress; `env_client` for one of `KIPITID_CLIENTS` |
 | `PUT /api/admin/clients/{id}/theme` | admin | `{on}` → 204: whether a `kipit` app, one of `KIPITID_CLIENTS` too, takes [this server's theme](#shared-theme); `400` for any other app |
+| `PUT` / `DELETE /api/admin/clients/{id}/logo` | admin | the image file as the body → 204: the logo of any app, one of `KIPITID_CLIENTS` too, kept as the [instance's](#branding) is (`invalid_logo`, `logo_too_large`) / removes it |
 | `POST /api/admin/clients/{id}/secret` | admin | `{}` → `{secret}`: a new secret, shown once; the last one keeps working until `DELETE /api/admin/clients/{id}/old-secret` (204) |
 | `PUT` / `DELETE /api/admin/users/{id}/groups/{group}` | admin | 204: adds to or removes from one of those groups (`unknown_group` for another); an app's group it no longer declares can still be removed |
 | `GET` / `POST /api/admin/invites` | admin | pending invites / `{email, send}` → the invite with `{link, emailSent, emailed}`, valid 7 days; accepting an `emailed` one verifies the email |
@@ -431,6 +434,7 @@ KIPITID_CLIENTS='[{"id": "kipitrek", "profile": "kipit", "secrets": ["…"],
 | `redirectURIs` | where codes go, matched exactly: `https`, or `http` on localhost; a `public` app's may also be its own scheme, a reversed domain (`com.example.app:/callback`), and its loopback ones match on any port (RFC 8252) |
 | `postLogoutRedirectURIs` | where signing out may send the browser back to, same rules |
 | `name` | optional: what the consent screen and the account page call the app, up to 80 characters; the `id` when missing |
+| `url` | optional: the page the app opens on from the [Apps page](#the-apps-page), `http` or `https`; the first web page of `postLogoutRedirectURIs` when missing |
 | `skipConsent` | optional, `oidc` only: `true` records the grant at sign-in without the consent screen (logged at start); still listed on the account page and revocable, and the next sign-in records it again |
 | `groups` | optional: the names of the app's groups, up to 20, as `id` is written: `["admin", "editor"]` lets admins put people in `<id>:admin` and `<id>:editor`, which the app sees in the `groups` claim |
 | `restricted` | optional: `true` signs in only admins and members of one of the app's groups or of `allowedGroups`; anyone else gets a kipitid page saying they have no access (`/no-access`), from which they try again once let in or use another account, and the app nothing (`access_denied` with `prompt=none`), logged as `app_refused`. A `kipit` app's [sync](#the-apps-sync-apiv1) then holds only those people. Someone who loses access is signed out of a kipit app; any other keeps the sessions it made itself |
@@ -454,6 +458,17 @@ The profile decides what an app may do, and only the operator sets it: in `KIPIT
 API; an app added in the panel is `oidc`. The kipit parts follow from the clients, those of both,
 as they change: with at least one `kipit` client, `/api/v1` is served and discovery carries the `kipit` scope and
 `kipitid_changes_endpoint`; with none, kipitid is a plain OpenID Connect provider, without either.
+
+### The Apps page
+
+Signed in, kipitid opens on the person's apps (`/`): a tile for each app they may sign in to, from `KIPITID_CLIENTS` and
+the panel alike, with its logo, name and address. A `restricted` app shows only to those it lets in, so to every
+admin. The account page is `/account`.
+
+- **Where a tile goes:** the app's `url`, else the first `http(s)` one of its `postLogoutRedirectURIs`, which a kipit
+  app linked by kipitiny always has. An app with neither has no tile.
+- **Its logo:** the one an admin gives it in *Manage apps* (click the app's logo there), else a kipit app's own (known
+  by its `id`, `kipitfit` or `kipitfit-2`, or its name), else the first letter of its name.
 
 ### Provisioning apps
 
@@ -522,7 +537,7 @@ or delete them there too.
   API holding an access token, can't sign people out. With an expired ID token, kipitid asks the user first
   (`/sign-out`).
 - **The account page:** the profile (name, language, unit, visibility) is edited there only, for every app. An app
-  links to it as `<issuer>/account?from=<client_id>` (any path ends on the account page, its query kept): past the
+  links to it as `<issuer>/account?from=<client_id>` (a path kipitid doesn't have ends on the account page too, its query kept): past the
   sign-in, the page shows "Back to <app>", a link to the first of the app's `postLogoutRedirectURIs`. The link never
   goes where the URL says, only to a page the operator registered for that app, so `from` is no open redirect; an
   app without one, or one the person may not sign in to (`restricted`), gets no link.
@@ -962,6 +977,7 @@ handler := accountshttp.RealIP(accountshttp.Proxies{Header: cfg.RealIPHeader, Tr
   use, so it neither keeps an idle session alive nor records an address. What kipitid ends (its ban, its sign-out)
   comes with the app's sync: check there too.
 - `accounts.Options.ProviderCallback` is `accountshttp.CallbackPath` for outside providers.
+- `accounts.Options.AccountPage` is the path of the account page when it isn't `/`: linking a provider, or confirming at one, ends there.
 - `Options.Routes()` lists what is served; a route an option turns off answers as an unknown one.
 
 | Routes | Signed out | Left out by |

@@ -7,7 +7,7 @@ import (
 	"github.com/kipit-labs/kipitid/internal/domain"
 )
 
-// Back is the way from the account page back to the app that opened it (/?from=<client_id>).
+// Back is the way from the account page back to the app that opened it (/account?from=<client_id>).
 type Back struct {
 	Name string `json:"name"`
 	URL  string `json:"url"`

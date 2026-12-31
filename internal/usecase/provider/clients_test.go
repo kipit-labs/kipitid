@@ -28,11 +28,12 @@ func TestCreateClient(t *testing.T) {
 		set  ClientSettings
 		want error
 	}{
-		"an id with a colon": {"va:ult", vault, ErrClientID},
-		"no redirect":        {"vault", ClientSettings{}, ErrNoRedirect},
-		"an http redirect":   {"vault", ClientSettings{RedirectURIs: []string{"http://vault.example.com/cb"}}, ErrRedirect},
-		"a bad group":        {"vault", ClientSettings{RedirectURIs: vault.RedirectURIs, Groups: []string{"a b"}}, ErrGroupName},
-		"an id in env":       {"trek", vault, ErrClientTaken},
+		"an id with a colon":   {"va:ult", vault, ErrClientID},
+		"no redirect":          {"vault", ClientSettings{}, ErrNoRedirect},
+		"an http redirect":     {"vault", ClientSettings{RedirectURIs: []string{"http://vault.example.com/cb"}}, ErrRedirect},
+		"a bad group":          {"vault", ClientSettings{RedirectURIs: vault.RedirectURIs, Groups: []string{"a b"}}, ErrGroupName},
+		"a script as its page": {"vault", ClientSettings{RedirectURIs: vault.RedirectURIs, URL: "javascript:alert(1)"}, ErrClientURL},
+		"an id in env":         {"trek", vault, ErrClientTaken},
 	} {
 		_, _, err := s.CreateClient(ctx, admin, c.id, c.set)
 		isErr(t, name, err, c.want)

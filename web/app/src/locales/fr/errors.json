@@ -114,6 +114,7 @@
     "redirect_required": "Une appli a besoin d'une URI de redirection.",
     "invalid_redirect": "Une URI de redirection est une adresse https complète (http seulement sur localhost, ou le schéma propre d'une appli publique comme com.example.app:/callback), sans # ni utilisateur.",
     "invalid_poke": "Une URL de poke est une adresse http ou https complète, et seules les applis kipit en ont une.",
+    "invalid_client_url": "L'adresse d'une appli est une adresse http ou https complète.",
     "invalid_app_url": "L’adresse de cette appli doit être https://<hôte> (http seulement sur localhost), sans chemin.",
     "client_name_too_long": "Le nom d'une appli prend jusqu'à 80 caractères.",
     "invalid_group_name": "Le nom d'un groupe prend des minuscules, des chiffres, - et _, une fois chacun ; jusqu'à 20 groupes.",

@@ -87,7 +87,7 @@ export const test = base.extend<Fixtures & { errors: string[] }>({
   admin: async ({ page }, use) => {
     const { cookies } = JSON.parse(await readFile(ADMIN_STATE, "utf8"));
     await page.context().addCookies(cookies);
-    await page.goto("/");
+    await page.goto("/account");
     await use(page);
   },
 });
@@ -129,7 +129,7 @@ async function join(page: Page, baseURL: string | undefined, first: string): Pro
   await page.getByLabel("Username").fill(`u${id.slice(0, 8)}`);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(heading(page, "Account")).toBeVisible();
+  await toAccount(page);
   return account;
 }
 
@@ -183,6 +183,13 @@ export async function changeName(page: Page, name: string) {
 /** A link of the app's navigation: the sidebar on a desktop, the tab bar on a phone (only the shown one counts). */
 export const navLink = (page: Page, name: string) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true });
 
+/** Goes on to the account page from the apps, where a link's sign-in lands. */
+export async function toAccount(page: Page) {
+  await expect(heading(page, "Your apps")).toBeVisible();
+  await navLink(page, "Account").click();
+  await expect(heading(page, "Account")).toBeVisible();
+}
+
 /** Opens a page from the navigation: its link, or on a phone the More sheet for the pages without a tab. */
 export async function navTo(page: Page, name: string) {
   // The nav first: isVisible doesn't wait, and a page still loading has none yet.
@@ -193,6 +200,8 @@ export async function navTo(page: Page, name: string) {
   }
   await navLink(page, name).click();
   await expect(page.getByRole("dialog", { name: "More" })).toBeHidden();
+  // The pointer stays where it clicked, which a finger doesn't: over a toast, it would keep it open for good.
+  await page.mouse.move(0, 0);
 }
 
 /** The people on the admin's first page: the rows of its table on a desktop, the items of its list on a phone. */

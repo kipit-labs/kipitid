@@ -15,6 +15,7 @@ import { signedOutPaths } from "./lib/auth";
 import { ApiError } from "./lib/api";
 import { errorMessage } from "./lib/errors";
 import { Account, ToAccount } from "./features/account/Account";
+import { OpenApps } from "./features/apps/OpenApps";
 import { AdminApps, AdminAudit, AdminBranding, AdminGroups, AdminInvites, AdminLayout, AdminProviders, AdminUsers } from "./features/admin/Admin";
 
 // A 401 anywhere means the session (or the sign-in waiting for its second step) is gone: re-check auth to show the
@@ -49,7 +50,8 @@ const router = createBrowserRouter([
     path: "/",
     element: <App />,
     children: [
-      { index: true, element: <Account /> },
+      { index: true, element: <OpenApps /> },
+      { path: "account", element: <Account /> },
       {
         path: "admin",
         element: <AdminLayout />,

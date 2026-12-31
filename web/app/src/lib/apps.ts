@@ -9,3 +9,8 @@ export function hostOf(uri: string): string {
     return uri;
   }
 }
+
+/** Which of the kipit apps (known) this one is, by its id, `<app>` or `<app>-2` as kipitiny makes them, or its name. */
+export function kipitApp({ id, name }: { id: string; name: string }, known: string[]): string | undefined {
+  return known.find((k) => id === k || id.startsWith(`${k}-`) || name.toLowerCase() === k);
+}

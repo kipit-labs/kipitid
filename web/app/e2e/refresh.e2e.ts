@@ -14,7 +14,7 @@ test("an app allowed to stay connected refreshes its tokens until the person rem
     await expect(page.getByText(`Refreshed as ${account.name}`)).toBeVisible();
   }
 
-  await page.goto("/");
+  await page.goto("/account");
   await page.getByRole("button", { name: "Remove Gallery" }).click();
   await toast(page, "Gallery removed.");
   await page.goto(`${RP}/refresh`);

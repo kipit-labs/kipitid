@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AppWindow, KeyRound, LogOut, MailPlus, Paintbrush, ScrollText, UserRound, Users, UsersRound } from "lucide-react";
+import { AppWindow, KeyRound, LayoutGrid, LogOut, MailPlus, Paintbrush, ScrollText, UserRound, Users, UsersRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, Outlet, useLocation } from "react-router";
 import { cn } from "cn";
@@ -40,7 +40,7 @@ export function Layout() {
     current: pathname === href,
     tab,
   });
-  const nav: AppShellGroup[] = [{ items: [item(t("nav.account"), UserRound, "/", true)] }];
+  const nav: AppShellGroup[] = [{ items: [item(t("openApps.nav"), LayoutGrid, "/", true), item(t("nav.account"), UserRound, "/account", true)] }];
   if (admin)
     nav.push({
       label: t("nav.admin"),
@@ -48,7 +48,7 @@ export function Layout() {
         item(t("admin.users"), Users, "/admin", true),
         item(t("admin.invites"), MailPlus, "/admin/invites"),
         item(t("admin.providers"), KeyRound, "/admin/providers"),
-        item(t("admin.apps"), AppWindow, "/admin/apps", true),
+        item(t("admin.apps"), AppWindow, "/admin/apps"),
         item(t("admin.groups"), UsersRound, "/admin/groups"),
         item(t("admin.branding"), Paintbrush, "/admin/branding"),
         item(t("admin.audit"), ScrollText, "/admin/audit"),
@@ -56,8 +56,8 @@ export function Layout() {
     });
   return (
     <AppShell
-      // A phone shows the brand and the menu in its own top bar: More holds pages only, and there is no tab bar at all for one page.
-      nav={mobile && !admin ? [] : nav}
+      // A phone shows the brand and the menu in its own top bar: More holds pages only.
+      nav={nav}
       header={!mobile && <Brand />}
       footer={!mobile && <UserMenu sidebar />}
       moreLabel={t("nav.more")}
@@ -86,7 +86,7 @@ function UserMenu({ sidebar }: { sidebar?: boolean }) {
   const items = (
     <>
       <DropdownMenuItem asChild>
-        <Link to="/">
+        <Link to="/account">
           <UserRound />
           {t("nav.account")}
         </Link>

@@ -94,7 +94,7 @@
     "providersDescription": "OpenID Connect providers (Google, Authentik, Pocket ID…) people sign in to kipitid with.",
     "noProvidersHint": "Add one to let people sign in with an account they already have.",
     "signInOn": "Sign-in on",
-    "apps": "Apps",
+    "apps": "Manage apps",
     "branding": "Branding",
     "brandingDescription": "How this server shows itself: its name on every page and in emails, its logo, colours, corners and font. The whole UI shows your changes until you save or leave.",
     "nameAndLogo": "Name and logo",
@@ -149,8 +149,8 @@
     "logoPreview": "The logo",
     "logoFile": "Upload a logo",
     "logoRemove": "Remove the logo",
-    "appList": "Apps",
-    "appsDescription": "The apps people sign in to through kipitid. Those set in KIPITID_CLIENTS show here and change only there, except for the theme.",
+    "appList": "Manage apps",
+    "appsDescription": "The apps people sign in to through kipitid. Those set in KIPITID_CLIENTS show here and change only there, except for the theme and the logo.",
     "noApps": "No app yet.",
     "noAppsHint": "Add one to let people sign in to it with their kipitid account.",
     "addAppOpen": "Add an app",
@@ -241,7 +241,12 @@
     "deleteGroupTitle": "Delete {{name}}?",
     "deleteGroupDescription": "Everyone in it is taken out. An app that lets it in has to be changed first.",
     "groupDeleted": "{{name}} deleted.",
-    "allowedGroups": "Groups shared with other apps"
+    "allowedGroups": "Groups shared with other apps",
+    "appURL": "App's address",
+    "appURLHint": "The page its tile opens on people's Apps page. Empty: its first sign-out redirect URI; without either, no tile.",
+    "appLogoOf": "Logo of {{name}}",
+    "appLogoDescription": "Shown on people's Apps page. Saved as you pick it.",
+    "appLogoHint": "A PNG or JPEG of at most 256 KB and 1024×1024 pixels. None: a kipit app shows its own, any other the first letter of its name."
   },
   "audit": {
     "kinds": {

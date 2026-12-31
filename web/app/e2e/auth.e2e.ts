@@ -1,4 +1,4 @@
-import { expect, heading, inviteLink, PASSWORD, signIn, test } from "./fixtures";
+import { expect, heading, inviteLink, PASSWORD, signIn, test, toAccount } from "./fixtures";
 
 test("joins by invite, signs out and back in", async ({ page, account }) => {
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
@@ -14,7 +14,7 @@ test("joins by invite, signs out and back in", async ({ page, account }) => {
 
 test("signs up when registration is open", async ({ guest }) => {
   const email = `e2e-${crypto.randomUUID()}@e2e.test`;
-  await guest.goto("/");
+  await guest.goto("/account");
   await guest.getByRole("link", { name: "Create one" }).click();
   await expect(heading(guest, "Create your account")).toBeVisible();
   await guest.getByLabel("Name", { exact: true }).fill("Cy");
@@ -27,7 +27,7 @@ test("signs up when registration is open", async ({ guest }) => {
 
   await guest.getByLabel("Password").fill(PASSWORD);
   await guest.getByRole("button", { name: "Create account" }).click();
-  await expect(heading(guest, "Account")).toBeVisible();
+  await toAccount(guest);
   // Not an admin: no admin page.
   await expect(guest.getByRole("link", { name: "People" })).toHaveCount(0);
 
@@ -67,7 +67,7 @@ test("a throttled invite page says why and retries, rather than calling the invi
 });
 
 test("without email, a forgotten password goes through an admin", async ({ guest }) => {
-  await guest.goto("/");
+  await guest.goto("/account");
   await guest.getByRole("link", { name: "Forgot your password?" }).click();
   await expect(heading(guest, "Forgot your password?")).toBeVisible();
   await expect(guest.getByText("This server sends no email: ask an admin")).toBeVisible();

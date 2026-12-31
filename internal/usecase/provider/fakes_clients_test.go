@@ -87,6 +87,41 @@ func (f *fakeRepos) SetThemed(_ context.Context, id string, on bool) error {
 	return nil
 }
 
+type fakeLogo struct {
+	png  []byte
+	hash string
+}
+
+func (f *fakeRepos) ListClientLogos(context.Context) (map[string]string, error) {
+	out := map[string]string{}
+	for id, l := range f.logos {
+		out[id] = l.hash
+	}
+	return out, f.err("ListClientLogos")
+}
+
+func (f *fakeRepos) GetClientLogo(_ context.Context, id string) ([]byte, string, error) {
+	if err := f.err("GetClientLogo"); err != nil {
+		return nil, "", err
+	}
+	l, ok := f.logos[id]
+	if !ok {
+		return nil, "", domain.ErrNotFound
+	}
+	return l.png, l.hash, nil
+}
+
+func (f *fakeRepos) SetClientLogo(_ context.Context, id string, png []byte, hash string) error {
+	if err := f.err("SetClientLogo"); err != nil {
+		return err
+	}
+	delete(f.logos, id)
+	if len(png) > 0 {
+		f.logos[id] = fakeLogo{png, hash}
+	}
+	return nil
+}
+
 func (f *fakeRepos) ListSharedGroups(context.Context) ([]domain.SharedGroup, error) {
 	if err := f.err("ListSharedGroups"); err != nil {
 		return nil, err

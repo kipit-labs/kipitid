@@ -67,7 +67,7 @@ test("adds a picture, changes it, gives it to an app and removes it", async ({ p
   await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(256);
   const address = (await img.getAttribute("src"))!;
 
-  await page.goto("/");
+  await page.goto("/account");
   await picture.getByRole("button", { name: "Remove" }).click();
   await expect(picture.getByRole("button")).toHaveText(["Add"]);
   expect(await shown(page)).toEqual([]);

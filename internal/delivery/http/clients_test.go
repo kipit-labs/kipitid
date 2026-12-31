@@ -29,6 +29,8 @@ func TestClientsOff(t *testing.T) {
 		{method: "PUT", path: "/api/admin/clients/wiki", body: `{}`},
 		{method: "DELETE", path: "/api/admin/clients/wiki"},
 		{method: "PUT", path: "/api/admin/clients/wiki/theme", body: `{"on":true}`},
+		{method: "PUT", path: "/api/admin/clients/wiki/logo", body: `x`},
+		{method: "DELETE", path: "/api/admin/clients/wiki/logo"},
 		{method: "POST", path: "/api/admin/clients/wiki/secret", body: `{}`},
 		{method: "DELETE", path: "/api/admin/clients/wiki/old-secret"},
 		{method: "DELETE", path: "/api/admin/shared-groups/family"},

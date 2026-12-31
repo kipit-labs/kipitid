@@ -114,6 +114,7 @@
     "redirect_required": "An app needs a redirect URI.",
     "invalid_redirect": "A redirect URI is a full https address (http only on localhost, or a public app's own scheme such as com.example.app:/callback), without # or a user.",
     "invalid_poke": "A poke URL is a full http or https address, and only kipit apps have one.",
+    "invalid_client_url": "An app's address is a full http or https address.",
     "invalid_app_url": "This app's address must be https://<host> (http only on localhost), with no path.",
     "client_name_too_long": "An app's name takes up to 80 characters.",
     "invalid_group_name": "A group's name takes lowercase letters, digits, - and _, once each; up to 20 groups.",

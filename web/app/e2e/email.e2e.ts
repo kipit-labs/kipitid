@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, heading, path, PASSWORD, test } from "./fixtures";
+import { expect, heading, path, PASSWORD, test, toAccount } from "./fixtures";
 import { linkMailedTo, MAIL_APP } from "./mail";
 
 const address = () => `e2e-${crypto.randomUUID()}@e2e.test`;
@@ -23,6 +23,7 @@ test("changes the email once the link sent to the new one is opened", async ({ g
   expect(signUp.status()).toBe(202);
   await guest.goto(MAIL_APP + path(await linkMailedTo(email)));
   await guest.getByRole("button", { name: "Confirm and sign in" }).click();
+  await toAccount(guest);
   await changeTo(guest, next);
   await expect(guest.getByText(`A link is on its way to ${next}.`)).toBeVisible();
   await expect(guest.getByRole("main").getByText(email)).toBeVisible();
@@ -34,7 +35,7 @@ test("changes the email once the link sent to the new one is opened", async ({ g
   await guest.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(heading(guest, "Confirm your new email")).toBeVisible();
   await guest.getByRole("button", { name: "Use this email" }).click();
-  await expect(heading(guest, "Account")).toBeVisible();
+  await toAccount(guest);
   await expect(guest.getByRole("main").getByText(next)).toBeVisible();
 
   const res = await guest.request.delete(`${MAIL_APP}/api/me`, { data: { password: PASSWORD } });
@@ -42,7 +43,7 @@ test("changes the email once the link sent to the new one is opened", async ({ g
 });
 
 test("changes it at once on a server sending no email", async ({ page, account }) => {
-  await page.goto("/");
+  await page.goto("/account");
   const next = address();
   await changeTo(page, next);
   await expect(page.getByText("Email changed.")).toBeVisible();

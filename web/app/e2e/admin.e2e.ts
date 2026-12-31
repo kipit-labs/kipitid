@@ -1,4 +1,4 @@
-import { ADMIN, auditEntries, expect, heading, navLink, navTo, PASSWORD, path, people, signIn, test, type Account } from "./fixtures";
+import { ADMIN, auditEntries, expect, heading, navLink, navTo, PASSWORD, path, people, signIn, test, type Account, toAccount } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 /** Opens the admin's menu for someone and picks an action. */
@@ -29,7 +29,7 @@ test("invites someone, who joins; a pending invite can be revoked", async ({ adm
   await guest.getByLabel("Username").fill(`eve${email.slice(4, 12)}`);
   await guest.getByLabel("Password").fill(PASSWORD);
   await guest.getByRole("button", { name: "Create account" }).click();
-  await expect(heading(guest, "Account")).toBeVisible();
+  await toAccount(guest);
 
   await admin.reload();
   await expect(admin.getByText(email)).toHaveCount(0);
@@ -161,7 +161,7 @@ test("hands out a password link, which signs out everywhere", async ({ admin, me
   await expect(guest).toHaveURL(/\/reset-password$/);
   await guest.getByLabel("New password").fill("a password from the admin");
   await guest.getByRole("button", { name: "Save and sign in" }).click();
-  await expect(heading(guest, "Account")).toBeVisible();
+  await toAccount(guest);
   member.account.password = "a password from the admin";
 
   await member.page.reload();

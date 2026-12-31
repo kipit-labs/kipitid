@@ -97,7 +97,7 @@ func TestJourneyExternalProvider(t *testing.T) {
 	want(t, "unlink unconfirmed", unlink(), http.StatusForbidden, "confirm_required")
 	want(t, "an authenticator app unconfirmed", zoe.do("POST", "/api/me/totp", map[string]string{"password": ""}, nil),
 		http.StatusForbidden, "confirm_required")
-	if at := zoe.viaProvider("/api/me/confirm", map[string]string{"provider": id}); at.Path != "/" || at.RawQuery != "" {
+	if at := zoe.viaProvider("/api/me/confirm", map[string]string{"provider": id}); at.Path != "/account" || at.RawQuery != "" {
 		t.Fatalf("confirmed, back to %s", at)
 	}
 	want(t, "unlink the last way in", unlink(), http.StatusConflict, "last_sign_in")
@@ -110,7 +110,7 @@ func TestJourneyExternalProvider(t *testing.T) {
 	idp.SignIn(&clienttest.User{Subject: "ana-sub", Email: "ana@elsewhere.test"})
 	want(t, "link with a wrong password", anaBrowser.do("POST", "/api/me/identities", map[string]string{"provider": id, "password": "wrong"}, nil),
 		http.StatusBadRequest, "wrong_password")
-	if at := anaBrowser.viaProvider("/api/me/identities", map[string]string{"provider": id, "password": password}); at.Path != "/" || at.RawQuery != "" {
+	if at := anaBrowser.viaProvider("/api/me/identities", map[string]string{"provider": id, "password": password}); at.Path != "/account" || at.RawQuery != "" {
 		t.Fatalf("linked, back to %s", at)
 	}
 	b := app.browser(t)

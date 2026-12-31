@@ -1,4 +1,4 @@
-import { expect, heading, path, PASSWORD, test } from "./fixtures";
+import { expect, heading, path, PASSWORD, test, toAccount } from "./fixtures";
 import { linkMailedTo, MAIL_APP } from "./mail";
 
 // On a server sending email, signing up mails a link; the account is made, signed in, when it is opened, once.
@@ -19,7 +19,7 @@ test("signing up verifies the email by a link", async ({ guest }) => {
   // The token is off the address bar once read.
   expect(new URL(guest.url()).hash).toBe("");
   await guest.getByRole("button", { name: "Confirm and sign in" }).click();
-  await expect(heading(guest, "Account")).toBeVisible();
+  await toAccount(guest);
   await expect(guest.getByRole("group", { name: "Username" })).toContainText(username);
   await expect(guest.getByRole("main").getByText(email)).toBeVisible();
 

@@ -27,6 +27,7 @@ type clientRow struct {
 	Public                 bool
 	Profile                string
 	Poke                   string
+	URL                    string `bun:"url"`
 	Provisioned            bool
 	CreatedAt              time.Time
 }
@@ -34,7 +35,7 @@ type clientRow struct {
 func clientRowOf(c domain.OIDCClient) clientRow {
 	return clientRow{ID: c.ID, Name: c.Name, RedirectURIs: list(c.RedirectURIs), PostLogoutRedirectURIs: list(c.PostLogoutRedirectURIs),
 		SecretHashes: list(c.SecretHashes), SkipConsent: c.SkipConsent, MFA: c.MFA, Groups: list(c.Groups), Restricted: c.Restricted, AllowedGroups: list(c.AllowedGroups),
-		Public: c.Public, Profile: c.Profile, Poke: c.Poke, Provisioned: c.Provisioned, CreatedAt: ts(c.CreatedAt)}
+		Public: c.Public, Profile: c.Profile, Poke: c.Poke, URL: c.URL, Provisioned: c.Provisioned, CreatedAt: ts(c.CreatedAt)}
 }
 
 // list stores nil as [] rather than null.
@@ -46,7 +47,7 @@ func list(l []string) []string {
 }
 
 func (r clientRow) domain() domain.OIDCClient {
-	return domain.OIDCClient{ID: r.ID, Profile: r.Profile, Poke: r.Poke, Name: r.Name, RedirectURIs: r.RedirectURIs, PostLogoutRedirectURIs: r.PostLogoutRedirectURIs,
+	return domain.OIDCClient{ID: r.ID, Profile: r.Profile, Poke: r.Poke, URL: r.URL, Name: r.Name, RedirectURIs: r.RedirectURIs, PostLogoutRedirectURIs: r.PostLogoutRedirectURIs,
 		SecretHashes: r.SecretHashes, SkipConsent: r.SkipConsent, MFA: r.MFA, Groups: r.Groups, Restricted: r.Restricted, AllowedGroups: r.AllowedGroups, Public: r.Public,
 		Provisioned: r.Provisioned, CreatedAt: r.CreatedAt}
 }
@@ -85,8 +86,10 @@ func (s *Store) DeleteClient(ctx context.Context, id string) error {
 				return mapErr(err)
 			}
 		}
-		if _, err := tx.NewDelete().Table("client_themes").Where("client_id = ?", id).Exec(ctx); err != nil {
-			return mapErr(err)
+		for _, table := range []string{"client_themes", "client_logos"} {
+			if _, err := tx.NewDelete().Table(table).Where("client_id = ?", id).Exec(ctx); err != nil {
+				return mapErr(err)
+			}
 		}
 		return affected(tx.NewDelete().Model((*clientRow)(nil)).Where("id = ?", id).Exec(ctx))
 	})
@@ -104,5 +107,32 @@ func (s *Store) SetThemed(ctx context.Context, id string, on bool) error {
 		q = "INSERT INTO client_themes (client_id) VALUES (?) ON CONFLICT DO NOTHING"
 	}
 	_, err := s.db.NewRaw(q, id).Exec(ctx)
+	return mapErr(err)
+}
+
+func (s *Store) ListClientLogos(ctx context.Context) (map[string]string, error) {
+	var rows []struct{ ClientID, Hash string }
+	err := s.db.NewSelect().Table("client_logos").Column("client_id", "hash").Scan(ctx, &rows)
+	out := make(map[string]string, len(rows))
+	for _, r := range rows {
+		out[r.ClientID] = r.Hash
+	}
+	return out, mapErr(err)
+}
+
+func (s *Store) GetClientLogo(ctx context.Context, id string) ([]byte, string, error) {
+	var logo []byte
+	var hash string
+	err := s.db.NewSelect().Table("client_logos").Column("logo", "hash").Where("client_id = ?", id).Scan(ctx, &logo, &hash)
+	return logo, hash, mapErr(err)
+}
+
+func (s *Store) SetClientLogo(ctx context.Context, id string, png []byte, hash string) error {
+	if len(png) == 0 {
+		_, err := s.db.NewDelete().Table("client_logos").Where("client_id = ?", id).Exec(ctx)
+		return mapErr(err)
+	}
+	_, err := s.db.NewRaw(`INSERT INTO client_logos (client_id, logo, hash) VALUES (?, ?, ?)
+		ON CONFLICT (client_id) DO UPDATE SET logo = excluded.logo, hash = excluded.hash`, id, png, hash).Exec(ctx)
 	return mapErr(err)
 }

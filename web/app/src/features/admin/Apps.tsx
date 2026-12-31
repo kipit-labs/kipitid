@@ -6,17 +6,19 @@ import { toast } from "sonner";
 import { Badge } from "@kipit-labs/kipitidy/badge";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { ConfirmDialog } from "@kipit-labs/kipitidy/confirm-dialog";
-import { Dialog, DialogContent } from "@kipit-labs/kipitidy/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@kipit-labs/kipitidy/dialog";
 import { EmptyState } from "@kipit-labs/kipitidy/empty-state";
 import { PageHeader } from "@kipit-labs/kipitidy/page-header";
 import { Section } from "@kipit-labs/kipitidy/section";
 import { Switch } from "@kipit-labs/kipitidy/switch";
 import { ListState } from "@kipit-labs/accounts";
 
+import { AppLogo } from "@/features/apps/AppLogo";
 import { api, type AdminApp } from "@/lib/api";
 import { hostOf } from "@/lib/apps";
 
 import { AppForm, type AppSecret, AppSecretView } from "./AppForm";
+import { LogoPicker } from "./LogoPicker";
 
 const appsKey = ["admin", "clients"];
 
@@ -26,9 +28,10 @@ export function AdminApps() {
   const qc = useQueryClient();
   const [form, setForm] = useState<AdminApp | "new">();
   const [made, setMade] = useState<AppSecret>();
+  const [logoOf, setLogoOf] = useState<string>();
   const apps = useQuery({ queryKey: appsKey, queryFn: api.clients });
   // Their groups are the ones an admin may grant.
-  const changed = () => Promise.all([qc.invalidateQueries({ queryKey: appsKey }), qc.invalidateQueries({ queryKey: ["admin", "groups"] })]);
+  const changed = () => Promise.all([appsKey, ["open-apps"], ["admin", "groups"]].map((queryKey) => qc.invalidateQueries({ queryKey })));
   const rotate = useMutation({
     meta: { error: t("admin.saveFailed") },
     mutationFn: (a: AdminApp) => api.rotateClientSecret(a.id),
@@ -61,6 +64,7 @@ export function AdminApps() {
       return qc.invalidateQueries({ queryKey: appsKey });
     },
   });
+  const withLogo = apps.data?.find((a) => a.id === logoOf);
   const addButton = (
     <Button onClick={() => setForm("new")}>
       <Plus data-icon="inline-start" />
@@ -79,6 +83,14 @@ export function AdminApps() {
             <ul aria-label={t("admin.appList")} className="divide-y">
               {apps.data.map((a) => (
                 <li key={a.id} aria-label={a.name} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
+                  <button
+                    type="button"
+                    aria-label={t("admin.appLogoOf", { name: a.name })}
+                    className="rounded-lg outline-none hover:opacity-80 focus-visible:ring-3 focus-visible:ring-ring/50"
+                    onClick={() => setLogoOf(a.id)}
+                  >
+                    <AppLogo app={a} className="size-9 text-base" />
+                  </button>
                   <div className="min-w-0 flex-1 basis-56">
                     <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                       {a.name}
@@ -173,6 +185,30 @@ export function AdminApps() {
                 void changed();
               }}
             />
+          )}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!withLogo} onOpenChange={(open) => !open && setLogoOf(undefined)}>
+        <DialogContent>
+          {withLogo && (
+            <>
+              <DialogHeader>
+                <DialogTitle>{t("admin.appLogoOf", { name: withLogo.name })}</DialogTitle>
+                <DialogDescription>{t("admin.appLogoDescription")}</DialogDescription>
+              </DialogHeader>
+              <LogoPicker
+                preview={<AppLogo app={withLogo} className="mb-1.5" />}
+                hint={t("admin.appLogoHint")}
+                has={!!withLogo.logo}
+                upload={(file) => api.setClientLogo(withLogo.id, file)}
+                remove={() => api.removeClientLogo(withLogo.id)}
+                onSaved={() => {
+                  toast.success(t("admin.appSaved"));
+                  void qc.invalidateQueries({ queryKey: ["open-apps"] });
+                  return void qc.invalidateQueries({ queryKey: appsKey });
+                }}
+              />
+            </>
           )}
         </DialogContent>
       </Dialog>

@@ -52,7 +52,7 @@ test("a group made by an admin opens a restricted app to who is in it, and close
   await admin.keyboard.press("Escape");
   await expect(row).toContainText("1 person No app lets it in");
 
-  await navTo(admin, "Apps");
+  await navTo(admin, "Manage apps");
   await admin.getByRole("button", { name: "Add an app" }).click();
   const form = admin.getByRole("dialog", { name: "Add an app" });
   await form.getByLabel("Client ID").fill(id);
@@ -84,7 +84,7 @@ test("a group made by an admin opens a restricted app to who is in it, and close
   await page.goto(`${RP}/login?as=${id}`);
   await expect(heading(page, `No access to ${name}`)).toBeVisible();
 
-  await navTo(admin, "Apps");
+  await navTo(admin, "Manage apps");
   await admin.getByRole("button", { name: `Remove ${name}` }).click();
   await admin.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
   await navTo(admin, "Groups");

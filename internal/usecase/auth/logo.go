@@ -18,7 +18,7 @@ var (
 	ErrInvalidLogo = domain.Coded(domain.ErrInvalid, "invalid_logo", "a logo is a PNG or JPEG image")
 	// ErrLogoTooLarge is a logo over MaxLogoBytes, or over 1024 pixels a side.
 	ErrLogoTooLarge = domain.Coded(domain.ErrInvalid, "logo_too_large", "a logo is at most 256 KB and 1024×1024")
-	// ErrNoLogo is the logo asked for when the instance has none.
+	// ErrNoLogo is the logo asked for when the instance, or the app, has none.
 	ErrNoLogo = domain.Coded(domain.ErrNotFound, "no_logo", "no logo here")
 )
 
@@ -30,34 +30,43 @@ const (
 	logoSide = 512
 )
 
-// SetLogo replaces the instance's logo, for admins. Only a PNG or JPEG goes in, and never as sent: it is decoded,
-// shrunk to 512 pixels a side at most and encoded again as a PNG, which drops its metadata and anything else the
-// file held.
+// SetLogo replaces the instance's logo, for admins.
 func (s *Service) SetLogo(ctx context.Context, me domain.User, data []byte) (domain.Branding, error) {
 	if !me.IsAdmin() {
 		return domain.Branding{}, ErrNotAdmin
 	}
+	logo, hash, err := CleanLogo(data)
+	if err != nil {
+		return domain.Branding{}, err
+	}
+	return s.changeLogo(ctx, me, logo, hash, "logo")
+}
+
+// CleanLogo is a logo to keep, a PNG, and its hash. Only a PNG or JPEG goes in, and never as sent: it is decoded,
+// shrunk to 512 pixels a side at most and encoded again as a PNG, which drops its metadata and anything else the
+// file held.
+func CleanLogo(data []byte) ([]byte, string, error) {
 	if len(data) > MaxLogoBytes {
-		return domain.Branding{}, ErrLogoTooLarge
+		return nil, "", ErrLogoTooLarge
 	}
 	// The size first, from the header: a small file can claim a huge image.
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || (format != "png" && format != "jpeg") {
-		return domain.Branding{}, ErrInvalidLogo
+		return nil, "", ErrInvalidLogo
 	}
 	if cfg.Width > maxLogoSide || cfg.Height > maxLogoSide {
-		return domain.Branding{}, ErrLogoTooLarge
+		return nil, "", ErrLogoTooLarge
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
-		return domain.Branding{}, ErrInvalidLogo
+		return nil, "", ErrInvalidLogo
 	}
 	var out bytes.Buffer
 	if err := png.Encode(&out, shrink(img, logoSide)); err != nil {
-		return domain.Branding{}, err
+		return nil, "", err
 	}
 	sum := sha256.Sum256(out.Bytes())
-	return s.changeLogo(ctx, me, out.Bytes(), hex.EncodeToString(sum[:8]), "logo")
+	return out.Bytes(), hex.EncodeToString(sum[:8]), nil
 }
 
 // RemoveLogo goes back to kipitid's logo, for admins.

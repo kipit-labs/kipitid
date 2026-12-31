@@ -11,7 +11,7 @@ test("an app signs in through kipitid with no consent screen, and signing out of
   await page.getByRole("link", { name: "Sign out" }).click();
   await expect(trail(page)).toBeVisible();
   await expect(page.getByText("Signed out of Trail.")).toBeVisible();
-  await page.goto("/");
+  await page.goto("/account");
   await expect(heading(page, "Sign in")).toBeVisible();
 });
 
@@ -25,7 +25,7 @@ test("signing out of kipitid on one device signs that device out of the app, not
   await signIn(guest, account.email, PASSWORD);
   await expect(signedIn(guest)).toBeVisible();
 
-  await page.goto("/");
+  await page.goto("/account");
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(heading(page, "Sign in")).toBeVisible();
   // kipitid pokes the app, which pulls the sign-out in the background: reload until it shows.
@@ -63,12 +63,12 @@ test("an app's sign-out with an old ID token asks first", async ({ page, account
   await expect(heading(page, "Sign out of kipitid?")).toBeVisible();
   await page.getByRole("button", { name: "Stay signed in" }).click();
   await expect(page).toHaveURL("/");
-  await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
+  await expect(heading(page, "Your apps")).toBeVisible();
 
   await page.goto(signOut);
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(trail(page)).toBeVisible();
-  await page.goto("/");
+  await page.goto("/account");
   await expect(heading(page, "Sign in")).toBeVisible();
 });
 
@@ -84,7 +84,7 @@ test("a name changed on kipitid reaches the app, which kipitid pokes to pull it"
   await page.getByRole("link", { name: "Sign in with kipitid" }).click();
   await expect(page.getByText(`Signed in as ${account.name} (${account.email})`)).toBeVisible();
 
-  await page.goto("/");
+  await page.goto("/account");
   const saved = page.waitForResponse((r) => r.url().endsWith("/api/me") && r.request().method() === "PATCH" && r.ok());
   await changeName(page, `${account.name} R`);
   await saved;

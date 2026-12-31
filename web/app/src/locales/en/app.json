@@ -44,5 +44,12 @@
     "revokeOne": "Remove {{app}}",
     "revoked": "{{app}} removed.",
     "revokeFailed": "Couldn't remove it"
+  },
+  "openApps": {
+    "nav": "Apps",
+    "title": "Your apps",
+    "none": "No app yet.",
+    "noneHint": "The apps you can open will show here, once an admin gives you access.",
+    "noneAdmin": "An app shows here once it has an address: set one, or add an app."
   }
 }

@@ -1,6 +1,6 @@
 import { request, type Page } from "@playwright/test";
 
-import { expect, heading, path, test } from "./fixtures";
+import { expect, heading, path, test, toAccount } from "./fixtures";
 import { authenticator, PASSKEY_ADMIN_STATE, PASSKEY_APP } from "./passkeys";
 
 // The passkey-only server (playwright.config.ts). Chromium only: the virtual authenticator is a Chrome DevTools
@@ -33,7 +33,7 @@ async function signUp(page: Page, invited: boolean): Promise<{ email: string; co
   await expect(codes).toHaveCount(10);
   const code = (await codes.first().textContent())!;
   await dialog.getByRole("button", { name: "I saved them" }).click();
-  await expect(heading(page, "Account")).toBeVisible();
+  await toAccount(page);
   return { email, code };
 }
 
@@ -55,7 +55,7 @@ test("on a passkey-only server, an account is made with a passkey and signs in w
   await expect(page.getByText("This server sends no email: ask an admin for a link to add a new passkey.")).toBeVisible();
   await page.getByRole("link", { name: "Back to sign in" }).click();
   await page.getByRole("button", { name: "Sign in with a passkey" }).click();
-  await expect(heading(page, "Account")).toBeVisible();
+  await toAccount(page);
   await expect(page.getByRole("main").getByText(email)).toBeVisible();
   await deleteMe(page);
 });
@@ -79,7 +79,7 @@ test("on a passkey-only server, an invited account's lost passkey comes back wit
   await page.getByLabel("Name").fill("New phone");
   await page.getByLabel("Code").fill(code);
   await page.getByRole("button", { name: "Add and sign in" }).click();
-  await expect(heading(page, "Account")).toBeVisible();
+  await toAccount(page);
   await expect(page.getByRole("main").getByText(email)).toBeVisible();
   await expect(page.getByRole("list", { name: "Passkeys" })).toContainText("New phone");
   await deleteMe(page);

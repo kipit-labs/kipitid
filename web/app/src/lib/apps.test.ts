@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { filled, hostOf } from "./apps";
+import { filled, hostOf, kipitApp } from "./apps";
 
 describe("filled", () => {
   it.each([
@@ -19,4 +19,14 @@ describe("hostOf", () => {
     ["com.example.app:/cb", "com.example.app:/cb"],
     ["not a uri", "not a uri"],
   ])("%j", (uri, host) => expect(hostOf(uri)).toBe(host));
+});
+
+describe("kipitApp", () => {
+  it.each([
+    ["kipitfit", "Gym", "kipitfit"],
+    ["kipitfit-2", "Gym", "kipitfit"],
+    ["app-7", "KipitFit", "kipitfit"],
+    ["kipitfitness", "Gym", undefined],
+    ["immich", "Immich", undefined],
+  ])("%s, %s", (id, name, want) => expect(kipitApp({ id, name }, ["kipitchat", "kipitfit"])).toBe(want));
 });
