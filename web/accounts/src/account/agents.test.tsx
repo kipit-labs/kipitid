@@ -20,7 +20,7 @@ describe("Agents", () => {
       },
     });
     renderAccounts(<Agents />, { config });
-    expect(await screen.findByText("claude.ai See your workouts Not used yet")).toBeInTheDocument();
+    for (const fact of ["claude.ai", "Not used yet", "See your workouts"]) expect(await screen.findByText(fact)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Disconnect Claude Code" }));
     expect(await screen.findByText(/^None\. Add http:\/\/localhost.*\/mcp to an AI agent/)).toBeInTheDocument();
     expect(calls.map((c) => c.method)).toEqual(["GET", "DELETE", "GET"]);
