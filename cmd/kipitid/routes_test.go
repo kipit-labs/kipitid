@@ -142,6 +142,11 @@ var routeAccess = map[string]access{
 	"POST /api/v1/friendships/accept":               appOnly,
 	"DELETE /api/v1/friendships":                    appOnly,
 	"POST /api/v1/import/friendships":               appOnly,
+	"POST /api/v1/spaces":                           appOnly,
+	"PATCH /api/v1/spaces/{id}":                     appOnly,
+	"DELETE /api/v1/spaces/{id}":                    appOnly,
+	"PUT /api/v1/spaces/{id}/members":               appOnly,
+	"DELETE /api/v1/spaces/{id}/members":            appOnly,
 }
 
 func path(pattern string) string {

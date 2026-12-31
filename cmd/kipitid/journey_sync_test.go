@@ -209,10 +209,11 @@ func TestJourneyOIDCClientRefused(t *testing.T) {
 	anaID, adminID := ana.me().ID, admin.me().ID
 	grafana := app.grafana(t)
 	for what, r := range map[string]response{
-		"snapshot":        grafana.do("GET", "/api/v1/snapshot", nil, nil),
-		"changes":         grafana.do("GET", "/api/v1/changes?after=0", nil, nil),
-		"befriend as Ana": grafana.do("POST", "/api/v1/friendships", kipitid.FriendshipRequest{From: anaID, To: adminID}, nil),
-		"Ana's profile":   grafana.do("PATCH", "/api/v1/users/"+anaID, map[string]string{"unit": "lb"}, nil),
+		"snapshot":         grafana.do("GET", "/api/v1/snapshot", nil, nil),
+		"changes":          grafana.do("GET", "/api/v1/changes?after=0", nil, nil),
+		"befriend as Ana":  grafana.do("POST", "/api/v1/friendships", kipitid.FriendshipRequest{From: anaID, To: adminID}, nil),
+		"a space of Ana's": grafana.do("POST", "/api/v1/spaces", kipitid.SpaceRequest{From: anaID, Name: "x", Kind: "flat"}, nil),
+		"Ana's profile":    grafana.do("PATCH", "/api/v1/users/"+anaID, map[string]string{"unit": "lb"}, nil),
 		"import": grafana.do("POST", "/api/v1/import/friendships", kipitid.ImportRequest{Friendships: []kipitid.Friendship{
 			{Requester: anaID, Addressee: adminID}}}, nil),
 	} {

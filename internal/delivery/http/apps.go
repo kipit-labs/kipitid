@@ -16,7 +16,7 @@ import (
 )
 
 // The apps' API, /api/v1: server to server, with the app's client credentials (HTTP Basic), no session or cookie.
-// An app acts as the user it names: a kipit app's secret can act as any user on friendships and blocks, nothing else; the
+// An app acts as the user it names: a kipit app's secret can act as any user on friendships, blocks and spaces, nothing else; the
 // profile is edited on kipitid's account page only. Only kipit apps, which only the operator makes, are let in: any other app is first_party_only.
 
 type apps struct {
@@ -50,6 +50,11 @@ func (a *API) Apps(svc *people.Service, check func(ctx context.Context, id, secr
 	h.mux.HandleFunc("PUT /api/v1/blocks", h.block)
 	h.mux.HandleFunc("DELETE /api/v1/blocks", h.unblock)
 	h.mux.HandleFunc("POST /api/v1/import/friendships", h.importFriendships)
+	h.mux.HandleFunc("POST /api/v1/spaces", h.createSpace)
+	h.mux.HandleFunc("PATCH /api/v1/spaces/{id}", h.editSpace)
+	h.mux.HandleFunc("DELETE /api/v1/spaces/{id}", h.deleteSpace)
+	h.mux.HandleFunc("PUT /api/v1/spaces/{id}/members", h.setSpaceMember)
+	h.mux.HandleFunc("DELETE /api/v1/spaces/{id}/members", h.removeSpaceMember)
 	h.mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such endpoint", nil)
 	})
@@ -91,7 +96,7 @@ func (h *apps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (h *apps) fail(w http.ResponseWriter, err error) {
 	var se *social.Error
 	if errors.As(err, &se) {
-		writeError(w, http.StatusBadRequest, se.Code, se.Msg, se.Params)
+		writeError(w, status(se.Kind), se.Code, se.Msg, se.Params)
 		return
 	}
 	h.api.fail(w, err)
@@ -104,7 +109,7 @@ func (h *apps) changes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	client, _, _ := r.BasicAuth() // checked by ServeHTTP
-	ch, err := h.people.Changes(r.Context(), client, after, knowsBlocks(r))
+	ch, err := h.people.Changes(r.Context(), client, after, knows(r))
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -112,7 +117,7 @@ func (h *apps) changes(w http.ResponseWriter, r *http.Request) {
 	out := kipitid.Changes{Epoch: ch.Epoch, Cursor: ch.Cursor, More: ch.More, Events: make([]kipitid.Event, len(ch.Events))}
 	for i, e := range ch.Events {
 		out.Events[i] = kipitid.Event{Seq: e.Seq, At: e.At, Kind: string(e.Kind), Subject: e.UserID, Other: e.OtherID,
-			SID: e.SessionID}
+			SID: e.SessionID, SpaceID: e.SpaceID}
 		if e.User != nil {
 			u := toUser(*e.User)
 			out.Events[i].User = &u
@@ -124,6 +129,10 @@ func (h *apps) changes(w http.ResponseWriter, r *http.Request) {
 		if e.Block != nil {
 			b := toBlock(*e.Block)
 			out.Events[i].Block = &b
+		}
+		if e.Space != nil {
+			s := toSpace(*e.Space)
+			out.Events[i].Space = &s
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -141,18 +150,23 @@ func (h *apps) theme(w http.ResponseWriter, r *http.Request) {
 	reply(h.api, w, http.StatusOK, t, err)
 }
 
-// knowsBlocks is whether the app says so: an older one doesn't, and gets no blocks.
-func knowsBlocks(r *http.Request) bool { return r.URL.Query().Get("with") == kipitid.WithBlocks }
+// knows is what the app says it does: an older one doesn't, and goes without. spaces isn't one more with: an older
+// kipitid compares that to blocks alone.
+func knows(r *http.Request) people.Aware {
+	q := r.URL.Query()
+	return people.Aware{Blocks: q.Get("with") == kipitid.WithBlocks, Spaces: q.Get("spaces") == "1"}
+}
 
 func (h *apps) snapshot(w http.ResponseWriter, r *http.Request) {
 	client, _, _ := r.BasicAuth() // checked by ServeHTTP
-	snap, err := h.people.Snapshot(r.Context(), client, knowsBlocks(r))
+	snap, err := h.people.Snapshot(r.Context(), client, knows(r))
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
 	out := kipitid.Snapshot{Epoch: snap.Epoch, Cursor: snap.Cursor, Users: make([]kipitid.User, len(snap.Users)),
-		Friendships: make([]kipitid.Friendship, len(snap.Friendships)), Deleted: snap.Deleted}
+		Friendships: make([]kipitid.Friendship, len(snap.Friendships)), Deleted: snap.Deleted,
+		DeletedSpaces: snap.DeletedSpaces}
 	for i, u := range snap.Users {
 		out.Users[i] = toUser(u)
 	}
@@ -164,6 +178,9 @@ func (h *apps) snapshot(w http.ResponseWriter, r *http.Request) {
 	}
 	for i, b := range snap.Blocks {
 		out.Blocks[i] = toBlock(b)
+	}
+	for _, s := range snap.Spaces {
+		out.Spaces = append(out.Spaces, toSpace(s))
 	}
 	writeJSON(w, http.StatusOK, out)
 }

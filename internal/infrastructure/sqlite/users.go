@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"errors"
 	"slices"
 	"time"
 
@@ -178,9 +179,21 @@ func (s *Store) SetBan(ctx context.Context, id string, at *time.Time, reason str
 	return s.unchanged(ctx, res, err, id, func(domain.User) bool { return true })
 }
 
-// DeleteUser removes the account; every table with a user column cascades. ErrConflict for the last admin.
+// DeleteUser removes the account, taking it out of its spaces first; every table with a user column cascades.
+// ErrConflict for the last admin.
 func (s *Store) DeleteUser(ctx context.Context, id string) error {
-	res, err := s.db.NewDelete().Model((*userRow)(nil)).Where("u.id = ?", id).Where(otherAdmin).Exec(ctx)
+	var res sql.Result
+	err := s.Atomic(ctx, func(ctx context.Context) error {
+		if err := s.leaveSpaces(ctx, id); err != nil {
+			return err
+		}
+		var err error
+		res, err = s.idb(ctx).NewDelete().Model((*userRow)(nil)).Where("u.id = ?", id).Where(otherAdmin).Exec(ctx)
+		return affected(res, err) // refused: they stay in their spaces
+	})
+	if errors.Is(err, domain.ErrNotFound) {
+		err = nil
+	}
 	return s.unchanged(ctx, res, err, id, func(domain.User) bool { return true })
 }
 

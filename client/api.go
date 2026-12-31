@@ -19,6 +19,8 @@ const (
 	EventFriendshipDeleted  = "friendship.deleted"
 	EventBlockUpserted      = "block.upserted"
 	EventBlockDeleted       = "block.deleted"
+	EventSpaceUpserted      = "space.upserted"
+	EventSpaceDeleted       = "space.deleted"
 )
 
 // User is a person of the world as every app sees them: never an email (the signed-in person's own comes in their
@@ -66,8 +68,9 @@ type Block struct {
 const WithBlocks = "blocks"
 
 // Event is a change, with the row as it is now: User for the user kinds, Friendship for the friendship ones, Block for
-// the block ones, none once it is gone (a later event says so). Subject is the user, the friendship's requester or who
-// blocked; Other its addressee, or who is blocked.
+// the block ones, Space, with all its members, for the space ones, none once it is gone (a later event says so). Subject
+// is the user, the friendship's requester or who blocked; Other its addressee, or who is blocked; a space's has neither,
+// but SpaceID.
 type Event struct {
 	Seq int64 `json:"seq"`
 	// At is when it happened.
@@ -78,12 +81,14 @@ type Event struct {
 	User       *User       `json:"user,omitempty"`
 	Friendship *Friendship `json:"friendship,omitempty"`
 	Block      *Block      `json:"block,omitempty"`
+	SpaceID    string      `json:"spaceId,omitempty"`
+	Space      *Space      `json:"space,omitempty"`
 	// SID is the kipitid session a user.sessions_revoked ended, the sid of the ID tokens it signed in with; empty
 	// when it ended all of them.
 	SID string `json:"sid,omitempty"`
 }
 
-// Changes answers GET /api/v1/changes?after=<cursor>&with=blocks: the events after it, oldest first. Ask after Cursor next, at
+// Changes answers GET /api/v1/changes?after=<cursor>&with=blocks&spaces=1: the events after it, oldest first. Ask after Cursor next, at
 // once while More. A different Epoch than the app's means kipitid's log started over: take a snapshot.
 type Changes struct {
 	Epoch  string  `json:"epoch"`
@@ -92,16 +97,19 @@ type Changes struct {
 	Events []Event `json:"events"`
 }
 
-// Snapshot answers GET /api/v1/snapshot?with=blocks: every user, friendship and block, as of Cursor, and the subjects of every user
-// ever deleted. An app deletes those, never a user only missing from Users.
+// Snapshot answers GET /api/v1/snapshot?with=blocks&spaces=1: every user, friendship, block and space, as of Cursor, and
+// every user and space ever deleted. An app deletes those, never one only missing from Users or Spaces.
 type Snapshot struct {
 	Epoch       string       `json:"epoch"`
 	Cursor      int64        `json:"cursor"`
 	Users       []User       `json:"users"`
 	Friendships []Friendship `json:"friendships"`
 	// Blocks is null from a kipitid that doesn't know them yet: the app then keeps its own.
-	Blocks  []Block  `json:"blocks,omitzero"`
-	Deleted []string `json:"deleted"`
+	Blocks []Block `json:"blocks,omitzero"`
+	// Spaces and DeletedSpaces, their ids, come only to an app that says spaces=1.
+	Spaces        []Space  `json:"spaces,omitempty"`
+	Deleted       []string `json:"deleted"`
+	DeletedSpaces []string `json:"deletedSpaces,omitempty"`
 }
 
 // Theme answers GET /api/v1/theme: the look the app takes from kipitid, every field empty when it takes none. The
@@ -141,7 +149,8 @@ type ImportReply struct {
 }
 
 // APIError is kipitid refusing a call: its status, and its error body. Code is stable; the writes return social's
-// errors instead where social has the kind (ErrSelfFriend, ErrSelfBlock, ErrUnblockFirst, ErrNotFound, ErrConflict).
+// errors instead where social has the kind (ErrSelfFriend, ErrSelfBlock, ErrUnblockFirst, ErrNotFound, ErrConflict), and
+// the spaces' theirs (spaces.Errors).
 type APIError struct {
 	Status  int    `json:"-"`
 	Message string `json:"error"`

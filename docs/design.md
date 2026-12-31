@@ -51,7 +51,8 @@ Google / Authentik / Pocket ID …        sign-in methods (optional)
 - **Profile**: name, username, avatar, language (`en`/`fr`), unit (`kg`/`lb`), visibility default. Claims `name`,
   `preferred_username`, `picture`, `locale`, plus `kipitid_unit`. A username stays with the account that held it, after
   a rename or a deletion too (`usernames`), so it never passes to someone else.
-- **Friendships**: one row per pair, requested by one side, accepted or pending; blocks later.
+- **Friendships**: one row per pair, requested by one side, accepted or pending; [blocks](#blocks-visibility-per-app-and-pictures-141-142-139).
+- **Shared spaces**: who is in each and as what, never what is kept in one ([below](#shared-spaces)).
 - **External identities**: (issuer, subject) linked to an account, as kipitiny's `sso_identities`.
 
 Rule for anything new: it goes in kipitid only if it is about a person or between people, and two apps need it.
@@ -172,7 +173,7 @@ friend button would show the old state. `client.Friends` pulls (`Sync`) after ki
 returned relation locally was the other way, but it makes a second writer racing the sync. A pull failing after a write kipitid took is logged, not an error: the next poke brings
 it.
 
-> **Trust:** a client asserts which user acts. A `kipit` client's secret can act as any user on friendships, nothing
+> **Trust:** a client asserts which user acts. A `kipit` client's secret can act as any user on friendships, blocks and spaces, nothing
 > else: not the profile, which only its owner edits at kipitid. Only the operator makes a client `kipit` (`KIPITID_CLIENTS`); any other (`oidc`) gets
 > `403 first_party_only` here, so third-party apps can be clients without the user's own access token.
 
@@ -716,6 +717,38 @@ kipitid stores them in S3, re-encoded small (never the file uploaded), under a r
 kipitid's server, released together once the three are built. Each app then takes one migration (the `blocks` table,
 `users.picture`, `users.visibility_from`, `users.kipitid_visibility`, `users.link_visibility`), the new `Repo` methods, its SQL and `RunBlocked`,
 in one release. Order for a world: kipitid first, then the apps, then opening it.
+
+## Shared spaces
+
+kipitspend and kipitdocs each have shared spaces, with the same three roles and nothing between them: made twice, they
+drift, someone added in one and forgotten in the other. A space is between people and several apps need it, so it is
+kipitid's, and reaches the apps by the road friendships and blocks take. kipitid has no page for them: they are made and
+changed in the apps.
+
+- **What kipitid holds**: a name, a kind (`couple`, `flat`, `trip`, `other`), two days, whether it is archived, and its members.
+  No plan, no money, no paper.
+- **The rules** are `social/spaces` (the README has them), run by kipitid for every app and by an app alone on its own store.
+  `spacestest.Run` keeps the stores alike.
+- **One event for a space whole**, members included, rather than one per member: applying it twice or late gives the right
+  result, and a space is never seen half changed. A space is small, 50 members at most.
+- **Two changes at once** don't undo each other: a store reads, checks and writes a space in one transaction
+  (`Repo.ChangeSpace`).
+- **An app says it knows spaces** with a parameter of its own, `spaces=1`. A longer `with` was the other candidate: a kipitid
+  not upgraded yet compares it to `blocks` alone, and would have taken the blocks away from the app. As for blocks, the epoch
+  depends on it, so an app that comes to know them takes a snapshot.
+- **A restricted app** gets a space with only its own people. When the last of them leaves, it is told the space's id with nobody
+  in it, name left out: told nothing, it would go on letting them in. It learns by that how many spaces there are, as
+  `deleted` tells it of users.
+- **Deleting a space deletes nothing in the apps**: each keeps its part as a space of its own. Money and papers are deleted
+  in their own app, on purpose. A space only missing from a snapshot stays as it is, as a user does: restoring an old
+  backup of kipitid must not empty the apps.
+- **An account that goes** hands its spaces on, in the transaction that deletes it, and before it: the apps hear who owns a
+  space now, then that the person is gone.
+- **Blocks** keep someone from being added, not from staying: throwing a person out of a flat's accounts isn't for a block to do.
+  The answer to who tries is the one about any stranger.
+
+What an app's secret may do grows: act as any of its people on their spaces, as on their friendships. Only first-party apps
+have it.
 
 ## Shared theme
 

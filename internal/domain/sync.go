@@ -6,9 +6,10 @@ import (
 	"time"
 
 	"github.com/kipit-labs/kipitid/social"
+	"github.com/kipit-labs/kipitid/social/spaces"
 )
 
-// EventKind names a change the apps copy: to people, friendships or blocks.
+// EventKind names a change the apps copy: to people, friendships, blocks or shared spaces.
 type EventKind string
 
 const (
@@ -20,6 +21,8 @@ const (
 	EventFriendshipDeleted  EventKind = "friendship.deleted"
 	EventBlockUpserted      EventKind = "block.upserted"
 	EventBlockDeleted       EventKind = "block.deleted"
+	EventSpaceUpserted      EventKind = "space.upserted"
+	EventSpaceDeleted       EventKind = "space.deleted"
 )
 
 // Friendship is a friendship as kipitid keeps it: social's, with when it was accepted (nil while pending).
@@ -29,8 +32,9 @@ type Friendship struct {
 }
 
 // Event is one change of the event log, with the current row it is about: User for the user kinds (nil once the
-// user is gone), Friendship for the friendship ones and Block for the block ones (nil once it is gone). UserID is the
-// user, the friendship's requester or who blocked; OtherID its addressee, or who is blocked.
+// user is gone), Friendship for the friendship ones, Block for the block ones and Space, with all its members, for the
+// space ones (nil once it is gone). UserID is the user, the friendship's requester or who blocked, "" for a space's;
+// OtherID its addressee, or who is blocked.
 type Event struct {
 	Seq int64
 	// At is when it happened: an app signs out what was signed in before a user.sessions_revoked.
@@ -41,6 +45,8 @@ type Event struct {
 	User       *User
 	Friendship *Friendship
 	Block      *social.Block
+	SpaceID    string
+	Space      *spaces.Space
 	// SessionID is the session a user.sessions_revoked ended, the sid of its ID tokens; "" when it ended them all.
 	SessionID string
 }
@@ -53,15 +59,18 @@ type Changes struct {
 	Events []Event
 }
 
-// Snapshot is every user, friendship and block, as of Cursor in Epoch, and the ids of every user ever deleted: an app deletes
-// those, never one only missing from Users (an empty or older kipitid would wipe it).
+// Snapshot is every user, friendship, block and space, as of Cursor in Epoch, and the ids of every user and space ever
+// deleted: an app deletes those, never one only missing from Users or Spaces (an empty or older kipitid would wipe it).
 type Snapshot struct {
 	Epoch       string
 	Cursor      int64
 	Users       []User
 	Friendships []Friendship
 	Blocks      []social.Block
+	Spaces      []spaces.Space
 	Deleted     []string
+	// DeletedSpaces are the spaces' ids.
+	DeletedSpaces []string
 }
 
 // Kinds of cursor EventRepository.Changes refuses: older than the log kept (pruned), or naming an event kipitid

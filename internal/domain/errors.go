@@ -24,7 +24,7 @@ var (
 	ErrNotFound     = newKind("not found", accounts.ErrNotFound, social.ErrNotFound)
 	ErrConflict     = newKind("conflict", accounts.ErrConflict, social.ErrConflict)
 	ErrUnauthorized = newKind("unauthorized", accounts.ErrUnauthorized, social.ErrUnauthorized)
-	ErrForbidden    = newKind("forbidden", accounts.ErrForbidden)
+	ErrForbidden    = newKind("forbidden", accounts.ErrForbidden, social.ErrForbidden)
 	ErrInvalid      = newKind("invalid input", accounts.ErrInvalid, social.ErrInvalid)
 	ErrLimited      = newKind("too many attempts", accounts.ErrLimited)
 	// ErrGone is something that was there and no longer is: an app's sync cursor past what kipitid keeps.

@@ -14,12 +14,23 @@ import (
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/social"
 	"github.com/kipit-labs/kipitid/social/socialtest"
+	"github.com/kipit-labs/kipitid/social/spaces"
+	"github.com/kipit-labs/kipitid/social/spaces/spacestest"
 )
+
+// spaceStore names the store of spaces' own methods, which it has beside a social.Repo's.
+type spaceStore interface {
+	GetSpace(ctx context.Context, id string) (spaces.Space, error)
+	PutSpace(ctx context.Context, s spaces.Space) error
+	ChangeSpace(ctx context.Context, id string, change func(context.Context, *spaces.Space) error) error
+	DeleteSpace(ctx context.Context, id string) error
+}
 
 // fakeRepos keeps people and friendships in socialtest's fake, accounts beside it, and an event log that answers
 // what the test set.
 type fakeRepos struct {
 	*socialtest.Fake
+	spaceStore
 	mu     sync.Mutex
 	users  map[string]domain.User
 	seq    int64
@@ -67,7 +78,8 @@ func (f *fakeRepos) BlocksBetween(ctx context.Context, a, b string) (bool, bool,
 }
 
 func newFakeRepos() *fakeRepos {
-	return &fakeRepos{Fake: socialtest.NewFake(), users: map[string]domain.User{}, imported: map[string]map[string]bool{}}
+	friends := socialtest.NewFake()
+	return &fakeRepos{Fake: friends, spaceStore: spacestest.NewFake(friends), users: map[string]domain.User{}, imported: map[string]map[string]bool{}}
 }
 
 func (f *fakeRepos) addUser(id, name string) domain.User {
@@ -127,8 +139,8 @@ func (f *fakeRepos) Changes(_ context.Context, after int64, _ int) (domain.Chang
 
 func (f *fakeRepos) Snapshot(context.Context) (domain.Snapshot, error) {
 	return domain.Snapshot{Epoch: "e", Cursor: f.seq, Users: slices.Clone(f.snap.Users), Friendships: slices.Clone(f.snap.Friendships),
-		Blocks:  slices.Clone(f.snap.Blocks),
-		Deleted: f.snap.Deleted}, f.fail
+		Blocks: slices.Clone(f.snap.Blocks), Spaces: slices.Clone(f.snap.Spaces),
+		Deleted: f.snap.Deleted, DeletedSpaces: f.snap.DeletedSpaces}, f.fail
 }
 
 func (f *fakeRepos) GroupMembers(context.Context) (map[string][]string, error) {
