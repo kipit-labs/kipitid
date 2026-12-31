@@ -63,6 +63,9 @@ type Kipitid struct {
 	// deletedSpaces are the ids of every space ever deleted.
 	deletedSpaces []string
 	theme         client.Theme
+	// callable are the apps this one may call (Allow), over the sessions ended (SignOut).
+	callable []client.CallableApp
+	over     map[string]bool
 	// imported are the users whose friendships the app imported (ImportRequest.Done).
 	imported map[string]bool
 }
@@ -71,7 +74,7 @@ type Kipitid struct {
 func NewKipitid(t testing.TB, clientID, clientSecret string) *Kipitid {
 	t.Helper()
 	k := &Kipitid{Provider: New(t, clientID, clientSecret), epoch: 1, users: map[string]client.User{},
-		acceptedAt: map[[2]string]time.Time{}, imported: map[string]bool{}}
+		acceptedAt: map[[2]string]time.Time{}, imported: map[string]bool{}, over: map[string]bool{}}
 	k.repo = world{Fake: socialtest.NewFake(), k: k}
 	k.svc = social.NewService(k.repo, k.now)
 	k.spaceRepo = spaceRepo{Fake: spacestest.NewFake(k.repo), k: k}
@@ -95,6 +98,8 @@ func NewKipitid(t testing.TB, clientID, clientSecret string) *Kipitid {
 		"DELETE /api/v1/spaces/{id}/members":            k.removeSpaceMember,
 		"GET /api/v1/users/{subject}/picture/{version}": k.picture,
 		"GET /api/v1/theme":                             func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, k.theme) },
+		"GET /api/v1/apps":                              k.apps,
+		"POST /api/v1/passes":                           k.pass,
 		"/api/v1/":                                      func(w http.ResponseWriter, _ *http.Request) { k.fail(w, social.ErrNotFound) },
 	} {
 		k.mux.HandleFunc(pattern, k.guard(h))
@@ -121,13 +126,6 @@ func (k *Kipitid) SetUser(u client.User) {
 	k.users[u.Subject] = u
 	k.repo.AddPersonWithID(u.Subject, u.Name, u.Visibility)
 	k.event(kind, u.Subject, "")
-}
-
-// SetTheme is the look an admin has the app take from now on; the zero Theme is none.
-func (k *Kipitid) SetTheme(t client.Theme) {
-	k.apiMu.Lock()
-	defer k.apiMu.Unlock()
-	k.theme = t
 }
 
 // DeleteUser deletes subject's account: their friendships and blocks go first (friendship.deleted, block.deleted) and their

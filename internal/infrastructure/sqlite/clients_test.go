@@ -164,3 +164,47 @@ func TestClientLogos(t *testing.T) {
 	_, _, err := s.GetClientLogo(ctx, "trek")
 	is(t, "removed", err, domain.ErrNotFound)
 }
+
+// What apps may do at others is kept by id, whether made in the panel or not; an app deleted from the panel leaves
+// nothing for the next one of its id, either way.
+func TestAppCalls(t *testing.T) {
+	s := newStore(t)
+	calls := func(want ...domain.AppCall) {
+		t.Helper()
+		if got, err := s.ListAppCalls(ctx); err != nil || !slices.Equal(got, want) {
+			t.Errorf("calls = %v, %v, want %v", got, err, want)
+		}
+	}
+	calls()
+	if err := s.CreateClient(ctx, domain.OIDCClient{ID: "chat", Profile: "kipit", CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []domain.AppCall{{Caller: "trek", Callee: "spend"}, {Caller: "trek", Callee: "chat"}, {Caller: "chat", Callee: "spend"},
+		{Caller: "trek", Callee: "spend", Write: true}} {
+		if err := s.SetAppCall(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	calls(domain.AppCall{Caller: "chat", Callee: "spend"}, domain.AppCall{Caller: "trek", Callee: "chat"}, domain.AppCall{Caller: "trek", Callee: "spend", Write: true})
+	if err := s.DeleteClient(ctx, "chat"); err != nil {
+		t.Fatal(err)
+	}
+	calls(domain.AppCall{Caller: "trek", Callee: "spend", Write: true})
+	for range 2 {
+		if err := s.DeleteAppCall(ctx, "trek", "spend"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	calls()
+
+	// One taken out of KIPITID_CLIENTS isn't deleted here: the next app of its id starts with nothing all the same.
+	for _, c := range []domain.AppCall{{Caller: "plan", Callee: "spend"}, {Caller: "spend", Callee: "plan"}, {Caller: "trek", Callee: "spend"}} {
+		if err := s.SetAppCall(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.CreateClient(ctx, domain.OIDCClient{ID: "plan", Profile: "kipit", CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	calls(domain.AppCall{Caller: "trek", Callee: "spend"})
+}

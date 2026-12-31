@@ -115,6 +115,10 @@ type Client struct {
 	failed  error
 	retryAt time.Time
 
+	// passes are those still good (Pass), by what they were asked for.
+	passMu sync.Mutex
+	passes map[PassRequest]Pass
+
 	// links are the sign-ins held for the link step (link.go), by their cookie's hash; order has them oldest first.
 	linkMu   sync.Mutex
 	links    map[string]*list.Element
@@ -125,6 +129,8 @@ type Client struct {
 // provider is the discovery document, as far as the app needs it.
 type provider struct {
 	oidc *oidc.Provider
+	// keys verify what the provider signs besides ID tokens (VerifyPass).
+	keys oidc.KeySet
 	// endSession is "" when the provider has no end_session_endpoint.
 	endSession string
 	// issParam: the provider sends iss in every authorization response (RFC 9207), so one without it is refused.
@@ -137,7 +143,7 @@ func New(cfg Config, app App) *Client {
 	if hc == nil {
 		hc = &http.Client{Timeout: timeout}
 	}
-	return &Client{cfg: cfg, app: app, http: hc, now: time.Now, links: map[string]*list.Element{}, order: list.New(), maxLinks: maxLinks}
+	return &Client{cfg: cfg, app: app, http: hc, now: time.Now, passes: map[PassRequest]Pass{}, links: map[string]*list.Element{}, order: list.New(), maxLinks: maxLinks}
 }
 
 // ctx makes go-oidc and oauth2 use the client's HTTP client.
@@ -182,13 +188,15 @@ func (c *Client) discover(ctx context.Context) (*provider, error) {
 		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	var meta struct {
+		JWKS       string `json:"jwks_uri"`
 		EndSession string `json:"end_session_endpoint"`
 		IssParam   bool   `json:"authorization_response_iss_parameter_supported"`
 	}
 	if err := op.Claims(&meta); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
-	return &provider{oidc: op, endSession: meta.EndSession, issParam: meta.IssParam}, nil
+	// The keys outlive this request, as go-oidc's own.
+	return &provider{oidc: op, keys: oidc.NewRemoteKeySet(c.ctx(context.Background()), meta.JWKS), endSession: meta.EndSession, issParam: meta.IssParam}, nil
 }
 
 func (c *Client) oauth(p *provider) *oauth2.Config {

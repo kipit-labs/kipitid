@@ -56,17 +56,22 @@ type ClientRepository interface {
 	ListClients(ctx context.Context) ([]OIDCClient, error)
 	// GetClient is ErrNotFound for an id that isn't one.
 	GetClient(ctx context.Context, id string) (OIDCClient, error)
-	// CreateClient is ErrConflict for an id taken.
+	// CreateClient is ErrConflict for an id taken. It starts with no calls, whatever an app of its id had.
 	CreateClient(ctx context.Context, c OIDCClient) error
 	// UpdateClient replaces everything but the id and creation time; ErrNotFound when gone.
 	UpdateClient(ctx context.Context, c OIDCClient) error
-	// DeleteClient deletes the client with its grants, pending sign-in requests, refresh tokens and theme switch; ErrNotFound when
+	// DeleteClient deletes the client with its grants, pending sign-in requests, refresh tokens, theme switch and calls; ErrNotFound when
 	// gone.
 	DeleteClient(ctx context.Context, id string) error
 	// ListThemed returns the ids of the apps that wear this server's theme, wherever they are set.
 	ListThemed(ctx context.Context) ([]string, error)
 	// SetThemed adds the app to them, or takes it out; setting it twice is no error.
 	SetThemed(ctx context.Context, id string, on bool) error
+	// ListAppCalls returns which app may call which, by caller then callee, wherever the apps are set.
+	ListAppCalls(ctx context.Context) ([]AppCall, error)
+	// SetAppCall makes or replaces what c's caller may do at its callee; DeleteAppCall ends it, if there was any.
+	SetAppCall(ctx context.Context, c AppCall) error
+	DeleteAppCall(ctx context.Context, caller, callee string) error
 	// ListClientLogos returns the hash of each app's logo, by the app's id, wherever the app is set.
 	ListClientLogos(ctx context.Context) (map[string]string, error)
 	// GetClientLogo is the app's logo (PNG) and its hash, ErrNotFound without one.

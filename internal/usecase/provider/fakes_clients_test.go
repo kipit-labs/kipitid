@@ -87,6 +87,24 @@ func (f *fakeRepos) SetThemed(_ context.Context, id string, on bool) error {
 	return nil
 }
 
+func (f *fakeRepos) ListAppCalls(context.Context) ([]domain.AppCall, error) {
+	return f.calls, f.err("ListAppCalls")
+}
+
+func (f *fakeRepos) SetAppCall(ctx context.Context, c domain.AppCall) error {
+	if err := f.err("SetAppCall"); err != nil {
+		return err
+	}
+	_ = f.DeleteAppCall(ctx, c.Caller, c.Callee)
+	f.calls = append(f.calls, c)
+	return nil
+}
+
+func (f *fakeRepos) DeleteAppCall(_ context.Context, caller, callee string) error {
+	f.calls = slices.DeleteFunc(f.calls, func(c domain.AppCall) bool { return c.Caller == caller && c.Callee == callee })
+	return f.err("DeleteAppCall")
+}
+
 type fakeLogo struct {
 	png  []byte
 	hash string

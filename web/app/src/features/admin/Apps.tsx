@@ -17,6 +17,7 @@ import { AppLogo } from "@/features/apps/AppLogo";
 import { api, type AdminApp } from "@/lib/api";
 import { hostOf } from "@/lib/apps";
 
+import { AppCalls } from "./AppCalls";
 import { AppForm, type AppSecret, AppSecretView } from "./AppForm";
 import { LogoPicker } from "./LogoPicker";
 
@@ -29,6 +30,7 @@ export function AdminApps() {
   const [form, setForm] = useState<AdminApp | "new">();
   const [made, setMade] = useState<AppSecret>();
   const [logoOf, setLogoOf] = useState<string>();
+  const [callsOf, setCallsOf] = useState<string>();
   const apps = useQuery({ queryKey: appsKey, queryFn: api.clients });
   // Their groups are the ones an admin may grant.
   const changed = () => Promise.all([appsKey, ["open-apps"], ["admin", "groups"]].map((queryKey) => qc.invalidateQueries({ queryKey })));
@@ -64,6 +66,9 @@ export function AdminApps() {
       return qc.invalidateQueries({ queryKey: appsKey });
     },
   });
+  const kipitApps = apps.data?.filter((a) => a.profile === "kipit") ?? [];
+  const caller = kipitApps.find((a) => a.id === callsOf);
+  const nameOf = (id: string) => apps.data?.find((a) => a.id === id)?.name ?? id;
   const withLogo = apps.data?.find((a) => a.id === logoOf);
   const addButton = (
     <Button onClick={() => setForm("new")}>
@@ -106,6 +111,9 @@ export function AdminApps() {
                     <p className="truncate text-xs text-muted-foreground">
                       {a.id}&emsp;{a.redirectURIs.map(hostOf).join(", ")}
                     </p>
+                    {a.calls.length > 0 && (
+                      <p className="text-xs text-muted-foreground">{t("admin.callsUses", { apps: a.calls.map((c) => nameOf(c.app)).join(", ") })}</p>
+                    )}
                     {a.noBlocks && <p className="text-xs text-muted-foreground">{t("admin.noBlocksHint")}</p>}
                   </div>
                   {a.profile === "kipit" && (
@@ -118,6 +126,11 @@ export function AdminApps() {
                       />
                       {t("admin.appTheme")}
                     </label>
+                  )}
+                  {a.profile === "kipit" && kipitApps.length > 1 && (
+                    <Button size="sm" variant="outline" aria-label={t("admin.callsOf", { name: a.name })} onClick={() => setCallsOf(a.id)}>
+                      {t("admin.calls")}
+                    </Button>
                   )}
                   {!a.env && (
                     <div className="flex flex-wrap gap-2">
@@ -186,6 +199,11 @@ export function AdminApps() {
               }}
             />
           )}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!caller} onOpenChange={(open) => !open && setCallsOf(undefined)}>
+        <DialogContent className="sm:max-w-xl">
+          {caller && <AppCalls app={caller} others={kipitApps.filter((a) => a.id !== caller.id)} listKey={appsKey} />}
         </DialogContent>
       </Dialog>
       <Dialog open={!!withLogo} onOpenChange={(open) => !open && setLogoOf(undefined)}>

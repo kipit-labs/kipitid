@@ -750,6 +750,35 @@ changed in the apps.
 What an app's secret may do grows: act as any of its people on their spaces, as on their friendships. Only first-party apps
 have it.
 
+## Passes between apps
+
+Built in kipitid and `client`; kipitogether is the first to use them. A trip there shows the money of kipitspend and the
+papers of kipitdocs, so an app has to ask another for what a person may see. The rules and the routes are in the README
+([Passes](../README.md#passes)); this is why.
+
+**A pass per person and per app, from kipitid.** One secret shared by the apps would let any of them be anyone, anywhere,
+with nothing saying who called. The browser calling each app itself needs cookies across sites, which browsers block more
+and more. MCP tokens need each person's consent for each agent, and are made for an AI that reads.
+
+**An issuer of its own.** The OpenID Connect library takes any token signed by kipitid's key with kipitid's `iss` as an
+access token: it checks neither `aud` nor `typ`. With the plain issuer, a pass handed to an app would have opened
+`/oidc/userinfo`, and been a sign-out hint. A different `iss` stops both, and an app checking an ID token too; the `typ` and the
+journey's tests hold it.
+
+**The session, not only the person.** A caller must name a live kipitid session of theirs, so an app taken over reaches only those
+signed in to it, not everyone. The session's id is the proof: an app gets it in the ID token of its own sign-ins and
+nowhere else, so it stays on the app's server. kipitid keeps no list of which apps a session signed in to.
+
+**A session unused at kipitid still counts,** for its 30 days, unless it was signed out: someone who uses only the apps
+doesn't open kipitid for weeks, and refusing after its 7 idle days would stop their passes for no reason they could see.
+Opening kipitid then ends it, as it was idle there. Neither that nor its 30 days ends the app's own session, so an app answers
+`session_over` by offering to sign in again, not by failing.
+
+**Five minutes, not revocable.** Checking each pass at kipitid would make every card wait for it twice. Five minutes is what a stolen
+one is worth, and how late a ban may be; the app called has the ban from its own sync within seconds.
+
+**Off until an admin says so,** per pair and per direction: upgrading gives no app anything.
+
 ## Shared theme
 
 Built in kipitid and `client`; the apps take it up one by one. System › Branding sets how kipitid looks. A world has

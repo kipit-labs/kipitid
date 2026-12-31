@@ -50,6 +50,19 @@ func (a *fitApp) last(t *testing.T) kipitid.Identity {
 	return a.signedIn[len(a.signedIn)-1]
 }
 
+// browserOf is a browser that reaches kipitid as http://kipitid.test, and apps at their own addresses.
+func (a *testApp) browserOf(t *testing.T) *client {
+	c := a.client(t)
+	c.base = issuer
+	c.http.Transport = &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if addr == "kipitid.test:80" {
+			addr = strings.TrimPrefix(a.url, "http://")
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, addr)
+	}}
+	return c
+}
+
 // A member signs in to an app with the client module: sent to kipitid's sign-in page, back with their identity, an
 // admin of the app by kipitid's groups once they passed a second factor (an admin signed in with a password alone is
 // a member there); signing out of the app signs them out of kipitid.
@@ -75,19 +88,7 @@ func TestJourneyClient(t *testing.T) {
 	bo := app.join(t, admin, "bo@kipitid.test", "Bo")
 	want(t, "make Bo admin", admin.do("PUT", "/api/admin/users/"+bo.me().ID+"/groups/admin", nil, nil), http.StatusNoContent)
 
-	// A browser reaches kipitid as http://kipitid.test and the app at its own address.
-	kipitidAddr := strings.TrimPrefix(app.url, "http://")
-	browser := func() *client {
-		c := app.client(t)
-		c.base = issuer
-		c.http.Transport = &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			if addr == "kipitid.test:80" {
-				addr = kipitidAddr
-			}
-			return (&net.Dialer{}).DialContext(ctx, network, addr)
-		}}
-		return c
-	}
+	browser := func() *client { return app.browserOf(t) }
 	b := browser()
 
 	at := b.follow(appSrv.URL + kipitid.StartPath + "?next=/workouts")

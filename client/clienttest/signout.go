@@ -10,6 +10,7 @@ func (k *Kipitid) SignOutEverywhere(subject string) { k.SignOut(subject, "") }
 func (k *Kipitid) SignOut(subject, sid string) {
 	k.apiMu.Lock()
 	defer k.apiMu.Unlock()
+	k.over[sid] = sid != ""
 	if u, ok := k.users[subject]; ok {
 		at := k.now()
 		u.SessionsRevokedAt = &at

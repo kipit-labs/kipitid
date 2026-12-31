@@ -50,7 +50,7 @@ func newApps(t *testing.T, wait ...func()) (http.Handler, *sqlite.Store) {
 		}
 		return nil
 	}
-	return a.Apps(svc, check, func() bool { return true }, func(context.Context, string) (bool, error) { return false, nil }), st
+	return a.Apps(svc, check, func() bool { return true }, func(context.Context, string) (bool, error) { return false, nil }, "https://id.test", nil), st
 }
 
 func call(h http.Handler, method, path, body string, auth ...string) *httptest.ResponseRecorder {

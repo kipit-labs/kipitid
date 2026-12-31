@@ -45,6 +45,8 @@ type AdminClient struct {
 	NoBlocks bool `json:"noBlocks"`
 	// Theme is a kipit app wearing this server's theme (SetTheme). Like NoBlocks, only the list says.
 	Theme bool `json:"theme"`
+	// Calls are the kipit apps this one may call as the people signed in to it (SetCall); only the list says.
+	Calls []AppCall `json:"calls"`
 	// Logo is the hash of the logo an admin gave it, "" without one; only the list says.
 	Logo string `json:"logo,omitempty"`
 	// Secrets is how many secrets work: two during a rotation.
@@ -79,7 +81,7 @@ func (set ClientSettings) apply(c domain.OIDCClient) domain.OIDCClient {
 }
 
 func adminClient(c domain.OIDCClient, env bool) AdminClient {
-	a := AdminClient{ID: c.ID, Name: c.DisplayName(), URL: c.URL, Profile: cmp.Or(c.Profile, "kipit"), RedirectURIs: orEmpty(c.RedirectURIs),
+	a := AdminClient{Calls: []AppCall{}, ID: c.ID, Name: c.DisplayName(), URL: c.URL, Profile: cmp.Or(c.Profile, "kipit"), RedirectURIs: orEmpty(c.RedirectURIs),
 		PostLogoutRedirectURIs: orEmpty(c.PostLogoutRedirectURIs), Groups: orEmpty(c.Groups), SkipConsent: c.SkipConsent, MFA: c.MFA,
 		Restricted: c.Restricted, AllowedGroups: orEmpty(c.AllowedGroups), Public: c.Public, Poke: c.Poke, Env: env, Provisioned: c.Provisioned, Secrets: len(c.Secrets) + len(c.SecretHashes)}
 	if !c.CreatedAt.IsZero() {
@@ -105,6 +107,10 @@ func (s *Service) AdminClients(ctx context.Context, me domain.User) ([]AdminClie
 	if err != nil {
 		return nil, err
 	}
+	calls, err := s.repos.ListAppCalls(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := []AdminClient{}
 	for _, id := range slices.Sorted(maps.Keys(s.clients)) {
 		out = append(out, adminClient(s.clients[id], true))
@@ -113,6 +119,11 @@ func (s *Service) AdminClients(ctx context.Context, me domain.User) ([]AdminClie
 		out = append(out, adminClient(c, false))
 	}
 	for i := range out {
+		for _, c := range calls {
+			if c.Caller == out[i].ID {
+				out[i].Calls = append(out[i].Calls, AppCall{App: c.Callee, Write: c.Write})
+			}
+		}
 		out[i].Theme, out[i].Logo = slices.Contains(themed, out[i].ID), logos[out[i].ID]
 	}
 	return out, nil

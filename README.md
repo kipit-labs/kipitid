@@ -220,6 +220,17 @@ on, works for the apps of `KIPITID_CLIENTS` too, and is audited (`client_updated
 5 minutes, its next [sync](#syncing-people-friendships-and-blocks). An app whose version doesn't read the theme shows no
 change, and an app with a theme of its own keeps it.
 
+### Apps using each other
+
+A kipit app may ask another for something as a person signed in to it, once an admin lets it: "Use other apps", on each
+kipit app in Sign-in › Manage apps, says for each of the others *Nothing*, *See* or *See and change*. It is *Nothing* until an admin
+says otherwise, works for the apps of `KIPITID_CLIENTS` too (one taken out of it and put back finds what it had), and is audited (`client_updated`). The app then does no more
+there than the person could themselves, and only until that sign-in at kipitid ends.
+[Passes](#passes) say how.
+
+**What you trust it with:** whoever takes over an app's server can act, in the apps you let it use, as the people signed
+in to it at that time. Give each app only what it needs.
+
 ### Pictures
 
 With `KIPITID_S3_ENDPOINT` set, people add, change and remove a picture on their account page, and every app shows it.
@@ -378,9 +389,10 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `GET /api/admin/groups` | admin | the groups an admin may put people in: `admin`, the shared groups, then each app's `<client>:<name>` for the names its client declares (`groups`) |
 | `GET` / `POST /api/admin/shared-groups` | admin | the groups that belong to no app, `[{name, members, apps, createdAt}]` (`apps`: the names of those letting it in) / `{name}` → 204: written as a client's `id`, not `admin` (`invalid_shared_group`); `409 group_taken` |
 | `DELETE /api/admin/shared-groups/{name}` | admin | 204: takes everyone out of it; `409 group_used` while an app lets it in |
-| `GET` / `POST /api/admin/clients` | admin | the apps, `[{id, name, profile, url, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, allowedGroups, public, poke, env, provisioned, noBlocks, theme, logo?, secrets, createdAt?}]`, those of `KIPITID_CLIENTS` first (`env`, read-only but for `theme` and `logo`) / `{id, name, url, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, allowedGroups, public}` → 201 `{client, secret}`: an `oidc` app, its secret shown this once (kipitid keeps its SHA-256); `public` is set here for good, and such an app has no secret (`""`, and `public_client` from `…/secret`). The same rules as `KIPITID_CLIENTS`; `client_taken` for an id in use, `oidc_off` without `KIPITID_SECRET_KEY` |
+| `GET` / `POST /api/admin/clients` | admin | the apps, `[{id, name, profile, url, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, allowedGroups, public, poke, env, provisioned, noBlocks, theme, calls, logo?, secrets, createdAt?}]`, those of `KIPITID_CLIENTS` first (`env`, read-only but for `theme`, `calls` and `logo`; `calls` is `[{app, write}]`) / `{id, name, url, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, allowedGroups, public}` → 201 `{client, secret}`: an `oidc` app, its secret shown this once (kipitid keeps its SHA-256); `public` is set here for good, and such an app has no secret (`""`, and `public_client` from `…/secret`). The same rules as `KIPITID_CLIENTS`; `client_taken` for an id in use, `oidc_off` without `KIPITID_SECRET_KEY` |
 | `PUT` / `DELETE /api/admin/clients/{id}` | admin | an app of the panel: `{name, redirectURIs, …}` (all but the id) → the app / 204, deleted with its grants and sign-ins in progress; `env_client` for one of `KIPITID_CLIENTS` |
 | `PUT /api/admin/clients/{id}/theme` | admin | `{on}` → 204: whether a `kipit` app, one of `KIPITID_CLIENTS` too, takes [this server's theme](#shared-theme); `400` for any other app |
+| `PUT /api/admin/clients/{id}/calls/{app}` | admin | `{access}` (`none`, `read` or `write`, which reads too) → 204: what a `kipit` app may do in another one ([passes](#passes)); `400 invalid_call` for itself or any other app |
 | `PUT` / `DELETE /api/admin/clients/{id}/logo` | admin | the image file as the body → 204: the logo of any app, one of `KIPITID_CLIENTS` too, kept as the [instance's](#branding) is (`invalid_logo`, `logo_too_large`) / removes it |
 | `POST /api/admin/clients/{id}/secret` | admin | `{}` → `{secret}`: a new secret, shown once; the last one keeps working until `DELETE /api/admin/clients/{id}/old-secret` (204) |
 | `PUT` / `DELETE /api/admin/users/{id}/groups/{group}` | admin | 204: adds to or removes from one of those groups (`unknown_group` for another); an app's group it no longer declares can still be removed |
@@ -606,6 +618,8 @@ and out, `Cache-Control: no-store`; the types are the `client` module's (`client
 | `GET /api/v1/changes?after={cursor}&with=blocks&spaces=1` | | `{epoch, cursor, more, events}`, 500 at most; `410 cursor_gone` when kipitid no longer has that cursor |
 | `GET /api/v1/users/{subject}/picture/{version}` | | the person's [picture](#pictures), a JPEG; `version` is their `picture` in the sync, new with each one. `404 no_picture` once it isn't theirs |
 | `GET /api/v1/theme` | | `{accent, accentDark, tint, radius, font, density}`, the [theme](#shared-theme) the app takes, without its empty fields; `{}` when it takes none |
+| `GET /api/v1/apps` | | `[{id, name, url, write}]`: the apps an admin lets this one use |
+| `POST /api/v1/passes` | `{subject, sid, app, write}` | `{token, url, expiresAt}`: a [pass](#passes) to act in `app` as `subject` |
 | `POST /api/v1/friendships` | `{from, to}` | `{relation}`: `from` asks `to`, or accepts `to`'s request |
 | `POST /api/v1/friendships/accept` | `{from, to}` | 204: `from` accepts `to`'s request; 404 without one |
 | `DELETE /api/v1/friendships` | `{from, to}` | 204: unfriends, cancels or declines; 404 without a friendship |
@@ -632,8 +646,24 @@ blocking oneself `400 self_friend` or `self_block`, asking someone one blocked t
 **Imported blocks** add to kipitid's, and a block of any app wins over a friendship of any other. They are added even
 for users named `done` before, or banned: a stale block is one its owner can lift, a lost one goes unnoticed.
 
-> **Trust:** an app asserts which user acts. A `kipit` app's secret can act as any user on friendships, blocks and spaces, nothing
-> else: the profile is edited on kipitid's [account page](#apps-openid-connect) only. Only the operator makes an app `kipit`; any other app (`oidc`) never reaches `/api/v1`.
+> **Trust:** an app asserts which user acts. A `kipit` app's secret can act as any user on friendships, blocks and spaces. In
+> another app it acts only where an admin let it, and as someone whose kipitid session it can name: those who signed in to it, as
+> long as it keeps session ids (`sid`) to itself ([passes](#passes)). Nothing else: the profile is edited on kipitid's [account page](#apps-openid-connect) only. Only the operator makes an app `kipit`; any other app (`oidc`) never reaches `/api/v1`.
+
+### Passes
+
+A pass is how one kipit app calls another, server to server, as a person. `POST /api/v1/passes` names the person
+(`subject`), the kipitid session they signed in to the caller from (`sid`, the ID token's) and the other app. kipitid
+checks all of it each time: an admin let the caller do it (`403 call_refused`, the same for an app that doesn't exist);
+the session is theirs, less than 30 days old and not signed out, and they are neither banned nor deleted (`session_over`: the app offers to
+sign in again; a session unused at kipitid for 7 days still counts here until kipitid is opened); they may sign in to both apps
+(`no_access`), with a second factor if the other one wants it (`mfa_required`).
+
+The token is a JWT signed with kipitid's published keys, good for 5 minutes and for that app alone:
+`{iss: "<issuer>/passes", aud: "<app's client id>", sub, client_id: "<caller>", write, jti, iat, exp}`, with the `typ`
+`kipitid-pass+jwt`. Its issuer isn't kipitid's own, so nothing that reads ID or access tokens takes it, `/oidc/userinfo`
+and `/oidc/end_session` included; an ID token is no pass either. A sign-out, a ban or an admin's change reaches the other
+app within those 5 minutes. Passes aren't in the audit log: the app that is called records what was changed, and by which app.
 
 **What apps learn of people:** `{subject, name, username?, language, unit, visibility, banned, sessionsRevokedAt?}` of everyone in
 the world, never an email (the signed-in user's own comes in their ID token) nor a ban's reason. `sessionsRevokedAt` is
@@ -793,6 +823,12 @@ go puller.Run(ctx, func(err error) { log.Warn("kipitid sync", "err", err) })
 - **The theme:** after each sync, `puller.Theme()` is the [theme](#shared-theme) an admin has the app take, the zero
   `Theme` for none. An app with a theme of its own ignores it; the others put it in their `/api/auth/state` and its CSS
   (kipitidy's `themeCSS`) in a `<style>`. When kipitid doesn't answer, the last one stays, in memory.
+- **Calling another app** ([passes](#passes)): `CallableApps(ctx)` lists those an admin let this one use, `Pass(ctx,
+  PassRequest{Subject, SID, App, Write})` gives a bearer token for one and its `URL`, the same while it is good. Keep it on
+  the server: it never goes to a browser. Refused, it is an `*APIError` with the codes above. The app called reads it with
+  `VerifyPass(ctx, token)`: `PassClaims{Subject, Caller, Write}`, or `ErrRefused`. It takes passes on routes made for
+  them only, finds its user by `Subject`, refuses one banned, and applies its own rules as for any request of theirs,
+  never an admin's rights. `clienttest` has `Allow`, for an app that calls, and `PassFrom`, for one that is called.
 - **The writes**, as the acting user's subject: `AddFriend(ctx, from, to)` (a `social.Relation`), `AcceptFriend`,
   `RemoveFriend`, `Block`, `Unblock`, `ImportFriendships(ctx, ImportRequest)` (it
   returns how many kipitid merged). The app applies the result from the sync, like any change. kipitid's refusals come back
