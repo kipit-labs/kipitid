@@ -1017,6 +1017,8 @@ Standard library only, Go 1.22 or later.
 | `social` | `Visibility`, `Relation`, `CanView`, `EffectiveVisibility`; `Service` (friend requests, blocks, profiles, who sees what) over the app's `Repo`; `Interactions` (kudos, comments) over its `InteractionRepo` |
 | `socialtest` | `Run` and `RunInteractions`, the contract every adapter passes; `RunBlocked`, the one every app's reads pass; `VisibilityCases` for feed SQL tests (`InFeed()` keeps a feed's); `Fake`, an in-memory store |
 | `socialhttp` | `Mount`: `/api/social/*`, on a `Service` (a `*social.Service`, or kipitid's `client.Friends` when connected); `MountItems`: kudos and comments under an app's item route; `Routes`, `ItemRoutes(pattern)` |
+| `social/spaces` | `Service`: the shared spaces' rules (below) over the app's `Repo`; `Space`, `Member`, `Kind`, `Role`; `Errors`, whose codes the app translates |
+| `social/spaces/spacestest` | `Run`, the contract every store of spaces passes; `Fake`, an in-memory one on a `social.Repo` |
 
 The JSON types and error codes are all in `social/wire.go`, which the UI generates its TypeScript from.
 
@@ -1097,6 +1099,26 @@ for who blocked and `RelationHidden` for the other (JSON never says it: `none`),
   blocked gets the very answer they get of someone private who isn't their friend.
 
 An app that shows people to nobody (kipitshare) stores no blocks: its `Repo` answers there are none.
+
+### Shared spaces
+
+A space is a couple's, a flat's, a trip's or another: a name, a kind, a first and a last day or none, and 50 members at
+most. What an app keeps in it (money, papers, a plan) is the app's.
+
+| Role | May |
+|---|---|
+| `viewer` | read, and leave |
+| `editor` | also change the dates, and what the app keeps in it |
+| `owner` | also rename it, change its kind, archive it, delete it, add and take out members, and give them roles |
+
+- An owner adds **their own friends** (`not_friend`). Someone blocked, either way, is no friend, and the answer is the one
+  about any stranger. A friendship or block that comes later leaves both in the space.
+- A space keeps an owner: the last one makes someone else one before leaving or stepping down (`last_space_owner`). When
+  their account is deleted, the editor who joined first becomes owner, else the viewer who did; with nobody left, the space
+  goes (`Space.Without`, which the store's account deletion calls).
+- To someone who isn't in it, a space doesn't exist (`ErrNotFound`); a member's role that is too low is `forbidden_role`,
+  of the kind `social.ErrForbidden`: 403.
+- Archiving folds it away and can be undone. It locks nothing.
 
 ## The `accounts` module
 
