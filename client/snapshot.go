@@ -16,7 +16,7 @@ func (p *Puller) snapshot(ctx context.Context) (Cursor, error) {
 		return Cursor{}, err
 	}
 	var snap Snapshot
-	if err := p.c.call(ctx, http.MethodGet, "/snapshot?with="+WithBlocks, nil, &snap); err != nil {
+	if err := p.c.call(ctx, http.MethodGet, "/snapshot?"+p.know(), nil, &snap); err != nil {
 		return Cursor{}, err
 	}
 	keep := map[string]bool{}
@@ -62,6 +62,9 @@ func (p *Puller) snapshot(ctx context.Context) (Cursor, error) {
 		want[pairKey(f.Requester, f.Addressee)] = true
 	}
 	if err := p.dropFriendships(ctx, subject, want); err != nil {
+		return Cursor{}, err
+	}
+	if err := p.snapshotSpaces(ctx, snap); err != nil {
 		return Cursor{}, err
 	}
 	cur := Cursor{Epoch: snap.Epoch, Seq: snap.Cursor}

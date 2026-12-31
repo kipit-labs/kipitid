@@ -1,4 +1,4 @@
-// Package people holds what kipitid shares with the apps: their writes as one of their users (friendships and blocks,
+// Package people holds what kipitid shares with the apps: their writes as one of their users (friendships, blocks and spaces,
 // the import of theirs), the event log they copy it all from, and the pokes telling them to.
 package people
 
@@ -11,12 +11,15 @@ import (
 	"time"
 
 	"github.com/kipit-labs/kipitid/internal/domain"
+	"github.com/kipit-labs/kipitid/internal/ids"
 	"github.com/kipit-labs/kipitid/social"
+	"github.com/kipit-labs/kipitid/social/spaces"
 )
 
 // Repos is the storage the service runs on.
 type Repos interface {
 	social.Repo
+	spaces.Repo
 	GetUser(ctx context.Context, id string) (domain.User, error)
 	domain.EventRepository
 	// ImportedUsers are the users whose friendships the app clientID imported already; MarkImported records more.
@@ -63,6 +66,7 @@ type Options struct {
 type Service struct {
 	repos  Repos
 	social *social.Service
+	spaces *spaces.Service
 	opts   Options
 	// kick wakes the poker up to look for new events; one pending wake-up is as good as many.
 	kick chan struct{}
@@ -78,7 +82,8 @@ func NewService(repos Repos, opts Options) *Service {
 	if opts.PruneEvery == 0 {
 		opts.PruneEvery = PruneEvery
 	}
-	return &Service{repos: repos, social: social.NewService(repos, opts.Now), opts: opts, kick: make(chan struct{}, 1),
+	return &Service{repos: repos, social: social.NewService(repos, opts.Now),
+		spaces: spaces.NewService(repos, opts.Now, ids.New), opts: opts, kick: make(chan struct{}, 1),
 		unaware: map[string]bool{}}
 }
 
@@ -253,14 +258,14 @@ func (s *Service) merge(ctx context.Context, f social.Friendship) (bool, error) 
 // Changes are the events after the cursor that app clientID may be told; it writes nothing (Run prunes the log). A
 // cursor naming no event kipitid keeps is ErrCursorGone, whether pruned or never kept (kipitid restored from a backup,
 // or a cursor made up): that app takes a snapshot, and only it. An app can't start a new epoch, or any app could make
-// every app snapshot again and again: the operator does, after a restore (kipitid epoch new). blocks is whether the
-// app says it knows them: it gets them, in an epoch of its own.
-func (s *Service) Changes(ctx context.Context, clientID string, after int64, blocks bool) (domain.Changes, error) {
+// every app snapshot again and again: the operator does, after a restore (kipitid epoch new). knows is what the app says
+// it knows: it gets that, in an epoch of its own.
+func (s *Service) Changes(ctx context.Context, clientID string, after int64, knows Aware) (domain.Changes, error) {
 	c, err := s.client(ctx, clientID)
 	if err != nil {
 		return domain.Changes{}, err
 	}
-	s.saw(c, blocks)
+	s.saw(c, knows.Blocks)
 	ch, err := s.repos.Changes(ctx, after, PageSize)
 	if errors.Is(err, domain.ErrGone) {
 		return domain.Changes{}, ErrCursorGone
@@ -272,17 +277,23 @@ func (s *Service) Changes(ctx context.Context, clientID string, after int64, blo
 	if err != nil {
 		return domain.Changes{}, err
 	}
-	ch.Epoch = in.epoch(ch.Epoch, blocks)
-	ch.Events = slices.DeleteFunc(ch.Events, func(e domain.Event) bool { return !in.event(e) })
-	if !blocks {
+	ch.Epoch = in.epoch(ch.Epoch, knows)
+	ch.Events = slices.DeleteFunc(ch.Events, func(e domain.Event) bool { return !in.event(e) || e.SpaceID != "" && !knows.Spaces })
+	for i, e := range ch.Events {
+		if e.Space != nil {
+			sp := in.space(*e.Space)
+			ch.Events[i].Space = &sp
+		}
+	}
+	if !knows.Blocks {
 		ch.Events, err = s.withoutBlocks(ctx, ch.Events)
 	}
 	return ch, err
 }
 
-// Snapshot is everyone who may sign in to app clientID, and the friendships and blocks between them; blocks as for
-// Changes.
-func (s *Service) Snapshot(ctx context.Context, clientID string, blocks bool) (domain.Snapshot, error) {
+// Snapshot is everyone who may sign in to app clientID, the friendships and blocks between them, and the spaces they are
+// in; knows as for Changes.
+func (s *Service) Snapshot(ctx context.Context, clientID string, knows Aware) (domain.Snapshot, error) {
 	c, err := s.client(ctx, clientID)
 	if err != nil {
 		return domain.Snapshot{}, err
@@ -295,12 +306,18 @@ func (s *Service) Snapshot(ctx context.Context, clientID string, blocks bool) (d
 	if err != nil {
 		return domain.Snapshot{}, err
 	}
-	snap.Epoch = in.epoch(snap.Epoch, blocks)
+	snap.Epoch = in.epoch(snap.Epoch, knows)
 	snap.Users = slices.DeleteFunc(snap.Users, func(u domain.User) bool { return !in.has(u.ID) })
 	snap.Friendships = slices.DeleteFunc(snap.Friendships, func(f domain.Friendship) bool { return !in.has(f.RequesterID, f.AddresseeID) })
 	snap.Blocks = slices.DeleteFunc(snap.Blocks, func(b social.Block) bool { return !in.has(b.BlockerID, b.BlockedID) })
-	if !blocks {
+	if !knows.Blocks {
 		hideBlocks(&snap)
+	}
+	if !knows.Spaces {
+		snap.Spaces, snap.DeletedSpaces = nil, nil
+	}
+	for i, sp := range snap.Spaces {
+		snap.Spaces[i] = in.space(sp)
 	}
 	return snap, nil
 }

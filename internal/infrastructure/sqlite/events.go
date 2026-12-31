@@ -10,9 +10,10 @@ import (
 
 	"github.com/kipit-labs/kipitid/internal/domain"
 	"github.com/kipit-labs/kipitid/social"
+	"github.com/kipit-labs/kipitid/social/spaces"
 )
 
-// The event log (00004_sync.sql): users, friendships and blocks write theirs by trigger, sign-outs here.
+// The event log (00004_sync.sql): users, friendships, blocks and spaces write theirs by trigger, sign-outs here.
 
 var _ domain.EventRepository = (*Store)(nil)
 
@@ -27,6 +28,7 @@ type eventRow struct {
 	UserID    string
 	OtherID   string
 	SessionID string
+	SpaceID   string
 }
 
 // appendEvent writes an event in tx, the transaction of the change it records.
@@ -136,7 +138,7 @@ func (s *Store) Changes(ctx context.Context, after int64, limit int) (domain.Cha
 // current is the event with the row it is about as it is now; none once it is gone.
 func (s *Store) current(ctx context.Context, tx bun.Tx, r eventRow) (domain.Event, error) {
 	e := domain.Event{Seq: r.Seq, At: time.UnixMicro(r.Seq).UTC(), Kind: r.Kind, UserID: r.UserID, OtherID: r.OtherID,
-		SessionID: r.SessionID}
+		SessionID: r.SessionID, SpaceID: r.SpaceID}
 	switch r.Kind {
 	case domain.EventFriendshipUpserted, domain.EventFriendshipDeleted:
 		var f friendshipRow
@@ -152,6 +154,14 @@ func (s *Store) current(ctx context.Context, tx bun.Tx, r eventRow) (domain.Even
 		if err == nil {
 			d := b.domain()
 			e.Block = &d
+		}
+		return e, ignoreNoRows(err)
+	case domain.EventSpaceUpserted, domain.EventSpaceDeleted:
+		var sp spaceRow
+		err := selectSpaces(tx, &sp).Where("sp.id = ?", r.SpaceID).Scan(ctx)
+		if err == nil {
+			d := sp.domain()
+			e.Space = &d
 		}
 		return e, ignoreNoRows(err)
 	default:
@@ -198,6 +208,14 @@ func (s *Store) Snapshot(ctx context.Context) (domain.Snapshot, error) {
 		if err := tx.NewSelect().Table("deleted_users").Column("id").Order("id").Scan(ctx, &snap.Deleted); err != nil {
 			return err
 		}
+		var sps []spaceRow
+		if err := selectSpaces(tx, &sps).Order("sp.id").Scan(ctx); err != nil {
+			return err
+		}
+		snap.DeletedSpaces = []string{}
+		if err := tx.NewSelect().Table("deleted_spaces").Column("id").Order("id").Scan(ctx, &snap.DeletedSpaces); err != nil {
+			return err
+		}
 		snap.Users, snap.Friendships = make([]domain.User, len(users)), make([]domain.Friendship, len(friendships))
 		for i, u := range users {
 			snap.Users[i] = u.domain()
@@ -208,6 +226,10 @@ func (s *Store) Snapshot(ctx context.Context) (domain.Snapshot, error) {
 		snap.Blocks = make([]social.Block, len(blocks))
 		for i, b := range blocks {
 			snap.Blocks[i] = b.domain()
+		}
+		snap.Spaces = make([]spaces.Space, len(sps))
+		for i, sp := range sps {
+			snap.Spaces[i] = sp.domain()
 		}
 		return nil
 	})

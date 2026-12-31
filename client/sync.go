@@ -74,6 +74,8 @@ type Puller struct {
 	mu sync.Mutex
 	// theme is the last one pulled, nil before.
 	theme atomic.Pointer[Theme]
+	// spaces is the app's copy of them, nil in an app without (CopySpaces).
+	spaces SpaceCopy
 }
 
 // Puller keeps people's copy, and the friendships in repo, the app's social.Repo. Connected, the sync is the only
@@ -162,7 +164,7 @@ func (p *Puller) syncPeople(ctx context.Context) error {
 			}
 		}
 		var ch Changes
-		err := p.c.call(ctx, http.MethodGet, "/changes?after="+strconv.FormatInt(cur.Seq, 10)+"&with="+WithBlocks, nil, &ch)
+		err := p.c.call(ctx, http.MethodGet, "/changes?after="+strconv.FormatInt(cur.Seq, 10)+"&"+p.know(), nil, &ch)
 		var apiErr *APIError
 		switch {
 		case errors.As(err, &apiErr) && apiErr.Status == http.StatusGone, err == nil && ch.Epoch != cur.Epoch:
@@ -229,6 +231,14 @@ func (p *Puller) apply(ctx context.Context, e Event) error {
 			err = p.repo.DeleteBlock(ctx, blocker, blocked)
 		}
 		return ignoreNotFound(err)
+	case EventSpaceUpserted:
+		if e.Space != nil && p.spaces != nil {
+			return p.putSpace(ctx, *e.Space)
+		}
+	case EventSpaceDeleted:
+		if p.spaces != nil {
+			return p.spaces.UnlinkSpace(ctx, e.SpaceID)
+		}
 	}
 	return nil // a kind this version doesn't know, or a row gone since: a later event says so
 }

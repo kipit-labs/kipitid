@@ -87,11 +87,11 @@ func TestBlocksSync(t *testing.T) {
 		knows                       bool
 		friendships, blocks, events int
 	}{{"fit", true, 2, 1, 4}, {"fit", false, 1, 0, 1}, {"chat", true, 1, 0, 2}, {"chat", false, 1, 0, 1}} {
-		snap, err := s.Snapshot(ctx, c.app, c.knows)
+		snap, err := s.Snapshot(ctx, c.app, Aware{Blocks: c.knows})
 		if err != nil || len(snap.Friendships) != c.friendships || len(snap.Blocks) != c.blocks || (snap.Blocks != nil) != c.knows {
 			t.Errorf("%+v: snapshot %+v, %v", c, snap, err)
 		}
-		ch, err := s.Changes(ctx, c.app, 0, c.knows)
+		ch, err := s.Changes(ctx, c.app, 0, Aware{Blocks: c.knows})
 		if err != nil || len(ch.Events) != c.events || ch.Epoch != snap.Epoch {
 			t.Errorf("%+v: changes %+v, %v", c, ch, err)
 		}
@@ -103,12 +103,12 @@ func TestBlocksSync(t *testing.T) {
 	if len(epochs) != 4 || !epochs["e"] {
 		t.Errorf("epochs %v; an app that doesn't know blocks keeps the log's", epochs)
 	}
-	_, _ = s.Changes(ctx, "chat", 0, false)
+	_, _ = s.Changes(ctx, "chat", 0, Aware{})
 	if n := strings.Count(log.String(), "doesn't know blocks"); n != 2 {
 		t.Errorf("%d warnings, want one per app: %s", n, &log)
 	}
 	repos.pairsFail = map[string]error{"blocks": errStorage}
-	if _, err := s.Changes(ctx, "fit", 0, false); !errors.Is(err, errStorage) {
+	if _, err := s.Changes(ctx, "fit", 0, Aware{}); !errors.Is(err, errStorage) {
 		t.Errorf("blocks failing = %v", err)
 	}
 }

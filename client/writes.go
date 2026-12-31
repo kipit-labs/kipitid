@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/kipit-labs/kipitid/social"
+	"github.com/kipit-labs/kipitid/social/spaces"
 )
 
 // ErrNotKipitid is a provider without kipitid's sync (no kipitid_changes_endpoint): it only signs people in.
@@ -79,6 +80,11 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 	if res.StatusCode >= 300 {
 		e := &APIError{Status: res.StatusCode, Message: res.Status}
 		_ = json.NewDecoder(answer).Decode(e)
+		for _, se := range spaces.Errors {
+			if e.Code == se.Code {
+				return se
+			}
+		}
 		switch {
 		case e.Code == social.CodeSelfFriend:
 			return social.ErrSelfFriend

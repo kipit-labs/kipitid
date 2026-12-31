@@ -17,6 +17,8 @@ import (
 	"github.com/kipit-labs/kipitid/client"
 	"github.com/kipit-labs/kipitid/social"
 	"github.com/kipit-labs/kipitid/social/socialtest"
+	"github.com/kipit-labs/kipitid/social/spaces"
+	"github.com/kipit-labs/kipitid/social/spaces/spacestest"
 )
 
 // kipitid's limits, as its README gives them.
@@ -55,7 +57,12 @@ type Kipitid struct {
 	svc        *social.Service
 	acceptedAt map[[2]string]time.Time
 	blocks     []client.Block
-	theme      client.Theme
+	spaceRepo  spaceRepo
+	spaces     *spaces.Service
+	spacesMade int
+	// deletedSpaces are the ids of every space ever deleted.
+	deletedSpaces []string
+	theme         client.Theme
 	// imported are the users whose friendships the app imported (ImportRequest.Done).
 	imported map[string]bool
 }
@@ -67,6 +74,8 @@ func NewKipitid(t testing.TB, clientID, clientSecret string) *Kipitid {
 		acceptedAt: map[[2]string]time.Time{}, imported: map[string]bool{}}
 	k.repo = world{Fake: socialtest.NewFake(), k: k}
 	k.svc = social.NewService(k.repo, k.now)
+	k.spaceRepo = spaceRepo{Fake: spacestest.NewFake(k.repo), k: k}
+	k.spaces = spaces.NewService(k.spaceRepo, k.now, k.newSpaceID)
 	k.mu.Lock()
 	k.changes = k.URL + "/api/v1/changes"
 	k.mu.Unlock()
@@ -79,6 +88,11 @@ func NewKipitid(t testing.TB, clientID, clientSecret string) *Kipitid {
 		"PUT /api/v1/blocks":                            k.block,
 		"DELETE /api/v1/blocks":                         k.unblock,
 		"POST /api/v1/import/friendships":               k.importFriendships,
+		"POST /api/v1/spaces":                           k.createSpace,
+		"PATCH /api/v1/spaces/{id}":                     k.editSpace,
+		"DELETE /api/v1/spaces/{id}":                    k.deleteSpace,
+		"PUT /api/v1/spaces/{id}/members":               k.setSpaceMember,
+		"DELETE /api/v1/spaces/{id}/members":            k.removeSpaceMember,
 		"GET /api/v1/users/{subject}/picture/{version}": k.picture,
 		"GET /api/v1/theme":                             func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, k.theme) },
 		"/api/v1/":                                      func(w http.ResponseWriter, _ *http.Request) { k.fail(w, social.ErrNotFound) },
@@ -116,8 +130,9 @@ func (k *Kipitid) SetTheme(t client.Theme) {
 	k.theme = t
 }
 
-// DeleteUser deletes subject's account: their friendships and blocks go first (friendship.deleted, block.deleted), then user.deleted, and a
-// snapshot names subject in deleted from then on.
+// DeleteUser deletes subject's account: their friendships and blocks go first (friendship.deleted, block.deleted) and their
+// spaces are handed on (space.upserted, or space.deleted for one with nobody left), then user.deleted, and a snapshot
+// names subject in deleted from then on.
 func (k *Kipitid) DeleteUser(subject string) {
 	k.apiMu.Lock()
 	defer k.apiMu.Unlock()
@@ -130,6 +145,7 @@ func (k *Kipitid) DeleteUser(subject string) {
 			_ = k.repo.DeleteBlock(context.Background(), b.Blocker, b.Blocked)
 		}
 	}
+	k.leaveSpaces(subject)
 	delete(k.users, subject)
 	delete(k.imported, subject)
 	k.deleted = append(k.deleted, subject)
@@ -202,6 +218,10 @@ func (k *Kipitid) withRow(e client.Event) client.Event {
 	if u, ok := k.users[e.Subject]; ok && e.Other == "" {
 		e.User = &u
 	}
+	if s, err := k.spaceRepo.GetSpace(context.Background(), e.SpaceID); err == nil {
+		out := toSpace(s)
+		e.Space = &out
+	}
 	if e.Other == "" {
 		return e
 	}
@@ -247,7 +267,8 @@ func (k *Kipitid) friendships() []client.Friendship {
 
 func (k *Kipitid) snapshot() client.Snapshot {
 	snap := client.Snapshot{Epoch: k.epochName(), Cursor: int64(len(k.events)), Users: []client.User{},
-		Friendships: k.friendships(), Blocks: append([]client.Block{}, k.blocks...), Deleted: append([]string{}, k.deleted...)}
+		Friendships: k.friendships(), Blocks: append([]client.Block{}, k.blocks...), Deleted: append([]string{}, k.deleted...),
+		Spaces: k.allSpaces(), DeletedSpaces: append([]string{}, k.deletedSpaces...)}
 	for _, s := range slices.Sorted(maps.Keys(k.users)) {
 		snap.Users = append(snap.Users, k.users[s])
 	}
@@ -416,6 +437,9 @@ func (k *Kipitid) fail(w http.ResponseWriter, err error) {
 	case errors.As(err, &e):
 	case errors.As(err, &se):
 		e = invalid(se.Code, se.Msg)
+		if errors.Is(se, social.ErrForbidden) {
+			e.Status = http.StatusForbidden
+		}
 	case errors.Is(err, social.ErrNotFound):
 		e = &client.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "not found"}
 	default:

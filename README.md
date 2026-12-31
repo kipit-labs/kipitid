@@ -588,7 +588,7 @@ kipitid at start: rotate, and the new key signs. Rotating the secret key itself 
 
 ## The apps' sync (`/api/v1`)
 
-kipitid holds the people of the world, their friendships and their blocks; each app keeps a copy, from an event log it pulls.
+kipitid holds the people of the world, their friendships, their blocks and the spaces they share; each app keeps a copy, from an event log it pulls.
 Apps find it by `kipitid_changes_endpoint` in the discovery document (`<issuer>/api/v1/changes`): another provider
 has none, nor has a kipitid without a `kipit` client, and an app pointed at it only signs people in.
 
@@ -602,8 +602,8 @@ and out, `Cache-Control: no-store`; the types are the `client` module's (`client
 
 | Route | Body | Answer |
 |---|---|---|
-| `GET /api/v1/snapshot?with=blocks` | | `{epoch, cursor, users, friendships, blocks, deleted}`: everyone (for a `restricted` app, who may sign in to it), as of `cursor`, and every subject ever deleted |
-| `GET /api/v1/changes?after={cursor}&with=blocks` | | `{epoch, cursor, more, events}`, 500 at most; `410 cursor_gone` when kipitid no longer has that cursor |
+| `GET /api/v1/snapshot?with=blocks&spaces=1` | | `{epoch, cursor, users, friendships, blocks, deleted, spaces?, deletedSpaces?}`: everyone (for a `restricted` app, who may sign in to it), as of `cursor`, and every subject ever deleted |
+| `GET /api/v1/changes?after={cursor}&with=blocks&spaces=1` | | `{epoch, cursor, more, events}`, 500 at most; `410 cursor_gone` when kipitid no longer has that cursor |
 | `GET /api/v1/users/{subject}/picture/{version}` | | the person's [picture](#pictures), a JPEG; `version` is their `picture` in the sync, new with each one. `404 no_picture` once it isn't theirs |
 | `GET /api/v1/theme` | | `{accent, accentDark, tint, radius, font, density}`, the [theme](#shared-theme) the app takes, without its empty fields; `{}` when it takes none |
 | `POST /api/v1/friendships` | `{from, to}` | `{relation}`: `from` asks `to`, or accepts `to`'s request |
@@ -612,6 +612,11 @@ and out, `Cache-Control: no-store`; the types are the `client` module's (`client
 | `PUT /api/v1/blocks` | `{from, to}` | 204: `from` blocks `to`, whose friendship or request with them ends; again changes nothing |
 | `DELETE /api/v1/blocks` | `{from, to}` | 204: `from` unblocks `to`, and the request `to` sent meanwhile goes; 404 without a block |
 | `POST /api/v1/import/friendships` | `{friendships: [{requester, addressee, accepted}], blocks?: [{blocker, blocked}], done?: [subject], linked?: subject}`, 5000 friendships and blocks at most (`400 import_too_large`) | `{merged}`: how many changed, all in one transaction; pairs with an unknown or banned user are skipped, and so are pairs both of whose users this app named `done` before, unless one is `linked`; `done` is recorded with it |
+| `POST /api/v1/spaces` | `{from, name, kind, starts?, ends?, members?: [{subject, role}]}` | `{id}`: `from` makes a [space](#shared-spaces), owns it and adds friends |
+| `PATCH /api/v1/spaces/{id}` | `{from, name?, kind?, starts?, ends?, archived?}` | 204: `from` changes what is given; `""` for both days takes the dates off |
+| `DELETE /api/v1/spaces/{id}` | `{from}` | 204: `from` deletes it, for every app; each keeps what it has in it |
+| `PUT /api/v1/spaces/{id}/members` | `{from, to, role}` | 204: `from` adds their friend `to`, or changes `to`'s role |
+| `DELETE /api/v1/spaces/{id}/members` | `{from, to}` | 204: `from` takes `to` out, or leaves (`to` is `from`) |
 
 `from`, `to`, `requester` and `addressee` are subjects (the `sub` of the ID token).
 
@@ -627,7 +632,7 @@ blocking oneself `400 self_friend` or `self_block`, asking someone one blocked t
 **Imported blocks** add to kipitid's, and a block of any app wins over a friendship of any other. They are added even
 for users named `done` before, or banned: a stale block is one its owner can lift, a lost one goes unnoticed.
 
-> **Trust:** an app asserts which user acts. A `kipit` app's secret can act as any user on friendships and blocks, nothing
+> **Trust:** an app asserts which user acts. A `kipit` app's secret can act as any user on friendships, blocks and spaces, nothing
 > else: the profile is edited on kipitid's [account page](#apps-openid-connect) only. Only the operator makes an app `kipit`; any other app (`oidc`) never reaches `/api/v1`.
 
 **What apps learn of people:** `{subject, name, username?, language, unit, visibility, banned, sessionsRevokedAt?}` of everyone in
@@ -642,13 +647,20 @@ doesn't, `blocks` is missing, and kipitid keeps back the friend requests from pe
 would show. Such an app goes on showing the two each other's public posts: kipitid warns of it in its log and on the
 admin's Apps page. An `oidc` app never hears of blocks.
 
+**Spaces** go only to an app that says it knows them, with `spaces=1` (the `client` module does once the app calls
+`CopySpaces`), and its `epoch` depends on it too. It isn't one more `with`: a kipitid older than spaces compares that to
+`blocks` alone, and would take the blocks away. The rules are the [`social` module's](#shared-spaces), with their codes; a role
+too low is `403 forbidden_role`, and to someone who isn't in it a space is `404 not_found`. A `restricted` app gets a space with
+only the members who may sign in to it, maybe no owner among them; with none, the space is its `id` and an empty `members`,
+so that the app lets nobody in from before.
+
 **A `restricted` app** is told only of the people who may sign in to it and the friendships and blocks between them, deletions
 aside (an id). Its `epoch` also says who they are: when that changes (someone put in or taken out of a group, the app's
 groups, `restricted` itself), the app is poked, sees a new `epoch` and takes a snapshot. Someone who lost access is
 missing from it: the app ends their sessions and keeps what it has of them. An app that was open before keeps the
 profiles it already copied.
 
-**Events**, oldest first, each with its time `at` and the row as it is now (`user`, `friendship` or `block`; none once it is gone, a later event
+**Events**, oldest first, each with its time `at` and the row as it is now (`user`, `friendship`, `block` or `space`; none once it is gone, a later event
 says so). An app ignores a kind it doesn't know.
 
 | Kind | When | The app |
@@ -661,8 +673,10 @@ says so). An app ignores a kind it doesn't know.
 | `friendship.deleted` | unfriended, cancelled, declined, or one side deleted | deletes the pair, either way round |
 | `block.upserted` | `subject` blocked `other` (their friendship's `friendship.deleted` comes just before) | writes `{blocker, blocked, createdAt}`, and hides each from the other |
 | `block.deleted` | unblocked, or one side deleted | deletes the block, that way round only |
+| `space.upserted` | a space is made, changed or archived, someone joins or leaves it, or changes role (`spaceId`; no `subject`) | writes the `space`, whole: `{id, name, kind, starts?, ends?, archivedAt?, members: [{subject, role}]}`, who joined first first. Whoever isn't in `members` is let in no more |
+| `space.deleted` | an owner deleted it, or its last member's account was | keeps what it has in it, as a space of its own. kipitid keeps the id forever, and a snapshot names it in `deletedSpaces`; a space only missing from a snapshot stays as it is |
 
-An event is written in the same transaction as the change it records (SQLite triggers on `users`, `friendships` and `blocks`,
+An event is written in the same transaction as the change it records (SQLite triggers on `users`, `friendships`, `blocks` and `spaces`,
 the store's sign-out methods for sessions), so there is no change without its event. A session that runs out (unused
 7 days, or 30 days old) ends no app session.
 
@@ -822,6 +836,25 @@ socialhttp.Mount(mux, friends, opts)
   can remove them, and no later sync imports them. Retrying is safe: each part merges on its own, merging again
   changes nothing, and the user is recorded `done` only with the last part, so a retry sends them all again.
 
+#### Spaces from kipitid
+
+An app where people share things (money, papers, a trip) can take kipitid's [spaces](#shared-spaces), so one made in any app is
+in every app, with the same people:
+
+```go
+puller.CopySpaces(store) // before puller.Run
+acts := puller.Spaces()  // *client.Spaces: spaces.Service's methods, sent to kipitid and pulled before they return
+```
+
+- **`client.SpaceCopy`**, which the store implements: `PutSpace` (the space and exactly its members, by the app's user ids),
+  `EmptySpace` (nobody the app knows is in it any more: let nobody in, keep the content) and `UnlinkSpace` (deleted at
+  kipitid: the app keeps its content as a space of its own). The ids are kipitid's: an app with spaces of its own keeps
+  kipitid's in a column beside them.
+- An app without `CopySpaces` is sent none. Once it calls it, its next sync is a snapshot, with the spaces made before.
+- An app's own spaces from before aren't imported: connecting one is a choice its owner makes, in the app.
+- kipitid's refusals come back as the errors of `spaces.Errors`, `social.ErrNotFound`, or an `*APIError`. A kipitid older than
+  spaces answers every write `social.ErrNotFound`.
+
 #### A visibility per app
 
 `User.Visibility` is what the person set at kipitid, for every app. An app with posts may let them choose another for
@@ -896,7 +929,7 @@ discovery names `kipitid_changes_endpoint`, so `IsKipitid` is true, serving `/ap
 tombstone in `deleted`, `user.deleted`), `SignOutEverywhere` (`sessionsRevokedAt`, `user.sessions_revoked`), `SignOut(subject, sid)` (the same, naming
 one kipitid session: give `clienttest.User` that `SID` to sign in with),
 `SetTheme(client.Theme)` (what `GET /api/v1/theme` answers), `Befriend(requester, addressee, accepted)`, `Block(blocker, blocked)`, `Unblock`, `NewEpoch` (kipitid restored: the app snapshots), and `User`,
-`Friendships`, `Blocks` to check what the app wrote. The writes and the import run `social.Service` over `socialtest.Fake` and
+`Friendships`, `Blocks` to check what the app wrote. `ActOnSpaces(func(*spaces.Service) error)` acts on spaces as another app would, and `Spaces` are kipitid's. The writes and the import run `social.Service` over `socialtest.Fake` and
 kipitid's checks (`unknown_user`, `user_banned`, the profile's fields, `import_too_large`). Every change is an event;
 pages are 500. It pokes only when the test calls `Poke()` (a POST to `PokeURL`), so the test decides when the app
 pulls; `Now` sets the events' clock (`time.Now` by default, which the app compares its sessions to).
