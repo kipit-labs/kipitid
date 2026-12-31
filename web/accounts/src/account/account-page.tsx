@@ -49,7 +49,7 @@ export function AccountPage({ before, profile, aside, children, usernameWarning 
       title={t("account.title")}
       description={t("account.description")}
       // The email has its row, unless it can't be changed here.
-      header={<Identity large line={[usernames !== false && me.username && `@${me.username}`, !emailRow && me.email].filter(Boolean).join(" · ")} />}
+      header={<Identity large line={[usernames !== false && me.username && `@${me.username}`, !emailRow && me.email].filter(Boolean).join("\u2003")} />}
       actions={
         <Button variant="outline" loading={logout.isPending} onClick={() => logout.mutate()}>
           <LogOut data-icon="inline-start" />

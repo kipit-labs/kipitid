@@ -92,7 +92,7 @@ export function AdminApps() {
                       {a.noBlocks && <Badge variant="warning">{t("admin.noBlocks")}</Badge>}
                     </p>
                     <p className="truncate text-xs text-muted-foreground">
-                      {a.id} · {a.redirectURIs.map(hostOf).join(", ")}
+                      {a.id}&emsp;{a.redirectURIs.map(hostOf).join(", ")}
                     </p>
                     {a.noBlocks && <p className="text-xs text-muted-foreground">{t("admin.noBlocksHint")}</p>}
                   </div>

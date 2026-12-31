@@ -50,7 +50,7 @@ test("a group made by an admin opens a restricted app to who is in it, and close
   await expect(inGroup).toBeChecked();
   const row = admin.getByRole("list", { name: "Groups" }).getByRole("listitem", { name: group });
   await admin.keyboard.press("Escape");
-  await expect(row).toContainText("1 person · No app lets it in");
+  await expect(row).toContainText("1 person No app lets it in");
 
   await navTo(admin, "Apps");
   await admin.getByRole("button", { name: "Add an app" }).click();

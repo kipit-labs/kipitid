@@ -60,7 +60,7 @@ export function LinkedProviders() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{i.provider}</p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {i.email && `${i.email} · `}
+                    {i.email && `${i.email}\u2003`}
                     {i.lastUsedAt ? t("external.used", { when: format.relative(i.lastUsedAt) }) : t("external.linked", { when: format.relative(i.createdAt) })}
                   </p>
                 </div>

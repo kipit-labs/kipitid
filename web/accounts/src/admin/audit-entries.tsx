@@ -97,9 +97,9 @@ export function AuditDays({ events, label, add }: EntriesProps) {
                     </time>
                   </div>
                   {(e.email || detail) && (
-                    <p className="pl-4 text-sm [overflow-wrap:anywhere]">
+                    <p className="flex flex-wrap gap-x-3 pl-4 text-sm [overflow-wrap:anywhere]">
                       {e.email && <Value onClick={() => add({ email: e.email })}>{e.email}</Value>}
-                      {e.email && detail && <span className="text-muted-foreground"> · </span>}
+                      {e.email && detail && " "}
                       {detail && <span className="text-muted-foreground">{detail}</span>}
                     </p>
                   )}
@@ -107,11 +107,11 @@ export function AuditDays({ events, label, add }: EntriesProps) {
                     {e.actor && (
                       <>
                         {t("audit.byPrefix")} <Value onClick={() => add({ actor: e.actor })}>{e.actor}</Value>
-                        {(e.ip || device) && " · "}
+                        {(e.ip || device) && "\u2003"}
                       </>
                     )}
                     {e.ip && <Value onClick={() => add({ ip: e.ip })}>{e.ip}</Value>}
-                    {e.ip && device && " · "}
+                    {e.ip && device && "\u2003"}
                     {device}
                   </p>
                 </li>

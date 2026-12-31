@@ -55,7 +55,7 @@ export function AdminGroups() {
                   <div className="min-w-0 flex-1 basis-56">
                     <p className="text-sm font-medium">{g.name}</p>
                     <p className="text-xs text-muted-foreground">
-                      {t("admin.groupMembers", { count: g.members })} · {g.apps.length ? t("admin.groupApps", { apps: g.apps.join(", ") }) : t("admin.groupNoApp")}
+                      {t("admin.groupMembers", { count: g.members })}&emsp;{g.apps.length ? t("admin.groupApps", { apps: g.apps.join(", ") }) : t("admin.groupNoApp")}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">

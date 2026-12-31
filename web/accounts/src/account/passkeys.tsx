@@ -69,7 +69,7 @@ export function Passkeys({ state }: { state: MFAState }) {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{p.name}</p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {t("passkeys.added", { when: format.relative(p.createdAt) })} ·{" "}
+                    {t("passkeys.added", { when: format.relative(p.createdAt) })}&emsp;
                     {p.lastUsedAt ? t("passkeys.used", { when: format.relative(p.lastUsedAt) }) : t("passkeys.neverUsed")}
                   </p>
                 </div>

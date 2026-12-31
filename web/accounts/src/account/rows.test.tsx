@@ -87,7 +87,7 @@ describe("who is signed in", () => {
   it("shows it under the name when it can't be changed here", () => {
     mockApi(routes);
     renderAccounts(<AccountPage />, { auth: state({ user: { ...me, username: "me.too" }, atProvider: true }), config: { home: { name: "Acme", start: "/x" } } });
-    expect(screen.getByText("@me.too · me@example.com")).toBeInTheDocument();
+    expect(screen.getByText("@me.too me@example.com")).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Email" })).not.toBeInTheDocument();
   });
 
