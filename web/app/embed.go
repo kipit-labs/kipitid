@@ -2,14 +2,10 @@
 package app
 
 import (
-	"embed"
 	"io/fs"
 	"net/http"
 	"strings"
 )
-
-//go:embed all:dist
-var distFS embed.FS
 
 // Handler serves static assets and falls back to index.html for SPA routes.
 func Handler() http.Handler {

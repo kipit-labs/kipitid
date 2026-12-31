@@ -16,6 +16,7 @@ import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
 import { SidebarUser } from "@kipit-labs/kipitidy/sidebar-user";
 import { useIsMobile } from "@kipit-labs/kipitidy/use-mobile";
 
+import { DemoBanner } from "@/demo/DemoBanner";
 import { api, isAdmin } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { pictureURL } from "@/lib/picture";
@@ -64,6 +65,7 @@ export function Layout() {
       skipLabel={t("nav.skip")}
       renderLink={(item, children) => <Link to={item.href}>{children}</Link>}
     >
+      {import.meta.env.MODE === "demo" && <DemoBanner />}
       <header className="flex h-14 shrink-0 items-center justify-between border-b px-4 pt-[env(safe-area-inset-top)] md:hidden">
         <Brand className="px-0" />
         <UserMenu />

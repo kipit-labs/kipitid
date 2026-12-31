@@ -16,7 +16,7 @@ PLAYWRIGHT_VERSION = $(shell node -p "require('./web/app/node_modules/@playwrigh
 DEV_ENV := KIPITID_ADDR=:8080 KIPITID_DATA_DIR=./data KIPITID_LOG_LEVEL=debug KIPITID_APP_URL=http://localhost:5173 \
 	KIPITID_SETUP_TOKEN=dev-setup-token KIPITID_SMTP_HOST=localhost KIPITID_SMTP_PORT=1025 KIPITID_SMTP_FROM="kipitid <id@kipitid.localhost>"
 
-.PHONY: all build ui ui-deps ui-accounts ui-stub dev-api dev-web dev-mail test cover lint e2e docker clean \
+.PHONY: all build ui ui-deps ui-accounts ui-stub dev-api dev-web dev-mail demo test cover lint e2e e2e-demo docker clean \
 	test-server cover-server lint-server test-social cover-social lint-social \
 	test-client cover-client lint-client test-accounts cover-accounts lint-accounts
 
@@ -51,6 +51,14 @@ dev-web: ui-deps
 
 dev-mail:
 	docker compose up -d mailpit
+
+# The website's demo's server, for the browser: web/app's `pnpm pages` puts it in web/app/pages/demo.
+demo:
+	mkdir -p web/app/src/demo/gen
+	GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w -X main.version=$(VERSION)" -o web/app/src/demo/gen/server.wasm ./cmd/kipitid
+	gzip -9 -n -c web/app/src/demo/gen/server.wasm > web/app/src/demo/gen/server.bin
+	rm web/app/src/demo/gen/server.wasm
+	cp -f "$$(go env GOROOT)/lib/wasm/wasm_exec.js" web/app/src/demo/gen/
 
 test: test-server test-social test-client test-accounts
 cover: cover-server cover-social cover-client cover-accounts
@@ -110,6 +118,13 @@ e2e: build
 	docker run --rm --network host --ipc host -u $$(id -u):$$(id -g) -e HOME=/tmp -e CI -e E2E_PORT \
 		-v $(CURDIR):$(CURDIR) -w $(CURDIR)/web/app mcr.microsoft.com/playwright:v$(PLAYWRIGHT_VERSION)-noble \
 		node_modules/.bin/playwright test $(ARGS)
+
+# The website as published, its demo opened in WebKit, Chromium and Firefox.
+e2e-demo: build demo
+	cd web/app && pnpm pages
+	docker run --rm --network host --add-host localhost:::1 --ipc host -u $$(id -u):$$(id -g) -e HOME=/tmp -e CI -e E2E_PORT \
+		-v $(CURDIR):$(CURDIR) -w $(CURDIR)/web/app mcr.microsoft.com/playwright:v$(PLAYWRIGHT_VERSION)-noble \
+		node_modules/.bin/playwright test -c playwright.demo.config.ts $(ARGS)
 
 docker:
 	docker build --build-arg VERSION=$(VERSION) -t kipitid -t ghcr.io/kipit-labs/kipitid:dev .

@@ -64,8 +64,6 @@ jobs:
       - run: pnpm test
       # Type-checks too (tsc -b).
       - run: pnpm build
-      # The public page, published from main by pages.yml.
-      - run: pnpm pages
 
   ui:
     name: UI end to end
@@ -91,6 +89,9 @@ jobs:
 
       # The real app in real browsers: WebKit at phone size, Chromium desktop.
       - run: make e2e
+
+      # The website as pages.yml publishes it from main: its page builds, and its demo starts.
+      - run: make e2e-demo
 
       - uses: actions/upload-artifact@v7
         if: failure()

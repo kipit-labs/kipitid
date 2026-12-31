@@ -33,7 +33,9 @@
     "site",
     "vite.site.config.ts",
     "vite.config.ts",
+    "vite.demo.config.ts",
     "e2e",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "playwright.demo.config.ts"
   ]
 }

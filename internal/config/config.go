@@ -58,6 +58,8 @@ type Config struct {
 
 	// Version is the running build (set by main, not the environment).
 	Version string
+	// HashCost is bcrypt's, 0 its default: the website's demo's, never the environment's.
+	HashCost int
 }
 
 // S3 is an S3-compatible bucket (KIPITID_S3_*).
