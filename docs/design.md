@@ -162,6 +162,11 @@ app, never to a URL the request brings: no open redirect. A restricted app's nam
 sign in to it. kipitid is another origin than an installed PWA's, so on iOS the account page opens outside the
 app's own window, and "Back to <app>" loads the app's web page there; how that looks is to check on a device (#27).
 
+The home page (`/`) lists the apps the person may open, by the same rule that lets them sign in
+(`OIDCClient.Allows`), so it can't disagree with it and nobody keeps a second list. It is no dashboard: no widgets,
+status or bookmarks, which a homelab's own start page does. kipitid never fetches an app's icon: that would have the
+server call addresses an admin types.
+
 Write after read: the UI refetches as soon as the write returns, before kipitid's poke has made the app pull, so the
 friend button would show the old state. `client.Friends` pulls (`Sync`) after kipitid answers and before returning: the copy has the change by then, and the sync stays its only writer. Applying the
 returned relation locally was the other way, but it makes a second writer racing the sync. A pull failing after a write kipitid took is logged, not an error: the next poke brings

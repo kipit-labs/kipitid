@@ -84,9 +84,9 @@ export async function seed(ask: (at: number | undefined, ...request: Parameters<
   const [family, neighbours] = [say("family", "famille"), say("neighbours", "voisins")];
   await nora.call("POST", "/admin/shared-groups", { name: family });
   await nora.call("POST", "/admin/shared-groups", { name: neighbours });
-  const settings = { postLogoutRedirectURIs: [], groups: [], skipConsent: false, mfa: false, restricted: false, allowedGroups: [], poke: "" };
+  const settings = { url: "", postLogoutRedirectURIs: [], groups: [], skipConsent: false, mfa: false, restricted: false, allowedGroups: [], poke: "" };
   const add = (id: string, app: Partial<AppSettings> & { public: boolean }) => nora.call<{ client: AdminApp; secret: string }>("POST", "/admin/clients", { ...settings, id, ...app });
-  const { secret } = await add("immich", { name: "Immich", public: false, redirectURIs: [immich.redirectURI], restricted: true, allowedGroups: [family] });
+  const { secret } = await add("immich", { name: "Immich", url: "https://immich.app/", public: false, redirectURIs: [immich.redirectURI], restricted: true, allowedGroups: [family] });
   const photos = { ...immich, secret };
   await allow(nora, photos);
 

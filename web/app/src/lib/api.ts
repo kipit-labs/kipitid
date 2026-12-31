@@ -88,6 +88,8 @@ export type AdminApp = AppSettings & {
   noBlocks: boolean;
   /** A kipit app that takes this server's theme. */
   theme: boolean;
+  /** The hash of the logo an admin gave it. */
+  logo?: string;
   /** How many secrets work: two during a rotation. */
   secrets: number;
   createdAt?: string;
@@ -95,6 +97,8 @@ export type AdminApp = AppSettings & {
 /** What an admin sets of an app made in the panel. */
 export type AppSettings = {
   name: string;
+  /** The page it opens on; "" is its first web page among the sign-out redirect URIs. */
+  url: string;
   redirectURIs: string[];
   postLogoutRedirectURIs: string[];
   groups: string[];
@@ -114,6 +118,9 @@ export type SharedGroup = { name: string; members: number; apps: string[]; creat
  * sign-in, so revoking it lasts until the next. */
 export type GrantedApp = { id: string; name: string; scopes: string[]; grantedAt: string; skipsConsent: boolean };
 
+/** An app the person may sign in to: where it opens, and the hash of the logo an admin gave it. */
+export type OpenApp = { id: string; name: string; url: string; logo?: string };
+
 /** The way back to the app that opened the account page: its name and the page registered for it. */
 export type Back = { name: string; url: string };
 
@@ -122,6 +129,7 @@ export const api = {
   logout: () => send<void>("POST", "/auth/logout"),
   apps: () => request<GrantedApp[]>("/me/apps"),
   revokeApp: (id: string) => send<void>("DELETE", `/me/apps/${encodeURIComponent(id)}`),
+  openApps: () => request<OpenApp[]>("/me/open-apps"),
   back: (id: string) => request<Back>(`/me/back/${encodeURIComponent(id)}`),
   setPicture: (jpeg: Blob) => request<User>("/me/picture", { method: "PUT", body: jpeg }),
   removePicture: () => send<User>("DELETE", "/me/picture"),
@@ -141,6 +149,8 @@ export const api = {
   rotateClientSecret: (id: string) => send<{ secret: string }>("POST", `/admin/clients/${encodeURIComponent(id)}/secret`, {}),
   endClientRotation: (id: string) => send<void>("DELETE", `/admin/clients/${encodeURIComponent(id)}/old-secret`),
   setClientTheme: (id: string, on: boolean) => send<void>("PUT", `/admin/clients/${encodeURIComponent(id)}/theme`, { on }),
+  setClientLogo: (id: string, file: File) => request<void>(`/admin/clients/${encodeURIComponent(id)}/logo`, { method: "PUT", body: file }),
+  removeClientLogo: (id: string) => send<void>("DELETE", `/admin/clients/${encodeURIComponent(id)}/logo`),
   sharedGroups: () => request<SharedGroup[]>("/admin/shared-groups"),
   addSharedGroup: (name: string) => send<void>("POST", "/admin/shared-groups", { name }),
   removeSharedGroup: (name: string) => send<void>("DELETE", `/admin/shared-groups/${encodeURIComponent(name)}`),

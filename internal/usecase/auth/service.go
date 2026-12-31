@@ -80,7 +80,7 @@ func NewService(repos Repos, hasher domain.PasswordHasher, mailer domain.Mailer,
 		RecoveryCommand: "kipitid recovery-link", Pitch: pitch, AppURL: opts.AppURL, Registration: opts.Registration, PasswordsOff: opts.PasswordsOff,
 		AdminMFAOptional: opts.AdminMFAOptional, AuditRetention: opts.AuditRetention,
 		Usernames: true, ReservedUsernames: []string{"kipitid", "kipit"}, Groups: s.groups, DeviceKey: opts.DeviceKey, Passkeys: opts.Passkeys, Secrets: opts.Secrets,
-		AuditKinds: domain.AuditKinds, Providers: repos, Federation: opts.Federation, ProviderCallback: ExternalCallbackPath,
+		AuditKinds: domain.AuditKinds, Providers: repos, Federation: opts.Federation, ProviderCallback: ExternalCallbackPath, AccountPage: "/account",
 		NeedsFresh: s.needsFresh})
 	return s
 }

@@ -26,6 +26,7 @@ type AdminClient struct {
 	ID                     string   `json:"id"`
 	Name                   string   `json:"name"`
 	Profile                string   `json:"profile"`
+	URL                    string   `json:"url"`
 	RedirectURIs           []string `json:"redirectURIs"`
 	PostLogoutRedirectURIs []string `json:"postLogoutRedirectURIs"`
 	Groups                 []string `json:"groups"`
@@ -44,6 +45,8 @@ type AdminClient struct {
 	NoBlocks bool `json:"noBlocks"`
 	// Theme is a kipit app wearing this server's theme (SetTheme). Like NoBlocks, only the list says.
 	Theme bool `json:"theme"`
+	// Logo is the hash of the logo an admin gave it, "" without one; only the list says.
+	Logo string `json:"logo,omitempty"`
 	// Secrets is how many secrets work: two during a rotation.
 	Secrets   int        `json:"secrets"`
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
@@ -51,7 +54,9 @@ type AdminClient struct {
 
 // ClientSettings is what an admin sets of an app made in the panel; its id is set once, when made.
 type ClientSettings struct {
-	Name                   string   `json:"name"`
+	Name string `json:"name"`
+	// URL is the page the app opens on; "" is its first post-logout web page.
+	URL                    string   `json:"url"`
 	RedirectURIs           []string `json:"redirectURIs"`
 	PostLogoutRedirectURIs []string `json:"postLogoutRedirectURIs"`
 	Groups                 []string `json:"groups"`
@@ -69,12 +74,12 @@ type ClientSettings struct {
 func (set ClientSettings) apply(c domain.OIDCClient) domain.OIDCClient {
 	c.Name, c.RedirectURIs, c.PostLogoutRedirectURIs, c.Groups = strings.TrimSpace(set.Name), set.RedirectURIs, set.PostLogoutRedirectURIs, set.Groups
 	c.SkipConsent, c.MFA, c.Restricted, c.Poke = set.SkipConsent, set.MFA, set.Restricted, strings.TrimSpace(set.Poke)
-	c.AllowedGroups = set.AllowedGroups
+	c.AllowedGroups, c.URL = set.AllowedGroups, strings.TrimSpace(set.URL)
 	return c
 }
 
 func adminClient(c domain.OIDCClient, env bool) AdminClient {
-	a := AdminClient{ID: c.ID, Name: c.DisplayName(), Profile: cmp.Or(c.Profile, "kipit"), RedirectURIs: orEmpty(c.RedirectURIs),
+	a := AdminClient{ID: c.ID, Name: c.DisplayName(), URL: c.URL, Profile: cmp.Or(c.Profile, "kipit"), RedirectURIs: orEmpty(c.RedirectURIs),
 		PostLogoutRedirectURIs: orEmpty(c.PostLogoutRedirectURIs), Groups: orEmpty(c.Groups), SkipConsent: c.SkipConsent, MFA: c.MFA,
 		Restricted: c.Restricted, AllowedGroups: orEmpty(c.AllowedGroups), Public: c.Public, Poke: c.Poke, Env: env, Provisioned: c.Provisioned, Secrets: len(c.Secrets) + len(c.SecretHashes)}
 	if !c.CreatedAt.IsZero() {
@@ -96,6 +101,10 @@ func (s *Service) AdminClients(ctx context.Context, me domain.User) ([]AdminClie
 	if err != nil {
 		return nil, err
 	}
+	logos, err := s.repos.ListClientLogos(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := []AdminClient{}
 	for _, id := range slices.Sorted(maps.Keys(s.clients)) {
 		out = append(out, adminClient(s.clients[id], true))
@@ -104,7 +113,7 @@ func (s *Service) AdminClients(ctx context.Context, me domain.User) ([]AdminClie
 		out = append(out, adminClient(c, false))
 	}
 	for i := range out {
-		out[i].Theme = slices.Contains(themed, out[i].ID)
+		out[i].Theme, out[i].Logo = slices.Contains(themed, out[i].ID), logos[out[i].ID]
 	}
 	return out, nil
 }
@@ -250,6 +259,7 @@ func changes(old, c domain.OIDCClient) string {
 		"groups":                 slices.Equal(old.Groups, c.Groups),
 		"allowedGroups":          slices.Equal(old.AllowedGroups, c.AllowedGroups),
 		"poke":                   old.Poke == c.Poke,
+		"url":                    old.URL == c.URL,
 	} {
 		if !same {
 			out = append(out, name)

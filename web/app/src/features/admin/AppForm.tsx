@@ -22,6 +22,7 @@ export type AppSecret = { id: string; secret: string };
 const fields = (a?: AdminApp) => ({
   id: a?.id ?? "",
   name: a?.name ?? "",
+  url: a?.url ?? "",
   redirectURIs: a?.redirectURIs ?? [],
   postLogoutRedirectURIs: a?.postLogoutRedirectURIs ?? [],
   groups: a?.groups ?? [],
@@ -37,7 +38,7 @@ const fields = (a?: AdminApp) => ({
 export function AppForm({ app, onSaved }: { app?: AdminApp; onSaved: (made?: AppSecret) => void }) {
   const { t } = useTranslation();
   const [f, setF] = useState(() => fields(app));
-  const text = (k: "id" | "name" | "poke") => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) });
+  const text = (k: "id" | "name" | "url" | "poke") => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) });
   const list = (k: "redirectURIs" | "postLogoutRedirectURIs" | "groups") => ({
     values: f[k],
     onChange: (v: string[]) => setF({ ...f, [k]: v }),
@@ -55,6 +56,7 @@ export function AppForm({ app, onSaved }: { app?: AdminApp; onSaved: (made?: App
     mutationFn: async (): Promise<AppSecret | undefined> => {
       const set: AppSettings = {
         name: f.name,
+        url: f.url.trim(),
         redirectURIs: filled(f.redirectURIs),
         postLogoutRedirectURIs: filled(f.postLogoutRedirectURIs),
         groups: filled(f.groups),
@@ -93,6 +95,14 @@ export function AppForm({ app, onSaved }: { app?: AdminApp; onSaved: (made?: App
           required
           className="md:col-span-2"
           {...list("redirectURIs")}
+        />
+        <FloatingInput
+          label={t("admin.appURL")}
+          description={t("admin.appURLHint")}
+          type="url"
+          autoComplete="off"
+          className="md:col-span-2"
+          {...text("url")}
         />
         {app?.profile === "kipit" && (
           <FloatingInput

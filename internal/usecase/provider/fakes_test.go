@@ -29,6 +29,7 @@ type fakeRepos struct {
 	clients  map[string]domain.OIDCClient
 	shared   map[string]domain.SharedGroup
 	themed   []string
+	logos    map[string]fakeLogo
 	refresh  map[string]domain.RefreshToken // by hash
 	audit    []domain.AuditEvent
 	// fail makes the named method fail, to test storage errors.
@@ -37,7 +38,7 @@ type fakeRepos struct {
 
 func newFakeRepos() *fakeRepos {
 	return &fakeRepos{users: map[string]domain.User{}, sessions: map[string]domain.Session{}, requests: map[string]domain.AuthRequest{}, grants: map[string]domain.Grant{},
-		clients: map[string]domain.OIDCClient{}, shared: map[string]domain.SharedGroup{}, refresh: map[string]domain.RefreshToken{}, fail: map[string]bool{}}
+		clients: map[string]domain.OIDCClient{}, shared: map[string]domain.SharedGroup{}, logos: map[string]fakeLogo{}, refresh: map[string]domain.RefreshToken{}, fail: map[string]bool{}}
 }
 
 func (f *fakeRepos) err(method string) error {

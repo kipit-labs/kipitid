@@ -19,7 +19,7 @@ test("an app asks before its first sign-in; refused, then allowed, then listed o
   await signInToGallery();
   await expect(page.getByText(`Signed in as ${account.name} (${account.email})`)).toBeVisible();
 
-  await page.goto("/");
+  await page.goto("/account");
   const apps = page.getByRole("list", { name: "Apps you allowed" });
   await expect(apps.getByRole("listitem")).toHaveCount(1);
   await expect(apps).toContainText("Gallery");

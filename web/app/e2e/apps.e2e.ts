@@ -22,9 +22,9 @@ test("an admin adds an app that signs people in, changes it, gives it a new secr
     await expect(signedIn).toBeVisible();
   };
 
-  await navTo(admin, "Apps");
-  await expect(heading(admin, "Apps")).toBeVisible();
-  const apps = admin.getByRole("list", { name: "Apps" });
+  await navTo(admin, "Manage apps");
+  await expect(heading(admin, "Manage apps")).toBeVisible();
+  const apps = admin.getByRole("list", { name: "Manage apps" });
   // Set in KIPITID_CLIENTS: shown, changed only there.
   await expect(apps.getByRole("listitem", { name: "Gallery" })).toContainText("KIPITID_CLIENTS");
   await expect(admin.getByRole("button", { name: "Change Gallery" })).toHaveCount(0);
@@ -141,7 +141,7 @@ test("a public app has no secret, and signs people in with PKCE alone", async ({
   await expect(dialog.getByRole("group", { name: "Client ID" })).toContainText(id);
   await expect(dialog.getByRole("group", { name: "Client secret" })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Done" }).click();
-  const row = admin.getByRole("list", { name: "Apps" }).getByRole("listitem", { name });
+  const row = admin.getByRole("list", { name: "Manage apps" }).getByRole("listitem", { name });
   await expect(row).toContainText("Public");
   await expect(admin.getByRole("button", { name: `New secret for ${name}` })).toHaveCount(0);
 
@@ -171,11 +171,11 @@ test("an app provisioned over the API signs people in, shows in the panel, and i
   await expect(member.page.getByText(`Signed in as ${member.account.name} (${member.account.email})`)).toBeVisible();
 
   await admin.goto("/admin/apps");
-  const row = admin.getByRole("list", { name: "Apps" }).getByRole("listitem", { name });
+  const row = admin.getByRole("list", { name: "Manage apps" }).getByRole("listitem", { name });
   await expect(row).toContainText("Provisioned");
 
   expect((await request.delete(`${baseURL}/api/provision/clients/${id}`, { headers: auth })).status()).toBe(204);
   await admin.reload();
-  await expect(heading(admin, "Apps")).toBeVisible();
+  await expect(heading(admin, "Manage apps")).toBeVisible();
   await expect(row).toHaveCount(0);
 });

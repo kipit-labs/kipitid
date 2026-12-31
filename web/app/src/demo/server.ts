@@ -26,6 +26,7 @@ const clients = Object.entries({ kipitrek: "trek", kipitfit: "fit", kipitchat: "
   id,
   name: id,
   profile: "kipit",
+  url: `https://kipit-labs.github.io/${id}/`,
   secrets: [secret()],
   redirectURIs: [`https://${host}.example.com/api/auth/oidc/callback`],
 }));

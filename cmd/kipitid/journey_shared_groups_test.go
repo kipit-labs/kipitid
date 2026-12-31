@@ -1,6 +1,8 @@
 package main
 
 import (
+	"image"
+	"image/png"
 	"net/http"
 	"slices"
 	"strconv"
@@ -66,6 +68,24 @@ func TestJourneySharedGroup(t *testing.T) {
 	}
 	want(t, "Bo's way back to it", bo.do("GET", "/api/me/back/kipitchat", nil, nil), http.StatusNotFound)
 	want(t, "Ana's", ana.do("GET", "/api/me/back/kipitchat", nil, nil), http.StatusOK)
+	var b strings.Builder
+	if err := png.Encode(&b, image.NewGray(image.Rect(0, 0, 8, 8))); err != nil {
+		t.Fatal(err)
+	}
+	// Their Apps pages too: it is there for Ana alone, and its logo with it.
+	want(t, "a logo", admin.do("PUT", "/api/admin/clients/kipitchat/logo", b.String(), nil), http.StatusNoContent)
+	for name, c := range map[string]struct {
+		who  *client
+		apps int
+		logo int
+	}{"Ana": {ana, 1, http.StatusOK}, "Bo": {bo, 0, http.StatusNotFound}} {
+		var open []struct{ ID, URL, Logo string }
+		want(t, name+"'s apps", c.who.do("GET", "/api/me/open-apps", nil, &open), http.StatusOK)
+		if len(open) != c.apps || c.apps == 1 && (open[0].ID != "kipitchat" || open[0].URL == "" || open[0].Logo == "") {
+			t.Errorf("%s's apps: %+v", name, open)
+		}
+		want(t, name+"'s logo of it", c.who.do("GET", "/api/me/open-apps/kipitchat/logo", nil, nil), c.logo)
+	}
 
 	want(t, "delete a group an app lets in", admin.do("DELETE", "/api/admin/shared-groups/family", nil, nil), http.StatusConflict, "group_used")
 	for len(poke) > 0 { // those of the renames

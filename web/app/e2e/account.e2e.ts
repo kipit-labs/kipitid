@@ -73,7 +73,7 @@ test("changes the password and signs in with the new one", async ({ page, accoun
 });
 
 test("lists the sessions and signs the others out", async ({ page, account, guest }) => {
-  await guest.goto("/");
+  await guest.goto("/account");
   await signIn(guest, account.email, PASSWORD);
   await expect(heading(guest, "Account")).toBeVisible();
 
@@ -92,7 +92,7 @@ test("lists the sessions and signs the others out", async ({ page, account, gues
 });
 
 test("groups a device's sessions and signs them out together", async ({ page, account, guest }) => {
-  await guest.goto("/");
+  await guest.goto("/account");
   await signIn(guest, account.email, PASSWORD);
   await expect(heading(guest, "Account")).toBeVisible();
   for (let i = 0; i < 2; i++) {
@@ -118,7 +118,7 @@ test("links back to the app that opened it", async ({ guest, account }) => {
   await guest.goto(`/account?from=${RP_OIDC_CLIENT.id}`);
   await signIn(guest, account.email, PASSWORD);
   await expect(heading(guest, "Account")).toBeVisible();
-  await expect(guest).toHaveURL(`/?from=${RP_OIDC_CLIENT.id}`);
+  await expect(guest).toHaveURL(`/account?from=${RP_OIDC_CLIENT.id}`);
   const back = guest.getByRole("link", { name: "Back to Gallery" });
   await expect(back).toHaveAttribute("href", `${RP}/`);
   await back.click();

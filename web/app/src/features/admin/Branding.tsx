@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { sameTheme, themeReady } from "@kipit-labs/kipitidy/app-theme";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
 import { PageHeader } from "@kipit-labs/kipitidy/page-header";
-import { SettingRow, SettingsGroup } from "@kipit-labs/kipitidy/settings-group";
+import { SettingsGroup } from "@kipit-labs/kipitidy/settings-group";
 import { ThemeEditor } from "@kipit-labs/kipitidy/theme-editor";
 
 import { api, type AuthState, type Branding } from "@/lib/api";
@@ -14,6 +14,8 @@ import { authQuery } from "@/lib/auth";
 import { BrandingPreview, logoURL, themeOf } from "@/lib/branding";
 import { errorMessage } from "@/lib/errors";
 import en from "@/locales/en/admin.json";
+
+import { LogoPicker } from "./LogoPicker";
 
 /** The instance's name and theme. The whole UI shows the theme while it's edited; the server checks each accent is
  * readable in its theme. */
@@ -83,54 +85,22 @@ export function AdminBranding() {
   );
 }
 
-/** The instance's logo: a PNG or JPEG, which the server shrinks and re-encodes. Saved as it is picked. */
+/** The instance's logo. */
 function Logo() {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const input = useRef<HTMLInputElement>(null);
   const branding = useQuery(authQuery).data?.branding ?? {};
-  const saved = (b: Branding) => {
-    qc.setQueryData(authQuery.queryKey, (old?: AuthState) => old && { ...old, branding: b });
-    toast.success(t("admin.brandingSaved"));
-  };
-  const upload = useMutation({ meta: { error: false }, mutationFn: api.setLogo, onSuccess: saved });
-  const remove = useMutation({ meta: { error: t("admin.saveFailed") }, mutationFn: api.removeLogo, onSuccess: saved });
   return (
-    <SettingRow
-      label={t("admin.logo")}
-      value={<img src={logoURL(branding)} alt={t("admin.logoPreview")} className="mb-1.5 size-14 rounded-md border object-contain p-1" />}
-      hint={
-        upload.isError ? (
-          <span role="alert" className="text-destructive">
-            {errorMessage(upload.error)}
-          </span>
-        ) : (
-          t("admin.logoDescription")
-        )
-      }
-    >
-      <div className="flex flex-wrap justify-end gap-2">
-        <input
-          ref={input}
-          type="file"
-          accept="image/png,image/jpeg"
-          aria-label={t("admin.logoFile")}
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) upload.mutate(file);
-            e.target.value = "";
-          }}
-        />
-        {branding.logo && (
-          <Button type="button" size="sm" variant="outline" aria-label={t("admin.logoRemove")} loading={remove.isPending} onClick={() => remove.mutate()}>
-            {t("account.pictureRemove")}
-          </Button>
-        )}
-        <Button type="button" size="sm" variant="outline" loading={upload.isPending} onClick={() => input.current?.click()}>
-          {t(branding.logo ? "account.pictureChange" : "account.pictureAdd")}
-        </Button>
-      </div>
-    </SettingRow>
+    <LogoPicker<Branding>
+      preview={<img src={logoURL(branding)} alt={t("admin.logoPreview")} className="mb-1.5 size-14 rounded-md border object-contain p-1" />}
+      hint={t("admin.logoDescription")}
+      has={!!branding.logo}
+      upload={api.setLogo}
+      remove={api.removeLogo}
+      onSaved={(b) => {
+        qc.setQueryData(authQuery.queryKey, (old?: AuthState) => old && { ...old, branding: b });
+        toast.success(t("admin.brandingSaved"));
+      }}
+    />
   );
 }

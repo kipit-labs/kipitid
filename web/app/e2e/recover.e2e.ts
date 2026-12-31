@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 
-import { adminAPI, enrollApp, expect, heading, navTo, PASSWORD, path, test } from "./fixtures";
+import { adminAPI, enrollApp, expect, heading, navTo, PASSWORD, path, test, toAccount } from "./fixtures";
 
 // Chromium only: the virtual authenticator is a Chrome DevTools Protocol feature, which WebKit lacks.
 test("a lost passkey: the reset link adds a new one once a recovery code passes", async ({ page, account, baseURL, browserName }) => {
@@ -37,7 +37,7 @@ test("a lost passkey: the reset link adds a new one once a recovery code passes"
   await expect(page.getByRole("alert")).toHaveText("Wrong code.");
   await page.getByLabel("Code").fill(code!);
   await page.getByRole("button", { name: "Add and sign in" }).click();
-  await expect(heading(page, "Account")).toBeVisible();
+  await toAccount(page);
   await expect(page.getByRole("main").getByText(account.email)).toBeVisible();
   await expect(page.getByRole("list", { name: "Passkeys" })).toContainText("New phone");
 });
@@ -64,7 +64,7 @@ test("the reset link adds a first passkey to an account without a second factor,
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("list", { name: "Recovery codes" }).getByRole("listitem")).toHaveCount(10);
   await dialog.getByRole("button", { name: "I saved them" }).click();
-  await expect(heading(page, "Account")).toBeVisible();
+  await toAccount(page);
   await expect(page.getByRole("main").getByText(account.email)).toBeVisible();
   await expect(page.getByRole("list", { name: "Passkeys" })).toContainText("Laptop");
 });
@@ -86,7 +86,7 @@ test("a recovery link from the server removes every second factor", async ({ adm
   await guest.goto(path(out.split("\n")[0]));
   await guest.getByLabel("New password").fill("a password from the server");
   await guest.getByRole("button", { name: "Save and sign in" }).click();
-  await expect(heading(guest, "Account")).toBeVisible();
+  await toAccount(guest);
   account.password = "a password from the server";
   await expect(guest.getByRole("button", { name: "Turn on" })).toBeVisible();
 });

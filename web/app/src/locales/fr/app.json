@@ -44,5 +44,12 @@
     "revokeOne": "Retirer {{app}}",
     "revoked": "{{app}} retirée.",
     "revokeFailed": "Impossible de la retirer"
+  },
+  "openApps": {
+    "nav": "Applis",
+    "title": "Vos applis",
+    "none": "Aucune appli pour l'instant.",
+    "noneHint": "Les applis que vous pouvez ouvrir s'afficheront ici, une fois qu'un admin vous y donne accès.",
+    "noneAdmin": "Une appli s'affiche ici dès qu'elle a une adresse : donnez-en une, ou ajoutez une appli."
   }
 }

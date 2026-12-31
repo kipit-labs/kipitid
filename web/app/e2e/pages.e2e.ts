@@ -33,7 +33,7 @@ test("opens every admin page", async ({ admin, baseURL, isMobile }) => {
   await expect(people(admin, isMobile).filter({ hasText: "admin@e2e.test" })).toBeVisible();
   await navTo(admin, "Invites");
   // A phone has no tab for the invites: they are under More.
-  if (isMobile) await expect(admin.getByRole("navigation").getByRole("link")).toHaveText(["Account", "People", "Apps"]);
+  if (isMobile) await expect(admin.getByRole("navigation").getByRole("link")).toHaveText(["Apps", "Account", "People"]);
   else await expect(navLink(admin, "Invites")).toHaveAttribute("aria-current", "page");
   await expect(navLink(admin, "People")).toHaveAttribute("aria-current", "false");
   await expect(admin.getByRole("list", { name: "Pending invites" })).toContainText(email);
@@ -44,8 +44,8 @@ test("opens every admin page", async ({ admin, baseURL, isMobile }) => {
   await navTo(admin, "Providers");
   await expect(admin.getByRole("list", { name: "Sign-in providers" })).toContainText(idp.name);
   await idp.remove();
-  await navTo(admin, "Apps");
-  await expect(admin.getByRole("list", { name: "Apps" })).toContainText("Gallery");
+  await navTo(admin, "Manage apps");
+  await expect(admin.getByRole("list", { name: "Manage apps" })).toContainText("Gallery");
   await navTo(admin, "Groups");
   await expect(heading(admin, "Groups")).toBeVisible();
   await navTo(admin, "Branding");
@@ -55,15 +55,14 @@ test("opens every admin page", async ({ admin, baseURL, isMobile }) => {
   await expect(auditEntries(admin, isMobile).filter({ hasText: email }).filter({ hasText: "Invite revoked" })).toBeVisible();
 });
 
-test("a member is sent away from the admin pages", async ({ page, account }) => {
+test("a member is sent away from the admin pages", async ({ page, account: _ }) => {
   await page.goto("/admin/audit");
-  await expect(heading(page, "Account")).toBeVisible();
-  await expect(page.getByRole("main").getByText(account.email)).toBeVisible();
+  await expect(heading(page, "Your apps")).toBeVisible();
 });
 
 // The top of the page, the sidebar's or on phones the bar's, says which release runs; the avatar's menu signs out.
 test("shows the version and the account menu", async ({ page, account: _ }) => {
-  await page.goto("/");
+  await page.goto("/account");
   await expect(page.getByText(/^v\d+\.\d+\.\d+$/).filter({ visible: true })).toBeVisible();
   await page.getByRole("button", { name: /Account menu$/ }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();

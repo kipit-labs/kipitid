@@ -121,6 +121,7 @@ Additive, as design.md promised: unknown fields stay refused.
 |---|---|---|
 | `profile` | all | `oidc` or `kipit`; missing is `kipit` with a warning until 1.0, then refused at start |
 | `name` | all | shown on the consent screen and the account page's list of apps; defaults to `id` |
+| `url` | all | where the Apps page opens it; defaults to its first post-logout web page |
 | `public` | `oidc` | no `secrets`; PKCE (already required) is the proof; loopback `http` on any port and private-use scheme redirects allowed (RFC 8252) |
 | `groups` | all | the names this app's groups may take (`["admin", "editor"]` → `<client>:admin`, `<client>:editor`); an admin grants only these |
 | `restricted` | all | `true`: only `admin` and members of one of this app's groups may sign in to it |

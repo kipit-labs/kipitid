@@ -83,7 +83,7 @@ export function NoAccess() {
     if ((await screen.refetch()).isSuccess) window.location.assign(afterSignIn()!);
   };
   return (
-    <Shell title={t("consent.noAccessTitle", { app: screen.data.app })} footer={<Switch to="/" link={t("consent.backToAccount")} />}>
+    <Shell title={t("consent.noAccessTitle", { app: screen.data.app })} footer={<Switch to="/account" link={t("consent.backToAccount")} />}>
       <CardContent className="space-y-4">
         <p role="alert" className="text-sm">
           {t("consent.noAccess", { email })}

@@ -55,7 +55,7 @@ test("a provider that creates accounts signs someone new in to an app, from a ve
     await page.getByRole("button", { name: `Continue with ${idp.name}` }).click();
     await atProvider(page, email, { name: "Zoé" });
     await expect(page.getByText(`Signed in as Zoé (${email})`)).toBeVisible();
-    await page.goto("/");
+    await page.goto("/account");
     await expect(page.getByRole("list", { name: "Sign-in providers" })).toContainText(idp.name);
 
     // Without a password, deleting the account asks for a fresh sign-in at the provider first.
@@ -114,7 +114,7 @@ test("an admin adds a provider, shown on the sign-in page, turns its sign-in off
   await expect(admin.getByRole("list", { name: "Sign-in providers" })).toContainText(`${name}`);
   await expect(admin.getByRole("list", { name: "Sign-in providers" })).toContainText("Creates accounts for idp.test, example.com");
 
-  await guest.goto("/");
+  await guest.goto("/account");
   await expect(guest.getByRole("button", { name: `Continue with ${name}` })).toBeVisible();
 
   const signIn = admin.getByRole("switch", { name: `Sign-in through ${name}` });

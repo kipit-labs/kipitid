@@ -19,13 +19,21 @@ func (a *API) setBranding(w http.ResponseWriter, r *http.Request) {
 
 // setLogo takes the logo as the request's body, an image file.
 func (a *API) setLogo(w http.ResponseWriter, r *http.Request) {
-	data, err := io.ReadAll(io.LimitReader(r.Body, auth.MaxLogoBytes+1))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_body", "the body could not be read", nil)
+	data, ok := logoBody(w, r)
+	if !ok {
 		return
 	}
 	b, err := a.auth.SetLogo(r.Context(), a.user(r), data)
 	reply(a, w, http.StatusOK, b, err)
+}
+
+// logoBody reads a logo's file, a byte over the limit at most: the use case refuses that.
+func logoBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
+	data, err := io.ReadAll(io.LimitReader(r.Body, auth.MaxLogoBytes+1))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_body", "the body could not be read", nil)
+	}
+	return data, err == nil
 }
 
 func (a *API) removeLogo(w http.ResponseWriter, r *http.Request) {
@@ -33,16 +41,22 @@ func (a *API) removeLogo(w http.ResponseWriter, r *http.Request) {
 	reply(a, w, http.StatusOK, b, err)
 }
 
-// logo serves the instance's logo, for anyone: a URL carrying its hash (?v=) never changes, so browsers keep it.
+// logo serves the instance's logo, for anyone.
 func (a *API) logo(w http.ResponseWriter, r *http.Request) {
 	logo, hash, err := a.auth.Logo(r.Context())
+	a.sendLogo(w, r, logo, hash, "public", err)
+}
+
+// sendLogo answers with a logo: a URL carrying its hash (?v=) never changes, so browsers keep it, and shared caches
+// too when scope is "public".
+func (a *API) sendLogo(w http.ResponseWriter, r *http.Request, logo []byte, hash, scope string, err error) {
 	if err != nil {
 		a.fail(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "image/png")
 	if v := r.URL.Query().Get("v"); v != "" && v == hash {
-		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		w.Header().Set("Cache-Control", scope+", max-age=31536000, immutable")
 	} else {
 		w.Header().Set("Cache-Control", "no-cache")
 	}

@@ -40,9 +40,9 @@ export function Account() {
   );
 }
 
-/** Any other path is the account page, its query kept: apps link to /account?from=<client_id>. */
+/** Any path the app doesn't have is the account page, its query kept (?from=<client_id>). */
 export function ToAccount() {
-  return <Navigate to={{ pathname: "/", search: useLocation().search }} replace />;
+  return <Navigate to={{ pathname: "/account", search: useLocation().search }} replace />;
 }
 
 /** A link back to the app the page was opened from (`?from=<client_id>`), to the page kipitid has registered for it:

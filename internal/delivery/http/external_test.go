@@ -96,7 +96,7 @@ func TestExternalSignInRoutes(t *testing.T) {
 	want(t, "unlink unconfirmed", do(a, req{method: "DELETE", path: "/api/me/identities/" + ids.Identities[0].ID, body: `{"password":""}`, cookie: zoe}),
 		http.StatusForbidden, "confirm_required")
 	flow, back = start(t, a, "/api/me/confirm", `{"provider":"`+p.ID+`"}`, zoe)
-	if w := callback(a, back, flow, zoe); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/" {
+	if w := callback(a, back, flow, zoe); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/account" {
 		t.Fatalf("confirmed: %d %v", w.Code, w.Header())
 	}
 	want(t, "the last way in", do(a, req{method: "DELETE", path: "/api/me/identities/" + ids.Identities[0].ID, body: `{"password":""}`, cookie: zoe}),

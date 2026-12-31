@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -16,7 +17,7 @@ func TestClients(t *testing.T) {
 	vault := domain.OIDCClient{ID: "vault", Profile: "oidc", Name: "Vault", RedirectURIs: []string{"https://vault.example.com/cb"}, SecretHashes: []string{"h1"},
 		SkipConsent: true, MFA: true, Groups: []string{"user"}, Restricted: true, AllowedGroups: []string{"family"}, CreatedAt: at}
 	for _, c := range []domain.OIDCClient{vault, {ID: "gitea", Profile: "oidc", RedirectURIs: []string{"https://git.example.com/cb"}, Public: true, CreatedAt: at},
-		{ID: "chat", Profile: "kipit", Poke: "https://chat.example.com/api/kipitid/poke", RedirectURIs: []string{"https://chat.example.com/cb"}, Provisioned: true,
+		{ID: "chat", Profile: "kipit", Poke: "https://chat.example.com/api/kipitid/poke", URL: "https://chat.example.com/home", RedirectURIs: []string{"https://chat.example.com/cb"}, Provisioned: true,
 			CreatedAt: at}} {
 		if err := s.CreateClient(ctx, c); err != nil {
 			t.Fatal(err)
@@ -33,7 +34,8 @@ func TestClients(t *testing.T) {
 	if got, err := s.GetClient(ctx, "gitea"); err != nil || !got.Public || got.SecretHashes == nil || got.Public == vault.Public {
 		t.Errorf("a public client = %+v, %v", got, err)
 	}
-	if got, err := s.GetClient(ctx, "chat"); err != nil || got.Profile != "kipit" || !got.Provisioned || got.Poke != "https://chat.example.com/api/kipitid/poke" {
+	if got, err := s.GetClient(ctx, "chat"); err != nil || got.Profile != "kipit" || !got.Provisioned || got.Poke != "https://chat.example.com/api/kipitid/poke" ||
+		got.URL != "https://chat.example.com/home" {
 		t.Errorf("a kipit client = %+v, %v", got, err)
 	}
 	if err := s.CreateClient(ctx, domain.OIDCClient{ID: "none", RedirectURIs: vault.RedirectURIs, CreatedAt: at}); err == nil {
@@ -125,4 +127,40 @@ func TestThemed(t *testing.T) {
 		}
 	}
 	themed()
+}
+
+// The apps' logos are kept by id, whether the app was made in the panel or not; an app deleted from the panel leaves
+// none for the next one of its id.
+func TestClientLogos(t *testing.T) {
+	s := newStore(t)
+	logos := func(want map[string]string) {
+		t.Helper()
+		if got, err := s.ListClientLogos(ctx); err != nil || !maps.Equal(got, want) {
+			t.Errorf("logos = %v, %v, want %v", got, err, want)
+		}
+	}
+	logos(nil)
+	if err := s.CreateClient(ctx, domain.OIDCClient{ID: "chat", Profile: "kipit", CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range [][2]string{{"trek", "h1"}, {"chat", "h2"}, {"trek", "h3"}} {
+		if err := s.SetClientLogo(ctx, l[0], []byte("png "+l[1]), l[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	logos(map[string]string{"chat": "h2", "trek": "h3"})
+	if png, hash, err := s.GetClientLogo(ctx, "trek"); err != nil || string(png) != "png h3" || hash != "h3" {
+		t.Errorf("logo = %q %q, %v", png, hash, err)
+	}
+	if err := s.DeleteClient(ctx, "chat"); err != nil {
+		t.Fatal(err)
+	}
+	logos(map[string]string{"trek": "h3"})
+	for range 2 {
+		if err := s.SetClientLogo(ctx, "trek", nil, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, _, err := s.GetClientLogo(ctx, "trek")
+	is(t, "removed", err, domain.ErrNotFound)
 }

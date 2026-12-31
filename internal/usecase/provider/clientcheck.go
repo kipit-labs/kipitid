@@ -29,6 +29,7 @@ var (
 	ErrClientNameLong = domain.Coded(domain.ErrInvalid, "client_name_too_long", "an app's name takes up to 80 characters")
 	ErrGroupName      = domain.Coded(domain.ErrInvalid, "invalid_group_name", "a group's name takes lowercase letters, digits, - and _, once each, up to 20 groups")
 	ErrPoke           = domain.Coded(domain.ErrInvalid, "invalid_poke", "a poke URL is an absolute http(s) URL, for kipit apps only")
+	ErrClientURL      = domain.Coded(domain.ErrInvalid, "invalid_client_url", "an app's page is an absolute http(s) URL")
 )
 
 // CheckClient refuses a client whose id, redirect URIs, name or groups would be unsafe or ambiguous, wherever it
@@ -58,14 +59,20 @@ func CheckClient(c domain.OIDCClient) error {
 			}
 		}
 	}
-	if c.Poke != "" {
-		// http too: a poke may go to the app over the project's network, as KIPITID_CLIENTS's examples do.
-		if u, err := url.Parse(c.Poke); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil ||
-			!ProfileOf(c).Poke {
-			return ErrPoke
-		}
+	// http too: a poke may go to the app over the project's network, as KIPITID_CLIENTS's examples do.
+	if c.Poke != "" && (!webURL(c.Poke) || !ProfileOf(c).Poke) {
+		return ErrPoke
+	}
+	if c.URL != "" && !webURL(c.URL) {
+		return ErrClientURL
 	}
 	return nil
+}
+
+// webURL is whether raw is an absolute http(s) URL, without a user.
+func webURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.User == nil
 }
 
 // redirectOK allows absolute https URLs, and http on this machine only, never with a fragment or a user. A public

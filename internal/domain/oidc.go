@@ -25,6 +25,8 @@ type OIDCClient struct {
 	Poke string `json:"poke,omitempty"`
 	// Name is what the consent screen and the account page call the app; ID when empty.
 	Name string `json:"name,omitempty"`
+	// URL is the page the app opens on, for people's list of apps; its first post-logout web page when empty.
+	URL string `json:"url,omitempty"`
 	// SkipConsent records an oidc app's grant at sign-in without asking: still listed and revocable.
 	SkipConsent bool `json:"skipConsent,omitempty"`
 	// Groups are the names the app's groups take: "editor" lets an admin put people in "<id>:editor".
@@ -65,6 +67,12 @@ type ClientRepository interface {
 	ListThemed(ctx context.Context) ([]string, error)
 	// SetThemed adds the app to them, or takes it out; setting it twice is no error.
 	SetThemed(ctx context.Context, id string, on bool) error
+	// ListClientLogos returns the hash of each app's logo, by the app's id, wherever the app is set.
+	ListClientLogos(ctx context.Context) (map[string]string, error)
+	// GetClientLogo is the app's logo (PNG) and its hash, ErrNotFound without one.
+	GetClientLogo(ctx context.Context, id string) ([]byte, string, error)
+	// SetClientLogo replaces the app's logo; an empty one removes it.
+	SetClientLogo(ctx context.Context, id string, png []byte, hash string) error
 }
 
 // Group is the app's group called name.

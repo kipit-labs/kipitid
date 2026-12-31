@@ -94,7 +94,7 @@
     "providersDescription": "Les fournisseurs OpenID Connect (Google, Authentik, Pocket ID…) avec lesquels on se connecte à kipitid.",
     "noProvidersHint": "Ajoutez-en un pour qu'on se connecte avec un compte qu'on a déjà.",
     "signInOn": "Connexion active",
-    "apps": "Applis",
+    "apps": "Gérer les applis",
     "branding": "Image de marque",
     "brandingDescription": "Comment ce serveur se présente : son nom sur chaque page et dans les e-mails, son logo, ses couleurs, ses coins et sa police. Toute l'interface montre vos changements jusqu'à ce que vous enregistriez ou quittiez la page.",
     "nameAndLogo": "Nom et logo",
@@ -149,8 +149,8 @@
     "logoPreview": "Le logo",
     "logoFile": "Envoyer un logo",
     "logoRemove": "Retirer le logo",
-    "appList": "Applis",
-    "appsDescription": "Les applis où l'on se connecte par kipitid. Celles de KIPITID_CLIENTS s'affichent ici et ne se changent que là, sauf le thème.",
+    "appList": "Gérer les applis",
+    "appsDescription": "Les applis où l'on se connecte par kipitid. Celles de KIPITID_CLIENTS s'affichent ici et ne se changent que là, sauf le thème et le logo.",
     "noApps": "Aucune appli pour l'instant.",
     "noAppsHint": "Ajoutez-en une pour qu'on s'y connecte avec son compte kipitid.",
     "addAppOpen": "Ajouter une appli",
@@ -242,7 +242,12 @@
     "deleteGroupTitle": "Supprimer {{name}} ?",
     "deleteGroupDescription": "Tous ses membres en sont retirés. Une appli qui l'admet doit d'abord être modifiée.",
     "groupDeleted": "{{name}} supprimé.",
-    "allowedGroups": "Groupes partagés avec d'autres applis"
+    "allowedGroups": "Groupes partagés avec d'autres applis",
+    "appURL": "Adresse de l'appli",
+    "appURLHint": "La page qu'ouvre sa tuile sur la page Applis de chacun. Vide : sa première URI après déconnexion ; sans l'une ni l'autre, pas de tuile.",
+    "appLogoOf": "Logo de {{name}}",
+    "appLogoDescription": "Affiché sur la page Applis de chacun. Enregistré dès que vous le choisissez.",
+    "appLogoHint": "Un PNG ou JPEG de 256 Ko et 1024×1024 pixels au plus. Aucun : une appli kipit affiche le sien, une autre la première lettre de son nom."
   },
   "audit": {
     "kinds": {

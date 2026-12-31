@@ -11,7 +11,7 @@ test("changes the username after a warning naming the apps", async ({ page, acco
   await page.goto(`${RP}/login?as=gallery`);
   await page.getByRole("button", { name: "Allow", exact: true }).click();
   await expect(page.getByText(`Signed in as ${account.name}`)).toBeVisible();
-  await page.goto("/");
+  await page.goto("/account");
   await expect(heading(page, "Account")).toBeVisible();
 
   await page.getByRole("button", { name: "Change username" }).click();
