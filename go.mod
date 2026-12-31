@@ -7,7 +7,7 @@ require (
 	github.com/coreos/go-oidc/v3 v3.21.0
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/kipit-labs/kipitid/client v0.0.0-00010101000000-000000000000
-	github.com/kipit-labs/kipitid/social v0.5.1-0.20261231192700-de7be0e3afc5
+	github.com/kipit-labs/kipitid/social v0.6.0
 	github.com/kipit-labs/kipitidy/demo v0.28.0
 	github.com/minio/minio-go/v7 v7.4.1
 	github.com/ncruces/go-sqlite3 v0.39.1
