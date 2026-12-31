@@ -32,12 +32,12 @@ export async function seed(ask: (at: number | undefined, ...request: Parameters<
 
   /** A browser of someone's, with its cookies. */
   const browser = (name: string, device: keyof typeof devices, ip: string) => {
-    const who = { "Demo-Browser": name, "User-Agent": devices[device], "X-Real-IP": ip };
+    const who = { "Demo-As": name, "User-Agent": devices[device], "X-Real-IP": ip };
     const send: Send = (method, path, init) => ask(at, method, path, { ...init, headers: { ...who, ...init?.headers } });
     const json = async <T>(url: string, init: RequestInit): Promise<T> => {
       const type = typeof init.body === "string" ? { "Content-Type": "application/json" } : undefined;
       const res = await send(init.method ?? "GET", url, { headers: type, body: init.body ?? undefined });
-      const said = res.body.length ? JSON.parse(new TextDecoder().decode(res.body)) : undefined;
+      const said = res.body ? JSON.parse(res.body) : undefined;
       if (res.status >= 400) throw new ApiError(res.status, `${url}: ${said?.error}`, said);
       return said as T;
     };
@@ -63,7 +63,7 @@ export async function seed(ask: (at: number | undefined, ...request: Parameters<
     let to = await follow(b.send, url);
     if (to.pathname === "/consent") {
       const res = await b.send("POST", "/oidc/consent", { body: new URLSearchParams({ id: to.searchParams.get("authRequest")! }) });
-      to = await follow(b.send, (JSON.parse(new TextDecoder().decode(res.body)) as { redirect: string }).redirect);
+      to = await follow(b.send, (JSON.parse(res.body) as { redirect: string }).redirect);
     }
     const code = to.searchParams.get("code");
     if (code) await redeem(b.send, client, code, verifier);

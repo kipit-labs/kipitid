@@ -38,8 +38,8 @@ import (
 // version is set at build time (-ldflags "-X main.version=...").
 var version = "dev"
 
-// demo, in the browser's build, takes the place of serve (demo_js.go).
-var demo func() error
+// serveDemo, in the browser's build, takes the place of serve (demo_js.go).
+var serveDemo func() error
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -52,8 +52,8 @@ func main() {
 func run(args []string) error {
 	switch strings.Join(args, " ") {
 	case "":
-		if demo != nil {
-			return demo()
+		if serveDemo != nil {
+			return serveDemo()
 		}
 		return serve()
 	case "secret-key":
