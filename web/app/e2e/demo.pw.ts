@@ -72,6 +72,7 @@ test("an app signs in with it: what it asks, a refusal, then who it is", async (
 });
 
 test("the log tells of weeks, and what can't be done says so", async ({ page }) => {
+  test.slow(); // the demo starts four times, 7 seconds each in WebKit on CI
   await page.goto("?lang=en");
   await expect(page.getByRole("heading", { name: "People" })).toBeVisible({ timeout: 30_000 });
   await page.goto("admin/audit");
