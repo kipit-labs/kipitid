@@ -78,12 +78,14 @@ test("the log tells of weeks, and what can't be done says so", async ({ page }) 
   await page.goto("admin/audit");
   await expect(page.getByRole("button", { name: "Locked out" }).first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: "App sign-in refused" }).first()).toBeVisible();
-  await page.goto("admin/invites");
-  await page.getByRole("textbox", { name: "Email" }).fill("ada@example.com", { timeout: 30_000 });
+  await page.goto("admin");
+  await page.getByRole("button", { name: "Invite someone" }).click({ timeout: 30_000 });
+  await page.getByRole("textbox", { name: "Email" }).fill("ada@example.com");
   await page.getByRole("button", { name: "Invite", exact: true }).click();
   await expect(page.getByText("In the demo it opens nothing")).toBeVisible();
   await page.goto("./");
-  await page.getByRole("link", { name: "Account" }).first().click({ timeout: 30_000 });
+  await page.getByRole("button", { name: /Account menu/ }).click({ timeout: 30_000 });
+  await page.getByRole("menuitem", { name: "Account" }).click();
   await expect(page.getByText("Not in the demo: a passkey would stay on your device")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add a passkey" })).toBeDisabled();
 });

@@ -76,13 +76,14 @@ test("a long name and email fit the admin's people and invites, and their dialog
   await expect(admin.getByRole("dialog", { name })).toBeVisible();
   await fits(admin);
   await admin.keyboard.press("Escape");
-  await navTo(admin, "Invites");
   await expect(admin.getByRole("list", { name: "Pending invites" })).toContainText(email);
   await fits(admin);
-  await admin.getByLabel("Email", { exact: true }).fill("bo@example.com");
+  await admin.getByRole("button", { name: "Invite someone" }).click();
+  await admin.getByRole("dialog").getByLabel("Email").fill("bo@example.com");
   await admin.getByRole("button", { name: "Invite", exact: true }).click();
   await expect(admin.getByText(`Invite for ${email}`)).toBeVisible();
   await fits(admin);
+  await admin.keyboard.press("Escape");
   await admin.getByRole("button", { name: `Revoke the invite of ${email}` }).click();
   await expect(admin.getByRole("alertdialog")).toBeVisible();
   await fits(admin);

@@ -1,7 +1,6 @@
 {
   "admin": {
     "users": "People",
-    "invites": "Invites",
     "audit": "Audit log",
     "saveFailed": "Couldn't save",
     "inviteTitle": "Invite someone",

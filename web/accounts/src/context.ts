@@ -11,7 +11,6 @@ export type AccountsPaths = {
   forgotPassword: string;
   /** Where a sign-in, a sign-up and the first admin's setup land: the account page, or the app's home. */
   home: string;
-  invites: string;
   /** The app's audit log, and a person's events in it; none, no link. */
   audit?: (email?: string) => string;
 };
@@ -21,14 +20,13 @@ export const defaultPaths: AccountsPaths = {
   register: "/register",
   forgotPassword: "/forgot-password",
   home: "/",
-  invites: "/admin/invites",
 };
 
 /** The home provider (accounts.Options.Home): its name, its sign-in (client.StartPath), and the page where its
  * accounts change how they sign in. */
 export type HomeProvider = { name: string; start: string; account?: string };
 
-/** A signed-in page of the package's (account, members, invites, the admin gate): its title block's parts and its
+/** A signed-in page of the package's (account, members, the admin gate): its title block's parts and its
  * content. */
 export type AccountsPageParts = { title: string; description?: string; actions?: ReactNode; children?: ReactNode };
 
@@ -37,7 +35,7 @@ export type AccountsConfig = {
   appName: string;
   /** Over the signed-out pages' card: the app's logo and name; its name alone without. */
   logo?: ReactNode;
-  /** The app's pages, where they aren't the defaults (/, /register, /forgot-password, /admin/invites). */
+  /** The app's pages, where they aren't the defaults (/, /register, /forgot-password). */
   paths?: Partial<AccountsPaths>;
   /** The router's navigate: links and the pages after a sign-in change page without a reload. */
   navigate?: (href: string, options?: { replace?: boolean }) => void;

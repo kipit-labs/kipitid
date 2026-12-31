@@ -1,20 +1,21 @@
 import type { Account } from "./types.gen.js";
 
-export type PeopleFilter = "all" | "admins" | "banned";
-
 export const isAdmin = (u: Pick<Account, "groups">) => u.groups.includes("admin");
 
 /** Refused here: banned by this app, or by the home provider. */
 export const isBanned = (u: Pick<Account, "bannedAt" | "bannedAtProvider">) => !!u.bannedAt || !!u.bannedAtProvider;
 
-/** The people matching filter whose name or email holds every word of search, case and accents aside. */
-export function filterPeople<U extends Account>(users: U[], search: string, filter: PeopleFilter): U[] {
+/** Those whose name or email holds every word of search, case and accents aside. */
+export function searchPeople<P extends { name?: string; email: string }>(people: P[], search: string): P[] {
   const words = fold(search).split(/\s+/).filter(Boolean);
-  return users.filter(
-    (u) =>
-      (filter === "all" || (filter === "admins" ? isAdmin(u) : isBanned(u))) &&
-      words.every((w) => fold(`${u.name} ${u.email}`).includes(w)),
-  );
+  return people.filter((p) => words.every((w) => fold(`${p.name ?? ""} ${p.email}`).includes(w)));
+}
+
+/** The people as the admin's page groups them, each in one group: a banned admin is among the banned. */
+export function groupPeople<U extends Account>(users: U[]) {
+  const banned = users.filter(isBanned);
+  const others = users.filter((u) => !isBanned(u));
+  return { admins: others.filter(isAdmin), members: others.filter((u) => !isAdmin(u)), banned };
 }
 
 /** Admins without a second factor: they can't open the admin pages until they add one. A home account's is the

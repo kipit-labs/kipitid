@@ -719,7 +719,7 @@ in one release. Order for a world: kipitid first, then the apps, then opening it
 
 ## Shared theme
 
-Built in kipitid and `client`; the apps take it up one by one. Admin › Branding sets how kipitid looks. A world has
+Built in kipitid and `client`; the apps take it up one by one. System › Branding sets how kipitid looks. A world has
 several apps, so an admin may have them wear the same theme: kipitid's is the default an app can take, and an app with
 a theme of its own keeps it.
 
@@ -730,7 +730,7 @@ apps apart, and a kipitspend named after the server would say nothing.
 colours. One of them whole, never mixed: an app's accent over kipitid's tint is a look nobody chose. A field the chosen
 theme leaves empty is the app's built-in one, as it is kipitid's rose here.
 
-**Opt-in, one app at a time:** "Use this server's theme" on each kipit app in Admin › Apps, off by default, so
+**Opt-in, one app at a time:** "Use this server's theme" on each kipit app in Sign-in › Manage apps, off by default, so
 upgrading changes no app. It is kipitid's setting and not the app's, so an app needs no page and no storage for it, and
 an admin sees them all in one place. Only `kipit` apps have it: the others can't call `/api/v1`, and dress themselves.
 

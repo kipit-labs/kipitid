@@ -280,7 +280,7 @@ Recipes, in `docs/apps.md` (phase 15; there, Gitea became Forgejo: Gitea sends n
 
 ### Branding
 
-A name, a logo and an accent colour, set in the admin panel (Admin › Branding), stored in SQLite. They are in the
+A name, a logo and an accent colour, set in the admin panel (System › Branding), stored in SQLite. They are in the
 panel rather than env because a logo is a file, a colour shouldn't need a restart, and the name moves with them. A
 kipitid that is never branded says `kipitid` with its rose.
 
@@ -429,12 +429,12 @@ updated with it.
     Done: migration 00019 (`branding`, one row), `auth.SetBranding` (admins; the name and contrast checks; audited),
     `PUT /api/admin/branding`, `branding` in `/api/auth/state`; the emails say the name (`email.render`); the app
     sets the name in its strings (`{{brand}}`), the tab title and the wordmark, the accents on kipitidy's `--primary`
-    and `--ring` (kipitidy's `themeCSS`); Admin › Branding. The accent is one per theme (see [Branding](#branding)).
+    and `--ring` (kipitidy's `themeCSS`); System › Branding. The accent is one per theme (see [Branding](#branding)).
 14. **Branding: logo.** Upload, decode, re-encode, limits, `/api/branding/logo`; the sign-in pages show it. Done:
     migration 00020 (`branding.logo`, `logo_hash`); `auth.SetLogo` checks the size from the header before decoding,
     shrinks (`shrink`, an average of the pixels each one covers) and encodes a PNG, all standard library;
     `PUT`/`DELETE /api/admin/branding/logo`, `GET /api/branding/logo` (public, immutable at its hash); the wordmark on
-    every page shows it, and Admin › Branding uploads it.
+    every page shows it, and System › Branding uploads it.
 15. **Recipes.** `docs/apps.md`: Immich, Jellyfin, Gitea, Grafana, each with the client JSON, the app's settings, and
     how its admin maps to groups. After usernames. Done, with Forgejo in Gitea's place: Gitea sends no PKCE in any
     release (go-gitea/gitea#38202 is open), Forgejo has since 8.0. Each recipe says what the app needs to send PKCE

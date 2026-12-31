@@ -2,7 +2,7 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@ta
 import { ThemeProvider } from "next-themes";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, RouterProvider } from "react-router";
+import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
 import { toast } from "sonner";
 import { noteStepUp } from "@kipit-labs/accounts";
 import { Toaster } from "@kipit-labs/kipitidy/sonner";
@@ -16,7 +16,7 @@ import { ApiError } from "./lib/api";
 import { errorMessage } from "./lib/errors";
 import { Account, ToAccount } from "./features/account/Account";
 import { OpenApps } from "./features/apps/OpenApps";
-import { AdminApps, AdminAudit, AdminBranding, AdminGroups, AdminInvites, AdminLayout, AdminProviders, AdminUsers } from "./features/admin/Admin";
+import { AdminApps, AdminAudit, AdminBranding, AdminGroups, AdminLayout, AdminProviders, AdminUsers } from "./features/admin/Admin";
 
 // A 401 anywhere means the session (or the sign-in waiting for its second step) is gone: re-check auth to show the
 // sign-in. An admin action asking for a fresh second factor turns the admin pages to asking for one.
@@ -57,7 +57,7 @@ const router = createBrowserRouter([
         element: <AdminLayout />,
         children: [
           { index: true, element: <AdminUsers /> },
-          { path: "invites", element: <AdminInvites /> },
+          { path: "invites", element: <Navigate to="/admin" replace /> },
           { path: "providers", element: <AdminProviders /> },
           { path: "branding", element: <AdminBranding /> },
           { path: "apps", element: <AdminApps /> },
