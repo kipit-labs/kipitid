@@ -43,7 +43,7 @@ export function Agents() {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{a.name}</p>
                 <p className="text-xs text-muted-foreground">
-                  {[a.host, ...a.scopes.map((s) => agentScopes[s] ?? s), a.lastUsedAt ? t("agents.active", { when: format.relative(a.lastUsedAt) }) : t("agents.never")].join(" · ")}
+                  {[a.host, ...a.scopes.map((s) => agentScopes[s] ?? s), a.lastUsedAt ? t("agents.active", { when: format.relative(a.lastUsedAt) }) : t("agents.never")].join("\u2003")}
                 </p>
               </div>
               <Button

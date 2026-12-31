@@ -68,7 +68,7 @@ export function Sessions() {
                 <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{g.label}</p>
-                  <p className="truncate text-xs text-muted-foreground">{line.filter(Boolean).join(" · ")}</p>
+                  <p className="truncate text-xs text-muted-foreground">{line.filter(Boolean).join("\u2003")}</p>
                 </div>
                 {g.sessions.some((s) => !s.current) && (
                   <Button

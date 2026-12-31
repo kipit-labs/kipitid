@@ -30,7 +30,7 @@ export function Apps() {
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{a.name}</p>
               <p className="text-xs text-muted-foreground">
-                {[t("apps.since", { date: formatDateTime(a.grantedAt) }), a.skipsConsent && t("apps.skipsConsent")].filter(Boolean).join(" · ")}
+                {[t("apps.since", { date: formatDateTime(a.grantedAt) }), a.skipsConsent && t("apps.skipsConsent")].filter(Boolean).join("\u2003")}
               </p>
             </div>
             <Button variant="outline" size="sm" aria-label={t("apps.revokeOne", { app: a.name })} disabled={revoke.isPending} onClick={() => revoke.mutate(a)}>

@@ -64,7 +64,7 @@ export function UserSessionsDialog({ user, onClose }: { user: Account; onClose: 
                     <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{g.label}</p>
-                      <p className="truncate text-xs text-muted-foreground">{line.filter(Boolean).join(" · ")}</p>
+                      <p className="truncate text-xs text-muted-foreground">{line.filter(Boolean).join("\u2003")}</p>
                     </div>
                     <Button variant="destructive" size="sm" aria-label={t("sessions.signOutOne", { device: g.label })} disabled={revoke.isPending} onClick={() => revoke.mutate(g)}>
                       {t("sessions.signOut")}
