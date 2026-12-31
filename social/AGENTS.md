@@ -9,6 +9,8 @@ Read with the root `AGENTS.md`, whose rules hold here too (security, testing, fi
   helpers.
 - The rules live in `social`; storage stays in each app (its SQL, migrations, feed query), behind `social.Repo` and
   `social.InteractionRepo`. Adapters return or wrap `social.ErrNotFound` / `social.ErrConflict`.
+- The shared spaces are a package of their own (`social/spaces`, its codes in `spaces.Errors`), so an app without them
+  has nothing to store or translate.
 - JSON types, their consts and the error codes live in `social/wire.go` and nothing else does: the UI generates its
   TypeScript from that file. The same goes for `accounts/wire.go` and `accounts/accountshttp/wire.go`
   (`TestWireCodesAreCodes` checks their codes are the `Codes`).
@@ -24,5 +26,6 @@ Read with the root `AGENTS.md`, whose rules hold here too (security, testing, fi
 |---|---|---|
 | Unit | `social/*_test.go`, on `socialtest.Fake` | the rules, edge cases, storage failures |
 | Adapter contract | `socialtest.Run`, `socialtest.RunInteractions` (run here on the fake, in each app on its store) | what every `Repo` / `InteractionRepo` must do |
+| Spaces | `spaces/spaces_test.go`; `spacestest.Run` on the fake here, on each store there | who may do what in a space; what every store of them must do |
 | Feed visibility | `socialtest.VisibilityCases` (checked against `CanView` here, against each app's feed SQL there) | who sees what, in Go and in SQL alike |
 | HTTP contract | `social/socialhttp/*_test.go` (`httptest`) | routes, status, JSON bodies, signed-out access |
