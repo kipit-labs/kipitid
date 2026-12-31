@@ -1,12 +1,14 @@
 package accounts_test
 
 import (
+	"errors"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/kipit-labs/kipitid/accounts"
+	"github.com/kipit-labs/kipitid/accounts/accountstest"
 )
 
 // Linking needs the account's own session and password, plus its second factor lately when it has one; the identity
@@ -307,5 +309,30 @@ func TestProviderRemovedMeanwhile(t *testing.T) {
 				t.Error("an account was made")
 			}
 		})
+	}
+}
+
+// Linking and confirming, begun on the account page, end there wherever the app has it, a failed one too.
+func TestAccountPage(t *testing.T) {
+	e := newExtEnv(t)
+	fed := &accountstest.Federation{}
+	e.env = newEnv(t, false, accounts.Options[user]{Federation: fed, ProviderCallback: callback, AccountPage: "/settings/account"})
+	e.fed = fed
+	bo, token := e.member(t, e.env.admin(t), "bo@b.c", "Bo")
+	_, sess := e.session(t, token)
+	p := e.provider("Google", idp, accounts.ProviderLinkOnly)
+	for _, subject := range []string{"bo-sub", ""} {
+		st, err := e.svc.StartLink(ctx, bo, sess, p.ID, pw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fed.Identity = accounts.Identity{Subject: subject, Email: "bo@gmail.test"}
+		if subject == "" {
+			fed.Err = errors.New("down")
+		}
+		done, err := e.finish(t, st)
+		if done.Page != "/settings/account" || done.Next != "/settings/account" || (err != nil) != (subject == "") {
+			t.Errorf("%q: %+v, %v", subject, done, err)
+		}
 	}
 }

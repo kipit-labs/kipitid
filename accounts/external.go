@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"cmp"
 	"context"
 	"crypto/subtle"
 	"errors"
@@ -77,16 +78,19 @@ func (s *Service[U]) StartLink(ctx context.Context, me U, sess Session, provider
 	if err := s.ChangeFactors(ctx, me, sess, &password); err != nil {
 		return ExternalStart{}, err
 	}
-	return s.startExternal(ctx, externalFlow{purpose: extLink, providerID: providerID, page: "/", userID: s.acct(&me).ID,
+	return s.startExternal(ctx, externalFlow{purpose: extLink, providerID: providerID, page: s.accountPage(), userID: s.acct(&me).ID,
 		sessionHash: sess.TokenHash})
 }
 
 // StartConfirm has an account without a password confirm it's them: a fresh sign-in at one of its own identities,
 // recorded on sess, stands in for the password for ConfirmWindow.
 func (s *Service[U]) StartConfirm(ctx context.Context, me U, sess Session, providerID string) (ExternalStart, error) {
-	return s.startExternal(ctx, externalFlow{purpose: extConfirm, providerID: providerID, page: "/", userID: s.acct(&me).ID,
+	return s.startExternal(ctx, externalFlow{purpose: extConfirm, providerID: providerID, page: s.accountPage(), userID: s.acct(&me).ID,
 		sessionHash: sess.TokenHash, flow: Flow{Fresh: true}})
 }
+
+// accountPage is where the account page's own flows come back to.
+func (s *Service[U]) accountPage() string { return cmp.Or(s.opts.AccountPage, "/") }
 
 func (s *Service[U]) startExternal(ctx context.Context, f externalFlow) (ExternalStart, error) {
 	if s.opts.Secrets == nil || s.opts.Providers == nil || s.opts.Federation == nil { // no key to open their secrets
@@ -125,7 +129,7 @@ func (s *Service[U]) FinishExternal(ctx context.Context, cookieState string, res
 		return ExternalDone[U]{Page: "/", Next: "/"}, ErrExternalExpired
 	}
 	done := ExternalDone[U]{Page: f.page, Next: "/"}
-	if f.purpose == extSignIn {
+	if f.purpose != extInvite {
 		done.Next = f.page
 	}
 	if subtle.ConstantTimeCompare([]byte(state), []byte(cookieState)) != 1 {
