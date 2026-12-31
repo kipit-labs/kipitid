@@ -75,7 +75,7 @@ docker compose up --build          # kipitid on :8080, Mailpit on :8025 catching
 docker compose logs kipitid        # the setup token, to create the admin account
 ```
 
-Open http://localhost:8080, create the admin with the setup token, then invite people from Admin › Invites. Without
+Open http://localhost:8080, create the admin with the setup token, then invite people from Access › People. Without
 Docker: `make dev-mail`, `make dev-api` and `make dev-web` (Vite on :5173, setup token `dev-setup-token`).
 
 The image is `ghcr.io/kipit-labs/kipitid`, distroless, running as a non-root user with its database in `/data`.
@@ -193,7 +193,7 @@ again. Passkeys work this way with passwords on too.
 
 ### Branding
 
-Admin › Branding names the server and picks its theme, starting from a preset (Nord, Forest, Paper…) or from
+System › Branding names the server and picks its theme, starting from a preset (Nord, Forest, Paper…) or from
 scratch; each field left empty is kipitid's own. The whole UI shows the theme while it is edited, until it is saved or
 the page left. Every page has the saved one (from `/api/auth/state`, signed in or not), and the emails have the name.
 
@@ -214,7 +214,7 @@ the page left. Every page has the saved one (from `/api/auth/state`, signed in o
 
 ### Shared theme
 
-"Use this server's theme", on each kipit app in Admin › Apps, has that app take the theme above: accents, tint, corners,
+"Use this server's theme", on each kipit app in Sign-in › Manage apps, has that app take the theme above: accents, tint, corners,
 font and density, never the name or the logo, so people can still tell the apps apart. It is off until an admin turns it
 on, works for the apps of `KIPITID_CLIENTS` too, and is audited (`client_updated`). A change reaches the app within
 5 minutes, its next [sync](#syncing-people-friendships-and-blocks). An app whose version doesn't read the theme shows no
@@ -1390,7 +1390,7 @@ for (const [lng, bundle] of Object.entries(accountsResources)) i18n.addResourceB
 **What the app provides**: a `QueryClientProvider` around it, i18next with the package's bundle added, kipitidy's
 `TooltipProvider` and its `Toaster` mounted (errors and confirmations are sonner toasts), a route per page below, and
 the server's `accountshttp` routes under `/api`. `paths` defaults to `/` (sign-in, and `home`,
-where a sign-in, a sign-up and the setup land), `/register`, `/forgot-password` and `/admin/invites`; without `audit`, a member's sheet has no link to the audit log.
+where a sign-in, a sign-up and the setup land), `/register` and `/forgot-password`; without `audit`, a member's sheet has no link to the audit log.
 
 **What the server says** comes from `GET /api/auth/state`, read once under `["auth"]`:
 
@@ -1420,7 +1420,7 @@ where a sign-in, a sign-up and the setup land), `/register`, `/forgot-password` 
 | `ProfileSection`, `UsernameSection`, `EmailSection`, `PasswordSection`, `SecondFactors`, `Passkeys`, `AuthenticatorApp`, `RecoveryCodes`, `LinkedProviders`, `Sessions`, `Agents`, `DeleteAccount`, `AtProvider`, `StepUp`, `HomeSignInAgain` | its sections, for a page of the app's own |
 | `ConnectAgent` | the page at `/connect-agent`, signed in, where an AI agent asks to connect (an app with an MCP server): signed out, show the sign-in there, which comes back |
 | `AdminGate` | the admin pages' gate, as the state's `adminAccess` says, or as an admin request refused |
-| `Members`, `Invites` | the admin's people (search, filters, who is pending, ban, admin and groups, password and recovery links, details) and invites; `Members` takes `details={(user) => …}`, what the app adds to someone's details |
+| `Members` | the admin's people in groups, admins, members and banned (search, who is pending, ban, admin and groups, password and recovery links, details) with the invites nobody used yet and the dialog that makes one; it takes `details={(user) => …}`, what the app adds to someone's details |
 | `Shell`, `Form`, `ProofForm`, `ProviderButtons`, `OrDivider`, `Switch`, `PasswordInput`, `UsernameInput`, `Setting`, `ListState` | the pieces, for the app's own signed-out pages and settings |
 | `useAuthState`, `useAtProvider`, `useAtKipitid`, `useMe`, `useSetMe`, `useUpdateMe`, `useSignOut` (on to the home provider's sign-out when the server answers a `redirect`), `useMFA`, `useIdentities`, `useStepUp`, `useApi`, `useFormat`, `useErrorMessage`, `useErrorToast` | the hooks behind them; `accountsKeys` for invalidating |
 | `ApiError`, `isHttpError`, `codeOf`, `noteStepUp`, `noteSignedOut`, `describeUserAgent`, `isAdmin` | helpers for the app's global error handler, so its own requests do what the package's do |

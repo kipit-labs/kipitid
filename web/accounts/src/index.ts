@@ -77,7 +77,6 @@ export { HomeSignInAgain, StepUp } from "./account/step-up.js";
 // The admin pages.
 export { AdminGate } from "./admin/admin-gate.js";
 export { Members } from "./admin/members.js";
-export { Invites } from "./admin/invites.js";
 export { AuditLog, type AuditLogProps } from "./admin/audit-log.js";
 export type { AuditCategory, AuditKindInfo } from "./admin/audit-kinds.js";
 export { isAdmin } from "./people.js";

@@ -30,12 +30,12 @@ test("opens every admin page", async ({ admin, baseURL, isMobile }) => {
   // One navigation landmark, whichever the viewport shows: the sidebar or the tab bar.
   await expect(admin.getByRole("navigation", { name: "Main" })).toHaveCount(1);
   await expect(admin.getByRole("navigation")).toHaveCount(1);
-  await expect(people(admin, isMobile).filter({ hasText: "admin@e2e.test" })).toBeVisible();
-  await navTo(admin, "Invites");
-  // A phone has no tab for the invites: they are under More.
+  await expect(people(admin).filter({ hasText: "admin@e2e.test" })).toBeVisible();
   if (isMobile) await expect(admin.getByRole("navigation").getByRole("link")).toHaveText(["Apps", "Account", "People"]);
-  else await expect(navLink(admin, "Invites")).toHaveAttribute("aria-current", "page");
-  await expect(navLink(admin, "People")).toHaveAttribute("aria-current", "false");
+  await expect(navLink(admin, "People")).toHaveAttribute("aria-current", "page");
+  // Where the invites were before.
+  await admin.goto("/admin/invites");
+  await expect(admin).toHaveURL(/\/admin$/);
   await expect(admin.getByRole("list", { name: "Pending invites" })).toContainText(email);
   await admin.getByRole("button", { name: `Revoke the invite of ${email}` }).click();
   await admin.getByRole("alertdialog").getByRole("button", { name: "Revoke" }).click();

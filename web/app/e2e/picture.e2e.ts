@@ -79,7 +79,7 @@ test("an admin sees someone's picture and removes it; they can add another", asy
     await member.page.getByLabel("Picture file").setInputFiles(file(await photo(member.page)));
     await expect.poll(() => shown(member.page)).toEqual(["256x256 red", "256x256 red"]);
   };
-  const row = people(admin, isMobile).filter({ hasText: member.account.email });
+  const row = people(admin).filter({ hasText: member.account.email });
   await add();
   await navTo(admin, "People");
   await expect(row.locator("img[data-slot=avatar-image]")).toBeVisible();

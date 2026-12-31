@@ -5,7 +5,9 @@
   },
   "nav": {
     "account": "Account",
-    "admin": "Admin",
+    "access": "Access",
+    "signIn": "Sign-in",
+    "system": "System",
     "more": "More",
     "menu": "Account menu",
     "label": "Main",

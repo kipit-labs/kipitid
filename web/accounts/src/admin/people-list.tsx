@@ -2,12 +2,10 @@ import { Ellipsis } from "lucide-react";
 import { Badge } from "@kipit-labs/kipitidy/badge";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@kipit-labs/kipitidy/dropdown-menu";
-import { PersonAvatar } from "@kipit-labs/kipitidy/person-avatar";
 import { PersonRow } from "@kipit-labs/kipitidy/person-row";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@kipit-labs/kipitidy/table";
+import { SettingsGroup } from "@kipit-labs/kipitidy/settings-group";
 
 import { useAccounts } from "../context.js";
-import { useFormat } from "../format-hooks.js";
 import { isAdmin, isBanned } from "../people.js";
 import { useAuthState } from "../state.js";
 import { useT } from "../t.js";
@@ -16,109 +14,66 @@ import type { Account } from "../types.gen.js";
 /** What an admin may do to someone, each in a dialog. */
 export type Action = "ban" | "unban" | "grant" | "revoke" | "link" | "recover" | "sessions" | "delete";
 
-type ListProps = { users: Account[]; meID: string; onOpen: (u: Account) => void; onAction: (u: Account, a: Action) => void };
-
-/** The people as a table, when its container (Members) has the room: an app's sidebar takes some of the screen. The name
- * and email give way first, then whole columns go, so the row's menu stays in view. A name opens the person's details,
- * which hold everything. */
-export function PeopleTable({ users, meID, onOpen, onAction }: ListProps) {
-  const { t } = useT();
-  const { picture } = useAccounts();
-  const format = useFormat();
-  return (
-    <Table aria-label={t("admin.users")} className="hidden @[38rem]:table">
-      <TableHeader>
-        <TableRow>
-          <TableHead className="w-3/10">{t("auth.name")}</TableHead>
-          <TableHead className="hidden w-1/4 @[50rem]:table-cell">{t("auth.email")}</TableHead>
-          <TableHead>{t("admin.role")}</TableHead>
-          <TableHead>{t("admin.mfa")}</TableHead>
-          <TableHead>{t("admin.status")}</TableHead>
-          <TableHead className="hidden @6xl:table-cell">{t("admin.joined")}</TableHead>
-          <TableHead className="hidden @[50rem]:table-cell">{t("admin.lastSignIn")}</TableHead>
-          <TableHead>
-            <span className="sr-only">{t("admin.actionsColumn")}</span>
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {users.map((u) => (
-          <TableRow key={u.id}>
-            <TableCell className="max-w-0">
-              <button
-                type="button"
-                title={u.name}
-                className="flex max-w-full items-center gap-2.5 rounded-md text-left font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-                onClick={() => onOpen(u)}
-              >
-                <PersonAvatar person={u} src={picture?.(u)} aria-hidden className="size-7 shrink-0" />
-                <span className="truncate">{u.name}</span>
-              </button>
-            </TableCell>
-            <TableCell className="hidden max-w-0 truncate text-muted-foreground @[50rem]:table-cell" title={u.email}>
-              {u.email || t("admin.noEmail")}
-            </TableCell>
-            <TableCell>{isAdmin(u) ? <Badge>{t("admin.admin")}</Badge> : <span className="text-muted-foreground">{t("admin.member")}</span>}</TableCell>
-            <TableCell>
-              <MFABadge user={u} />
-            </TableCell>
-            <TableCell>
-              <Status user={u} />
-            </TableCell>
-            <TableCell className="hidden text-muted-foreground @6xl:table-cell">{format.date(u.createdAt)}</TableCell>
-            <TableCell className="hidden text-muted-foreground @[50rem]:table-cell">{u.lastSignInAt ? format.relative(u.lastSignInAt) : t("admin.never")}</TableCell>
-            <TableCell className="text-right">
-              <PersonActions user={u} meID={meID} onAction={onAction} />
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  );
-}
-
 /** What goes under someone's name: their email, unless it is what stands for the name (Members). */
 export function EmailLine({ user: u }: { user: Account }) {
   const { t } = useT();
   return u.email && u.email === u.name ? t("admin.noName") : u.email || t("admin.noEmail");
 }
 
-/** The people as rows, where the table has no room: the row opens the details, the menu the actions. */
-export function PeopleRows({ users, meID, onOpen, onAction }: ListProps) {
+/** One group of people: a row opens someone's details, which hold everything, its menu what may be done to them. */
+export function PeopleGroup({
+  title,
+  description,
+  users,
+  meID,
+  onOpen,
+  onAction,
+}: {
+  title: string;
+  description?: string;
+  users: Account[];
+  meID: string;
+  onOpen: (u: Account) => void;
+  onAction: (u: Account, a: Action) => void;
+}) {
   const { t } = useT();
   const { picture } = useAccounts();
+  if (!users.length) return null;
   return (
-    <ul aria-label={t("admin.users")} className="divide-y @[38rem]:hidden">
-      {users.map((u) => (
-        <li key={u.id} className="flex items-center gap-2 py-2.5 first:pt-0 last:pb-0">
-          <button type="button" aria-label={u.name} className="min-w-0 flex-1 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50" onClick={() => onOpen(u)}>
-            <PersonRow
-              person={u}
-              src={picture?.(u)}
-              meta={
-                <span className="flex flex-col gap-1">
-                  <span className="truncate"><EmailLine user={u} /></span>
-                  <span className="flex flex-wrap gap-1">
-                    {isAdmin(u) && <Badge>{t("admin.admin")}</Badge>}
+    <SettingsGroup title={title} description={description}>
+      <ul aria-label={title} className="divide-y">
+        {users.map((u) => (
+          <li key={u.id} className="flex items-center gap-2 py-2.5 first:pt-0 last:pb-0">
+            <button type="button" aria-label={u.name} className="min-w-0 flex-1 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50" onClick={() => onOpen(u)}>
+              <PersonRow
+                person={u}
+                src={picture?.(u)}
+                meta={
+                  <>
+                    <span className="block truncate"><EmailLine user={u} /></span>
+                    {u.bannedAt && u.banReason && <span className="block truncate">{t("admin.banReasonShown", { reason: u.banReason })}</span>}
+                  </>
+                }
+                action={
+                  <span className="flex max-w-32 flex-wrap justify-end gap-1 @md/settings:max-w-none">
+                    {isBanned(u) && isAdmin(u) && <Badge>{t("admin.admin")}</Badge>}
                     <MFABadge user={u} quiet />
                     {u.pending && !isBanned(u) && <Badge variant="warning">{t("admin.pending")}</Badge>}
-                    {u.bannedAt && <Badge variant="destructive">{t("admin.banned")}</Badge>}
                     <ProviderBan user={u} />
                   </span>
-                  {u.bannedAt && u.banReason && <span className="truncate">{t("admin.banReasonShown", { reason: u.banReason })}</span>}
-                </span>
-              }
-            />
-          </button>
-          <PersonActions user={u} meID={meID} onAction={onAction} />
-        </li>
-      ))}
-    </ul>
+                }
+              />
+            </button>
+            <PersonActions user={u} meID={meID} onAction={onAction} />
+          </li>
+        ))}
+      </ul>
+    </SettingsGroup>
   );
 }
 
 /** Where a home account's second factor is: at the provider. Else green with one; amber for an admin without one, who
- * can't open the admin pages. quiet: only what matters on a phone, so nothing for a home account or a member without
+ * can't open the admin pages. quiet: only what matters in the list, so nothing for a home account or a member without
  * one. full: the provider's whole name. */
 export function MFABadge({ user, quiet, full }: { user: Account; quiet?: boolean; full?: boolean }) {
   const { t } = useT();

@@ -1,7 +1,6 @@
 {
   "admin": {
     "users": "Personnes",
-    "invites": "Invitations",
     "audit": "Journal d'audit",
     "saveFailed": "Enregistrement impossible",
     "inviteTitle": "Inviter quelqu'un",

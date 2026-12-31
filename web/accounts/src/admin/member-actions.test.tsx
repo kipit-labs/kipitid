@@ -29,7 +29,7 @@ async function act(name: string) {
 describe("Members, a member's sessions", () => {
   it("lists where they are signed in, and signs them out of one device or everywhere", async () => {
     const calls = mockApi({
-      "GET /api/admin/users": { json: [me, ana] },
+      "GET /api/admin/invites": { json: [] }, "GET /api/admin/users": { json: [me, ana] },
       "GET /api/admin/users/ana/sessions": { json: [session("s1", firefox, "192.0.2.1"), session("s2", safari, "192.0.2.2")] },
       "DELETE /api/admin/users/ana/sessions/s2": { status: 204 },
       "DELETE /api/admin/users/ana/sessions": { status: 204 },
@@ -48,7 +48,7 @@ describe("Members, a member's sessions", () => {
 
   it("reads the list again after a sign-out that failed", async () => {
     const calls = mockApi({
-      "GET /api/admin/users": { json: [me, ana] },
+      "GET /api/admin/invites": { json: [] }, "GET /api/admin/users": { json: [me, ana] },
       "GET /api/admin/users/ana/sessions": { json: [session("s1", firefox, "192.0.2.1")] },
       "DELETE /api/admin/users/ana/sessions": { status: 500, json: { error: "down", code: "internal" } },
     });
@@ -60,7 +60,7 @@ describe("Members, a member's sessions", () => {
   });
 
   it("says when they are signed in nowhere", async () => {
-    mockApi({ "GET /api/admin/users": { json: [me, ana] }, "GET /api/admin/users/ana/sessions": { json: [] } });
+    mockApi({ "GET /api/admin/invites": { json: [] }, "GET /api/admin/users": { json: [me, ana] }, "GET /api/admin/users/ana/sessions": { json: [] } });
     renderAccounts(<Members />);
     await act("Signed-in devices");
     expect(await screen.findByText("Not signed in anywhere.")).toBeInTheDocument();
@@ -70,7 +70,7 @@ describe("Members, a member's sessions", () => {
 
 describe("Members, deleting an account", () => {
   it("deletes it once confirmed", async () => {
-    const calls = mockApi({ "GET /api/admin/users": { json: [me, ana] }, "DELETE /api/admin/users/ana": { status: 204 } });
+    const calls = mockApi({ "GET /api/admin/invites": { json: [] }, "GET /api/admin/users": { json: [me, ana] }, "DELETE /api/admin/users/ana": { status: 204 } });
     renderAccounts(<Members />);
     await act("Delete account");
     const dialog = await screen.findByRole("dialog", { name: "Delete Ana's account?" });
@@ -81,7 +81,7 @@ describe("Members, deleting an account", () => {
   });
 
   it("says an account of the home provider stays there", async () => {
-    mockApi({ "GET /api/admin/users": { json: [me, { ...ana, atProvider: true }] }, "DELETE /api/admin/users/ana": { status: 204 } });
+    mockApi({ "GET /api/admin/invites": { json: [] }, "GET /api/admin/users": { json: [me, { ...ana, atProvider: true }] }, "DELETE /api/admin/users/ana": { status: 204 } });
     renderAccounts(<Members />, { config: { home } });
     await act("Remove from kipitfit");
     const dialog = await screen.findByRole("dialog", { name: "Remove Ana from kipitfit?" });
@@ -91,7 +91,7 @@ describe("Members, deleting an account", () => {
   });
 
   it("says why the server refused", async () => {
-    mockApi({ "GET /api/admin/users": { json: [me, ana] }, "DELETE /api/admin/users/ana": { status: 409, json: { error: "x", code: "last_admin" } } });
+    mockApi({ "GET /api/admin/invites": { json: [] }, "GET /api/admin/users": { json: [me, ana] }, "DELETE /api/admin/users/ana": { status: 409, json: { error: "x", code: "last_admin" } } });
     renderAccounts(<Members />);
     await act("Delete account");
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete account" }));
@@ -101,7 +101,7 @@ describe("Members, deleting an account", () => {
 
 describe("Members, someone the home provider signs in", () => {
   const menu = async (user: Account, mail = true) => {
-    mockApi({ "GET /api/admin/users": { json: [me, user] }, "GET /api/admin/users/ana/sessions": { json: [session("s1", firefox, "192.0.2.1")] }, "GET /api/admin/groups": { json: [] } });
+    mockApi({ "GET /api/admin/invites": { json: [] }, "GET /api/admin/users": { json: [me, user] }, "GET /api/admin/users/ana/sessions": { json: [session("s1", firefox, "192.0.2.1")] }, "GET /api/admin/groups": { json: [] } });
     renderAccounts(<Members />, { auth: state({ user: me, emailEnabled: mail }), config: { home } });
     await userEvent.click((await screen.findAllByRole("button", { name: "Actions for Ana" }))[0]);
     return (await screen.findAllByRole("menuitem")).map((i) => i.textContent);
@@ -143,19 +143,15 @@ describe("Members, someone kipitid banned", () => {
   const eve: Account = { ...ana, atProvider: true, bannedAtProvider: true };
   const both: Account = { ...eve, bannedAt: "2026-12-01T00:00:00Z", banReason: "Spam" };
   const show = (user: Account) => {
-    const calls = mockApi({ "GET /api/admin/users": { json: [me, user] }, "DELETE /api/admin/users/ana/ban": { status: 204 }, "GET /api/admin/groups": { json: [] } });
+    const calls = mockApi({ "GET /api/admin/invites": { json: [] }, "GET /api/admin/users": { json: [me, user] }, "DELETE /api/admin/users/ana/ban": { status: 204 }, "GET /api/admin/groups": { json: [] } });
     renderAccounts(<Members />, { auth: state({ user: me }), config: { home } });
     return calls;
   };
 
-  it("is banned there, not active, in the list, the filter and the details", async () => {
+  it("is banned there, not active, in the list, its group and the details", async () => {
     show(eve);
-    // The table and the phone's rows are both in the page.
-    expect(await screen.findAllByText("Banned at kipitid")).toHaveLength(2);
-    expect(screen.getAllByText("Active")).toHaveLength(1);
-    await userEvent.click(screen.getByRole("radio", { name: "Banned" }));
-    expect(screen.getByRole("status")).toHaveTextContent("1 person");
-    expect(screen.getAllByText("Banned at kipitid")).toHaveLength(2);
+    expect(within(await screen.findByRole("list", { name: "Banned" })).getByText("Banned at kipitid")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Members" })).not.toBeInTheDocument();
     await userEvent.click(screen.getAllByRole("button", { name: "Ana" })[0]);
     const details = await screen.findByRole("dialog", { name: "Ana" });
     expect(within(details).getByText("Banned at kipitid")).toBeInTheDocument();
@@ -163,7 +159,7 @@ describe("Members, someone kipitid banned", () => {
   });
 
   it("cuts a long host in the list, whole on hover and in the details", async () => {
-    mockApi({ "GET /api/admin/users": { json: [me, both] }, "GET /api/admin/groups": { json: [] } });
+    mockApi({ "GET /api/admin/invites": { json: [] }, "GET /api/admin/users": { json: [me, both] }, "GET /api/admin/groups": { json: [] } });
     renderAccounts(<Members />, { auth: state({ user: me }), config: { home: { ...home, name: "accounts.mountain-club.example" } } });
     const text = "Banned at accounts.mountain-club.example";
     for (const badge of await screen.findAllByText(text)) {
@@ -177,8 +173,8 @@ describe("Members, someone kipitid banned", () => {
 
   it("shows this app's ban apart, and says lifting it leaves kipitid's", async () => {
     const calls = show(both);
-    expect(await screen.findAllByText("Banned at kipitid")).toHaveLength(2);
-    expect(screen.getAllByText("Reason: Spam")).toHaveLength(2);
+    expect(await screen.findByText("Banned at kipitid")).toBeInTheDocument();
+    expect(screen.getByText("Reason: Spam")).toBeInTheDocument();
     await act("Lift the ban");
     expect(await screen.findByRole("dialog", { name: "Lift Ana's ban?" })).toHaveTextContent("Only the ban from kipitfit goes: they stay banned at kipitid, where that ban is lifted.");
     await userEvent.click(screen.getByRole("button", { name: "Lift the ban" }));
@@ -192,13 +188,12 @@ describe("Members, someone with no way in yet", () => {
 
   it("is pending, with a link to hand out even on a server sending email", async () => {
     mockApi({
-      "GET /api/admin/users": { json: [me, { ...ana, pending: true }, eve] },
+      "GET /api/admin/invites": { json: [] }, "GET /api/admin/users": { json: [me, { ...ana, pending: true }, eve] },
       "POST /api/admin/users/eve/password-link": { json: { link: "https://app.example/reset-password#token=t", emailSent: false } },
     });
     renderAccounts(<Members />);
-    // The table and the phone's rows are both in the page.
-    expect(await screen.findAllByText("Pending")).toHaveLength(4);
-    expect(screen.getAllByText("No email yet")).toHaveLength(2);
+    expect(await screen.findAllByText("Pending")).toHaveLength(2);
+    expect(screen.getByText("No email yet")).toBeInTheDocument();
     await userEvent.click(screen.getAllByRole("button", { name: "Actions for Eve" })[0]);
     expect((await screen.findAllByRole("menuitem")).map((i) => i.textContent)).toEqual(["Password link", "Ban", "Delete account"]);
     await userEvent.click(screen.getByRole("menuitem", { name: "Password link" }));

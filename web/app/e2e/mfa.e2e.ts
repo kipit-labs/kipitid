@@ -52,9 +52,9 @@ test("an admin without a second factor adds one before the admin pages open", as
 
   await page.goto("/admin");
   await expect(page.getByText("Admins need a second factor")).toBeVisible();
-  await expect(people(page, isMobile)).toHaveCount(0);
+  await expect(people(page)).toHaveCount(0);
   await enrollApp(page);
-  await expect(people(page, isMobile).filter({ hasText: account.email })).toBeVisible();
+  await expect(people(page).filter({ hasText: account.email })).toBeVisible();
   await navTo(page, "Audit log");
   await expect(auditEntries(page, isMobile).filter({ hasText: account.email }).filter({ hasText: "Authenticator app added" })).toBeVisible();
 });

@@ -1,134 +1,146 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { Mail } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { CheckboxField } from "@kipit-labs/kipitidy/checkbox-field";
 import { ConfirmDialog } from "@kipit-labs/kipitidy/confirm-dialog";
-import { Input } from "@kipit-labs/kipitidy/input";
-import { Section } from "@kipit-labs/kipitidy/section";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@kipit-labs/kipitidy/dialog";
+import { FloatingInput } from "@kipit-labs/kipitidy/floating-input";
+import { SettingsGroup } from "@kipit-labs/kipitidy/settings-group";
 
-import type { Link } from "../api.js";
 import { useErrorMessage, useErrorToast } from "../errors.js";
 import { useFormat } from "../format-hooks.js";
 import { ListState } from "../list-state.js";
-import { Page } from "../page.js";
 import { accountsKeys, useApi, useAuthState } from "../state.js";
 import { useT } from "../t.js";
-import type { Invite } from "../types.gen.js";
+import type { Account, Invite } from "../types.gen.js";
 import { LinkResult } from "./user-dialogs.js";
 
-/** Invites someone by email: a link valid 7 days, copied to them or emailed. */
-export function Invites() {
+/** Invites someone by email, then shows the link: valid 7 days, copied to them or emailed. */
+export function InviteDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useT();
+  const api = useApi();
+  const qc = useQueryClient();
+  const errorMessage = useErrorMessage();
+  const { emailEnabled = false } = useAuthState().data ?? {};
+  const [email, setEmail] = useState("");
+  const [send, setSend] = useState(emailEnabled);
+  const create = useMutation({
+    meta: { error: false },
+    mutationFn: () => api.createInvite(email, send),
+    onSuccess: () => qc.invalidateQueries({ queryKey: accountsKeys.invites }),
+  });
+  const made = create.data;
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        {made ? (
+          <>
+            <DialogHeader>
+              <DialogTitle className="wrap-anywhere">{t("admin.inviteMade", { email: made.email })}</DialogTitle>
+              <DialogDescription>{t("admin.pendingInvitesDescription")}</DialogDescription>
+            </DialogHeader>
+            <LinkResult link={made} email={made.email} />
+            <DialogFooter>
+              <Button onClick={onClose}>{t("common.close")}</Button>
+            </DialogFooter>
+          </>
+        ) : (
+          <form
+            className="contents"
+            onSubmit={(e) => {
+              e.preventDefault();
+              create.mutate();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>{t("admin.inviteSomeone")}</DialogTitle>
+              <DialogDescription>{t("admin.inviteDescription")}</DialogDescription>
+            </DialogHeader>
+            <FloatingInput
+              label={t("auth.email")}
+              type="email"
+              required
+              autoComplete="off"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              aria-invalid={create.isError || undefined}
+              description={create.isError ? errorMessage(create.error) : undefined}
+            />
+            {emailEnabled && <CheckboxField label={t("admin.sendInvite")} checked={send} onCheckedChange={setSend} />}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={onClose}>
+                {t("common.cancel")}
+              </Button>
+              <Button type="submit" loading={create.isPending}>
+                {t("admin.invite")}
+              </Button>
+            </DialogFooter>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The invites nobody used yet, each revocable; nothing without any. shown: those of the query to list. people: the accounts, for who invited. */
+export function PendingInvites({ query: invites, shown, people }: { query: UseQueryResult<Invite[]>; shown: Invite[]; people: Account[] }) {
   const { t } = useT();
   const api = useApi();
   const qc = useQueryClient();
   const format = useFormat();
-  const errorMessage = useErrorMessage();
   const toastError = useErrorToast();
-  const { emailEnabled = false, localOff = false } = useAuthState().data ?? {};
-  const [email, setEmail] = useState("");
-  const [send, setSend] = useState(emailEnabled);
-  const [made, setMade] = useState<(Link & { email: string }) | null>(null);
-  const invites = useQuery({ queryKey: accountsKeys.invites, queryFn: api.invites, enabled: !localOff });
-  // Who invited: the list of people has their names.
-  const people = useQuery({ queryKey: accountsKeys.users, queryFn: () => api.users(), enabled: !localOff });
-  const inviter = (id: string) => people.data?.find((u) => u.id === id)?.name;
-  const create = useMutation({
-    meta: { error: false },
-    mutationFn: () => api.createInvite(email, send),
-    onSuccess: (inv) => {
-      setMade(inv);
-      setEmail("");
-      void qc.invalidateQueries({ queryKey: accountsKeys.invites });
-    },
-  });
+  const inviter = (id: string) => people.find((u) => u.id === id)?.name;
   const revoke = useMutation({
     meta: { error: false },
     onError: toastError(t("admin.saveFailed")),
     mutationFn: (i: Invite) => api.deleteInvite(i.id),
-    onSuccess: (_, i) => {
+    onSuccess: () => {
       toast.success(t("admin.inviteRevoked"));
-      // Its link no longer works.
-      setMade((m) => (m?.email === i.email ? null : m));
       void qc.invalidateQueries({ queryKey: accountsKeys.invites });
     },
   });
-  // The server serves no invites then: the home provider is the only way in.
-  if (localOff) return <Page title={t("admin.invites")} description={t("admin.invitesOff")} />;
+  if (!shown.length && !invites.isError) return null;
   return (
-    <Page
-      title={t("admin.invites")}
-      description={t("admin.inviteDescription")}
-      actions={
-        <form
-          className="flex w-full flex-wrap items-center gap-2 sm:w-auto"
-          onSubmit={(e) => {
-            e.preventDefault();
-            create.mutate();
-          }}
-        >
-          <Input
-            type="email"
-            required
-            autoComplete="off"
-            aria-label={t("auth.email")}
-            placeholder={t("admin.invitePlaceholder")}
-            className="min-w-0 flex-1 sm:w-64"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <Button type="submit" loading={create.isPending}>
-            {t("admin.invite")}
-          </Button>
-          {emailEnabled && <CheckboxField label={t("admin.sendInvite")} checked={send} onCheckedChange={setSend} />}
-        </form>
-      }
-    >
-      {create.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          {errorMessage(create.error)}
-        </p>
-      )}
-      {made && (
-        <Section title={<span className="wrap-anywhere">{t("admin.inviteMade", { email: made.email })}</span>}>
-          <LinkResult link={made} email={made.email} />
-        </Section>
-      )}
-      <Section title={t("admin.pendingInvites")}>
-        <ListState query={invites} rows={2} />
-        {invites.data &&
-          (invites.data.length ? (
-            <ul aria-label={t("admin.pendingInvites")} className="divide-y">
-              {invites.data.map((i) => (
-                <li key={i.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
-                  <div className="min-w-0 flex-1 md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.5fr)] md:items-center md:gap-4">
-                    <p className="truncate text-sm font-medium">{i.email}</p>
-                    <p className="truncate text-xs text-muted-foreground md:text-sm" title={format.dateTime(i.createdAt)}>
-                      {inviter(i.createdBy)
-                        ? t("admin.invitedBy", { name: inviter(i.createdBy), when: format.relative(i.createdAt) })
-                        : t("admin.invitedWhen", { when: format.relative(i.createdAt) })}
-                    </p>
-                    <p className="text-xs text-muted-foreground md:text-sm">{t("admin.expires", { date: format.dateTime(i.expiresAt) })}</p>
-                  </div>
-                  <ConfirmDialog
-                    trigger={
-                      <Button size="sm" variant="destructive" aria-label={t("admin.revokeInviteOf", { email: i.email })}>
-                        {t("admin.revokeInvite")}
-                      </Button>
-                    }
-                    title={t("admin.revokeInviteTitle", { email: i.email })}
-                    description={t("admin.revokeInviteDescription")}
-                    confirmLabel={t("admin.revokeInvite")}
-                    cancelLabel={t("common.cancel")}
-                    onConfirm={() => revoke.mutate(i)}
-                  />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">{t("admin.noInvites")}</p>
+    <SettingsGroup title={t("admin.pendingInvites")} description={t("admin.pendingInvitesDescription")}>
+      {invites.isError ? (
+        <ListState query={invites} />
+      ) : (
+        <ul aria-label={t("admin.pendingInvites")} className="divide-y">
+          {shown.map((i) => (
+            <li key={i.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted" aria-hidden>
+                <Mail className="size-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{i.email}</p>
+                <p className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
+                  <span className="max-w-full truncate" title={format.dateTime(i.createdAt)}>
+                    {inviter(i.createdBy)
+                      ? t("admin.invitedBy", { name: inviter(i.createdBy), when: format.relative(i.createdAt) })
+                      : t("admin.invitedWhen", { when: format.relative(i.createdAt) })}
+                  </span>
+                  <span>{t("admin.expires", { date: format.dateTime(i.expiresAt) })}</span>
+                </p>
+              </div>
+              <ConfirmDialog
+                trigger={
+                  <Button size="sm" variant="outline" aria-label={t("admin.revokeInviteOf", { email: i.email })}>
+                    {t("admin.revokeInvite")}
+                  </Button>
+                }
+                title={t("admin.revokeInviteTitle", { email: i.email })}
+                description={t("admin.revokeInviteDescription")}
+                confirmLabel={t("admin.revokeInvite")}
+                cancelLabel={t("common.cancel")}
+                destructive
+                onConfirm={() => revoke.mutate(i)}
+              />
+            </li>
           ))}
-      </Section>
-    </Page>
+        </ul>
+      )}
+    </SettingsGroup>
   );
 }

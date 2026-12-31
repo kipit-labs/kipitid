@@ -186,29 +186,45 @@ export const navLink = (page: Page, name: string) => page.getByRole("navigation"
 /** Goes on to the account page from the apps, where a link's sign-in lands. */
 export async function toAccount(page: Page) {
   await expect(heading(page, "Your apps")).toBeVisible();
-  await navLink(page, "Account").click();
+  // A phone has a tab for it; the sidebar has it under the person's name.
+  await expect(navLink(page, "Apps")).toBeVisible();
+  if (await navLink(page, "Account").isVisible()) await navLink(page, "Account").click();
+  else {
+    await page.getByRole("button", { name: /Account menu$/ }).click();
+    await page.getByRole("menuitem", { name: "Account" }).click();
+  }
   await expect(heading(page, "Account")).toBeVisible();
 }
 
-/** Opens a page from the navigation: its link, or on a phone the More sheet for the pages without a tab. */
-export async function navTo(page: Page, name: string) {
+/** Shows the link of a page: opens the sidebar's folded groups, or on a phone the More sheet for the pages without a tab. */
+export async function showLink(page: Page, name: string) {
+  const nav = page.getByRole("navigation", { name: "Main" });
   // The nav first: isVisible doesn't wait, and a page still loading has none yet.
-  await expect(navLink(page, "Account")).toBeVisible();
-  if (!(await navLink(page, name).isVisible())) {
-    await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "More" }).click();
+  await expect(navLink(page, "Apps")).toBeVisible();
+  if (await navLink(page, name).isVisible()) return;
+  const more = nav.getByRole("button", { name: "More" });
+  if (await more.isVisible()) {
+    await more.click();
     await expect(page.getByRole("dialog", { name: "More" })).toBeVisible();
-  }
+  } else
+    for (const group of ["Access", "Sign-in", "System"]) {
+      const fold = nav.getByRole("button", { name: group, exact: true });
+      if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
+    }
+  await expect(navLink(page, name)).toBeVisible();
+}
+
+/** Opens a page from the navigation. */
+export async function navTo(page: Page, name: string) {
+  await showLink(page, name);
   await navLink(page, name).click();
   await expect(page.getByRole("dialog", { name: "More" })).toBeHidden();
   // The pointer stays where it clicked, which a finger doesn't: over a toast, it would keep it open for good.
   await page.mouse.move(0, 0);
 }
 
-/** The people on the admin's first page: the rows of its table on a desktop, the items of its list on a phone. */
-export const people = (page: Page, isMobile: boolean) =>
-  isMobile
-    ? page.getByRole("list", { name: "People" }).getByRole("listitem")
-    : page.getByRole("table", { name: "People" }).getByRole("row").filter({ has: page.getByRole("cell") });
+/** The people on the admin's first page, whichever their group. */
+export const people = (page: Page) => page.getByRole("list", { name: /^(Admins|Members|Banned)$/ }).getByRole("listitem");
 
 /** The audit log's entries: the rows of its table on a desktop, the items of its day lists on a phone. */
 export const auditEntries = (page: Page, isMobile: boolean) =>

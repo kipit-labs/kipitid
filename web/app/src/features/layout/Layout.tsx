@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AppWindow, KeyRound, LayoutGrid, LogOut, MailPlus, Paintbrush, ScrollText, UserRound, Users, UsersRound } from "lucide-react";
+import { AppWindow, KeyRound, LayoutGrid, LogOut, Paintbrush, ScrollText, UserRound, Users, UsersRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, Outlet, useLocation } from "react-router";
 import { cn } from "cn";
@@ -40,20 +40,19 @@ export function Layout() {
     current: pathname === href,
     tab,
   });
-  const nav: AppShellGroup[] = [{ items: [item(t("openApps.nav"), LayoutGrid, "/", true), item(t("nav.account"), UserRound, "/account", true)] }];
+  // The sidebar has the account under the person's name, at its foot.
+  const account = mobile ? [item(t("nav.account"), UserRound, "/account", true)] : [];
+  const nav: AppShellGroup[] = [{ items: [item(t("openApps.nav"), LayoutGrid, "/", true), ...account] }];
   if (admin)
-    nav.push({
-      label: t("nav.admin"),
-      items: [
-        item(t("admin.users"), Users, "/admin", true),
-        item(t("admin.invites"), MailPlus, "/admin/invites"),
-        item(t("admin.providers"), KeyRound, "/admin/providers"),
-        item(t("admin.apps"), AppWindow, "/admin/apps"),
-        item(t("admin.groups"), UsersRound, "/admin/groups"),
-        item(t("admin.branding"), Paintbrush, "/admin/branding"),
-        item(t("admin.audit"), ScrollText, "/admin/audit"),
-      ],
-    });
+    nav.push(
+      {
+        label: t("nav.access"),
+        fold: true,
+        items: [item(t("admin.users"), Users, "/admin", true), item(t("admin.groups"), UsersRound, "/admin/groups"), item(t("admin.audit"), ScrollText, "/admin/audit")],
+      },
+      { label: t("nav.signIn"), fold: true, items: [item(t("admin.apps"), AppWindow, "/admin/apps"), item(t("admin.providers"), KeyRound, "/admin/providers")] },
+      { label: t("nav.system"), fold: true, items: [item(t("admin.branding"), Paintbrush, "/admin/branding")] },
+    );
   return (
     <AppShell
       // A phone shows the brand and the menu in its own top bar: More holds pages only.
