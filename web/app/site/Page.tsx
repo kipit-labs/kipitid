@@ -40,24 +40,26 @@ function Header({ t, lang }: { t: Texts; lang: Lang }) {
             <Flag className="h-3 w-4.5 rounded-[2px]" />
           </a>
         ))}
-        <a href={repo} className="ml-1 rounded-full px-3 py-2.5 whitespace-nowrap hover:bg-current/10">
-          {t.source}
-        </a>
-        <a href={`${repo}#quick-start`} className={`${button} px-4 py-2.5 max-sm:hidden`}>
+        <a href={`${repo}#quick-start`} className="ml-1 rounded-full px-3 py-2.5 whitespace-nowrap hover:bg-current/10">
           {t.start}
+        </a>
+        <a href={demo(lang)} className={`${button} px-4 py-2.5 max-sm:hidden`}>
+          {t.demo}
         </a>
       </nav>
     </header>
   );
 }
 
-const Actions = ({ t }: { t: Texts }) => (
+const demo = (lang: Lang) => `${import.meta.env.BASE_URL}demo/?lang=${lang}`;
+
+const Actions = ({ t, lang }: { t: Texts; lang: Lang }) => (
   <div className="mt-8 flex flex-wrap items-center gap-2">
-    <a href={`${repo}#quick-start`} className={`${button} px-6 py-3`}>
-      {t.start}
+    <a href={demo(lang)} className={`${button} px-6 py-3`}>
+      {t.demo}
     </a>
-    <a href={repo} className="rounded-full px-5 py-3 font-semibold hover:bg-current/10">
-      {t.source}
+    <a href={`${repo}#quick-start`} className="rounded-full px-5 py-3 font-semibold hover:bg-current/10">
+      {t.start}
     </a>
   </div>
 );
@@ -88,7 +90,7 @@ export function Page({ lang }: { lang: Lang }) {
           <div className="relative z-20 lg:col-span-6">
             <h1 className="max-w-[12ch] font-display text-[clamp(2.9rem,6.6vw,6rem)] leading-[0.94] font-bold tracking-[-0.04em] text-balance">{t.hero.title}</h1>
             <p className="mt-6 max-w-[32rem] text-lg leading-relaxed text-pretty">{t.hero.text}</p>
-            <Actions t={t} />
+            <Actions t={t} lang={lang} />
           </div>
           <div className="lg:col-span-6">
             <Badge t={t.hero} />
@@ -120,7 +122,7 @@ export function Page({ lang }: { lang: Lang }) {
           <div className={`${wide} py-20 lg:py-28`}>
             <h2 className="max-w-[14ch] font-display text-[clamp(2.5rem,6vw,5rem)] leading-[0.95] font-bold tracking-[-0.035em] text-balance">{t.closing.title}</h2>
             <p className="mt-5 max-w-[32rem] text-lg leading-relaxed">{t.closing.text}</p>
-            <Actions t={t} />
+            <Actions t={t} lang={lang} />
           </div>
         </section>
       </main>

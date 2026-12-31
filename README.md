@@ -9,6 +9,7 @@
 
 <p align="center">
   <a href="https://kipit-labs.github.io/kipitid/">Website</a> ·
+  <a href="https://kipit-labs.github.io/kipitid/demo/">Demo</a> ·
   <a href="docs/design.md">Design</a>
 </p>
 
@@ -63,6 +64,9 @@ branding, app groups), `internal/usecase/provider` (the OpenID Connect rules),
 `internal/infrastructure` (SQLite with bun and goose migrations, age), `internal/delivery/http` (routes,
 cookies, CSRF, rate limits), `internal/delivery/oidc` (the protocol, zitadel's `op`), wired in `cmd/kipitid`; the app
 is `web/app/`. The website is `web/app/site/`: `pnpm pages` builds it, and main publishes it.
+Its [demo](https://kipit-labs.github.io/kipitid/demo/) is this same server built for WebAssembly (`make demo`), running in
+the visitor's tab on an in-memory database with made-up people (`web/app/src/demo`): nothing leaves the browser, and a
+reload starts it over. `make e2e-demo` checks it.
 
 ### Quick start
 

@@ -5,7 +5,7 @@ const en = {
     "One account for the apps you host: sign in once with a passkey, keep the same friends everywhere, and choose who gets into what. An OpenID Connect provider you run yourself.",
   nav: "Language and links",
   start: "Get started",
-  source: "Source code",
+  demo: "Try the demo",
   sourceOnGitHub: "Source code on GitHub",
   hero: {
     title: "Sign in once, for all your apps.",
@@ -68,7 +68,7 @@ const fr: typeof en = {
     "Un seul compte pour les applis que vous hébergez : connectez-vous une fois avec une clé d'accès, gardez les mêmes amis partout et choisissez qui accède à quoi. Un fournisseur OpenID Connect sur votre serveur.",
   nav: "Langue et liens",
   start: "Installer",
-  source: "Code source",
+  demo: "Essayer la démo",
   sourceOnGitHub: "Code source sur GitHub",
   hero: {
     title: "Une seule connexion pour toutes vos applis.",

@@ -12,12 +12,14 @@ import {
   ResetPassword,
   SecondStep,
   Setup,
-  SignIn,
+  SignIn as PlainSignIn,
   VerifyEmail,
 } from "@kipit-labs/accounts";
 import { Button } from "@kipit-labs/kipitidy/button";
 import { Loading } from "@kipit-labs/kipitidy/loading";
 
+import { DemoApp } from "@/demo/DemoApp";
+import { DemoSignIn } from "@/demo/DemoSignIn";
 import { isLanguage, setLanguage } from "@/i18n";
 import { fetchJSON } from "@/lib/api";
 import { afterSignIn, authQuery, signedOutPaths, signInAgain } from "@/lib/auth";
@@ -31,6 +33,7 @@ import { SignOut } from "./features/auth/SignOut";
 import { Layout } from "./features/layout/Layout";
 import { Wordmark } from "./features/layout/Logo";
 
+const SignIn = import.meta.env.MODE === "demo" ? DemoSignIn : PlainSignIn;
 const onLanguage = (lng: string) => isLanguage(lng) && setLanguage(lng);
 const auditOf = (email?: string) => (email ? `/admin/audit?email=${encodeURIComponent(email)}` : "/admin/audit");
 
@@ -79,6 +82,7 @@ function Screen() {
         </Button>
       </div>
     );
+  if (import.meta.env.MODE === "demo" && pathname === "/recipes") return <DemoApp />;
   const { setupRequired, registrationOpen, mfa, user } = auth.data;
   // Signed in or not: the page asks for the sign-in itself, and keeps the link's token through it.
   if (pathname === "/confirm-email" && !setupRequired) return <ConfirmEmail />;

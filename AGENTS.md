@@ -83,6 +83,9 @@ Both modules are imported by the apps: a renamed or removed exported type, route
   `locales/*/accounts.json` overrides the few kipitid words differently, and `errors.<code>` here wins over the
   package's.
 - Mobile first: the app must work on an iPhone (WebKit).
+- The website's demo is this server built for WebAssembly (`cmd/kipitid/demo_js.go`, `web/app/src/demo`): everything
+  `wire()` reaches must build with `GOOS=js GOARCH=wasm` (`make demo`). Never fake a route for it: its made-up people do
+  what the audit log says through the API (`web/app/src/demo/seed.ts`).
 
 ## Both
 - Files stay under 500 lines (revive, oxlint); split by concern, not by size. Comments only for the why.
@@ -120,7 +123,7 @@ Server, five layers, each one required for what it covers (the modules' layers a
 - A new e2e test runs repeated before it is trusted: `make e2e ARGS="--repeat-each 5"`; `retries: 0`.
 
 ## Commands
-`make dev-mail` / `make dev-api` / `make dev-web` / `make test` / `make cover` / `make lint` / `make e2e` (Playwright in
+`make dev-mail` / `make dev-api` / `make dev-web` / `make demo` / `make e2e-demo` / `make test` / `make cover` / `make lint` / `make e2e` (Playwright in
 its Docker image; `ARGS=` passes options) / `make build` / `make docker`. Each of test, cover and lint has a `-server`,
 a `-social`, a `-client` and an `-accounts` part. `go:embed` needs `web/app/dist`: `make ui-stub` makes a placeholder.
 

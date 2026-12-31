@@ -1,10 +1,11 @@
-# Publishes the public page, https://kipit-labs.github.io/kipitid/, when the web app changes on main (web/app/site).
+# Publishes the public page, https://kipit-labs.github.io/kipitid/, when it changes on main (web/app/site), and its
+# demo (make demo).
 name: pages
 
 on:
   push:
     branches: [main]
-    paths: [web/app/**, .github/workflows/pages.yml]
+    paths: [web/app/**, web/accounts/**, cmd/**, internal/**, accounts/**, client/**, go.mod, VERSION, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
@@ -27,6 +28,9 @@ jobs:
         working-directory: web/app
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: web/app/package.json
@@ -38,6 +42,8 @@ jobs:
             web/app/pnpm-lock.yaml
             web/accounts/pnpm-lock.yaml
       - run: make ui-deps
+        working-directory: .
+      - run: make demo
         working-directory: .
       - run: pnpm pages
       - uses: actions/upload-pages-artifact@v4

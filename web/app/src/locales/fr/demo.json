@@ -1,0 +1,28 @@
+{
+  "demo": {
+    "banner": "Démo avec des gens inventés. Tout tourne dans cet onglet, et recharger la page repart de zéro.",
+    "openApp": "Ouvrir une appli qui s'en sert",
+    "install": "Installer kipitid",
+    "starting": "La démo se prépare…",
+    "failed": "La démo n'a pas pu démarrer : {{error}}",
+    "unsupported": "cette fenêtre n'autorise pas les service workers. Essayez hors navigation privée.",
+    "stuck": "ce navigateur est resté bloqué sur une visite précédente. Quittez-le, rouvrez-le et revenez.",
+    "signIn": "Démo : reconnectez-vous avec {{admin}}, l'admin, et le mot de passe {{password}}, déjà saisis. {{member}} a le même mot de passe, sans être admin.",
+    "passkeys": "Pas dans la démo : une clé d'accès resterait sur votre appareil une fois ce compte disparu.",
+    "link": "Dans la démo, il n'ouvre rien : le serveur n'existe que dans cet onglet. Sur le vôtre, copiez-le maintenant et envoyez-le : il ne s'affiche qu'une fois.",
+    "offline": "La démo n'envoie aucune requête et ne peut donc pas joindre ce fournisseur. Sur votre serveur, kipitid vérifie ici qu'il répond.",
+    "provider": "La démo s'arrête ici : ce fournisseur est inventé. Sur votre serveur, on s'y connecterait avant de revenir.",
+    "apps": "Les applis où l'on se connecte par kipitid. Celles de KIPITID_CLIENTS s'affichent ici et ne se changent que là, sauf le thème. Dans la démo, seule Recettes peut s'ouvrir.",
+    "app": {
+      "name": "Recettes",
+      "title": "Les recettes de tous, au même endroit",
+      "about": "Une appli inventée de ce serveur. Elle n'a aucun compte : elle demande à {{brand}} qui vous êtes.",
+      "signIn": "Se connecter avec {{brand}}",
+      "refused": "Vous n'avez pas laissé Recettes savoir qui vous êtes : elle ne peut pas vous connecter.",
+      "hello": "Bonjour {{name}}",
+      "told": "Recettes n'a jamais vu votre mot de passe. Voici tout ce que {{brand}} lui a dit :",
+      "signOut": "Se déconnecter de Recettes",
+      "back": "Retour à {{brand}}"
+    }
+  }
+}

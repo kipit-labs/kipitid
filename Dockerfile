@@ -31,7 +31,7 @@ COPY client/ client/
 COPY accounts/ accounts/
 COPY cmd/ cmd/
 COPY internal/ internal/
-COPY web/app/embed.go web/app/
+COPY web/app/embed.go web/app/dist.go web/app/
 COPY --from=web /src/web/app/dist web/app/dist
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
     -ldflags="-s -w -X main.version=$VERSION" -o /out/kipitid ./cmd/kipitid

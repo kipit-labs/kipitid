@@ -38,6 +38,9 @@ import (
 // version is set at build time (-ldflags "-X main.version=...").
 var version = "dev"
 
+// demo, in the browser's build, takes the place of serve (demo_js.go).
+var demo func() error
+
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		slog.Error("fatal", "err", err)
@@ -49,6 +52,9 @@ func main() {
 func run(args []string) error {
 	switch strings.Join(args, " ") {
 	case "":
+		if demo != nil {
+			return demo()
+		}
 		return serve()
 	case "secret-key":
 		fmt.Println(age.NewIdentity())
@@ -290,7 +296,7 @@ func wire(ctx context.Context, cfg config.Config, st *sqlite.Store, mailer domai
 	} else {
 		opts.Passkeys = pk
 	}
-	authSvc := auth.NewService(st, security.NewBcryptHasher(0), mailer, opts, log)
+	authSvc := auth.NewService(st, security.NewBcryptHasher(cfg.HashCost), mailer, opts, log)
 	if err := authSvc.InitAuth(ctx); err != nil {
 		return nil, nil, err
 	}

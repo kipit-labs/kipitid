@@ -1,6 +1,8 @@
 .git
 **/node_modules
 web/app/dist
+web/app/pages
+web/app/src/demo/gen
 web/accounts/dist
 web/app/e2e-data
 web/app/test-results

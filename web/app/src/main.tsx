@@ -68,7 +68,7 @@ const router = createBrowserRouter([
       { path: "*", element: <ToAccount /> },
     ],
   },
-]);
+], { basename: import.meta.env.BASE_URL.replace(/\/$/, "") || undefined }); // the demo's is a folder
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

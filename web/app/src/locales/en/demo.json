@@ -1,0 +1,28 @@
+{
+  "demo": {
+    "banner": "Demo with made-up people. It all runs in this tab, and reloading starts it over.",
+    "openApp": "Open an app that signs in with it",
+    "install": "Install kipitid",
+    "starting": "Getting the demo ready…",
+    "failed": "The demo couldn't start: {{error}}",
+    "unsupported": "this browser window doesn't allow service workers. Try outside private browsing.",
+    "stuck": "this browser is stuck on an earlier visit. Quit it, open it again and come back.",
+    "signIn": "Demo: sign back in as {{admin}}, the admin, with the password {{password}}, both filled in. {{member}} has the same password and is no admin.",
+    "passkeys": "Not in the demo: a passkey would stay on your device once this account is gone.",
+    "link": "In the demo it opens nothing: the server is only in this tab. On your own, you copy it now and send it to them: it is shown only once.",
+    "offline": "The demo makes no request, so it can't reach this provider. On your own server, kipitid checks here that it answers.",
+    "provider": "The demo stops here: this provider is made up. On your own server, people would sign in there and come back.",
+    "apps": "The apps people sign in to through kipitid. Those set in KIPITID_CLIENTS show here and change only there, except for the theme. In the demo only Recipes is there to open.",
+    "app": {
+      "name": "Recipes",
+      "title": "Everyone's recipes, in one place",
+      "about": "A made-up app of this server. It has no accounts of its own: it asks {{brand}} who you are.",
+      "signIn": "Sign in with {{brand}}",
+      "refused": "You didn't let Recipes know who you are, so it can't sign you in.",
+      "hello": "Hello {{name}}",
+      "told": "Recipes never saw your password. This is all {{brand}} told it:",
+      "signOut": "Sign out of Recipes",
+      "back": "Back to {{brand}}"
+    }
+  }
+}
