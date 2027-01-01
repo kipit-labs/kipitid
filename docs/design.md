@@ -752,7 +752,7 @@ have it.
 
 ## Passes between apps
 
-Built in kipitid and `client`; kipitogether is the first to use them. A trip there shows the money of kipitspend and the
+Built in kipitid and `client`; kipitrip is the first to use them. A trip there shows the money of kipitspend and the
 papers of kipitdocs, so an app has to ask another for what a person may see. The rules and the routes are in the README
 ([Passes](../README.md#passes)); this is why.
 
