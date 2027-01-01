@@ -46,6 +46,8 @@ type config struct {
 	mail, secure bool
 	opts         accounts.Options[user]
 	http         accountshttp.Options[user]
+	// person is someone kipitid's sync brought, the home provider being kipitid then.
+	person string
 }
 
 func newApp(t *testing.T, c config) *app {
@@ -60,6 +62,12 @@ func newApp(t *testing.T, c config) *app {
 		accountshttp.CallbackPath
 	if c.mail {
 		o.Mailer = a.mailer
+	}
+	if c.person != "" {
+		a.repo.AddProvider(*o.Home)
+		k := accountstest.NewKipitid(a.repo)
+		k.Sync(o.Home.Issuer, c.person, "")
+		o.Kipitid = k
 	}
 	a.svc = accounts.New[user](a.repo, o)
 	if err := a.svc.InitAuth(context.Background()); err != nil {

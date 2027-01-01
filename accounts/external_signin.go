@@ -11,23 +11,13 @@ import (
 // signInWith signs in the account id is linked to at p, or makes one when p's policy says so. The provider stands in
 // for the password: an account with a second factor gets *SecondStep.
 func (s *Service[U]) signInWith(ctx context.Context, p Provider, id Identity) (U, string, error) {
-	u, err := s.accountOf(ctx, p, id)
-	if err != nil {
-		var none U
-		return none, "", err
-	}
-	return s.externalSession(ctx, u, p, id)
-}
-
-// accountOf is the account id is linked to at p, made when there is none and p's policy says so, with no session.
-func (s *Service[U]) accountOf(ctx context.Context, p Provider, id Identity) (U, error) {
 	var none U
 	if id.Subject == "" || id.Issuer != "" && id.Issuer != p.Issuer {
-		return none, s.noSubject(p)
+		return none, "", s.noSubject(p)
 	}
 	if p.Policy == ProviderHome {
 		if err := s.notLeft(ctx); err != nil {
-			return none, err
+			return none, "", err
 		}
 	}
 	i, err := s.repo.GetIdentity(ctx, p.Issuer, id.Subject)
@@ -35,18 +25,18 @@ func (s *Service[U]) accountOf(ctx context.Context, p Provider, id Identity) (U,
 		return s.createWith(ctx, p, id)
 	}
 	if err != nil {
-		return none, err
+		return none, "", err
 	}
 	u, err := s.repo.GetUser(ctx, i.UserID)
 	if err != nil {
-		return none, err
+		return none, "", err
 	}
 	if a := s.acct(&u); a.BannedAt != nil {
-		return none, Banned(a.BanReason)
+		return none, "", Banned(a.BanReason)
 	}
 	if p.Policy == ProviderHome {
 		if err := s.homeRefuses(u, id); err != nil {
-			return none, err
+			return none, "", err
 		}
 		if s.acct(&u).Email == "" { // a person the sync made, here for the first time
 			u, err = s.join(ctx, p, u, id)
@@ -54,13 +44,13 @@ func (s *Service[U]) accountOf(ctx context.Context, p Provider, id Identity) (U,
 			u, err = s.followHomeEmail(ctx, u, id)
 		}
 		if err != nil {
-			return none, err
+			return none, "", err
 		}
 	}
 	if err := s.repo.IdentityUsed(ctx, i.ID, id.Email, s.now()); err != nil {
 		s.log.Warn("identity used", "err", err)
 	}
-	return u, nil
+	return s.externalSession(ctx, u, p, id)
 }
 
 // noSubject is a sign-in without a subject, or another issuer's.
@@ -73,11 +63,11 @@ func (s *Service[U]) noSubject(p Provider) error {
 
 // createWith makes an account for someone no account is linked to, as p's policy says: never by linking one with the
 // same email, which its owner does while signed in to it (or, at the home provider, with its password: LinkHome).
-func (s *Service[U]) createWith(ctx context.Context, p Provider, id Identity) (U, error) {
+func (s *Service[U]) createWith(ctx context.Context, p Provider, id Identity) (U, string, error) {
 	var none U
 	email, err := s.newEmail(ctx, p, id)
 	if err != nil {
-		return none, err
+		return none, "", err
 	}
 	name := strings.TrimSpace(id.Name)
 	if r := []rune(name); len(r) > MaxName {
@@ -106,23 +96,23 @@ func (s *Service[U]) createWith(ctx context.Context, p Provider, id Identity) (U
 		return s.createdMeanwhile(ctx, p, id)
 	}
 	if err != nil {
-		return none, err
+		return none, "", err
 	}
 	s.Record(ctx, AuditEvent{Kind: AuditRegistered, Email: s.acct(&created).Email, Detail: p.Name})
-	return created, nil
+	return s.externalSession(ctx, created, p, id)
 }
 
 // createdMeanwhile is a sign-in whose account couldn't be made: the email got an account while the browser was at the
 // provider, or, at the home provider, a sign-in alongside made it, or the sync made the person: they sign in.
-func (s *Service[U]) createdMeanwhile(ctx context.Context, p Provider, id Identity) (U, error) {
+func (s *Service[U]) createdMeanwhile(ctx context.Context, p Provider, id Identity) (U, string, error) {
 	var none U
 	if p.Policy != ProviderHome {
-		return none, ErrExternalEmailTaken
+		return none, "", ErrExternalEmailTaken
 	}
 	if _, err := s.repo.GetIdentity(ctx, p.Issuer, id.Subject); err == nil {
-		return s.accountOf(ctx, p, id)
+		return s.signInWith(ctx, p, id)
 	}
-	return none, ErrHomeEmailTaken
+	return none, "", ErrHomeEmailTaken
 }
 
 // newEmail is id's email for a new account at p, as its policy says.

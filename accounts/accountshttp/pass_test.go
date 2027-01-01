@@ -18,9 +18,7 @@ func bearer(token string) map[string]string {
 func passApp(t *testing.T, h accountshttp.Options[user]) *app {
 	home := accounts.Provider{Name: "kipitid", Issuer: "https://kipitid.test"}
 	h.Home, h.UpdateMe, h.Agents = &holder{}, updateMe, tool
-	a := newApp(t, config{opts: accounts.Options[user]{Home: &home}, http: h})
-	a.repo.AddProvider(home)
-	return a
+	return newApp(t, config{opts: accounts.Options[user]{Home: &home}, http: h, person: "sub-ana"})
 }
 
 func readPass(_ context.Context, token string) (accounts.Identity, error) {
@@ -75,6 +73,9 @@ func TestPass(t *testing.T) {
 		if a.srv.TakesPass(route) != takes {
 			t.Errorf("%q takes a pass: %v", route, !takes)
 		}
+	}
+	if passApp(t, accountshttp.Options[user]{Pass: readPass, NoPass: []string{"PATCH /api/me"}}).srv.TakesPass("PATCH /api/me") {
+		t.Error("an app can't keep its own settings from passes")
 	}
 }
 

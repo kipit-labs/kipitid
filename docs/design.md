@@ -790,6 +790,8 @@ the others on its routes, and each app decides to take them.
   pass that linked it would give it to whoever took that email at kipitid.
 - **No pass reaches how someone signs in, or an admin page.** kipitid and the apps ask a second factor again for those, which a pass
   can't show. An admin is a member with one.
+- **A pass never makes a person, the sync does:** one signed just before its person was deleted at kipitid would have made them
+  again, with nothing left to delete them.
 - **When it was signed is what a sign-out is compared to,** not when the person signed in: kipitid just checked their session, so an
   earlier sign-out was another one's.
 
