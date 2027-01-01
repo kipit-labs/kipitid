@@ -16,7 +16,8 @@ import (
 // Options.Public), and on /api/admin and under it an admin past their second factor, checked before anything else.
 // Nothing is cached: it is all someone's account. A route no one registered is the session check's too, so signed out
 // it answers signed_out, never which routes exist. A request whose peer isn't an IP (a Unix socket) has no client: it
-// fails closed, every route alike, so no limiter counts everyone as one network.
+// fails closed, every route alike, so no limiter counts everyone as one network. With Options.Pass, a pass stands in for
+// the session where TakesPass says so.
 func (s *Server[U]) Protect(mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -35,7 +36,7 @@ func (s *Server[U]) Protect(mux *http.ServeMux) http.Handler {
 			mux.ServeHTTP(w, r)
 			return
 		}
-		u, sess, err := s.svc.Authenticate(r.Context(), s.SessionToken(r))
+		u, sess, err := s.authenticate(r, pattern)
 		if err == nil && admin(pattern) {
 			err = s.svc.AdminAccess(u, sess)
 		}
@@ -45,6 +46,34 @@ func (s *Server[U]) Protect(mux *http.ServeMux) http.Handler {
 		}
 		mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), signedInKey{}, signedIn[U]{u, sess})))
 	})
+}
+
+// passRoutes are this package's routes a pass opens: who the person is, and what they set in the app itself. How they sign
+// in, their sessions and agents, leaving and the admin's pages take a session.
+var passRoutes = map[string]bool{"GET /api/me": true, "PATCH /api/me": true}
+
+// TakesPass is whether a pass opens the route of pattern, as it is registered: every one of the app's own but those of
+// Options.NoPass, the admin's and the public ones, which see nobody. The app's tests list them.
+func (s *Server[U]) TakesPass(pattern string) bool {
+	return s.o.Pass != nil && pattern != "" && !s.noPass[pattern] && !s.public[pattern] && !admin(pattern)
+}
+
+// authenticate is who asks: a session's, or without one a pass's.
+func (s *Server[U]) authenticate(r *http.Request, pattern string) (U, accounts.Session, error) {
+	session := s.SessionToken(r)
+	scheme, pass, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	if session != "" || !strings.EqualFold(scheme, "Bearer") || s.o.Pass == nil {
+		return s.svc.Authenticate(r.Context(), session)
+	}
+	var none U
+	id, err := s.o.Pass(r.Context(), pass)
+	if err != nil {
+		return none, accounts.Session{}, err
+	}
+	if !s.TakesPass(pattern) {
+		return none, accounts.Session{}, ErrNoPass
+	}
+	return s.svc.AuthenticatePass(r.Context(), id)
 }
 
 // admin is whether a route pattern ("[METHOD ][HOST]/PATH") is /api/admin or under it, however the app registered it.

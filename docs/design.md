@@ -779,6 +779,20 @@ one is worth, and how late a ban may be; the app called has the ban from its own
 
 **Off until an admin says so,** per pair and per direction: upgrading gives no app anything.
 
+**Full passes, for kipitworld.** kipitworld is one UI for every app, whose own routes it calls. Writing each app's sixty routes
+again for passes would be a second API to keep alike; letting any pass open them would let kipitchat, trusted with a trip's
+name, read all of someone's money. So it is a third level, and the word is in the pass: an app that takes full ones refuses
+the others on its routes, and each app decides to take them.
+
+- **Who the person is goes in it,** email included: an app makes someone's account at their first sign-in to it, and with no screens
+  of its own there is none. Only a caller let do everything gets one, and it knows the email from its own sign-ins.
+- **Never by email alone:** an account made in an app before kipitid stays its owner's until they link it there, as at any sign-in. A
+  pass that linked it would give it to whoever took that email at kipitid.
+- **No pass reaches how someone signs in, or an admin page.** kipitid and the apps ask a second factor again for those, which a pass
+  can't show. An admin is a member with one.
+- **When it was signed is what a sign-out is compared to,** not when the person signed in: kipitid just checked their session, so an
+  earlier sign-out was another one's.
+
 ## Shared theme
 
 Built in kipitid and `client`; the apps take it up one by one. System › Branding sets how kipitid looks. A world has

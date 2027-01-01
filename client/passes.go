@@ -33,6 +33,8 @@ type CallableApp struct {
 	// URL is its address, without a trailing slash.
 	URL   string `json:"url"`
 	Write bool   `json:"write"`
+	// Full is whether an admin let this one do all the person could there (PassRequest.Full).
+	Full bool `json:"full"`
 }
 
 // PassRequest asks to act in App as Subject, who signed in here from their kipitid session SID (Identity.SID).
@@ -42,6 +44,9 @@ type PassRequest struct {
 	App     string `json:"app"`
 	// Write asks to change things too: only for the request that does.
 	Write bool `json:"write"`
+	// Full asks for a pass the app takes as the person signed in, on every route but their account's and the admin's: for
+	// an app that is the others' screens. It writes too.
+	Full bool `json:"full,omitempty"` // left out to a kipitid that doesn't know it
 }
 
 // Pass is a bearer token for the app at URL. It lives in memory only, and never reaches a browser.
@@ -55,6 +60,12 @@ type Pass struct {
 type PassExtra struct {
 	Caller string `json:"client_id"`
 	Write  bool   `json:"write"`
+	// Those of a full one: the kipitid session it is for, and the person as an ID token says them.
+	Full     bool   `json:"full,omitempty"`
+	SID      string `json:"sid,omitempty"`
+	Email    string `json:"email,omitempty"`
+	Name     string `json:"name,omitempty"`
+	Username string `json:"preferred_username,omitempty"`
 }
 
 // PassClaims is what a verified pass says: the app Caller asks as Subject. Whether they may see or change what it is
@@ -96,26 +107,57 @@ func (c *Client) Pass(ctx context.Context, r PassRequest) (Pass, error) {
 	return p, nil
 }
 
+// ForgetPass has the next Pass for r ask kipitid again: the app refused the last one (the person signed out of another
+// session since), or the person signed out here.
+func (c *Client) ForgetPass(r PassRequest) {
+	c.passMu.Lock()
+	defer c.passMu.Unlock()
+	delete(c.passes, r)
+}
+
 // VerifyPass reads a pass another app sent this one: signed by kipitid, for this app, still good. Anything else is
 // ErrRefused; ErrUnavailable while kipitid was never reached.
 func (c *Client) VerifyPass(ctx context.Context, token string) (PassClaims, error) {
-	p, err := c.provider(ctx)
+	t, extra, err := c.verifyPass(ctx, token)
 	if err != nil {
 		return PassClaims{}, err
 	}
+	return PassClaims{Subject: t.Subject, Caller: extra.Caller, Write: extra.Write}, nil
+}
+
+// VerifyFullPass is who a full pass is for, as a sign-in would say it: it stands in for the session of an app that takes
+// full passes (accountshttp.Options.Pass). Any other pass is ErrRefused, as is all VerifyPass refuses. AuthTime is when
+// kipitid signed it, having checked the person's session then; Admin is never set.
+func (c *Client) VerifyFullPass(ctx context.Context, token string) (Identity, error) {
+	t, extra, err := c.verifyPass(ctx, token)
+	if err != nil {
+		return Identity{}, err
+	}
+	if !extra.Full {
+		return Identity{}, refused("a pass that isn't full")
+	}
+	return Identity{Subject: t.Subject, Email: extra.Email, Name: extra.Name, Username: extra.Username, SID: extra.SID,
+		AuthTime: t.IssuedAt}, nil
+}
+
+func (c *Client) verifyPass(ctx context.Context, token string) (*oidc.IDToken, PassExtra, error) {
+	var extra PassExtra
+	p, err := c.provider(ctx)
+	if err != nil {
+		return nil, extra, err
+	}
 	if typ := tokenType(token); typ != PassType {
-		return PassClaims{}, refused("a pass of type %q", typ)
+		return nil, extra, refused("a pass of type %q", typ)
 	}
 	t, err := oidc.NewVerifier(PassIssuer(c.cfg.Issuer), p.keys, &oidc.Config{ClientID: c.cfg.ClientID,
 		SupportedSigningAlgs: []string{oidc.RS256}, Now: c.now}).Verify(c.ctx(ctx), token)
 	if err != nil {
-		return PassClaims{}, fmt.Errorf("%w: pass: %w", ErrRefused, err)
+		return nil, extra, fmt.Errorf("%w: pass: %w", ErrRefused, err)
 	}
-	var extra PassExtra
 	if err := t.Claims(&extra); err != nil || t.Subject == "" || extra.Caller == "" {
-		return PassClaims{}, refused("a pass without its person or app")
+		return nil, extra, refused("a pass without its person or app")
 	}
-	return PassClaims{Subject: t.Subject, Caller: extra.Caller, Write: extra.Write}, nil
+	return t, extra, nil
 }
 
 // tokenType is a JWT's typ header, not verified yet; "" when it has none or isn't one.

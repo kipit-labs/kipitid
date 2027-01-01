@@ -14,6 +14,7 @@ type Body struct {
 const (
 	CodeCrossOrigin     = "cross_origin"
 	CodeTooManyAttempts = "too_many_attempts"
+	CodeNoPass          = "no_pass"
 	CodeInvalidBody     = "invalid_body"
 	CodeInvalid         = "invalid"
 	CodeNotFound        = "not_found"

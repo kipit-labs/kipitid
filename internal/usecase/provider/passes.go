@@ -13,14 +13,14 @@ import (
 )
 
 // Passes: a kipit app asking another for something as a person signed in to it. An admin says which app may call which,
-// to read or to write too; none may to start with. The caller names the person and the kipitid session they signed in
+// to read, to write too, or all the person could do there; none may to start with. The caller names the person and the kipitid session they signed in
 // from (sid), and gets a token for that one app, which lasts minutes.
 
 // PassTTL is how long a pass lasts: what a taken one is worth, and how long a sign-out or a ban takes to reach it.
 const PassTTL = 5 * time.Minute
 
 var (
-	ErrCall = domain.Coded(domain.ErrInvalid, "invalid_call", "one kipit app may call another, not itself, to none, read or write")
+	ErrCall = domain.Coded(domain.ErrInvalid, "invalid_call", "one kipit app may call another, not itself, to none, read, write or full")
 	// ErrCallRefused is also the answer about an app that doesn't exist: the caller learns nothing of the others.
 	ErrCallRefused = domain.Coded(domain.ErrForbidden, "call_refused", "an admin of kipitid hasn't let this app do that in the other one")
 	// ErrSessionOver is a session signed out, expired or someone else's, or its person banned or deleted.
@@ -36,12 +36,14 @@ const (
 	CallNone  CallAccess = "none"
 	CallRead  CallAccess = "read"
 	CallWrite CallAccess = "write" // and read
+	CallFull  CallAccess = "full"  // and write, on every route of the app but the account's and the admin's
 )
 
 // AppCall is an app another one may call.
 type AppCall struct {
 	App   string `json:"app"`
 	Write bool   `json:"write"`
+	Full  bool   `json:"full"`
 }
 
 // SetCall lets the kipit app caller call the kipit app callee, or no longer. Any two, KIPITID_CLIENTS' too.
@@ -61,7 +63,7 @@ func (s *Service) SetCall(ctx context.Context, me domain.User, caller, callee st
 			return ErrCall
 		}
 	}
-	if caller == callee || !slices.Contains([]CallAccess{CallNone, CallRead, CallWrite}, access) {
+	if caller == callee || !slices.Contains([]CallAccess{CallNone, CallRead, CallWrite, CallFull}, access) {
 		return ErrCall
 	}
 	was, err := s.call(ctx, caller, callee)
@@ -71,7 +73,8 @@ func (s *Service) SetCall(ctx context.Context, me domain.User, caller, callee st
 	if access == CallNone {
 		err = s.repos.DeleteAppCall(ctx, caller, callee)
 	} else {
-		err = s.repos.SetAppCall(ctx, domain.AppCall{Caller: caller, Callee: callee, Write: access == CallWrite})
+		err = s.repos.SetAppCall(ctx, domain.AppCall{Caller: caller, Callee: callee,
+			Write: access == CallWrite || access == CallFull, Full: access == CallFull})
 	}
 	if err != nil {
 		return err
@@ -87,6 +90,8 @@ func (s *Service) call(ctx context.Context, caller, callee string) (CallAccess, 
 	switch {
 	case err != nil || i < 0:
 		return CallNone, err
+	case calls[i].Full:
+		return CallFull, nil
 	case calls[i].Write:
 		return CallWrite, nil
 	}
@@ -96,7 +101,7 @@ func (s *Service) call(ctx context.Context, caller, callee string) (CallAccess, 
 // CallableApp is an app the caller may call, at URL.
 type CallableApp struct {
 	ID, Name, URL string
-	Write         bool
+	Write, Full   bool
 }
 
 // Callable are the apps caller may call.
@@ -116,7 +121,7 @@ func (s *Service) Callable(ctx context.Context, caller string) ([]CallableApp, e
 		} else if err != nil {
 			return nil, err
 		}
-		out = append(out, CallableApp{ID: c.ID, Name: c.DisplayName(), URL: appURL(c), Write: call.Write})
+		out = append(out, CallableApp{ID: c.ID, Name: c.DisplayName(), URL: appURL(c), Write: call.Write, Full: call.Full})
 	}
 	return out, nil
 }
@@ -143,15 +148,17 @@ func appURL(c domain.OIDCClient) string {
 // PassRequest is caller asking to act in App as Subject, signed in to it from their kipitid session SessionID.
 type PassRequest struct {
 	Caller, Subject, SessionID, App string
-	Write                           bool
+	Write, Full                     bool
 }
 
 // Pass is what a pass says; the API signs it.
 type Pass struct {
 	ID, Caller, Subject, App string
-	Write                    bool
+	Write, Full              bool
 	URL                      string
 	IssuedAt, ExpiresAt      time.Time
+	// SessionID, Email, Name and Username are for a Full one only: the app may have to make the person's account from it.
+	SessionID, Email, Name, Username string
 }
 
 // NewPass checks all of r now: that an admin let the caller do it, that the person's session is live, and that they may
@@ -161,7 +168,7 @@ func (s *Service) NewPass(ctx context.Context, r PassRequest) (Pass, error) {
 	if err != nil {
 		return Pass{}, err
 	}
-	if access == CallNone || r.Write && access != CallWrite {
+	if access == CallNone || r.Write && access == CallRead || r.Full && access != CallFull {
 		return Pass{}, ErrCallRefused
 	}
 	callee, err := s.callee(ctx, r.App)
@@ -191,6 +198,10 @@ func (s *Service) NewPass(ctx context.Context, r PassRequest) (Pass, error) {
 		return Pass{}, ErrPassMFA
 	}
 	now := s.now()
-	return Pass{ID: ids.New(), Caller: caller.ID, Subject: u.ID, App: callee.ID, Write: r.Write, URL: appURL(callee),
-		IssuedAt: now, ExpiresAt: now.Add(PassTTL)}, nil
+	p := Pass{ID: ids.New(), Caller: caller.ID, Subject: u.ID, App: callee.ID, Write: r.Write || r.Full, Full: r.Full,
+		URL: appURL(callee), IssuedAt: now, ExpiresAt: now.Add(PassTTL)}
+	if r.Full {
+		p.SessionID, p.Email, p.Name, p.Username = sess.ID, u.Email, u.Name, u.Username
+	}
+	return p, nil
 }

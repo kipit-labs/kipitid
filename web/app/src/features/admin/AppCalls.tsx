@@ -20,7 +20,7 @@ export function AppCalls({ app, others, listKey }: { app: AdminApp; others: Admi
   });
   const accessOf = (other: AdminApp): CallAccess => {
     const call = app.calls.find((c) => c.app === other.id);
-    return !call ? "none" : call.write ? "write" : "read";
+    return !call ? "none" : call.full ? "full" : call.write ? "write" : "read";
   };
   return (
     <>
@@ -37,11 +37,13 @@ export function AppCalls({ app, others, listKey }: { app: AdminApp; others: Admi
                 <SegmentedItem value="none">{t("admin.callNone")}</SegmentedItem>
                 <SegmentedItem value="read">{t("admin.callRead")}</SegmentedItem>
                 <SegmentedItem value="write">{t("admin.callWrite")}</SegmentedItem>
+                <SegmentedItem value="full">{t("admin.callFull")}</SegmentedItem>
               </Segmented>
             </div>
           </li>
         ))}
       </ul>
+      <p className="text-xs text-muted-foreground">{t("admin.callFullHint")}</p>
     </>
   );
 }

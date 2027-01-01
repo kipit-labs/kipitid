@@ -180,12 +180,12 @@ func TestAppCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range []domain.AppCall{{Caller: "trek", Callee: "spend"}, {Caller: "trek", Callee: "chat"}, {Caller: "chat", Callee: "spend"},
-		{Caller: "trek", Callee: "spend", Write: true}} {
+		{Caller: "trek", Callee: "spend", Write: true}, {Caller: "chat", Callee: "spend", Write: true, Full: true}} {
 		if err := s.SetAppCall(ctx, c); err != nil {
 			t.Fatal(err)
 		}
 	}
-	calls(domain.AppCall{Caller: "chat", Callee: "spend"}, domain.AppCall{Caller: "trek", Callee: "chat"}, domain.AppCall{Caller: "trek", Callee: "spend", Write: true})
+	calls(domain.AppCall{Caller: "chat", Callee: "spend", Write: true, Full: true}, domain.AppCall{Caller: "trek", Callee: "chat"}, domain.AppCall{Caller: "trek", Callee: "spend", Write: true})
 	if err := s.DeleteClient(ctx, "chat"); err != nil {
 		t.Fatal(err)
 	}

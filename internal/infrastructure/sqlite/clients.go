@@ -125,13 +125,13 @@ func (s *Store) SetThemed(ctx context.Context, id string, on bool) error {
 
 func (s *Store) ListAppCalls(ctx context.Context) ([]domain.AppCall, error) {
 	var out []domain.AppCall
-	err := s.db.NewSelect().Table("client_calls").Column("caller", "callee", "write").Order("caller", "callee").Scan(ctx, &out)
+	err := s.db.NewSelect().Table("client_calls").Column("caller", "callee", "write", "full").Order("caller", "callee").Scan(ctx, &out)
 	return out, mapErr(err)
 }
 
 func (s *Store) SetAppCall(ctx context.Context, c domain.AppCall) error {
-	_, err := s.db.NewRaw("INSERT INTO client_calls (caller, callee, write) VALUES (?, ?, ?) "+
-		"ON CONFLICT (caller, callee) DO UPDATE SET write = excluded.write", c.Caller, c.Callee, c.Write).Exec(ctx)
+	_, err := s.db.NewRaw("INSERT INTO client_calls (caller, callee, write, \"full\") VALUES (?, ?, ?, ?) "+
+		"ON CONFLICT (caller, callee) DO UPDATE SET write = excluded.write, \"full\" = excluded.\"full\"", c.Caller, c.Callee, c.Write, c.Full).Exec(ctx)
 	return mapErr(err)
 }
 

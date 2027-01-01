@@ -203,6 +203,8 @@
     "callNone": "Rien",
     "callRead": "Voir",
     "callWrite": "Voir et modifier",
+    "callFull": "Tout",
+    "callFullHint": "Tout est fait pour kipitworld, qui réunit les autres applis : il peut alors y faire tout ce que la personne pourrait, sauf son compte et les pages d'administration.",
     "callSaved": "{{name}} : enregistré pour {{app}}.",
     "editApp": "Modifier",
     "editAppOf": "Modifier {{name}}",

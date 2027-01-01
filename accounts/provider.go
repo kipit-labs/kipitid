@@ -160,8 +160,10 @@ var (
 	ErrHomeEmailTaken = Coded(ErrConflict, CodeOidcEmailTaken, "an account with this email already exists here")
 	// ErrLinkRequired is a first home sign-in with the email of an account made here: the provider doesn't verify
 	// emails, so the account is handed over only once its own password or passkey proves it the person's (LinkHome).
-	ErrLinkRequired = Coded(ErrConflict, CodeLinkRequired, "an account made here has this email: link it first")
-	ErrLinkExpired  = Coded(ErrInvalid, CodeLinkExpired, "this sign-in can no longer be linked: sign in again")
+	// ErrPassSecondFactor is a full pass (AuthenticatePass) for an account with a second factor of its own here.
+	ErrPassSecondFactor = Coded(ErrForbidden, CodePassSecondFactor, "this account has a second factor of its own here: remove it in this app first")
+	ErrLinkRequired     = Coded(ErrConflict, CodeLinkRequired, "an account made here has this email: link it first")
+	ErrLinkExpired      = Coded(ErrInvalid, CodeLinkExpired, "this sign-in can no longer be linked: sign in again")
 	// ErrSignInRevoked is a home sign-in made before the provider signed the person out everywhere.
 	ErrSignInRevoked = Coded(ErrUnauthorized, CodeSignInRevoked, "this sign-in was ended at the provider: sign in again")
 	// ErrAtProvider is a change to how an account the home provider signs in signs in, or to its admin: they are the

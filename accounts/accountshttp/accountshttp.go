@@ -21,6 +21,7 @@ type Service[U any] interface {
 	Account(u *U) *accounts.Account
 	State(ctx context.Context, sessionToken string) (accounts.State[U], error)
 	Authenticate(ctx context.Context, token string) (U, accounts.Session, error)
+	AuthenticatePass(ctx context.Context, id accounts.Identity) (U, accounts.Session, error)
 	AdminAccess(me U, sess accounts.Session) error
 	DeviceToken(userID string) string
 	EmailEnabled() bool
@@ -136,6 +137,13 @@ type Options[U any] struct {
 	// Home holds the sign-ins of the app's home provider waiting for the link step (the client module's); nil
 	// serves no link step.
 	Home Home
+	// Pass reads a full pass of the home provider's (the client module's VerifyFullPass), for an app whose screens are in
+	// another one: a request with no session cookie and such a token as its bearer is then its person's, on the routes
+	// TakesPass says. It answers accounts.ErrSignedOut for anything else, and accounts.ErrProviderUnavailable when it
+	// can't tell. Nil takes none.
+	Pass func(ctx context.Context, token string) (accounts.Identity, error)
+	// NoPass are the app's own routes ("METHOD /path" patterns) that a pass doesn't open, beside this package's.
+	NoPass []string
 	// Agents serves MCP, for an app that has it (accounts.Options.Agents), on accounts.MCPPath behind an agent's
 	// token (AgentUser says whose), with the OAuth routes agents connect by. They are outside /api/: the app sends
 	// AgentPaths to the same mux. Nil serves none of it.
@@ -171,6 +179,8 @@ type Server[U any] struct {
 	// agents counts the agents' token requests refused, and consents every client description fetched.
 	agents, consents *failLimiter
 	public           map[string]bool
+	// noPass are the routes a pass doesn't open (TakesPass).
+	noPass map[string]bool
 }
 
 // Mount serves o.Routes() on mux. Serve mux through Protect.
@@ -180,16 +190,20 @@ func Mount[U any](mux *http.ServeMux, svc Service[U], o Options[U]) *Server[U] {
 	}
 	s := &Server[U]{svc: svc, o: o, log: o.Log, limiter: newFailLimiter(10, 15*time.Minute),
 		resets: newFailLimiter(5, 15*time.Minute), signups: newFailLimiter(10, time.Hour), ceremonies: newFailLimiter(30, 15*time.Minute),
-		agents: newFailLimiter(30, 15*time.Minute), consents: newFailLimiter(30, 15*time.Minute), public: map[string]bool{}}
+		agents: newFailLimiter(30, 15*time.Minute), consents: newFailLimiter(30, 15*time.Minute), public: map[string]bool{}, noPass: map[string]bool{}}
 	if s.log == nil {
 		s.log = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
 	for _, p := range o.Public {
 		s.public[p] = true
 	}
+	for _, p := range o.NoPass {
+		s.noPass[p] = true
+	}
 	handlers := s.handlers()
 	for _, p := range o.Routes() {
 		mux.HandleFunc(p, handlers[p])
+		s.noPass[p] = !passRoutes[p]
 		if Public(p) { // only what is served: an app's own route on a pattern left out needs a session
 			s.public[p] = true
 		}

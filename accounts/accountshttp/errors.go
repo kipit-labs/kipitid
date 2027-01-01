@@ -15,12 +15,13 @@ import (
 var (
 	ErrCrossOrigin = &accounts.Error{Kind: accounts.ErrForbidden, Code: CodeCrossOrigin, Msg: "cross-origin request refused"}
 	ErrTooMany     = &accounts.Error{Kind: accounts.ErrLimited, Code: CodeTooManyAttempts, Msg: "too many attempts, try again later"}
+	ErrNoPass      = &accounts.Error{Kind: accounts.ErrForbidden, Code: CodeNoPass, Msg: "this is done in the app itself, or at the one that signs people in"}
 	ErrBody        = &accounts.Error{Kind: accounts.ErrInvalid, Code: CodeInvalidBody, Msg: "the body must be JSON (Content-Type: application/json)"}
 )
 
 // Codes are the codes of this package's errors, and those WriteError answers a bare kind with: each needs a
 // translation in the app, beside accounts.Codes.
-var Codes = []string{CodeCrossOrigin, CodeTooManyAttempts, CodeInvalidBody, CodeInvalid, CodeNotFound, CodeConflict, CodeInternal}
+var Codes = []string{CodeCrossOrigin, CodeTooManyAttempts, CodeNoPass, CodeInvalidBody, CodeInvalid, CodeNotFound, CodeConflict, CodeInternal}
 
 // WriteError answers err with Body, its status by kind: 401 unauthorized, 403 forbidden, 404 not found, 409
 // conflict, 429 limited, 400 for the others the user can act on; a request canceled gets 499 and nothing logged, any

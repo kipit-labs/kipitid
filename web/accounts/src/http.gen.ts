@@ -13,6 +13,7 @@ export interface Body {
 }
 export const CodeCrossOrigin = "cross_origin";
 export const CodeTooManyAttempts = "too_many_attempts";
+export const CodeNoPass = "no_pass";
 export const CodeInvalidBody = "invalid_body";
 export const CodeInvalid = "invalid";
 export const CodeNotFound = "not_found";
@@ -21,4 +22,4 @@ export const CodeInternal = "internal";
 /**
  * Codes of this package's errors, and those WriteError answers a bare kind with.
  */
-export type Code = typeof CodeCrossOrigin | typeof CodeTooManyAttempts | typeof CodeInvalidBody | typeof CodeInvalid | typeof CodeNotFound | typeof CodeConflict | typeof CodeInternal;
+export type Code = typeof CodeCrossOrigin | typeof CodeTooManyAttempts | typeof CodeNoPass | typeof CodeInvalidBody | typeof CodeInvalid | typeof CodeNotFound | typeof CodeConflict | typeof CodeInternal;

@@ -22,6 +22,8 @@ Read with the root `AGENTS.md`, whose rules hold here too (security, testing, fi
   `NeedsFresh` (kipitid's `GetAuthRequest`). Adding and removing providers stays in kipitid's server.
 - `LocalOff` turns off every local way in (password, passkey sign-in, setup, sign-up, invites, resets): a new one
   checks it, with a case in `TestLocalLoginOff`.
+- A full pass (`pass.go`, `Options.Pass`) stands in for a session on one request and is never one. A route of this package takes none
+  unless it is in `passRoutes`, and only what concerns the app's own settings goes there (`TestPass`).
 - AI agents (`agents.go`, `accountshttp/agents.go`; `docs/design.md`) are off without `Options.Agents`. Their storage is
   `AgentRepo`, not `Repo` (contract: `accountstest.RunAgents`), and an account's agents end with its sessions in
   `DeleteUserSessions`. The document a client names is fetched with `accountshttp.AgentDocument` only: anyone signed in

@@ -34,7 +34,7 @@ func (h *apps) callable(w http.ResponseWriter, r *http.Request) {
 	list, err := h.passes.calls.Callable(r.Context(), client)
 	out := make([]kipitid.CallableApp, len(list))
 	for i, a := range list {
-		out[i] = kipitid.CallableApp{ID: a.ID, Name: a.Name, URL: a.URL, Write: a.Write}
+		out[i] = kipitid.CallableApp{ID: a.ID, Name: a.Name, URL: a.URL, Write: a.Write, Full: a.Full}
 	}
 	reply(h.api, w, http.StatusOK, out, err)
 }
@@ -46,7 +46,7 @@ func (h *apps) pass(w http.ResponseWriter, r *http.Request) {
 	}
 	client, _, _ := r.BasicAuth() // checked by ServeHTTP
 	p, err := h.passes.calls.NewPass(r.Context(), provider.PassRequest{Caller: client, Subject: b.Subject, SessionID: b.SID,
-		App: b.App, Write: b.Write})
+		App: b.App, Write: b.Write, Full: b.Full})
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -69,5 +69,6 @@ func (s *passes) sign(ctx context.Context, p provider.Pass) (string, error) {
 	}
 	return jwt.Signed(signer).Claims(jwt.Claims{Issuer: s.issuer, Subject: p.Subject, Audience: jwt.Audience{p.App}, ID: p.ID,
 		IssuedAt: jwt.NewNumericDate(p.IssuedAt), Expiry: jwt.NewNumericDate(p.ExpiresAt)}).
-		Claims(kipitid.PassExtra{Caller: p.Caller, Write: p.Write}).Serialize()
+		Claims(kipitid.PassExtra{Caller: p.Caller, Write: p.Write, Full: p.Full, SID: p.SessionID, Email: p.Email,
+			Name: p.Name, Username: p.Username}).Serialize()
 }
