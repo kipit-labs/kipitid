@@ -669,7 +669,7 @@ app within those 5 minutes. Passes aren't in the audit log: the app that is call
 
 **A full pass** (`full` in the request, refused unless the admin let the caller do *Everything*) is for an app that is the
 others' screens. It also says `{full: true, sid, email, name, preferred_username?}`, as the person's own sign-in would: the app
-called may be one they never opened, and makes their account from it. An app takes them as the person signed in only if it says so
+called may be one they never opened, and they join it from that, with no sign-in there. An app takes them as the person signed in only if it says so
 (`accountshttp.Options.Pass`).
 
 **What apps learn of people:** `{subject, name, username?, language, unit, visibility, banned, sessionsRevokedAt?}` of everyone in
@@ -1043,10 +1043,10 @@ handler := accountshttp.RealIP(accountshttp.Proxies{Header: cfg.RealIPHeader, Tr
 - **Screens in another app** (kipitworld): `Options.Pass` reads a [full pass](#passes), with the `client` module's `VerifyFullPass`
   (its `ErrRefused` is `accounts.ErrSignedOut`, the rest `accounts.ErrProviderUnavailable`). A request with one as its bearer, and no session
   cookie, is then the person's on every route of the app's own but the public ones, those under `/api/admin`, and `Options.NoPass`. Of this
-  package's, only `GET` and `PATCH /api/me` take one; the others answer `403 no_pass`. The first pass makes the person's account, by
-  the rules of `SignInHome`: an account made here with their email is `link_required`, until its owner signs in to the app itself, and one with a
+  package's, only `GET` and `PATCH /api/me` take one; the others answer `403 no_pass`. Only connected to kipitid: the first pass joins
+  the person its sync made, by the rules of `SignInHome` (one not synced yet is `provider_unavailable`): an account made here with their email is `link_required`, until its owner signs in to the app itself, and one with a
   second factor of its own is `pass_second_factor`. With a pass nobody is an admin, and `srv.User`'s session has no `ID`: an app that keeps
-  something by session (a push subscription) puts that route in `NoPass`. List the routes in a test with `srv.TakesPass(pattern)`.
+  something by session (a push subscription) puts that route in `NoPass`. Someone who leaves the app is back, with an empty account, at the next pass. List the routes in a test with `srv.TakesPass(pattern)`.
 - **An MCP server** (AI agents connect by signing in, no token to copy): `accounts.Options.Agents` (the store, passing
   `accountstest.RunAgents`), `AgentScopes` and `AgentDocument: accountshttp.AgentDocument(appURL)`; `Options.Agents` is
   the app's MCP handler, served at `/mcp` to agents' tokens alone, `accountshttp.AgentUser[User](ctx)` telling whose

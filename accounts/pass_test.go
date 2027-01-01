@@ -13,44 +13,83 @@ func (e *homeEnv) pass(id accounts.Identity) accounts.Identity {
 	return accounts.Identity{Subject: id.Subject, Email: id.Email, Name: id.Name, SID: "s1", AuthTime: e.clock.Now()}
 }
 
-// The first pass for someone makes their account, or joins the person the sync made; the next ones find it, writing
-// nothing, and follow their email. None starts a session, and none is an admin's.
+// The first pass for someone the sync made joins them; the next ones write nothing, but to follow their email. None starts
+// a session, and none is an admin's.
 func TestAuthenticatePass(t *testing.T) {
-	for _, connected := range []bool{false, true} {
-		e := newHomeEnv(t, true, connected)
-		if connected {
-			e.k.Sync(homeIssuer, ana.Subject, "Ana")
-		}
-		u, sess, err := e.svc.AuthenticatePass(ctx, e.pass(ana))
-		if err != nil || u.Email != "ana@example.com" || u.Name != "Ana" || e.identityOf(ana.Subject) != u.ID {
-			t.Fatalf("connected %v: %+v, %v", connected, u, err)
-		}
-		if sess.ID != "" || sess.UserID != u.ID || sess.SID != "s1" || sess.MFAAt != nil || !sess.CreatedAt.IsZero() || e.sessionsOf(t, u.ID) != 0 {
-			t.Errorf("session %+v, %d stored", sess, e.sessionsOf(t, u.ID))
-		}
-		events := len(e.repos.Events())
-		for _, method := range []string{"IdentityUsed", "JoinUser", "CreateExternalUser", "SetEmail"} {
-			e.repos.Fail[method] = true
-		}
-		if again, _, err := e.svc.AuthenticatePass(ctx, e.pass(ana)); err != nil || again.ID != u.ID || len(e.repos.Events()) != events {
-			t.Errorf("again: %+v, %v, audit %v", again, err, e.repos.Kinds())
-		}
-		clear(e.repos.Fail)
-		moved := e.pass(ana)
-		moved.Email = "ana@new.example"
-		if u, _, err := e.svc.AuthenticatePass(ctx, moved); err != nil || u.Email != "ana@new.example" {
-			t.Errorf("another email: %+v, %v", u, err)
-		}
+	e := newHomeEnv(t, true, true)
+	person := e.k.Sync(homeIssuer, ana.Subject, "Ana")
+	u, sess, err := e.svc.AuthenticatePass(ctx, e.pass(ana))
+	if err != nil || u.ID != person.ID || u.Email != "ana@example.com" || u.Name != "Ana" {
+		t.Fatalf("%+v, %v", u, err)
+	}
+	if sess.ID != "" || sess.UserID != u.ID || sess.SID != "s1" || sess.MFAAt != nil || !sess.CreatedAt.IsZero() || e.sessionsOf(t, u.ID) != 0 {
+		t.Errorf("session %+v, %d stored", sess, e.sessionsOf(t, u.ID))
+	}
+	e.clock.Advance(time.Minute)
+	events := len(e.repos.Events())
+	writes := []string{"IdentityUsed", "JoinUser", "CreateExternalUser", "SetEmail"}
+	for _, method := range writes {
+		e.repos.Fail[method] = true
+	}
+	old := e.pass(ana)
+	if again, _, err := e.svc.AuthenticatePass(ctx, old); err != nil || again.ID != u.ID || len(e.repos.Events()) != events {
+		t.Errorf("again: %+v, %v, audit %v", again, err, e.repos.Kinds())
+	}
+	for _, method := range writes {
+		e.repos.Fail[method] = false
+	}
+	e.clock.Advance(time.Minute)
+	moved := e.pass(ana)
+	moved.Email = "ana@new.example"
+	if u, _, err := e.svc.AuthenticatePass(ctx, moved); err != nil || u.Email != "ana@new.example" {
+		t.Errorf("another email: %+v, %v", u, err)
+	}
+	if u, _, err := e.svc.AuthenticatePass(ctx, old); err != nil || u.Email != "ana@new.example" {
+		t.Errorf("one signed before it: %+v, %v", u, err)
+	}
 
-		admin := ana
-		admin.Admin, admin.AuthTime = true, e.clock.Now()
-		e.signIn(t, admin)
-		if u, sess, err := e.svc.AuthenticatePass(ctx, moved); err != nil || u.IsAdmin() || sess.Admin || e.svc.AdminAccess(u, sess) == nil {
-			t.Errorf("an admin's pass: %+v, %+v, %v", u, sess, err)
+	admin := moved
+	admin.Admin, admin.AuthTime = true, e.clock.Now()
+	e.signIn(t, admin)
+	if u, sess, err := e.svc.AuthenticatePass(ctx, moved); err != nil || u.IsAdmin() || sess.Admin || e.svc.AdminAccess(u, sess) == nil {
+		t.Errorf("an admin's pass: %+v, %+v, %v", u, sess, err)
+	}
+	if !e.get(t, u.ID).IsAdmin() {
+		t.Error("the pass took their admin for good")
+	}
+}
+
+// A page's first requests come together: each finds the one account.
+func TestAuthenticatePassAtOnce(t *testing.T) {
+	e := newHomeEnv(t, true, true)
+	p := e.k.Sync(homeIssuer, ana.Subject, "Ana")
+	pass := e.pass(ana)
+	errs := make(chan error, 8)
+	for range cap(errs) {
+		go func() {
+			u, _, err := e.svc.AuthenticatePass(ctx, pass)
+			if err == nil && u.ID != p.ID {
+				err = errStorage
+			}
+			errs <- err
+		}()
+	}
+	for range cap(errs) {
+		if err := <-errs; err != nil {
+			t.Error(err)
 		}
-		if !e.get(t, u.ID).IsAdmin() {
-			t.Error("the pass took their admin for good")
+	}
+
+	// Staged: another request joined them after this one read them, before it looked for the email.
+	q := e.k.Sync(homeIssuer, bo.Subject, "Bo")
+	e.repos.Racing(func() {
+		e.repos.Racing(nil)
+		if err := e.k.JoinUser(ctx, q.ID, "bo@example.com"); err != nil {
+			t.Fatal(err)
 		}
+	})
+	if u, _, err := e.svc.AuthenticatePass(ctx, e.pass(bo)); err != nil || u.ID != q.ID || u.Email != "bo@example.com" {
+		t.Errorf("joined meanwhile: %+v, %v", u, err)
 	}
 }
 
@@ -70,12 +109,18 @@ func TestAuthenticatePassRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	person := e.k.Sync(homeIssuer, bo.Subject, "Bo")
 	refused("an account made here has the email", e.pass(bo), accounts.ErrLinkRequired)
-	if e.identityOf(bo.Subject) != "" {
+	if e.identityOf(bo.Subject) != person.ID || e.get(t, person.ID).Email != "" {
 		t.Error("a pass took over an account made here")
 	}
+	refused("someone the sync didn't bring", e.pass(ana), accounts.ErrProviderUnavailable)
+	if e.identityOf(ana.Subject) != "" {
+		t.Error("a pass made someone: one deleted at kipitid would be back")
+	}
 	refused("nobody", accounts.Identity{Email: "x@example.com"}, accounts.ErrHomeEmailMissing)
-	refused("no email", accounts.Identity{Subject: "sub-x"}, accounts.ErrHomeEmailMissing)
+	e.k.Sync(homeIssuer, "sub-x", "X")
+	refused("no email", accounts.Identity{Subject: "sub-x", AuthTime: e.clock.Now()}, accounts.ErrHomeEmailMissing)
 	other := e.pass(ana)
 	other.Issuer = "https://other.example"
 	refused("another issuer's", other, accounts.ErrHomeEmailMissing)
@@ -86,6 +131,7 @@ func TestAuthenticatePassRefused(t *testing.T) {
 	}
 	refused("a second factor of its own", e.pass(bo), accounts.ErrPassSecondFactor)
 
+	e.k.Sync(homeIssuer, ana.Subject, "Ana")
 	u, _, err := e.svc.AuthenticatePass(ctx, e.pass(ana))
 	if err != nil {
 		t.Fatal(err)
@@ -117,7 +163,8 @@ func TestAuthenticatePassRefused(t *testing.T) {
 	}
 	refused("once the app left kipitid", e.pass(ana), accounts.ErrProviderUnavailable)
 
-	alone := newEnv(t, false, accounts.Options[user]{})
-	_, _, err = alone.svc.AuthenticatePass(ctx, accounts.Identity{Subject: "x"})
+	_, _, err = newEnv(t, false, accounts.Options[user]{}).svc.AuthenticatePass(ctx, accounts.Identity{Subject: "x"})
 	is(t, "no home provider", err, accounts.ErrSignedOut)
+	_, _, err = newHomeEnv(t, true, false).svc.AuthenticatePass(ctx, ana)
+	is(t, "a provider that isn't kipitid", err, accounts.ErrSignedOut)
 }

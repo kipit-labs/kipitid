@@ -142,7 +142,8 @@ type Options[U any] struct {
 	// TakesPass says. It answers accounts.ErrSignedOut for anything else, and accounts.ErrProviderUnavailable when it
 	// can't tell. Nil takes none.
 	Pass func(ctx context.Context, token string) (accounts.Identity, error)
-	// NoPass are the app's own routes ("METHOD /path" patterns) that a pass doesn't open, beside this package's.
+	// NoPass are the routes ("METHOD /path" patterns, as registered on the mux Protect serves: a mux inside it is one
+	// route) that a pass doesn't open, beside this package's own.
 	NoPass []string
 	// Agents serves MCP, for an app that has it (accounts.Options.Agents), on accounts.MCPPath behind an agent's
 	// token (AgentUser says whose), with the OAuth routes agents connect by. They are outside /api/: the app sends
@@ -203,7 +204,9 @@ func Mount[U any](mux *http.ServeMux, svc Service[U], o Options[U]) *Server[U] {
 	handlers := s.handlers()
 	for _, p := range o.Routes() {
 		mux.HandleFunc(p, handlers[p])
-		s.noPass[p] = !passRoutes[p]
+		if !passRoutes[p] {
+			s.noPass[p] = true
+		}
 		if Public(p) { // only what is served: an app's own route on a pattern left out needs a session
 			s.public[p] = true
 		}

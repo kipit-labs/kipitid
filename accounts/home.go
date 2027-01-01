@@ -147,18 +147,21 @@ func (s *Service[U]) notAtHome(ctx context.Context, userID string) error {
 // join gives u, a person the sync made, id's email: they are on the app from now on.
 func (s *Service[U]) join(ctx context.Context, p Provider, u U, id Identity) (U, error) {
 	var none U
-	email, err := s.homeEmail(ctx, id)
-	if err != nil {
-		return none, err
-	}
 	a := s.acct(&u)
-	if err := s.repo.JoinUser(ctx, a.ID, email); errors.Is(err, ErrConflict) {
-		// Signed in twice at once (the other joined them), or the email got an account since.
+	email, err := s.homeEmail(ctx, id)
+	if err == nil {
+		if err = s.repo.JoinUser(ctx, a.ID, email); errors.Is(err, ErrConflict) {
+			err = ErrHomeEmailTaken
+		}
+	}
+	if errors.Is(err, ErrHomeEmailTaken) {
+		// Here twice at once (the other joined them), or the email is another account's.
 		if u, err := s.repo.GetUser(ctx, a.ID); err == nil && s.acct(&u).Email != "" {
 			return u, nil
 		}
 		return none, ErrHomeEmailTaken
-	} else if err != nil {
+	}
+	if err != nil {
 		return none, err
 	}
 	a.Email = email
