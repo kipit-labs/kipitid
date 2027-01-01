@@ -121,7 +121,7 @@ func (s *Service) AdminClients(ctx context.Context, me domain.User) ([]AdminClie
 	for i := range out {
 		for _, c := range calls {
 			if c.Caller == out[i].ID {
-				out[i].Calls = append(out[i].Calls, AppCall{App: c.Callee, Write: c.Write})
+				out[i].Calls = append(out[i].Calls, AppCall{App: c.Callee, Write: c.Write, Full: c.Full})
 			}
 		}
 		out[i].Theme, out[i].Logo = slices.Contains(themed, out[i].ID), logos[out[i].ID]

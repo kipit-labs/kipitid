@@ -199,6 +199,8 @@ test("an admin lets a kipit app use another one", async ({ admin, baseURL, reque
   await choice.getByRole("radio", { name: "See", exact: true }).click();
   await toast(admin, `${caller}: saved for ${other}.`);
   await expect(choice.getByRole("radio", { name: "See", exact: true })).toBeChecked();
+  await choice.getByRole("radio", { name: "Everything", exact: true }).click();
+  await expect(choice.getByRole("radio", { name: "Everything", exact: true })).toBeChecked();
   await admin.keyboard.press("Escape");
   await expect(row).toContainText(`Uses ${other}`);
   await admin.reload();

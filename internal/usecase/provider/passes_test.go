@@ -33,8 +33,8 @@ func TestSetCall(t *testing.T) {
 		access CallAccess
 		want   []AppCall
 	}{
-		{CallNone, []AppCall{}}, {CallRead, []AppCall{{"spend", false}}}, {CallRead, []AppCall{{"spend", false}}},
-		{CallWrite, []AppCall{{"spend", true}}}, {CallNone, []AppCall{}},
+		{CallNone, []AppCall{}}, {CallRead, []AppCall{{App: "spend"}}}, {CallRead, []AppCall{{App: "spend"}}},
+		{CallWrite, []AppCall{{App: "spend", Write: true}}}, {CallFull, []AppCall{{App: "spend", Write: true, Full: true}}}, {CallNone, []AppCall{}},
 	} {
 		if err := s.SetCall(ctx, admin, "trek", "spend", step.access); err != nil {
 			t.Fatal(err)
@@ -49,7 +49,7 @@ func TestSetCall(t *testing.T) {
 		said = append(said, string(e.Kind)+" "+e.Actor+" "+e.Detail)
 	}
 	by := string(domain.AuditClientUpdated) + " " + admin.Email + " trek: calls spend "
-	if !slices.Equal(said, []string{by + "read", by + "write", by + "none"}) {
+	if !slices.Equal(said, []string{by + "read", by + "write", by + "full", by + "none"}) {
 		t.Errorf("audit %q", said)
 	}
 }
@@ -117,6 +117,36 @@ func TestNewPass(t *testing.T) {
 	refused("someone banned", ask, ErrSessionOver)
 	delete(repos.users, "u2")
 	refused("someone deleted", ask, ErrSessionOver)
+}
+
+// A full pass is its own permission, one to write isn't enough; it writes, and says who the person is, which others don't.
+func TestNewPassFull(t *testing.T) {
+	s, repos, _ := passService(t)
+	u := repos.users["u2"]
+	u.Name, u.Username = "Bo", "bo"
+	repos.users["u2"] = u
+	ask := PassRequest{Caller: "trek", Subject: "u2", SessionID: "s2", App: "spend", Full: true}
+	for _, access := range []CallAccess{CallRead, CallWrite} {
+		if err := s.SetCall(ctx, admin, "trek", "spend", access); err != nil {
+			t.Fatal(err)
+		}
+		_, err := s.NewPass(ctx, ask)
+		isErr(t, string(access), err, ErrCallRefused)
+	}
+	if err := s.SetCall(ctx, admin, "trek", "spend", CallFull); err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.NewPass(ctx, ask)
+	if err != nil || !p.Full || !p.Write || p.SessionID != "s2" || p.Email != u.Email || p.Email == "" || p.Name != "Bo" || p.Username != "bo" {
+		t.Errorf("full %+v, %v", p, err)
+	}
+	ask.Full, ask.Write = false, true
+	if p, err := s.NewPass(ctx, ask); err != nil || p.Full || p.Email != "" || p.SessionID != "" || p.Name != "" {
+		t.Errorf("one to write, by an app that may have full ones: %+v, %v", p, err)
+	}
+	if apps, err := s.Callable(ctx, "trek"); err != nil || len(apps) != 1 || !apps[0].Full || !apps[0].Write {
+		t.Errorf("callable %+v, %v", apps, err)
+	}
 }
 
 // The person must still be let in to the app that asks, too.

@@ -81,6 +81,22 @@ func TestJourneyPasses(t *testing.T) {
 	} else if got, err := spend.VerifyPass(ctx, p.Token); err != nil || !got.Write {
 		t.Errorf("a pass to write: %+v, %v", got, err)
 	}
+	full := kipitid.PassRequest{Subject: anaID, SID: sid, App: "spend", Full: true}
+	refused("all she could do", "call_refused", full)
+	if got, err := spend.VerifyFullPass(ctx, pass.Token); !errors.Is(err, kipitid.ErrRefused) {
+		t.Errorf("a pass to read taken for a full one: %+v, %v", got, err)
+	}
+	want(t, "all she could do, let", let("spend", "full"), http.StatusNoContent)
+	if p, err := together.Pass(ctx, full); err != nil {
+		t.Error(err)
+	} else if got, err := spend.VerifyFullPass(ctx, p.Token); err != nil || got.Subject != anaID || got.Email != "ana@kipitid.test" ||
+		got.Name != "Ana" || got.SID != sid || time.Since(got.AuthTime) > time.Minute || got.Admin {
+		t.Errorf("a full pass: %+v, %v", got, err)
+	} else if got, err := together.VerifyFullPass(ctx, p.Token); !errors.Is(err, kipitid.ErrRefused) {
+		t.Errorf("another app takes spend's full pass: %+v, %v", got, err)
+	}
+	want(t, "back to writing", let("spend", "write"), http.StatusNoContent)
+	refused("a full one no longer", "call_refused", full)
 	refused("someone who isn't the session's", "session_over", kipitid.PassRequest{Subject: admin.me().ID, SID: sid, App: "spend"})
 
 	// kipitid signs passes and ID tokens with one key: neither passes for the other.

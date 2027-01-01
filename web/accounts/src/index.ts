@@ -87,6 +87,7 @@ export * from "./types.gen.js";
 export {
   CodeConflict,
   CodeCrossOrigin,
+  CodeNoPass,
   CodeInternal,
   CodeInvalid,
   CodeInvalidBody,

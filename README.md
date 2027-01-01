@@ -223,13 +223,15 @@ change, and an app with a theme of its own keeps it.
 ### Apps using each other
 
 A kipit app may ask another for something as a person signed in to it, once an admin lets it: "Use other apps", on each
-kipit app in Sign-in › Manage apps, says for each of the others *Nothing*, *See* or *See and change*. It is *Nothing* until an admin
+kipit app in Sign-in › Manage apps, says for each of the others *Nothing*, *See*, *See and change* or *Everything*. It is *Nothing* until an admin
 says otherwise, works for the apps of `KIPITID_CLIENTS` too (one taken out of it and put back finds what it had), and is audited (`client_updated`). The app then does no more
 there than the person could themselves, and only until that sign-in at kipitid ends.
 [Passes](#passes) say how.
 
 **What you trust it with:** whoever takes over an app's server can act, in the apps you let it use, as the people signed
-in to it at that time. Give each app only what it needs.
+in to it at that time. Give each app only what it needs. *Everything* is for kipitworld alone, which shows the other apps in
+one: it may then do there all the person could, but for their account (signing in, second factors, sessions, leaving) and the
+admin pages, in the apps that take it.
 
 ### Pictures
 
@@ -392,7 +394,7 @@ are `{error, code, params?}`; every `code` has an `en` and `fr` translation in `
 | `GET` / `POST /api/admin/clients` | admin | the apps, `[{id, name, profile, url, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, allowedGroups, public, poke, env, provisioned, noBlocks, theme, calls, logo?, secrets, createdAt?}]`, those of `KIPITID_CLIENTS` first (`env`, read-only but for `theme`, `calls` and `logo`; `calls` is `[{app, write}]`) / `{id, name, url, redirectURIs, postLogoutRedirectURIs, groups, skipConsent, mfa, restricted, allowedGroups, public}` → 201 `{client, secret}`: an `oidc` app, its secret shown this once (kipitid keeps its SHA-256); `public` is set here for good, and such an app has no secret (`""`, and `public_client` from `…/secret`). The same rules as `KIPITID_CLIENTS`; `client_taken` for an id in use, `oidc_off` without `KIPITID_SECRET_KEY` |
 | `PUT` / `DELETE /api/admin/clients/{id}` | admin | an app of the panel: `{name, redirectURIs, …}` (all but the id) → the app / 204, deleted with its grants and sign-ins in progress; `env_client` for one of `KIPITID_CLIENTS` |
 | `PUT /api/admin/clients/{id}/theme` | admin | `{on}` → 204: whether a `kipit` app, one of `KIPITID_CLIENTS` too, takes [this server's theme](#shared-theme); `400` for any other app |
-| `PUT /api/admin/clients/{id}/calls/{app}` | admin | `{access}` (`none`, `read` or `write`, which reads too) → 204: what a `kipit` app may do in another one ([passes](#passes)); `400 invalid_call` for itself or any other app |
+| `PUT /api/admin/clients/{id}/calls/{app}` | admin | `{access}` (`none`, `read`, `write`, which reads too, or `full`) → 204: what a `kipit` app may do in another one ([passes](#passes)); `400 invalid_call` for itself or any other app |
 | `PUT` / `DELETE /api/admin/clients/{id}/logo` | admin | the image file as the body → 204: the logo of any app, one of `KIPITID_CLIENTS` too, kept as the [instance's](#branding) is (`invalid_logo`, `logo_too_large`) / removes it |
 | `POST /api/admin/clients/{id}/secret` | admin | `{}` → `{secret}`: a new secret, shown once; the last one keeps working until `DELETE /api/admin/clients/{id}/old-secret` (204) |
 | `PUT` / `DELETE /api/admin/users/{id}/groups/{group}` | admin | 204: adds to or removes from one of those groups (`unknown_group` for another); an app's group it no longer declares can still be removed |
@@ -665,6 +667,11 @@ The token is a JWT signed with kipitid's published keys, good for 5 minutes and 
 and `/oidc/end_session` included; an ID token is no pass either. A sign-out, a ban or an admin's change reaches the other
 app within those 5 minutes. Passes aren't in the audit log: the app that is called records what was changed, and by which app.
 
+**A full pass** (`full` in the request, refused unless the admin let the caller do *Everything*) is for an app that is the
+others' screens. It also says `{full: true, sid, email, name, preferred_username?}`, as the person's own sign-in would: the app
+called may be one they never opened, and makes their account from it. An app takes them as the person signed in only if it says so
+(`accountshttp.Options.Pass`).
+
 **What apps learn of people:** `{subject, name, username?, language, unit, visibility, banned, sessionsRevokedAt?}` of everyone in
 the world, never an email (the signed-in user's own comes in their ID token) nor a ban's reason. `sessionsRevokedAt` is
 the user's last `user.sessions_revoked`: a snapshot carries what the events would have, so an app that takes one signs
@@ -824,11 +831,12 @@ go puller.Run(ctx, func(err error) { log.Warn("kipitid sync", "err", err) })
   `Theme` for none. An app with a theme of its own ignores it; the others put it in their `/api/auth/state` and its CSS
   (kipitidy's `themeCSS`) in a `<style>`. When kipitid doesn't answer, the last one stays, in memory.
 - **Calling another app** ([passes](#passes)): `CallableApps(ctx)` lists those an admin let this one use, `Pass(ctx,
-  PassRequest{Subject, SID, App, Write})` gives a bearer token for one and its `URL`, the same while it is good. Keep it on
+  PassRequest{Subject, SID, App, Write, Full})` gives a bearer token for one and its `URL`, the same while it is good (`ForgetPass` ends that: the app refused it, or the person signed out). Keep it on
   the server: it never goes to a browser. Refused, it is an `*APIError` with the codes above. The app called reads it with
   `VerifyPass(ctx, token)`: `PassClaims{Subject, Caller, Write}`, or `ErrRefused`. It takes passes on routes made for
   them only, finds its user by `Subject`, refuses one banned, and applies its own rules as for any request of theirs,
   never an admin's rights. `clienttest` has `Allow`, for an app that calls, and `PassFrom`, for one that is called.
+  `VerifyFullPass(ctx, token)` is the `Identity` a [full pass](#passes) is for, and refuses any other: for `accountshttp.Options.Pass` only.
 - **The writes**, as the acting user's subject: `AddFriend(ctx, from, to)` (a `social.Relation`), `AcceptFriend`,
   `RemoveFriend`, `Block`, `Unblock`, `ImportFriendships(ctx, ImportRequest)` (it
   returns how many kipitid merged). The app applies the result from the sync, like any change. kipitid's refusals come back
@@ -1032,6 +1040,13 @@ handler := accountshttp.RealIP(accountshttp.Proxies{Header: cfg.RealIPHeader, Tr
   passkeys (it has one, the app takes them), local login off too. `POST /api/auth/logout` of a session the home
   provider signed in answers `200 {redirect}`, its `Home.SignOutURL`, for the browser to sign out there too (204 when
   the provider can't be reached, logged, and for every other session).
+- **Screens in another app** (kipitworld): `Options.Pass` reads a [full pass](#passes), with the `client` module's `VerifyFullPass`
+  (its `ErrRefused` is `accounts.ErrSignedOut`, the rest `accounts.ErrProviderUnavailable`). A request with one as its bearer, and no session
+  cookie, is then the person's on every route of the app's own but the public ones, those under `/api/admin`, and `Options.NoPass`. Of this
+  package's, only `GET` and `PATCH /api/me` take one; the others answer `403 no_pass`. The first pass makes the person's account, by
+  the rules of `SignInHome`: an account made here with their email is `link_required`, until its owner signs in to the app itself, and one with a
+  second factor of its own is `pass_second_factor`. With a pass nobody is an admin, and `srv.User`'s session has no `ID`: an app that keeps
+  something by session (a push subscription) puts that route in `NoPass`. List the routes in a test with `srv.TakesPass(pattern)`.
 - **An MCP server** (AI agents connect by signing in, no token to copy): `accounts.Options.Agents` (the store, passing
   `accountstest.RunAgents`), `AgentScopes` and `AgentDocument: accountshttp.AgentDocument(appURL)`; `Options.Agents` is
   the app's MCP handler, served at `/mcp` to agents' tokens alone, `accountshttp.AgentUser[User](ctx)` telling whose

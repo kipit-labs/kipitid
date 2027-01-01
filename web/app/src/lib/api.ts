@@ -89,7 +89,7 @@ export type AdminApp = AppSettings & {
   /** A kipit app that takes this server's theme. */
   theme: boolean;
   /** The kipit apps this one may use, as the people signed in to it. */
-  calls: { app: string; write: boolean }[];
+  calls: { app: string; write: boolean; full: boolean }[];
   /** The hash of the logo an admin gave it. */
   logo?: string;
   /** How many secrets work: two during a rotation. */
@@ -97,7 +97,7 @@ export type AdminApp = AppSettings & {
   createdAt?: string;
 };
 /** What a kipit app may do in another; write reads too. */
-export type CallAccess = "none" | "read" | "write";
+export type CallAccess = "none" | "read" | "write" | "full";
 /** What an admin sets of an app made in the panel. */
 export type AppSettings = {
   name: string;

@@ -120,7 +120,7 @@ func (a *API) setClientTheme(w http.ResponseWriter, r *http.Request) {
 	noContent(a, w, a.clients.SetTheme(r.Context(), a.user(r), r.PathValue("id"), b.On))
 }
 
-// setClientCall says what an app may do at another one: "none", "read" or "write", which reads too.
+// setClientCall says what an app may do at another one: "none", "read", "write", which reads too, or "full".
 func (a *API) setClientCall(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Access provider.CallAccess `json:"access"`

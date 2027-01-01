@@ -445,6 +445,7 @@ const (
 	CodeOidcEmailMissing        = "oidc_email_missing"
 	CodeOidcEmailTaken          = "oidc_email_taken"
 	CodeLinkRequired            = "link_required"
+	CodePassSecondFactor        = "pass_second_factor"
 	CodeLinkExpired             = "link_expired"
 	CodeSignInRevoked           = "sign_in_revoked"
 	CodeAtProvider              = "at_provider"
